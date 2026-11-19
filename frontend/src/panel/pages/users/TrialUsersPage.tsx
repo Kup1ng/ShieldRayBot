@@ -19,6 +19,7 @@ import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { SelectionBar } from "./SelectionBar";
 import type { TrialOp, TrialRow, TrialUsers } from "./types";
 import { useSelection } from "./useSelection";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const TRIAL_PARAMS = ["filter", "q", "before"] as const;
 const BULK_PATH = "/trial-users/bulk-action";
@@ -83,7 +84,7 @@ function RowMenu({ row, onOp }: { row: TrialRow; onOp: (op: TrialOp) => void }) 
 const SELECT_BOX = (
   <Checkbox.Content>
     <Checkbox.Control>
-      <Checkbox.Indicator />
+      <CheckboxMark />
     </Checkbox.Control>
   </Checkbox.Content>
 );

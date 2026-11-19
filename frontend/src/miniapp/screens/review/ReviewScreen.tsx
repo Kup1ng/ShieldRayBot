@@ -2,7 +2,7 @@
 
 import { Chip } from "@heroui/react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { faDigits, formatDateTime, money, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
@@ -22,8 +22,8 @@ export function ReviewScreen() {
 
   return (
     <>
-      <SectionBadge icon="solar:bill-check-bold" tone="yellow" title="رسیدهای در انتظار تأیید" />
-      <Settled resource={queue} rows={3} onRetry={() => invalidateResource("review")}>
+      <ScreenTitle title="رسیدهای در انتظار تأیید" />
+      <Settled resource={queue} onRetry={() => invalidateResource("review")}>
         {(data) => {
           const items = data.items ?? [];
           if (!items.length) return <EmptyState icon="solar:bill-check-linear" title="رسیدی در انتظار بررسی نیست." />;

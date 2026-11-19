@@ -16,6 +16,7 @@ import { faId, paymentStatusColor, paymentStatusLabel } from "./format";
 import { useRowSelection } from "./selection";
 import type { BulkOp, PaymentRow, PaymentsPayload } from "./types";
 import { UserCell } from "./ui";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const BULK_ORDER: BulkOp[] = ["approve", "reject"];
 const BULK: Record<string, BulkSpec> = {
@@ -96,7 +97,7 @@ function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPay
                 <Checkbox aria-label="انتخاب همهٔ پرداخت‌ها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -118,7 +119,7 @@ function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPay
                     <Checkbox aria-label={`انتخاب پرداخت ${faId(row.id)}`} slot="selection" variant="secondary">
                       <Checkbox.Content>
                         <Checkbox.Control>
-                          <Checkbox.Indicator />
+                          <CheckboxMark />
                         </Checkbox.Control>
                       </Checkbox.Content>
                     </Checkbox>

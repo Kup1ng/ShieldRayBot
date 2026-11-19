@@ -16,6 +16,7 @@ import { GlassSection, PageHeader } from "../../ui/Page";
 import { asOptions } from "./format";
 import { MarketingStrip } from "./sections";
 import type { BroadcastData, BroadcastRow, Option } from "./types";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const AUDIENCES: Option[] = [
   { value: "all", label: "همه کاربران فعال" },
@@ -160,7 +161,7 @@ function HistoryTable({ rows, refresh }: { rows: BroadcastRow[]; refresh: () => 
                 <Checkbox aria-label="انتخاب همهٔ رکوردها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -183,7 +184,7 @@ function HistoryTable({ rows, refresh }: { rows: BroadcastRow[]; refresh: () => 
                     <Checkbox aria-label={`انتخاب رکورد ${fa(row.id)}`} slot="selection" variant="secondary">
                       <Checkbox.Content>
                         <Checkbox.Control>
-                          <Checkbox.Indicator />
+                          <CheckboxMark />
                         </Checkbox.Control>
                       </Checkbox.Content>
                     </Checkbox>

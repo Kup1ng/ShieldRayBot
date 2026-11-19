@@ -2,6 +2,7 @@
 
 import { Button, toast } from "@heroui/react";
 
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
 import { Icon } from "@/icons/Icon";
 
 import { useJson } from "../../core/data";
@@ -17,14 +18,7 @@ const COLUMNS: Column[] = [
   { id: "example", label: "مثال" },
 ];
 
-async function copyToken(token: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(token);
-    toast.success("کپی شد");
-  } catch {
-    toast.danger("کپی انجام نشد؛ متن را دستی انتخاب کنید.");
-  }
-}
+const copyFailed = () => toast.danger("کپی انجام نشد؛ متن را دستی انتخاب کنید.");
 
 /** Two-level settings tabs: the groups, then the tabs of the active group. */
 function SettingsTabs({ data }: { data: MessageVariablesData }) {
@@ -93,10 +87,9 @@ function VariablesBody({ data }: { data: MessageVariablesData }) {
                 cells={(v) => [
                   <span key="t" className="flex flex-wrap items-center gap-2">
                     <code dir="ltr" className="rounded bg-surface-secondary px-2 py-1 font-mono text-sm">{v.token}</code>
-                    <Button size="sm" variant="ghost" aria-label={`کپی ${v.token}`} onPress={() => void copyToken(v.token)}>
-                      <Icon name="solar:copy-linear" size={16} />
+                    <CopyTextButton value={v.token} ariaLabel={`کپی ${v.token}`} variant="ghost" onFail={copyFailed}>
                       کپی
-                    </Button>
+                    </CopyTextButton>
                   </span>,
                   <span key="n" className="flex flex-col gap-0.5" title={v.description_fa}>
                     <span className="text-foreground">{v.title_fa}</span>

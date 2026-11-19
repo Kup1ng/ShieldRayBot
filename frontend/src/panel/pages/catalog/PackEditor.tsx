@@ -9,6 +9,7 @@ import { Icon } from "@/icons/Icon";
 
 import { fa, toman } from "../../core/format";
 import type { PackLineData, StyleOption } from "./types";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 export type PackLine = { key: number; amount: string; style: string };
 
@@ -82,7 +83,7 @@ export function PackStyleSelect({ label, value, options, onChange }: { label: st
     <Select aria-label={label} className="min-w-0" value={value === "" ? WHITE_KEY : value} onChange={(key) => onChange(key === WHITE_KEY || key === null ? "" : String(key))}>
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
@@ -94,7 +95,7 @@ export function PackStyleSelect({ label, value, options, onChange }: { label: st
                   <span aria-hidden className={`size-2.5 rounded-full border border-border ${TONE_DOT[option.tone] ?? TONE_DOT.default}`} />
                   {text}
                 </span>
-                <ListBox.ItemIndicator />
+                <OptionCheck />
               </ListBox.Item>
             );
           })}

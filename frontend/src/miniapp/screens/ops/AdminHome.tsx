@@ -1,6 +1,6 @@
 "use client";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { money, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
@@ -15,8 +15,8 @@ export function AdminHome() {
   const ops = useResource<OpsData>("ops");
   return (
     <>
-      <SectionBadge icon="solar:widget-bold" title={brandName ? `داشبورد ${brandName}` : "داشبورد"} />
-      <Settled resource={ops} rows={4} onRetry={() => invalidateResource("ops")}>
+      <ScreenTitle title={brandName ? `داشبورد ${brandName}` : "داشبورد"} />
+      <Settled resource={ops} onRetry={() => invalidateResource("ops")}>
         {(data) => {
           const stats = data.stats ?? {};
           return (

@@ -2,9 +2,10 @@
 
 import { Button, Tooltip } from "@heroui/react";
 
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 import { Icon } from "@/icons/Icon";
 
-import { copyText, money } from "../../core/format";
+import { money } from "../../core/format";
 import { useMini } from "../../state/store";
 
 const CARD_GROUP = 4;
@@ -30,9 +31,9 @@ type BankCardProps = {
 export function BankCard({ number, holder, bank, amount }: BankCardProps) {
   const { notify } = useMini();
   const digits = number.replace(/[\s-]+/g, "");
-  const copy = async () => {
-    const ok = await copyText(digits);
-    notify(ok ? "شمارهٔ کارت کپی شد" : "کپی انجام نشد", ok ? "ok" : "err");
+  const { copied, copy } = useCopyFeedback();
+  const onCopy = async () => {
+    if (!(await copy(digits))) notify("کپی انجام نشد", "err");
   };
   return (
     <section aria-label="کارت مقصد" className="inset-tile flex flex-col gap-3 rounded-lg p-4">
@@ -45,11 +46,11 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
         <div dir="ltr" className="relative flex items-center justify-center gap-2">
           <span className="num text-[15px] font-semibold tracking-wide">{cardGroups(number)}</span>
           <Tooltip delay={600}>
-            <Button isIconOnly size="sm" variant="ghost" aria-label="کپی شمارهٔ کارت" className="!size-7 !min-w-7 text-white hover:!bg-white/15" onPress={() => void copy()}>
-              <Icon name="solar:copy-bold" size={16} />
+            <Button isIconOnly size="sm" variant="ghost" aria-label="کپی شمارهٔ کارت" className="!size-7 !min-w-7 text-white hover:!bg-white/15" onPress={() => void onCopy()}>
+              <CopyGlyph copied={copied} icon="solar:copy-bold" size={16} />
             </Button>
             <Tooltip.Content>
-              <p>کپی شمارهٔ کارت</p>
+              <p>{copied ? "کپی شد" : "کپی شمارهٔ کارت"}</p>
             </Tooltip.Content>
           </Tooltip>
         </div>

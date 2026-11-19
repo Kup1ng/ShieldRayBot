@@ -1,13 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent } from "react";
-
-import { Icon } from "@/icons/Icon";
+import { useState } from "react";
 
 import { api, isUnknownOutcome } from "../../core/api";
 import { invalidateResource } from "../../state/resources";
 import { failureText, useMini, type MiniContextValue } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
+import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
 
 const RECEIPT_MAX_SIDE = 1600;
 const RECEIPT_QUALITY = 0.85;
@@ -42,17 +41,7 @@ export async function prepareReceipt(file: File | null | undefined): Promise<Blo
 export function ReceiptForm({ paymentId, onDone }: { paymentId: number; onDone: () => void }) {
   const { run, busy, notify, refreshAfterChange } = useMini();
   const [file, setFile] = useState<File | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const inputId = useId();
   const key = `receipt:${paymentId}`;
-
-  const onDrop = (event: DragEvent<HTMLLabelElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    const dropped = event.dataTransfer.files?.[0];
-    if (dropped) setFile(dropped);
-  };
 
   const upload = () => {
     if (!paymentId || !file) {
@@ -82,49 +71,13 @@ export function ReceiptForm({ paymentId, onDone }: { paymentId: number; onDone: 
 
   return (
     <form
-      className="inset-tile flex flex-col gap-3 rounded-lg p-4"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         upload();
       }}
     >
-      <div className="flex flex-col gap-1">
-        <h3 className="text-sm font-semibold text-foreground">بارگذاری رسید واریز</h3>
-        <p className="text-xs text-muted">عکس JPG یا PNG، حداکثر ۸ مگابایت</p>
-      </div>
-      <label
-        htmlFor={inputId}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors focus-within:ring-2 focus-within:ring-focus ${dragging ? "border-accent bg-accent-soft" : "border-border"}`}
-      >
-        <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-[10px] bg-[var(--tile-gray)] text-white">
-          <Icon name="solar:gallery-add-bold" size={24} />
-        </span>
-        {file ? (
-          <span className="text-sm font-medium break-all text-foreground">
-            تصویر انتخاب‌شده: <bdi>{file.name}</bdi>
-          </span>
-        ) : (
-          <span className="text-sm text-foreground">
-            عکس را اینجا رها کنید یا <span className="font-semibold text-accent">انتخاب کنید</span>
-          </span>
-        )}
-        <span className="ltr text-xs text-muted">PNG, JPEG, JPG</span>
-        <input
-          ref={inputRef}
-          id={inputId}
-          type="file"
-          name="receipt"
-          accept="image/jpeg,image/png,image/*"
-          className="sr-only"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-      </label>
+      <ReceiptDrop file={file} onFile={setFile} title="بارگذاری رسید واریز" hint="عکس JPG یا PNG، حداکثر ۸ مگابایت" />
       <ActionButton type="submit" tone="ink" icon="solar:upload-linear" fullWidth isPending={busy(key)}>
         ارسال رسید
       </ActionButton>

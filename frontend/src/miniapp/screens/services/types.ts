@@ -20,7 +20,12 @@ export type ServiceRow = {
   error?: string | null;
   error_message?: string | null;
   auto_renew?: AutoRenewState;
+  /** What was bought (only on the single-service response); null for a service without a plan. */
+  plan?: PurchasedPlan | null;
 };
+
+/** `category` is the «نوع سرویس»; `days`/`gb` null mean unlimited. */
+export type PurchasedPlan = { name: string; category: string | null; days: number | null; gb: number | null };
 
 /** The service page's «تمدید خودکار» switch; `blocked` while an earlier purchase waits for support. */
 export type AutoRenewState = { enabled: boolean; blocked: boolean };

@@ -32,6 +32,8 @@ function service(extra: Record<string, unknown> = {}) {
 }
 
 const PLAN = { id: 2, name: HOSTILE, price: 1250000, days: 30, gb: 50, is_trial: false };
+/** What the service was bought with, as the single-service response sends it. */
+const BOUGHT = { name: HOSTILE, category: "یک سوم بها", days: 30, gb: 50 };
 /** The shop has no categories: one list (the server leaves trials out). */
 const OPTIONS = { wallet_pay_enabled: true, grouped: false, current: PLAN, categories: [], other: [], plans: [{ ...PLAN, relation: "current" }] };
 const OPTIONS_PATH = "GET /api/mini/service/7/renewal-options";
@@ -72,13 +74,29 @@ function mount(extra: Record<string, FakeReply | FakeHandler> = {}, detail = ser
 const pageText = () => document.body.textContent ?? "";
 
 describe("service screen", () => {
-  it("reads usage and times in Persian digits and the Persian calendar", async () => {
-    mount({}, service({ traffic: "27.9 از 30 گیگ", expire_days_label: "3 روز", expire: "2026/10/26 · 3 روز", expire_at: "2026-10-26T12:00:00+00:00", online_at: "2026-10-24T08:00:00+00:00" }));
+  it("reads the plan and the expiry in Persian digits and the Persian calendar", async () => {
+    mount({}, service({ expire_days_label: "3 روز", expire: "2026/10/26 · 3 روز", expire_at: "2026-10-26T12:00:00+00:00", online_at: "2026-10-24T08:00:00+00:00", plan: BOUGHT }));
     await screen.findByRole("heading", { name: "سرویس فعلی" });
-    expect(pageText()).toContain("۲۷٫۹ از ۳۰ گیگ");
-    expect(pageText()).toContain("۳ روز");
+    expect(pageText()).toContain("۵۰ گیگ");
+    expect(pageText()).toContain("۱ ماه");
     expect(pageText()).not.toMatch(/2026|منقضی/);
     expect(pageText()).toContain("۱۴۰۵");
+  });
+
+  it("shows what was bought in the blue card, not the usage, status or time left", async () => {
+    mount({}, service({ traffic: "13.6 از 20 گیگ", expire_days_label: "۵ روز", plan: BOUGHT }));
+    const hero = (await screen.findByRole("heading", { name: "سرویس فعلی" })).closest("section") as HTMLElement;
+    expect(hero.textContent).toContain("نوع: یک سوم بها");
+    expect(hero.textContent).toContain("زمان: ۱ ماه");
+    expect(hero.textContent).toContain("حجم: ۵۰ گیگ");
+    expect(hero.textContent).not.toMatch(/وضعیت|مصرف|باقی‌مانده|۱۳٫۶/);
+  });
+
+  it("names the plan as text when it has no category, and shows dashes for a service without a plan", async () => {
+    mount({}, service({ plan: { ...BOUGHT, category: null } }));
+    const hero = (await screen.findByRole("heading", { name: "سرویس فعلی" })).closest("section") as HTMLElement;
+    expect(hero.textContent).toContain(`نوع: ${HOSTILE}`);
+    expect(hero.querySelector("img")).toBeNull();
   });
 
   it("draws the blue «سرویس فعلی» card with the white renew button, and never reads an on-hold service as unlimited", async () => {
@@ -86,9 +104,10 @@ describe("service screen", () => {
     const hero = (await screen.findByRole("heading", { name: "سرویس فعلی" })).closest("section") as HTMLElement;
     expect(hero.className).toContain("var(--invoice-blue)");
     expect(within(hero).getByRole("button", { name: "تمدید سرویس" })).toBeTruthy();
-    expect(within(hero).getByText("پس از اتصال")).toBeTruthy();
     expect(pageText()).not.toContain("نامحدود");
-    expect(screen.getByText("مشاهده لینک اشتراک")).toBeTruthy();
+    // The subscription-link strip sits right under the card, as one block with it.
+    const strip = screen.getByText("مشاهده لینک اشتراک").parentElement as HTMLElement;
+    expect(hero.nextElementSibling).toBe(strip);
   });
 
   it("shows no last-connection row, even when the panel reports one", async () => {
@@ -98,12 +117,18 @@ describe("service screen", () => {
     expect(pageText()).not.toContain("دقیقه پیش");
   });
 
-  it("shows the traffic left in its row and the used amount in the summary card", async () => {
+  it("shows the traffic left in its own row", async () => {
     mount({}, service({ traffic: "13.6 از 20 گیگ", traffic_pct: 68, traffic_left: "6.4 گیگ" }));
     await screen.findByRole("heading", { name: "سرویس فعلی" });
     expect(pageText()).toContain("حجم باقی‌مانده");
     expect(pageText()).toContain("۶٫۴ گیگ");
-    expect(pageText()).toContain("۱۳٫۶ از ۲۰ گیگ");
+  });
+
+  it("shows the status only as the coloured dot, never as text", async () => {
+    mount({}, service({ status: "active", status_fa: "فعال", expire_days: 20, traffic_pct: 10 }));
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    expect(screen.getByRole("img", { name: "فعال" }).className).toContain("bg-success");
+    expect(screen.queryByText("فعال")).toBeNull();
   });
 
   it("puts the usage chart on the page, starting with the last week", async () => {
@@ -139,7 +164,7 @@ describe("service screen", () => {
   it("offers no renew actions for a cancelled service, only its cancellation status", async () => {
     mount({}, service({ is_cancelled: true }));
     await screen.findByRole("heading", { name: "سرویس فعلی" });
-    expect(screen.getAllByText("لغوشده").length).toBeGreaterThan(0);
+    expect(screen.getByRole("img", { name: "تمام‌شده" }).className).toContain("bg-danger");
     expect(screen.queryByRole("button", { name: "تمدید سرویس" })).toBeNull();
     expect(screen.queryByRole("switch", { name: /تمدید خودکار/ })).toBeNull();
     expect(screen.getByRole("button", { name: /وضعیت درخواست لغو/ })).toBeTruthy();
@@ -151,9 +176,12 @@ describe("service screen", () => {
     mount({}, service({ subscription_url: " https://sub.example.com/a " }));
     await screen.findByRole("heading", { name: "سرویس فعلی" });
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "کپی لینک" }));
+    const copy = screen.getByRole("button", { name: "کپی لینک" });
+    await user.click(copy);
     expect(await navigator.clipboard.readText()).toBe("https://sub.example.com/a");
-    expect(await screen.findByText("لینک کپی شد")).toBeTruthy();
+    // The copy icon turns into the green check, announced to screen readers; no toast.
+    expect(await within(copy).findByText("کپی شد")).toBeTruthy();
+    expect(copy.querySelector("[data-copied]")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "باز کردن لینک" }));
     expect(tg.openLink).toHaveBeenCalledWith("https://sub.example.com/a");
   });

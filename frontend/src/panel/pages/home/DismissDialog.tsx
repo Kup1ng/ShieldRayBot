@@ -6,6 +6,7 @@ import { useState } from "react";
 import { IconTile } from "@/components/ui/IconTile";
 
 import { run, usePending } from "../../core/actions";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 export type DismissTarget = { key: string; entity: string };
 export type DismissMode = "24h" | "forever";
@@ -53,7 +54,7 @@ export function DismissDialog({ target, onClose, onDone }: { target: DismissTarg
       >
         <Modal.Container size="sm">
           <Modal.Dialog aria-labelledby="inbox-dismiss-title">
-            <Modal.CloseTrigger aria-label="بستن" />
+            <ModalClose />
             <Modal.Header>
               <IconTile icon="solar:bell-off-bold" tone="gray" size="lg" />
               <Modal.Heading id="inbox-dismiss-title">حذف اعلان</Modal.Heading>

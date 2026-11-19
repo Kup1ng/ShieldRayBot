@@ -21,7 +21,8 @@ export function Icon({ name, size = 24, className, label }: IconProps) {
       width={size}
       height={size}
       className={className}
-      aria-hidden={label ? undefined : true}
+      // Iconify hides every icon unless told otherwise; a labelled one must reach screen readers.
+      aria-hidden={label ? false : true}
       aria-label={label}
       role={label ? "img" : undefined}
     />

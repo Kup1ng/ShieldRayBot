@@ -4,6 +4,7 @@ import { Button, Modal } from "@heroui/react";
 import type { FormEvent, ReactNode } from "react";
 
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 type FormModalProps = {
   open: boolean;
@@ -53,7 +54,7 @@ export function FormModal({
     <Modal.Backdrop isOpen={open} onOpenChange={(next) => !next && !pending && onClose()} variant="blur">
       <Modal.Container size={size} placement="center">
         <Modal.Dialog className="!rounded-xl">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
             <Modal.Header className="!flex-row !items-center gap-3 pe-8">
               <IconTile icon={icon} tone={tone} size="lg" />

@@ -3,6 +3,8 @@
 import { Button, Chip, Input, Label, ListBox, Select, TextField, toast, Tooltip } from "@heroui/react";
 import { useState } from "react";
 
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 import { Icon } from "@/icons/Icon";
 
 import { FALLBACK_ERROR, panelGet } from "../../core/api";
@@ -36,18 +38,14 @@ async function fetchLink(userId: number, serviceId: number): Promise<string | nu
 
 function LinkButtons({ userId, service }: { userId: number; service: EditService }) {
   const [busy, setBusy] = useState(false);
+  const { copied, copy: copyToClipboard } = useCopyFeedback();
   if (!service.has_link) return null;
+  // The link is read from the panel on demand, so this cannot use the plain CopyTextButton.
   const copy = async () => {
     setBusy(true);
     const url = await fetchLink(userId, service.id);
     setBusy(false);
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("لینک کپی شد");
-    } catch {
-      toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
-    }
+    if (url && !(await copyToClipboard(url))) toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
   };
   const open = async () => {
     setBusy(true);
@@ -59,8 +57,8 @@ function LinkButtons({ userId, service }: { userId: number; service: EditService
     <div className="flex flex-wrap gap-2">
       <Tooltip delay={600}>
         <Button variant="outline" size="sm" className="!rounded-lg" isDisabled={busy} onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={16} />
-          کپی لینک
+          <CopyGlyph copied={copied} size={16} />
+          {copied ? "کپی شد" : "کپی لینک"}
         </Button>
         <Tooltip.Content>
           <p>لینک اشتراک سرویس را کپی می‌کند</p>
@@ -93,14 +91,14 @@ function RenewForm({ userId, service, plans, reload, askReason }: { userId: numb
         <Label>تمدید با پلن</Label>
         <Select.Trigger>
           <Select.Value />
-          <Select.Indicator />
+          <SelectChevron />
         </Select.Trigger>
         <Select.Popover>
           <ListBox>
             {plans.map((item) => (
               <ListBox.Item key={item.id} id={String(item.id)} textValue={item.label}>
                 {item.label}
-                <ListBox.ItemIndicator />
+                <OptionCheck />
               </ListBox.Item>
             ))}
           </ListBox>

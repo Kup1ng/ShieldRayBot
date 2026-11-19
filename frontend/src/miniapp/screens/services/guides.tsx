@@ -126,7 +126,7 @@ function GuidesSheet({ serviceId }: { serviceId: number }) {
   const resource = useResource<GuidesPayload>("guides");
   const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <Settled resource={resource} rows={3} onRetry={() => invalidateResource("guides")}>
+    <Settled resource={resource} onRetry={() => invalidateResource("guides")}>
       {(data) => {
         const guides = data.guides ?? [];
         const guide = openId ? guides.find((g) => g.id === openId) : undefined;

@@ -7,6 +7,7 @@ import { run } from "../../core/actions";
 import { fa } from "../../core/format";
 import { Ltr } from "../../ui/Data";
 import { faId } from "./format";
+import { CheckboxMark, ModalClose } from "@/components/ui/Glyphs";
 
 /** The receipt image of one payment, fetched by the browser from the existing proxy route. */
 export function ReceiptDialog({ paymentId, onClose }: { paymentId: number | null; onClose: () => void }) {
@@ -15,7 +16,7 @@ export function ReceiptDialog({ paymentId, onClose }: { paymentId: number | null
     <Modal.Backdrop isOpen={paymentId !== null} onOpenChange={(open) => !open && onClose()} variant="blur">
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog aria-label="رسید پرداخت">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header>
             <Modal.Heading>رسید پرداخت</Modal.Heading>
             <p className="text-sm text-muted">بررسی و تأیید رسید</p>
@@ -74,7 +75,7 @@ function VoidForm({ target, onClose, onDone }: { target: VoidTarget; onClose: ()
         <Checkbox isSelected={refund} onChange={setRefund}>
           <Checkbox.Content>
             <Checkbox.Control>
-              <Checkbox.Indicator />
+              <CheckboxMark />
             </Checkbox.Control>
             مبلغ پرداخت به کیف پول مشتری برگردد
           </Checkbox.Content>
@@ -98,7 +99,7 @@ export function VoidDialog({ target, onClose, onDone }: { target: VoidTarget | n
     <Modal.Backdrop isOpen={target !== null} onOpenChange={(open) => !open && onClose()} variant="blur">
       <Modal.Container size="md" scroll="inside">
         <Modal.Dialog aria-label="ابطال پرداخت تأییدشده">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header>
             <Modal.Heading>ابطال پرداخت تأییدشده</Modal.Heading>
             <p className="text-sm text-muted">سرویس مربوط به این پرداخت غیرفعال می‌شود</p>

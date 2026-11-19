@@ -1,12 +1,13 @@
 "use client";
 
-import { Skeleton, ToggleButton, ToggleButtonGroup, type Key } from "@heroui/react";
+import { ToggleButton, ToggleButtonGroup, type Key } from "@heroui/react";
 import { ChartTooltip } from "@heroui-pro/react";
 import { AreaChart } from "@heroui-pro/react/area-chart";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { api } from "../../core/api";
 import { faDigits } from "../../core/format";
+import { RingLoader } from "../../ui/RingLoader";
 import { ErrorState } from "../../ui/ScreenState";
 import { bytesText, usageTickLabel } from "./serviceFormat";
 import type { Loaded } from "./useLoad";
@@ -112,7 +113,18 @@ function UsagePlot({ series }: { series: UsageSeries }) {
         </defs>
         <AreaChart.Grid horizontal={false} strokeDasharray="4 4" />
         <AreaChart.XAxis dataKey="label" tickMargin={10} interval={TICK_INTERVAL[series.range]} />
-        <AreaChart.Area dataKey="bytes" name="مصرف" type="linear" stroke="var(--accent)" strokeWidth={2} fill={`url(#${gradient})`} dot={false} />
+        {/* Monotone keeps the curve through the real values (no overshoot below zero) while rounding the corners. */}
+        <AreaChart.Area
+          dataKey="bytes"
+          name="مصرف"
+          type="monotone"
+          stroke="var(--accent)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill={`url(#${gradient})`}
+          dot={false}
+        />
         <AreaChart.Tooltip
           content={({ active, label, payload }) => {
             if (!active || !payload?.length) return null;
@@ -151,7 +163,10 @@ export function UsageChart({ serviceId }: { serviceId: number }) {
         ) : null}
       </div>
       {state.status === "loading" ? (
-        <Skeleton className={`w-full rounded-lg ${PLOT_HEIGHT_CLASS}`} />
+        <div role="status" className={`flex w-full items-center justify-center ${PLOT_HEIGHT_CLASS}`}>
+          <RingLoader size={56} glow={false} />
+          <span className="sr-only">در حال بارگذاری نمودار…</span>
+        </div>
       ) : state.status === "error" ? (
         <ErrorState message={state.error} onRetry={retry} />
       ) : (

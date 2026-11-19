@@ -11,7 +11,7 @@ import { fieldsOf, formFields } from "./logic";
 import { buildChatPreview } from "./previewLogic";
 import { ChatPreviewCard, PREVIEW_LAYOUT } from "./TelegramPreview";
 import type { GuidesExtra, SettingGroup, StyleOption } from "./types";
-import { useFilePreview } from "./useFilePreview";
+import { useFilePreview } from "@/lib/useFilePreview";
 import { useSettingsForm, type FormModel } from "./useSettingsForm";
 
 const DEFAULT_SUBMIT = "ذخیره تنظیمات";

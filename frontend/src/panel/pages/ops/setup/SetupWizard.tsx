@@ -9,6 +9,8 @@ import { AppToastProvider } from "@/components/feedback/AppToast";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CrystalBackdrop } from "@/components/shell/CrystalBackdrop";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 import { Icon } from "@/icons/Icon";
 
 import { panelAction } from "../../../core/api";
@@ -270,7 +272,7 @@ function OtherStep({ data, go, reload, error, setError }: StepProps) {
           <Checkbox isSelected={clearKey} onChange={setClearKey}>
             <Checkbox.Content>
               <Checkbox.Control>
-                <Checkbox.Indicator />
+                <CheckboxMark />
               </Checkbox.Control>
               <Label>حذف کلید API (بازگشت به احراز هویت با رمز)</Label>
             </Checkbox.Content>
@@ -328,14 +330,6 @@ function AuditCard({ audit }: { audit: SetupAudit }) {
 }
 
 function CopyBlock({ label, value, buttonLabel }: { label: string; value: string; buttonLabel: string }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success("کپی شد.");
-    } catch {
-      toast.danger("کپی انجام نشد — متن را دستی انتخاب کنید.");
-    }
-  };
   return (
     <div className="inset-tile flex flex-col gap-1.5 rounded-lg p-3">
       <small className="text-xs text-muted">{label}</small>
@@ -343,10 +337,9 @@ function CopyBlock({ label, value, buttonLabel }: { label: string; value: string
         {value}
       </code>
       <div>
-        <Button size="sm" variant="outline" onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={16} />
+        <CopyTextButton value={value} onFail={() => toast.danger("کپی انجام نشد — متن را دستی انتخاب کنید.")}>
           {buttonLabel}
-        </Button>
+        </CopyTextButton>
       </div>
     </div>
   );

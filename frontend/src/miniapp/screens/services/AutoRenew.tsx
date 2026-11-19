@@ -3,6 +3,8 @@
 import { Alert, Switch } from "@heroui/react";
 import { useState } from "react";
 
+import { AlertGlyph } from "@/components/ui/Glyphs";
+
 import { api } from "../../core/api";
 import { num } from "../../core/format";
 import { failureText, useMini } from "../../state/store";
@@ -61,7 +63,7 @@ function RenewPlanPicker({ serviceId, item, onSaved }: PickerProps) {
 function ReviewNotice({ orderId }: { orderId?: number | null }) {
   return (
     <Alert status="danger">
-      <Alert.Indicator />
+      <AlertGlyph status="danger" />
       <Alert.Content>
         <Alert.Description>
           {orderId ? `سفارش #${num(orderId)} ` : "سفارش خودکار قبلی "}
@@ -80,7 +82,7 @@ export function AutoRenewSheet({ serviceId, onSaved }: { serviceId: number; onSa
       <p className="text-xs leading-6 text-muted">
         وقتی زمان یا حجم سرویس تمام شود، پلن انتخابی با قیمت همان روز از کیف پول خریده و سرویس تمدید می‌شود.
       </p>
-      <SheetLoad state={state} rows={2} onRetry={() => reload()}>
+      <SheetLoad state={state} onRetry={() => reload()}>
         {(data) => {
           if (data.needs_review || data.pending_order_id) return <ReviewNotice orderId={data.pending_order_id} />;
           const item = (data.actions ?? []).find((a) => a.action === RENEW);
@@ -131,24 +133,24 @@ export function AutoRenewSwitch({ serviceId, state = OFF, onChanged }: SwitchPro
     });
 
   return (
-    <div className="flex shrink-0 flex-col items-start">
+    <div className="flex flex-col">
       <Switch
         size="sm"
         isSelected={state.enabled}
         // While a purchase waits for support the switch can still go off, never on.
         isDisabled={busy(key) || (state.blocked && !state.enabled)}
         onChange={(on) => (on ? turnOn() : turnOff())}
-        className="switch--on-blue"
+        className="switch--on-blue w-full"
       >
-        {/* The padding makes the whole label a comfortable tap target; the track itself is small. */}
-        <Switch.Content className="gap-2 py-3 text-xs font-medium">
+        {/* A full-width row: the label at the start, the switch at the end, the whole row tappable. */}
+        <Switch.Content className="w-full justify-between gap-2 py-3 text-sm font-medium">
+          تمدید خودکار
           <Switch.Control>
             <Switch.Thumb />
           </Switch.Control>
-          تمدید خودکار
         </Switch.Content>
       </Switch>
-      {state.blocked ? <span className="text-[11px] leading-4 text-white/80">در انتظار بررسی پشتیبانی</span> : null}
+      {state.blocked ? <span className="pb-2.5 text-[11px] leading-4 text-white/80">در انتظار بررسی پشتیبانی</span> : null}
     </div>
   );
 }

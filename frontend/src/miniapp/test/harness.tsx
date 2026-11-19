@@ -62,7 +62,7 @@ export function customerMe(overrides: Partial<MePayload> = {}): MePayload {
       wallet_pay_enabled: true,
       qr_enabled: true,
       commerce_allowed: true,
-      home: { service_count: 0, attention: [], recent: [] },
+      home: { service_count: 0 },
       badges: { support: 0, club: 0 },
     },
     ...overrides,

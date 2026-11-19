@@ -2,9 +2,9 @@
 
 /** «Open» beside the bot in Telegram search (BotFather's «Main Mini App»): Telegram offers no API for it, so this card only guides. */
 
-import { Button, Chip, Input, Label, TextField, toast } from "@heroui/react";
+import { Chip, Input, Label, TextField, toast } from "@heroui/react";
 
-import { Icon } from "@/icons/Icon";
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
 
 import { Ltr } from "../ui/Data";
 import { GlassSection } from "../ui/Page";
@@ -13,14 +13,7 @@ import type { MainAppGuide } from "./types";
 
 const SHOP_WARNING = "آدرس مینی‌اپ پلتفرم را در ربات فروشگاه وارد نکنید؛ ورود مشتری‌ها با امضای همین ربات بررسی می‌شود و با آدرس دیگری رد می‌شود.";
 
-async function copyUrl(url: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("آدرس کپی شد.");
-  } catch {
-    toast.danger("کپی انجام نشد؛ آدرس را دستی انتخاب کنید.");
-  }
-}
+const copyFailed = () => toast.danger("کپی انجام نشد؛ آدرس را دستی انتخاب کنید.");
 
 function TelegramStatus({ enabled }: { enabled: boolean | null }) {
   if (enabled === null) {
@@ -63,10 +56,9 @@ function Instructions({ guide, shop }: { guide: MainAppGuide; shop: boolean }) {
           <Label>آدرس مینی‌اپ برای BotFather</Label>
           <Input dir="ltr" className="text-start" />
         </TextField>
-        <Button variant="outline" className="!h-10" aria-label="کپی آدرس مینی‌اپ" onPress={() => void copyUrl(guide.url)}>
-          <Icon name="solar:copy-linear" size={18} />
+        <CopyTextButton value={guide.url} ariaLabel="کپی آدرس مینی‌اپ" size="md" iconSize={18} className="!h-10" onFail={copyFailed}>
           کپی
-        </Button>
+        </CopyTextButton>
       </div>
       <Steps guide={guide} />
       {shop ? <p className="text-sm text-muted">{SHOP_WARNING}</p> : null}

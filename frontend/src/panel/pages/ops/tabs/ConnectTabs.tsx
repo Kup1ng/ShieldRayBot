@@ -6,6 +6,7 @@ import { Button, toast } from "@heroui/react";
 import { useRef, useState } from "react";
 
 import { BrandMark } from "@/components/shell/BrandMark";
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
 import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../../core/actions";
@@ -176,21 +177,10 @@ export function BrandTab({ data, reload }: TabProps) {
   );
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const linkCopyFailed = () => toast.danger("کپی انجام نشد؛ لینک را دستی انتخاب کنید.");
 
 export function LinksTab({ data }: TabProps) {
   const extra = data.extra as LinksExtra;
-  const copy = async (label: string, text: string) => {
-    if (await copyText(text)) toast.success(`لینک ${label} کپی شد.`);
-    else toast.danger("کپی انجام نشد؛ لینک را دستی انتخاب کنید.");
-  };
   return (
     <GlassSection
       title="لینک‌های سریع ربات"
@@ -206,10 +196,9 @@ export function LinksTab({ data }: TabProps) {
               <div className="flex items-center gap-2">
                 <input readOnly dir="ltr" value={link || "—"} aria-label={`لینک ${label}`} className="inset-tile min-w-0 flex-1 rounded-lg px-3 py-2 text-start text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus" />
                 {link ? (
-                  <Button size="sm" variant="outline" aria-label={`کپی لینک ${label}`} onPress={() => void copy(label, link)}>
-                    <Icon name="solar:copy-linear" size={18} />
+                  <CopyTextButton value={link} ariaLabel={`کپی لینک ${label}`} iconSize={18} onFail={linkCopyFailed}>
                     کپی
-                  </Button>
+                  </CopyTextButton>
                 ) : null}
               </div>
             </li>

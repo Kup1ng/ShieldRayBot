@@ -89,7 +89,7 @@ describe("shop catalog", () => {
     expect(await screen.findByText(/۱,۲۵۰,۰۰۰ تومان/)).toBeTruthy();
   });
 
-  it("shows the old price struck out, the new price and the deadline of a temporary offer", async () => {
+  it("marks a discounted volume with the green discount icon and shows the old price struck out, but not when the offer ends", async () => {
     shop(meWithWallet(5000000), {
       "GET /api/mini/plans": () => ({
         json: {
@@ -98,10 +98,12 @@ describe("shop catalog", () => {
         },
       }),
     });
-    expect(await screen.findByText("تخفیف‌دار")).toBeTruthy();
+    const icon = await screen.findByRole("img", { name: "تخفیف‌دار" });
+    expect(icon.getAttribute("class")).toContain("text-success");
+    expect(screen.queryByText("تخفیف‌دار")).toBeNull();
     expect(screen.getByText(/۱۰۰,۰۰۰ تومان/).closest("s")).toBeTruthy();
     expect(screen.getByText(/۸۰,۰۰۰ تومان/).closest("s")).toBeNull();
-    expect(screen.getByText(/تخفیف تا/)).toBeTruthy();
+    expect(screen.queryByText(/تخفیف تا/)).toBeNull();
   });
 
   it("says so when the shop turned wallet payment off and has no other way to pay, and offers no purchase", async () => {

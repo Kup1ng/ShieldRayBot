@@ -8,6 +8,7 @@ import { Icon } from "@/icons/Icon";
 import { confirm } from "../../core/confirm";
 import { StatusChip } from "../../ui/Data";
 import { EmptyBlock } from "../../ui/States";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 export function ActiveChip({ active, on = "فعال", off = "خاموش" }: { active: boolean; on?: string; off?: string }) {
   return <StatusChip color={active ? "success" : "warning"}>{active ? on : off}</StatusChip>;
@@ -100,7 +101,7 @@ export function SelectableTable<T>({ ariaLabel, columns, rows, rowId, cells, emp
                 <Checkbox aria-label="انتخاب همه" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -129,7 +130,7 @@ export function SelectableTable<T>({ ariaLabel, columns, rows, rowId, cells, emp
                       <Checkbox aria-label="انتخاب ردیف" slot="selection" variant="secondary">
                         <Checkbox.Content>
                           <Checkbox.Control>
-                            <Checkbox.Indicator />
+                            <CheckboxMark />
                           </Checkbox.Control>
                         </Checkbox.Content>
                       </Checkbox>

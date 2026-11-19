@@ -7,6 +7,7 @@ import { Icon } from "@/icons/Icon";
 
 import type { SettingField } from "../types";
 import { FIELD_KIND_TO_DEST, PSP_METHODS, PSP_PROVIDERS, STYLE_OPTIONS, blankRow, parseRows, serializeRows, type ButtonStyle, type DestKind, type DestRow } from "./payDest";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 /** Help under a field: a short hint inline, a long one folded behind «راهنما». */
 export function Help({ text }: { text: string }) {
@@ -34,14 +35,14 @@ export function ChoiceSelect({ label, value, choices, onChange, className }: { l
       <Label>{label}</Label>
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
           {choices.map((choice) => (
             <ListBox.Item key={toId(choice.value)} id={toId(choice.value)} textValue={choice.label}>
               {choice.label}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>

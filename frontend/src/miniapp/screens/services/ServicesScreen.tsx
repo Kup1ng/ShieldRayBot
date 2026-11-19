@@ -3,11 +3,12 @@
 import { SearchField } from "@heroui/react";
 import { useEffect, useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { SearchClear, SearchGlyph } from "@/components/ui/Glyphs";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
-import { EmptyState, ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
 import { SubscriptionLink } from "../subscription/SubscriptionLink";
 import { ServiceListRow } from "./ServiceListRow";
 import { useServiceList } from "./useServiceList";
@@ -32,7 +33,7 @@ export function ServicesScreen() {
 
   let body;
   if (loadingFirst) {
-    body = <LoadingRows rows={3} />;
+    body = <LoadingState />;
   } else if (list.status === "error" && !list.items.length) {
     body = <ErrorState message={list.error} onRetry={reset} />;
   } else if (!list.items.length) {
@@ -73,14 +74,14 @@ export function ServicesScreen() {
 
   return (
     <>
-      <SectionBadge icon="solar:crown-bold" tone="yellow" title="سرویس‌ها" />
+      <ScreenTitle title="سرویس‌ها" />
       <SubscriptionLink />
       <section className="inset-tile flex flex-col gap-3 rounded-xl p-4" aria-label="سرویس‌های من">
         <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
           <SearchField.Group>
-            <SearchField.SearchIcon />
+            <SearchGlyph />
             <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir="auto" />
-            <SearchField.ClearButton />
+            <SearchClear />
           </SearchField.Group>
         </SearchField>
         <hr className="border-t border-border" />

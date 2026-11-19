@@ -46,7 +46,7 @@ describe("home offer to add a previous service", () => {
 
   it("does not ask when the customer already has a service", async () => {
     const me = customerMe();
-    me.customer.home = { service_count: 2, attention: [], recent: [] };
+    me.customer.home = { service_count: 2 };
     const { api } = home({ [`GET ${OFFER_PATH}`]: OFFER }, me);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.callsTo("GET", OFFER_PATH)).toHaveLength(0);

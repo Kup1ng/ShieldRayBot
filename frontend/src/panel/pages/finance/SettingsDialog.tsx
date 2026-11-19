@@ -13,6 +13,7 @@ import { PurgePanel } from "./settings/PurgePanel";
 import { SettingFieldView, isWideField } from "./settings/Fields";
 import { fieldVisible, formFields, groupVisible, initialState, isDirty, type FormState } from "./settings/logic";
 import type { FinanceSettingsPayload, SettingGroup, SettingsTabId } from "./types";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 const SAVED = "ذخیره شد.";
 const PENDING_ASK = {
@@ -165,7 +166,7 @@ export function SettingsDialog({ open, tab, onTabChange, onClose }: { open: bool
     <Modal.Backdrop isOpen={open} onOpenChange={(next) => !next && onClose()} variant="blur">
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog aria-label="تنظیمات مالی">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header>
             <Modal.Heading>تنظیمات مالی</Modal.Heading>
             <p className="text-sm text-muted">پرداخت، کارت، درگاه، پاکسازی سفارش‌ها و PAYG</p>

@@ -116,9 +116,14 @@ function TopBar({ title }: { title: ReactNode }) {
     // The navbar is width:100% by default; auto width lets the side margins come out of the column instead of overflowing it.
     <Navbar maxWidth="full" className="glass !mx-3 !mt-3 !h-[64px] !w-auto !rounded-xl md:!mx-4 md:!mt-4">
       <Navbar.Header className="gap-2 px-3">
-        <AppLayout.MenuToggle aria-label="منو" />
-        <Sidebar.Trigger aria-label="جمع و باز کردن منو" />
-        <h1 className="min-w-0 truncate text-base font-semibold text-foreground">{title}</h1>
+        <AppLayout.MenuToggle aria-label="منو">
+          <Icon name="solar:hamburger-menu-linear" size={22} />
+        </AppLayout.MenuToggle>
+        <Sidebar.Trigger aria-label="جمع و باز کردن منو">
+          <Icon name="solar:sidebar-minimalistic-linear" size={22} />
+        </Sidebar.Trigger>
+        {/* The page's own header (icon, name, description) already names it; this stays for screen readers. */}
+        <h1 className="sr-only">{title}</h1>
         <Navbar.Spacer />
         <Navbar.Content className="gap-1">
           <Tooltip delay={600}>

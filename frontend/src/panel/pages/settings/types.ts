@@ -61,6 +61,9 @@ export type AppearanceExtra = {
 };
 
 export type MiniappExtra = {
+  support_mode: string;
+  support_url: string;
+  support_url_max: number;
   accent: string;
   presets: Choice[];
   notice: string;

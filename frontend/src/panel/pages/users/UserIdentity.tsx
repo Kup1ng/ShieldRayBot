@@ -3,7 +3,7 @@
 import { toast } from "@heroui/react";
 import { useState, type ReactNode } from "react";
 
-import { Icon } from "@/icons/Icon";
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 
 export type Person = { id: number; name: string; username: string; telegram_id: number };
 
@@ -29,28 +29,23 @@ function Photo({ id, name }: { id: number; name: string }) {
   );
 }
 
-async function copyText(value: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.success("کپی شد");
-  } catch {
-    toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
-  }
-}
-
 function IdChip({ label, copyLabel, value }: { label: string; copyLabel: string; value: string }) {
+  const { copied, copy } = useCopyFeedback();
+  const onCopy = async () => {
+    if (!(await copy(value))) toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
+  };
   return (
     <button
       type="button"
       aria-label={copyLabel}
-      onClick={() => void copyText(value)}
+      onClick={() => void onCopy()}
       className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface/70 px-3 text-sm outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus"
     >
       <span className="text-xs text-muted">{label}</span>
       <bdi dir="ltr" className="num text-foreground">
         {value}
       </bdi>
-      <Icon name="solar:copy-linear" size={16} className="text-muted" />
+      <CopyGlyph copied={copied} size={16} className="text-muted" />
     </button>
   );
 }

@@ -21,6 +21,7 @@ import { BulkMessageDialog, CreateUserDialog, MessageDialog, type ListReturn } f
 import { UserCardModal, type MessageTarget } from "./UserCardModal";
 import { useSelection } from "./useSelection";
 import { UsersTable, type RowAction } from "./UsersTable";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 const ALL_TAGS = "all";
 const LIST_PARAMS = ["q", "filter", "color", "uid"] as const;
@@ -63,18 +64,18 @@ function SearchBar({ q, color, tags, onSearch, onColor }: { q: string; color: st
         <Select aria-label="فیلتر تگ ریسک" value={color || ALL_TAGS} onChange={(key) => onColor(key === ALL_TAGS || key === null ? "" : String(key))} variant="secondary" className="w-44">
           <Select.Trigger>
             <Select.Value />
-            <Select.Indicator />
+            <SelectChevron />
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
               <ListBox.Item id={ALL_TAGS} textValue="همه تگ‌ها">
                 همه تگ‌ها
-                <ListBox.ItemIndicator />
+                <OptionCheck />
               </ListBox.Item>
               {tags.map((tag) => (
                 <ListBox.Item key={tag.key} id={tag.key} textValue={tag.title}>
                   {tag.title}
-                  <ListBox.ItemIndicator />
+                  <OptionCheck />
                 </ListBox.Item>
               ))}
             </ListBox>

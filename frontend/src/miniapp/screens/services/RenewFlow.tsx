@@ -3,14 +3,15 @@
 import { Alert } from "@heroui/react";
 import { useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { AlertGlyph } from "@/components/ui/Glyphs";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { ApiError, api, isUnknownOutcome } from "../../core/api";
 import { haptic } from "../../core/telegram";
 import { failureText, useMini } from "../../state/store";
 import { InvoiceCard, type InvoiceLine } from "../../ui/flow/InvoiceCard";
 import { StepFooter } from "../../ui/flow/StepFooter";
-import { ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { ActionButton } from "../../ui/ActionButton";
 import { openTopup } from "../account/topup";
 import { priceView } from "../shop/catalogPrice";
@@ -30,14 +31,11 @@ const CARD_REFUSED = "تمدید با این روش پرداخت ممکن نیس
 type Started = { orderId: number; payment: OrderPayment; label: string };
 
 function invoiceLines(preview: RenewPreview, plan: Plan): InvoiceLine[] {
-  const lines: InvoiceLine[] = [
-    { label: "نوع سرویس", value: preview.plan_name },
-    { label: "زمان سرویس", value: durationLabel(plan.days) },
-    { label: "حجم سرویس", value: volumeLabel(plan.gb) },
+  return [
+    { label: "نوع", value: preview.plan_name },
+    { label: "زمان", value: durationLabel(plan.days) },
+    { label: "حجم", value: volumeLabel(plan.gb) },
   ];
-  const view = priceView(preview);
-  if (view.deadline) lines.push({ label: "تخفیف تا", value: view.deadline });
-  return lines;
 }
 
 /** Figma "Renew service" step 2 once the preview is in: the invoice and how to pay. */
@@ -152,7 +150,7 @@ function RenewPay({
 
   return (
     <>
-      <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+      <ScreenTitle title="تمدید سرویس" />
       <InvoiceCard lines={invoiceLines(preview, plan)} amount={price} originalAmount={priceView(preview).previous} />
 
       {(preview.lines ?? []).length ? (
@@ -166,7 +164,7 @@ function RenewPay({
       ) : null}
       {(preview.warnings ?? []).map((line) => (
         <Alert key={line} status="warning">
-          <Alert.Indicator />
+          <AlertGlyph status="warning" />
           <Alert.Content>
             <Alert.Description>{line}</Alert.Description>
           </Alert.Content>
@@ -222,15 +220,15 @@ function RenewInvoice({
   if (state.status === "loading") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
-        <LoadingRows rows={3} />
+        <ScreenTitle title="تمدید سرویس" />
+        <LoadingState />
       </>
     );
   }
   if (state.status === "error") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+        <ScreenTitle title="تمدید سرویس" />
         <ErrorState message={state.error} onRetry={() => reload()} />
         <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onBack}>
           انتخاب پلن
@@ -266,15 +264,15 @@ export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: ()
   if (state.status === "loading") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
-        <LoadingRows rows={3} />
+        <ScreenTitle title="تمدید سرویس" />
+        <LoadingState />
       </>
     );
   }
   if (state.status === "error") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+        <ScreenTitle title="تمدید سرویس" />
         <ErrorState message={state.error} onRetry={() => reload()} />
         <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onExit}>
           بازگشت به سرویس
@@ -301,7 +299,7 @@ export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: ()
 
   return (
     <>
-      <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+      <ScreenTitle title="تمدید سرویس" />
       {group ? (
         <RenewCategoryPlans group={group} onPick={pick} onBack={() => setView({ step: "choices" })} />
       ) : (

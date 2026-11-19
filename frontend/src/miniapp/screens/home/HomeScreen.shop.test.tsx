@@ -1,5 +1,4 @@
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { MiniShell } from "../../layout/MiniShell";
@@ -9,11 +8,7 @@ import type { MePayload } from "../../types";
 import { ScreenRouter } from "../ScreenRouter";
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
-const HOME = {
-  service_count: 1,
-  attention: [{ id: 7, username: "soon", status: "active", status_fa: "فعال", remaining_label: "۲ روز", days_left: 2 }],
-  recent: [{ id: 8, username: "svc", status: "active", status_fa: "فعال", remaining_label: "۹ روز", days_left: 9 }],
-};
+const HOME = { service_count: 1 };
 
 function withHome(extra: Partial<MePayload> = {}, customer: Partial<MePayload["customer"]> = {}) {
   const base = customerMe();
@@ -23,11 +18,6 @@ function withHome(extra: Partial<MePayload> = {}, customer: Partial<MePayload["c
 function mount(me: MePayload) {
   const api = fakeApi({
     "GET /api/mini/me": () => ({ json: me }),
-    "GET /api/mini/service/7": () => ({ json: { service: { id: 7, username: "soon", status: "active", status_fa: "فعال", subscription_url: "https://sub.example.com/s" } } }),
-    "GET /api/mini/service/7/renewal-options": () => ({
-      json: { wallet_pay_enabled: true, grouped: false, current: null, categories: [], other: [], plans: [{ id: 2, name: "ماهانه", price: 100000, days: 30, gb: 50, relation: "current" }] },
-    }),
-    "GET /api/mini/guides": () => ({ json: { guides: [{ id: "g", title: "آموزش اندروید", body: "متن", opens_subscription: false, media_count: 0, links: [] }] } }),
   });
   renderMini(
     <MiniShell>
@@ -63,7 +53,6 @@ describe("home screen follows the Figma dashboard", () => {
       expect(button(name), name).toBeNull();
     }
     expect(screen.queryByRole("heading", { name: /سرویس‌های من/ })).toBeNull();
-    expect(screen.queryByText("svc")).toBeNull();
     for (const name of ["افزایش موجودی", "خرید سرویس", "سرویس‌ها", "پشتیبانی"]) {
       expect(button(name), name).not.toBeNull();
     }
@@ -77,12 +66,11 @@ describe("home screen follows the Figma dashboard", () => {
     expect(button("خرید سرویس")).not.toBeNull();
   });
 
-  it("still warns about a service that ends soon and opens its renewal", async () => {
+  it("shows no service at all and reads none", () => {
     const api = mount(withHome());
-    await userEvent.setup().click(button("تمدید")!);
-    expect(await screen.findByText("ماهانه")).toBeTruthy();
-    expect(api.callsTo("GET", "/api/mini/service/7").length).toBeGreaterThan(0);
-    expect(api.callsTo("GET", "/api/mini/service/7/renewal-options").length).toBe(1);
+    expect(screen.queryByText(/رو به پایان|به پایان رسیده/)).toBeNull();
+    expect(button("تمدید")).toBeNull();
+    expect(api.calls.filter((c) => c.path.startsWith("/api/mini/service"))).toHaveLength(0);
   });
 });
 

@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 
 import { Icon } from "@/icons/Icon";
 
+import { RingLoader } from "./RingLoader";
+
 /**
  * Figma "button base": 48px tall, 16px corners. Tones map to the flows' buttons —
  * accent (primary), yellow (services), neutral (support / secondary), ink (Next / Submit).
@@ -71,7 +73,8 @@ export function ActionButton({
       className={`${height} !rounded-lg px-5 text-sm font-medium ${TONE_CLASS[tone]} ${className}`}
       aria-label={rest["aria-label"]}
     >
-      {icon ? <Icon name={icon} size={22} className="!size-[22px]" /> : null}
+      {/* While pending, the small loading ring takes the leading icon's place. */}
+      {isPending ? <RingLoader size={20} glow={false} /> : icon ? <Icon name={icon} size={22} className="!size-[22px]" /> : null}
       {children}
       {trailingIcon ? <Icon name={trailingIcon} size={22} className="!size-[22px]" /> : null}
     </Button>

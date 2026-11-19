@@ -6,7 +6,7 @@ import { IconTile } from "@/components/ui/IconTile";
 
 import { money } from "../../core/format";
 import { ActionButton } from "../../ui/ActionButton";
-import { LoadingRows } from "../../ui/ScreenState";
+import { LoadingState } from "../../ui/ScreenState";
 import { PayMethods, type PayMethodOption } from "../../ui/flow/PayMethods";
 import { api } from "../../core/api";
 import { useLoad, type Loaded } from "../services/useLoad";
@@ -100,7 +100,7 @@ export function PayPicker({
 }) {
   const { options, selected, setPicked, pick, enough, loading, failed } = picker;
   if (!pick) {
-    if (loading) return <LoadingRows rows={2} />;
+    if (loading) return <LoadingState />;
     return (
       <div role="note" className="inset-tile flex items-start gap-3 rounded-lg p-4">
         <IconTile icon="solar:wallet-bold" tone="gray" />
@@ -112,7 +112,7 @@ export function PayPicker({
   return (
     <>
       <PayMethods options={options} value={selected} onChange={setPicked} />
-      {loading ? <LoadingRows rows={1} /> : null}
+      {loading ? <LoadingState compact /> : null}
       {failed ? (
         <div role="note" className="flex items-center justify-between gap-3 text-xs text-muted">
           <span>روش‌های دیگر پرداخت بارگذاری نشد.</span>

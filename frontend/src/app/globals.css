@@ -56,6 +56,12 @@
   --glass-border: rgb(255 255 255 / 0.2);
   --glass-shadow: 0 24px 48px 0 rgb(33 38 43 / 0.1);
   --glass-inset: oklch(95% 0.0018 312.88);
+  /* Figma «Loading» ring (miniapp/ui/RingLoader.tsx). */
+  --ring-loader-track: oklch(98.5% 0.001 312.88);
+  --ring-loader-rim: rgb(255 255 255 / 0.9);
+  --ring-loader-from: oklch(88% 0.07 312.88);
+  --ring-loader-to: oklch(57.34% 0.2586 312.88);
+  --ring-loader-glow: oklch(57.34% 0.2586 312.88 / 0.16);
   --raised-shadow: 0 24px 48px -8px rgb(90 94 107 / 0.06), 0 2px 4px 0 rgb(90 94 107 / 0.12);
   --crystal-opacity: 1;
 }
@@ -96,6 +102,11 @@
   --glass-border: rgb(255 255 255 / 0.06);
   --glass-shadow: 0 24px 48px 0 rgb(0 0 0 / 0.32);
   --glass-inset: oklch(24% 0.0031 312.88);
+  --ring-loader-track: oklch(14% 0.003 312.88);
+  --ring-loader-rim: rgb(255 255 255 / 0.85);
+  --ring-loader-from: oklch(62% 0.2 312.88);
+  --ring-loader-to: oklch(45% 0.22 312.88);
+  --ring-loader-glow: oklch(57.34% 0.2586 312.88 / 0.22);
   --raised-shadow: 0 24px 48px -8px rgb(0 0 0 / 0.3), 0 2px 4px 0 rgb(0 0 0 / 0.3);
   --crystal-opacity: 0.85;
 }
@@ -297,6 +308,38 @@
 
 .segment--ink .segment__item[data-selected="true"] {
   color: var(--snow);
+}
+
+/* Theme switch (lib/themeTransition.ts): the new theme grows as a circle over the old one,
+   so the browser's default crossfade is turned off while that reveal runs. */
+:root.theme-switching::view-transition-old(root),
+:root.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The loading ring turns its arc; the glow breathes. Only transform and opacity animate. */
+.ring-loader__arc {
+  transform-origin: center;
+  transform-box: view-box;
+  animation: ring-loader-turn 1.1s linear infinite;
+}
+.ring-loader__glow {
+  background: radial-gradient(circle, var(--ring-loader-glow) 0%, transparent 62%);
+  animation: ring-loader-breathe 2.4s ease-in-out infinite alternate;
+}
+@keyframes ring-loader-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ring-loader-breathe {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

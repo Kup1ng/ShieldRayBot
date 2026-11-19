@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
 import { api, isUnknownOutcome } from "../../core/api";
@@ -222,7 +222,7 @@ export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisab
 
   return (
     <>
-      <SectionBadge icon="solar:wallet-money-bold" title="پرداخت" />
+      <ScreenTitle title="پرداخت" />
       {payment.card_number ? (
         <BankCard number={payment.card_number} holder={payment.holder} bank={payment.bank} amount={payment.amount} />
       ) : (

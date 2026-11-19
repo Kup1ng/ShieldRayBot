@@ -15,11 +15,12 @@ import { QueueRow } from "./HomeParts";
 import { hiddenCopy, inboxAlerts, type InboxAlert } from "./inboxAlerts";
 import type { InboxData } from "./types";
 import { LinkButton } from "./ui";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 function AlertRow({ alert, onDismiss }: { alert: InboxAlert; onDismiss: (alert: InboxAlert) => void }) {
   return (
     <Alert status={alert.status}>
-      <Alert.Indicator />
+      <AlertGlyph status={alert.status} />
       <Alert.Content>
         <Alert.Title>{alert.title}</Alert.Title>
         <Alert.Description>{alert.detail}</Alert.Description>

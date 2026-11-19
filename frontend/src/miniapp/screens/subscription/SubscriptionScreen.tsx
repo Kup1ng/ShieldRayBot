@@ -3,7 +3,7 @@
 import { Button, Chip } from "@heroui/react";
 
 import { IconTile } from "@/components/ui/IconTile";
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { api } from "../../core/api";
@@ -11,7 +11,7 @@ import { money, num } from "../../core/format";
 import { confirmAction, haptic } from "../../core/telegram";
 import { failureText, useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
-import { ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { openTopup } from "../account/topup";
 import { Block, HeroCard } from "../ops/parts";
 import { useLoad } from "../services/useLoad";
@@ -272,8 +272,8 @@ export function SubscriptionScreen() {
 
   return (
     <>
-      <SectionBadge icon="solar:shop-bold" title="اشتراک نمایندگی" />
-      {state.status === "loading" ? <LoadingRows rows={3} /> : null}
+      <ScreenTitle title="اشتراک نمایندگی" />
+      {state.status === "loading" ? <LoadingState /> : null}
       {state.status === "error" ? <ErrorState message={state.error} onRetry={() => reload()} /> : null}
       {state.status === "ready" ? <Overview overview={state.data} onBuy={(purchase) => void buy(purchase)} pending={busy(BUSY_KEY)} /> : null}
     </>

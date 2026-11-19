@@ -3,7 +3,7 @@
 import { Button, Label, TextArea, TextField, Tooltip } from "@heroui/react";
 import { useEffect, useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { api, isUnknownOutcome } from "../../core/api";
@@ -12,7 +12,7 @@ import { invalidateResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
 import type { Resource } from "../../types";
 import { ActionButton } from "../../ui/ActionButton";
-import { ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { TICKET_REPLY_UNKNOWN, TicketStatusChip, type TicketMessage, type TicketThread } from "./supportKit";
 
 const REPLY_MAX = 2000;
@@ -103,7 +103,7 @@ export function TicketScreen() {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <SectionBadge icon="solar:chat-round-dots-bold" tone="pink" title="تیکت" />
+        <ScreenTitle title="تیکت" />
         <Tooltip delay={600}>
           <Button isIconOnly size="sm" variant="ghost" aria-label="به‌روزرسانی گفتگو" onPress={reload}>
             <Icon name="solar:refresh-linear" size={22} />
@@ -113,7 +113,7 @@ export function TicketScreen() {
           </Tooltip.Content>
         </Tooltip>
       </div>
-      {ticket.status === "loading" ? <LoadingRows rows={3} /> : null}
+      {ticket.status === "loading" ? <LoadingState /> : null}
       {ticket.status === "error" ? <ErrorState message={ticket.error} onRetry={reload} /> : null}
       {ticket.status === "ready" ? (
         <>

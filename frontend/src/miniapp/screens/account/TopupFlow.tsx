@@ -4,11 +4,12 @@ import { Button, Input, Label, TextField } from "@heroui/react";
 import { useRef, useState } from "react";
 
 import { IconTile } from "@/components/ui/IconTile";
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { FALLBACK_ERROR, api, isUnknownOutcome } from "../../core/api";
-import { copyText, formatDate, money, num, parseAmount } from "../../core/format";
+import { formatDate, money, num, parseAmount } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
@@ -20,7 +21,7 @@ import { ProcessingView } from "../../ui/flow/ProcessingView";
 import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { SuccessTicket } from "../../ui/flow/SuccessTicket";
-import { EmptyState, ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
 import { RECEIPT_UNKNOWN_OUTCOME, prepareReceipt } from "./receipt";
 import { topupAmount } from "./topup";
 import type { TopupMethod, TopupOptions, TopupStart } from "./types";
@@ -110,7 +111,7 @@ function AmountStep({
 
   return (
     <form
-      className="flex flex-1 flex-col gap-6"
+      className="flex flex-1 flex-col justify-between gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         void pay();
@@ -173,9 +174,9 @@ function AmountStep({
 
 function CopyLine({ label, value }: { label: string; value: string }) {
   const { notify } = useMini();
-  const copy = async () => {
-    const ok = await copyText(value);
-    notify(ok ? "کپی شد" : "کپی انجام نشد", ok ? "ok" : "err");
+  const { copied, copy } = useCopyFeedback();
+  const onCopy = async () => {
+    if (!(await copy(value))) notify("کپی انجام نشد", "err");
   };
   return (
     <div className="flex flex-col gap-1.5">
@@ -184,8 +185,8 @@ function CopyLine({ label, value }: { label: string; value: string }) {
         <strong dir="ltr" className="min-w-0 flex-1 text-start text-sm break-all text-foreground">
           {value}
         </strong>
-        <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={20} />
+        <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void onCopy()}>
+          <CopyGlyph copied={copied} size={20} />
         </Button>
       </div>
     </div>
@@ -277,9 +278,9 @@ function PayStep({
   } else primary = { label: "داشبورد", onPress: () => go(homeView) };
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col justify-between gap-6">
       <div className="flex items-center justify-between gap-3">
-        <SectionBadge icon="solar:card-bold" title="پرداخت" />
+        <ScreenTitle title="پرداخت" />
         <span className="truncate text-xs text-muted">{label}</span>
       </div>
 
@@ -355,8 +356,8 @@ function PayStep({
 function UnknownOutcome() {
   const { go, homeView } = useMini();
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <SectionBadge icon="solar:card-bold" title="پرداخت" />
+    <div className="flex flex-1 flex-col justify-between gap-6">
+      <ScreenTitle title="پرداخت" />
       <div role="alert" className="inset-tile flex flex-col items-center gap-4 rounded-lg p-6 text-center">
         <IconTile icon="solar:info-circle-bold" tone="yellow" size="lg" />
         <p className="text-sm leading-6 text-foreground">{RECEIPT_UNKNOWN_OUTCOME}</p>
@@ -394,7 +395,7 @@ export function TopupFlow() {
     if (options.status === "error") {
       return <ErrorState message={options.error || "دریافت روش‌های افزایش موجودی ناموفق بود"} onRetry={() => invalidateResource("topup")} />;
     }
-    return <LoadingRows rows={3} />;
+    return <LoadingState />;
   }
   if (step.kind === "done") {
     return (
@@ -414,8 +415,8 @@ export function TopupFlow() {
   return (
     <>
       {/* The amount step stays mounted behind the payment step so «قبلی» finds what was typed. */}
-      <div hidden={step.kind !== "amount"} className="flex flex-1 flex-col gap-6">
-        <SectionBadge icon="solar:wallet-bold" title="افزایش موجودی" />
+      <div hidden={step.kind !== "amount"} className="flex flex-1 flex-col justify-between gap-6">
+        <ScreenTitle title="افزایش موجودی" />
         <AmountStep
           options={data}
           startedFor={(key) => (started.current?.key === key ? started.current.topup : null)}

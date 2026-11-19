@@ -84,7 +84,7 @@ export function CancellationSheet({ serviceId, onChanged }: { serviceId: number;
       <p className="text-xs leading-6 text-muted">
         مبلغ برگشتی را اپراتور تعیین می‌کند و پس از تأیید غیرفعال‌شدن سرویس به کیف پول برمی‌گردد. ثبت درخواست، سرویس را غیرفعال نمی‌کند.
       </p>
-      <SheetLoad state={state} rows={2} onRetry={() => reload()}>
+      <SheetLoad state={state} onRetry={() => reload()}>
         {(row) => (
           <>
             {row ? <StatusCard row={row} /> : null}

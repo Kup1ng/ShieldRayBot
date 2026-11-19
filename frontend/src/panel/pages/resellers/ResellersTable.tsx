@@ -8,6 +8,7 @@ import { UserNameLink } from "../../ui/UserNameLink";
 import { roleLabel, SETUP_LABELS, STATUS_LABELS, isPayg } from "./labels";
 import { RiskTagChip } from "../users/RiskTagChip";
 import type { ResellerRow } from "./types";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 export type RowHandlers = {
   onEdit: (row: ResellerRow) => void;
@@ -56,7 +57,7 @@ function Check({ label }: { label: string }) {
     <Checkbox aria-label={label} slot="selection" variant="secondary">
       <Checkbox.Content>
         <Checkbox.Control>
-          <Checkbox.Indicator />
+          <CheckboxMark />
         </Checkbox.Control>
       </Checkbox.Content>
     </Checkbox>

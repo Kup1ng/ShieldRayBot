@@ -11,6 +11,7 @@ import { cardEditHref, expireToneClass, money, roleLabel } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { UserCard, UserCardPage } from "./types";
 import { UserIdentity } from "./UserIdentity";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 /** What the card hands to the message form: who to write to, and the page the card was opened from. */
 export type MessageTarget = { id: number; name: string; returnPage?: UserCardPage };
@@ -131,7 +132,7 @@ export function UserCardModal({ userId, page, onClose, onMessage }: { userId: nu
     <Modal.Backdrop isOpen={userId !== null} onOpenChange={(open) => !open && onClose()} variant="blur">
       <Modal.Container size="md" placement="center">
         <Modal.Dialog className="!rounded-xl">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header className="!flex-row !items-center gap-3 pe-8">
             <IconTile icon="solar:user-id-bold" size="lg" />
             <Modal.Heading className="!text-base font-semibold">اطلاعات کاربر</Modal.Heading>

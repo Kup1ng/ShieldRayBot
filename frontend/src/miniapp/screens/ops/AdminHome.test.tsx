@@ -16,7 +16,7 @@ const adminMe = () =>
       { id: "ops", label: "میانبرها" },
     ],
     brand: { name: "Nova" },
-    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0, attention: [], recent: [] } },
+    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0 } },
   });
 
 const ops = (canReview: boolean) => ({

@@ -11,13 +11,14 @@ import { EmptyBlock, Loadable } from "../../ui/States";
 import { GlassSection } from "../../ui/Page";
 import { faId } from "./format";
 import type { AutomationItem, AutomationPayload } from "./types";
+import { AlertGlyph, CheckboxMark } from "@/components/ui/Glyphs";
 
 function Check({ checked, onChange, children, required }: { checked: boolean; onChange: (value: boolean) => void; children: string; required?: boolean }) {
   return (
     <Checkbox isSelected={checked} onChange={onChange} isRequired={required}>
       <Checkbox.Content>
         <Checkbox.Control>
-          <Checkbox.Indicator />
+          <CheckboxMark />
         </Checkbox.Control>
         {children}
       </Checkbox.Content>
@@ -120,7 +121,7 @@ export function AutomationTab({ onGoDelivery }: { onGoDelivery: () => void }) {
           <div className="flex flex-col gap-3">
             {data.missing_bots.length ? (
               <Alert status="warning">
-                <Alert.Indicator />
+                <AlertGlyph status="warning" />
                 <Alert.Content>
                   <Alert.Description>
                     این فروشگاه‌ها خرید خودکار فعال دارند ولی ربات ندارند، پس اجرا و اعلان آن‌ها انجام نمی‌شود:{" "}

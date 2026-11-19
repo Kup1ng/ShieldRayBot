@@ -11,7 +11,7 @@ import { GlassSection } from "../../ui/Page";
 import { Notice } from "../../ui/States";
 import { SaveBar } from "../../settings-ui/GroupSections";
 import { ProfilePreviewCard, PREVIEW_LAYOUT } from "../../settings-ui/TelegramPreview";
-import { useFilePreview } from "../../settings-ui/useFilePreview";
+import { useFilePreview } from "@/lib/useFilePreview";
 import type { TabProps } from "./GenericTab";
 import type { AppearanceExtra } from "./types";
 

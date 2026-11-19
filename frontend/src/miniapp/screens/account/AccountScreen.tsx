@@ -3,7 +3,7 @@
 import { Button, Chip } from "@heroui/react";
 
 import { IconTile } from "@/components/ui/IconTile";
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { formatDateTime, money, num } from "../../core/format";
@@ -12,6 +12,7 @@ import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, Settled } from "../../ui/ScreenState";
 import { badgeText } from "../../ui/countBadge";
+import { useSupportAction } from "../support/useSupportAction";
 import { openGiftCode } from "./gift";
 import { openReceipt } from "./receipt";
 import { TopupFlow } from "./TopupFlow";
@@ -145,7 +146,7 @@ function ActivityList() {
       <h2 id="account-activity" className="text-base font-semibold text-foreground">
         تراکنش‌ها
       </h2>
-      <Settled resource={activity} rows={3} onRetry={() => invalidateResource("activity")}>
+      <Settled resource={activity} onRetry={() => invalidateResource("activity")}>
         {(data) => {
           const items = data.items ?? [];
           if (!items.length) return <EmptyState icon="solar:bill-list-linear" title="هنوز تراکنشی ندارید." />;
@@ -174,10 +175,11 @@ type AccountLink = { key: string; icon: string; tone: "blue" | "pink" | "green";
 /** Support, the club (each with its unread count) and the home-screen shortcut: the account's shortcuts. */
 function AccountLinks() {
   const { can, go, customer } = useMini();
+  const openSupport = useSupportAction();
   const shortcut = useHomeScreenShortcut();
   const badges = customer?.badges ?? {};
   const links = [
-    can("support") ? { key: "support", icon: "solar:headphones-round-linear", tone: "blue" as const, label: "پشتیبانی و تیکت‌ها", badge: badgeText(badges.support), onPress: () => go("support") } : null,
+    can("support") ? { key: "support", icon: "solar:headphones-round-linear", tone: "blue" as const, label: customer?.support_mode === "link" ? "پشتیبانی" : "پشتیبانی و تیکت‌ها", badge: badgeText(badges.support), onPress: openSupport } : null,
     can("club") ? { key: "club", icon: "solar:gift-bold", tone: "pink" as const, label: "امتیاز، جوایز و دعوت دوستان", badge: badgeText(badges.club), onPress: () => go("club") } : null,
     shortcut.available ? { key: "home-screen", icon: "solar:smartphone-2-linear", tone: "green" as const, label: "افزودن به صفحهٔ اصلی", badge: "", onPress: shortcut.add } : null,
   ].filter((item): item is AccountLink => Boolean(item));
@@ -213,7 +215,7 @@ export function AccountScreen() {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <SectionBadge icon="solar:wallet-bold" tone="green" title="حساب و کیف پول" />
+        <ScreenTitle title="حساب و کیف پول" />
         {me.user?.name ? <span className="truncate text-sm text-muted">{me.user.name}</span> : null}
       </div>
       <WalletCard />

@@ -2,11 +2,13 @@
 
 import { Chip, Radio, RadioGroup } from "@heroui/react";
 
+import { Icon } from "@/icons/Icon";
+
 import { money } from "../../core/format";
 import { haptic } from "../../core/telegram";
 import { StepFooter } from "../../ui/flow/StepFooter";
-import { priceView } from "./catalogPrice";
-import { PriceText } from "./PriceText";
+import { hasOffer, priceView } from "./catalogPrice";
+import { PriceArrow, PriceText } from "./PriceText";
 import { Description, InkSegment, InsetBlock } from "./parts";
 import { durationKey, durationOptions, planMetaText, paidPlans, trialPlan, volumeOptions, type PlanKind } from "./planGroups";
 import type { Plan } from "./types";
@@ -97,11 +99,9 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
                     <Radio.Control className="mt-0.5 shrink-0">
                       <Radio.Indicator />
                     </Radio.Control>
-                    <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-center gap-1.5">
                       <span className="text-sm text-foreground">{label}</span>
-                      {option.original_price != null && Number(option.original_price) > Number(option.price) ? (
-                        <span className="text-[11px] font-medium text-success">تخفیف‌دار</span>
-                      ) : null}
+                      {hasOffer(option) ? <Icon name="solar:sale-bold" size={18} label="تخفیف‌دار" className="shrink-0 text-success" /> : null}
                     </span>
                   </Radio.Content>
                 </Radio>
@@ -116,7 +116,6 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
         </>
       )}
 
-      {offer?.deadline ? <p className="text-center text-xs text-muted">تخفیف تا {offer.deadline}</p> : null}
       <StepFooter
         price={
           plan ? (
@@ -128,7 +127,7 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
                     <span className="sr-only">قیمت پیشین: </span>
                     <bdi>{money(offer.previous)}</bdi>
                   </s>
-                  <span aria-hidden>←</span>
+                  <PriceArrow />
                 </>
               ) : null}
               <b className="num font-semibold">

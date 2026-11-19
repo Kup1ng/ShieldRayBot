@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Input, Label, TextField, toast } from "@heroui/react";
+import { Input, Label, TextField, toast } from "@heroui/react";
 
-import { Icon } from "@/icons/Icon";
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
 
 import { GlassSection } from "../../ui/Page";
 import { Notice } from "../../ui/States";
@@ -17,14 +17,7 @@ const LINKS: Array<[string, string]> = [
   ["gift", "کد هدیه"],
 ];
 
-async function copyLink(link: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(link);
-    toast.success("لینک کپی شد.");
-  } catch {
-    toast.danger("کپی انجام نشد؛ لینک را دستی انتخاب کنید.");
-  }
-}
+const copyFailed = () => toast.danger("کپی انجام نشد؛ لینک را دستی انتخاب کنید.");
 
 /** Deep links into the bot (renew, wallet, support, …) to hand to a customer. Read-only. */
 export function LinksTab({ data }: TabProps<LinksExtra>) {
@@ -45,10 +38,9 @@ export function LinksTab({ data }: TabProps<LinksExtra>) {
                 <Input dir="ltr" className="text-start" />
               </TextField>
               {link ? (
-                <Button variant="outline" className="!h-10" aria-label={`کپی لینک ${label}`} onPress={() => void copyLink(link)}>
-                  <Icon name="solar:copy-linear" size={18} />
+                <CopyTextButton value={link} ariaLabel={`کپی لینک ${label}`} size="md" iconSize={18} className="!h-10" onFail={copyFailed}>
                   کپی
-                </Button>
+                </CopyTextButton>
               ) : null}
             </div>
           );

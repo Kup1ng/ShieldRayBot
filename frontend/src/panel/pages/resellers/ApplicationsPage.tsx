@@ -14,6 +14,7 @@ import { EmptyBlock, Loadable } from "../../ui/States";
 import { UserNameLink } from "../../ui/UserNameLink";
 import { applicationStatus, RESELLER_TABS } from "./labels";
 import type { ApplicationRow, Applications } from "./types";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const LIST_PATH = "/api/panel/resellers/applications";
 const BULK_URL = "/resellers/applications/bulk-action";
@@ -85,7 +86,7 @@ function ApplicationsTable({ rows, refresh }: { rows: ApplicationRow[]; refresh:
                 <Checkbox aria-label="انتخاب همهٔ درخواست‌ها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -108,7 +109,7 @@ function ApplicationsTable({ rows, refresh }: { rows: ApplicationRow[]; refresh:
                       <Checkbox aria-label={`انتخاب درخواست ${fa(row.id)}`} slot="selection" variant="secondary">
                         <Checkbox.Content>
                           <Checkbox.Control>
-                            <Checkbox.Indicator />
+                            <CheckboxMark />
                           </Checkbox.Control>
                         </Checkbox.Content>
                       </Checkbox>

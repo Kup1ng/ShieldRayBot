@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { api } from "../../core/api";
 import { faDigits, formatDateTime, money, num, safeUrl } from "../../core/format";
@@ -170,8 +170,8 @@ export function ClubScreen() {
   const resource = useResource<{ club: Club }>("club");
   return (
     <>
-      <SectionBadge icon="solar:gift-bold" tone="pink" title="دعوت و جوایز" />
-      <Settled resource={resource} rows={4} onRetry={() => invalidateResource("club")}>
+      <ScreenTitle title="دعوت و جوایز" />
+      <Settled resource={resource} onRetry={() => invalidateResource("club")}>
         {(data) => <ClubBody club={data.club} />}
       </Settled>
     </>

@@ -2,7 +2,7 @@
 
 import { Chip } from "@heroui/react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { money, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
@@ -54,7 +54,7 @@ export function OpsScreen() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionBadge icon={reseller ? "solar:shop-bold" : "solar:widget-bold"} title={reseller ? "فروشگاه من" : "میانبرها"} />
+        <ScreenTitle title={reseller ? "فروشگاه من" : "میانبرها"} />
         {reseller && botName ? (
           <Chip size="sm" variant="soft" color="accent">
             <Chip.Label>
@@ -63,7 +63,7 @@ export function OpsScreen() {
           </Chip>
         ) : null}
       </div>
-      <Settled resource={ops} rows={4} onRetry={() => invalidateResource("ops")}>
+      <Settled resource={ops} onRetry={() => invalidateResource("ops")}>
         {(data) =>
           reseller ? (
             <ResellerOps ops={data} />

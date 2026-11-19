@@ -16,6 +16,7 @@ import type { BotTicketRow, PanelTicketRow, TicketsOverview } from "../types";
 import { BotTicketDialog, NewTicketDialog, PanelTicketDialog } from "./TicketDialogs";
 import { SupportsDialog } from "./SupportsDialog";
 import { useSelection } from "./useSelection";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const PANEL_BULK = "/tickets/panel/bulk-action";
 const BOT_BULK = "/tickets/bot/bulk-action";
@@ -31,7 +32,7 @@ function SelectBox({ label }: { label: string }) {
     <Checkbox aria-label={label} slot="selection" variant="secondary">
       <Checkbox.Content>
         <Checkbox.Control>
-          <Checkbox.Indicator />
+          <CheckboxMark />
         </Checkbox.Control>
       </Checkbox.Content>
     </Checkbox>

@@ -1,10 +1,17 @@
 "use client";
 
+import { Icon } from "@/icons/Icon";
+
 import { money } from "../../core/format";
 import { priceView, type PriceQuote } from "./catalogPrice";
 
-/** «قبلی ← فعلی» with the offer deadline, or just the price (port of catalog_price.js). */
-export function PriceText({ quote, className = "", deadlineClassName = "text-muted" }: { quote: PriceQuote; className?: string; deadlineClassName?: string }) {
+/** From the earlier price to the current one, read right to left. */
+export function PriceArrow() {
+  return <Icon name="solar:arrow-left-linear" size={12} className="shrink-0 self-center opacity-70" />;
+}
+
+/** «قبلی ← فعلی» while an offer runs, or just the price (port of catalog_price.js). */
+export function PriceText({ quote, className = "" }: { quote: PriceQuote; className?: string }) {
   const view = priceView(quote);
   return (
     <span className={`inline-flex flex-col ${className}`}>
@@ -15,14 +22,13 @@ export function PriceText({ quote, className = "", deadlineClassName = "text-mut
               <span className="sr-only">قیمت پیشین: </span>
               <bdi>{money(view.previous)}</bdi>
             </s>
-            <span aria-hidden>←</span>
+            <PriceArrow />
           </>
         ) : null}
         <b className="num font-semibold">
           <bdi>{money(view.price)}</bdi>
         </b>
       </span>
-      {view.deadline ? <span className={`text-xs ${deadlineClassName}`}>تخفیف تا {view.deadline}</span> : null}
     </span>
   );
 }

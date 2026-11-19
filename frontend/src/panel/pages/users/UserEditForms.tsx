@@ -11,6 +11,7 @@ import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { RiskTagPicker } from "./RiskTagChip";
 import type { UserEdit } from "./types";
 import { WalletAdjustForm } from "./WalletAdjustForm";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 type SectionProps = { edit: UserEdit; reload: () => void };
 
@@ -33,14 +34,14 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
       <Label>{label}</Label>
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
           {options.map((option) => (
             <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
               {option.label}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>
@@ -323,14 +324,14 @@ export function AssignPlanSection({ edit, reload }: SectionProps) {
             <Label>پلن</Label>
             <Select.Trigger>
               <Select.Value />
-              <Select.Indicator />
+              <SelectChevron />
             </Select.Trigger>
             <Select.Popover>
               <ListBox>
                 {edit.plans.map((item) => (
                   <ListBox.Item key={item.id} id={String(item.id)} textValue={item.label}>
                     {item.label}
-                    <ListBox.ItemIndicator />
+                    <OptionCheck />
                   </ListBox.Item>
                 ))}
               </ListBox>

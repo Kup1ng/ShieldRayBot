@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "@/icons/Icon";
 
 import { fa, type ChipColor } from "../core/format";
+import { SearchClear, SearchGlyph } from "@/components/ui/Glyphs";
 
 /** Paging block the list endpoints return. */
 export type Pager = {
@@ -58,9 +59,9 @@ export function SearchBar({ value, placeholder, onSearch }: { value: string; pla
     >
       <SearchField name="q" value={draft} onChange={setDraft} className="min-w-0 flex-1 sm:max-w-sm" aria-label="جستجو">
         <SearchField.Group>
-          <SearchField.SearchIcon />
+          <SearchGlyph />
           <SearchField.Input placeholder={placeholder} autoComplete="off" />
-          <SearchField.ClearButton />
+          <SearchClear />
         </SearchField.Group>
       </SearchField>
       <Button type="submit" variant="outline" className="!h-10">
@@ -87,14 +88,18 @@ export function PagerBar({ pager, noun, onPage }: { pager: Pager; noun: string; 
         <Pagination.Content>
           <Pagination.Item>
             <Pagination.Previous isDisabled={!pager.has_prev} onPress={() => pager.prev_page && onPage(pager.prev_page)}>
-              <Pagination.PreviousIcon />
+              <Pagination.PreviousIcon>
+                <Icon name="solar:alt-arrow-left-linear" size={16} />
+              </Pagination.PreviousIcon>
               <span>قبلی</span>
             </Pagination.Previous>
           </Pagination.Item>
           <Pagination.Item>
             <Pagination.Next isDisabled={!pager.has_next} onPress={() => pager.next_page && onPage(pager.next_page)}>
               <span>بعدی</span>
-              <Pagination.NextIcon />
+              <Pagination.NextIcon>
+                <Icon name="solar:alt-arrow-right-linear" size={16} />
+              </Pagination.NextIcon>
             </Pagination.Next>
           </Pagination.Item>
         </Pagination.Content>

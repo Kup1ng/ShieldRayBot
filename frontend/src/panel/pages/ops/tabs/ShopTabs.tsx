@@ -14,6 +14,7 @@ import { GlassSection } from "../../../ui/Page";
 import { Notice } from "../../../ui/States";
 import { MenuOrderEditor, type MenuLists } from "../../../settings-ui/MenuOrderEditor";
 import { MainAppGuideCard } from "../../../settings-ui/MainAppGuideCard";
+import { MiniappSupportSection } from "../../../settings-ui/MiniappSupportSection";
 import { menuLabelsPreview } from "../../../settings-ui/previewLogic";
 import { ChatPreviewCard, PREVIEW_LAYOUT } from "../../../settings-ui/TelegramPreview";
 import type { ColorsExtra, MenuExtra, MiniappExtra, StyleOption } from "../types";
@@ -110,6 +111,7 @@ export function MiniappTab({ data, reload }: TabProps) {
           <SubmitButton pending={brandState.pending}>ذخیرهٔ تنظیمات مینی‌اپ</SubmitButton>
         </div>
       </form>
+      <MiniappSupportSection path="/shop-settings/miniapp-support" choice={extra} reload={reload} />
     </div>
   );
 }

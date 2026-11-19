@@ -6,6 +6,7 @@ import { Button, Checkbox, Description, Input, Label, ListBox, Modal, Select, Sw
 import type { ReactNode } from "react";
 
 import { digitsOnly, fa } from "../core/format";
+import { CheckboxMark, ModalClose, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 export type Option = { id: string; label: string };
 
@@ -107,7 +108,7 @@ export function SelectInput({
       <Label>{label}</Label>
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       {help ? <Description>{help}</Description> : null}
       <Select.Popover>
@@ -115,7 +116,7 @@ export function SelectInput({
           {options.map((option) => (
             <ListBox.Item key={option.id || NONE} id={option.id || NONE} textValue={option.label}>
               {option.label}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>
@@ -143,7 +144,7 @@ export function CheckInput({ label, checked, onChange, disabled }: { label: Reac
     <Checkbox isSelected={checked} onChange={onChange} isDisabled={disabled}>
       <Checkbox.Content>
         <Checkbox.Control>
-          <Checkbox.Indicator />
+          <CheckboxMark />
         </Checkbox.Control>
         <Label>{label}</Label>
       </Checkbox.Content>
@@ -225,7 +226,7 @@ export function FormModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange} variant="blur">
       <Modal.Container size={size} scroll="inside">
         <Modal.Dialog className="!rounded-xl">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header className="flex flex-col gap-1">
             <Modal.Heading>{title}</Modal.Heading>
             {description ? <p className="text-sm text-muted">{description}</p> : null}

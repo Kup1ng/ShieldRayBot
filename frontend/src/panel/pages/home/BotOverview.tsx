@@ -19,6 +19,7 @@ import { describeChange } from "./format";
 import { SalesChart } from "./SalesChart";
 import type { HostGauges, Overview, OverviewRow, PaymentRow, TileState } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 const POLL_MS = 5000;
 const MAX_BACKOFF_MS = 60000;
@@ -360,7 +361,7 @@ function OverviewContent() {
           <OverviewSkeleton />
         ) : data.bot_setup_needed ? (
           <Alert status="danger">
-            <Alert.Indicator />
+            <AlertGlyph status="danger" />
             <Alert.Content>
               <Alert.Title>ربات تلگرام شما هنوز تنظیم نشده</Alert.Title>
               <Alert.Description>برای راه‌اندازی فروشگاه، توکن ربات اختصاصی را در تنظیمات ثبت کنید.</Alert.Description>
@@ -369,7 +370,7 @@ function OverviewContent() {
           </Alert>
         ) : !data.viewer.has_shop ? (
           <Alert status="warning">
-            <Alert.Indicator />
+            <AlertGlyph status="warning" />
             <Alert.Content>
               <Alert.Title>فروشگاهی برای این حساب پیدا نشد</Alert.Title>
               <Alert.Description>نمای کلی ربات فقط برای مدیر اصلی و فروشگاه‌ها نمایش داده می‌شود.</Alert.Description>

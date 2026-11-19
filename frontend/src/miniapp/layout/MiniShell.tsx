@@ -1,12 +1,13 @@
 "use client";
 
-import { Separator, Sheet, Spinner } from "@heroui/react";
+import { Separator, Sheet } from "@heroui/react";
 import { useCallback, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CrystalBackdrop } from "@/components/shell/CrystalBackdrop";
 import { GlassBar } from "@/components/shell/Glass";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { CloseGlyph } from "@/components/ui/Glyphs";
 import { Icon } from "@/icons/Icon";
 
 import { safeLogoPath } from "../core/format";
@@ -15,6 +16,7 @@ import { SheetCloseProvider, refreshEverything, useMini } from "../state/store";
 import { ARM_PX, usePullToRefresh } from "../state/usePullToRefresh";
 import { ActionButton } from "../ui/ActionButton";
 import { ConfirmHost } from "../ui/ConfirmHost";
+import { RingLoader } from "../ui/RingLoader";
 
 /** Width of the Mini App column; Telegram Desktop and tablets get the phone layout centred. */
 export const MINI_MAX_W = "max-w-[480px]";
@@ -28,7 +30,7 @@ function PullIndicator({ offset, armed, loading }: { offset: number; armed: bool
       style={{ transform: `translateY(${offset - 40}px)`, opacity: Math.min(1, offset / ARM_PX) }}
     >
       <span className={`glass inline-flex size-10 items-center justify-center rounded-full ${armed ? "text-accent" : "text-muted"}`}>
-        {loading ? <Spinner size="sm" /> : <Icon name="solar:refresh-linear" size={20} />}
+        {loading ? <RingLoader size={22} glow={false} /> : <Icon name="solar:refresh-linear" size={20} />}
       </span>
     </div>
   );
@@ -44,7 +46,9 @@ function SheetHost() {
         <Sheet.Content className={`mx-auto max-h-[92dvh] w-full ${MINI_MAX_W}`}>
           <Sheet.Dialog className="!rounded-t-xl">
             <Sheet.Handle />
-            <Sheet.CloseTrigger aria-label="بستن" />
+            <Sheet.CloseTrigger aria-label="بستن">
+              <CloseGlyph />
+            </Sheet.CloseTrigger>
             {sheet ? (
               <>
                 <Sheet.Header>
@@ -101,7 +105,9 @@ export function MiniShell({ children }: { children: ReactNode }) {
             </>
           }
         />
-        <main className="glass flex flex-1 flex-col gap-6 rounded-xl p-6" aria-live="polite">
+        {/* Figma auto layout: a page's blocks spread over the card's full height with at least 24px
+            between them, so a flow's «قبلی/بعدی» row always sits at the bottom of the screen. */}
+        <main className="glass flex flex-1 flex-col justify-between gap-6 rounded-xl p-6" aria-live="polite">
           {children}
         </main>
       </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { FALLBACK_ERROR, api, isUnknownOutcome } from "../../core/api";
 import { formatDate, money } from "../../core/format";
@@ -325,7 +325,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
 }
 
 function ShopBadge() {
-  return <SectionBadge icon="solar:cart-large-2-bold" title="خرید سرویس" />;
+  return <ScreenTitle title="خرید سرویس" />;
 }
 
 export function ShopScreen() {
@@ -343,7 +343,7 @@ export function ShopScreen() {
     <>
       <ShopBadge />
       {allowed ? (
-        <Settled resource={shown} rows={4} onRetry={() => invalidateResource("plans")}>
+        <Settled resource={shown} onRetry={() => invalidateResource("plans")}>
           {(data) => <ShopFlow data={data} />}
         </Settled>
       ) : (

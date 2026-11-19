@@ -5,6 +5,7 @@ import { Toast, ToastContent, ToastDescription, ToastTitle, type ToastContentVal
 import { Icon } from "@/icons/Icon";
 
 import { TONE_TILE, TONE_TITLE, type FeedbackTone } from "./tones";
+import { CloseGlyph } from "@/components/ui/Glyphs";
 
 const VARIANT_TONE: Record<NonNullable<ToastContentValue["variant"]>, FeedbackTone> = {
   default: "info",
@@ -52,7 +53,9 @@ export function AppToastProvider({ placement = "top" }: { placement?: "top" | "b
                 {content.description ? <ToastDescription className="!text-xs !leading-5 text-muted">{content.description}</ToastDescription> : null}
               </ToastContent>
             </div>
-            <Toast.CloseButton aria-label="بستن" className="absolute end-3 top-1/2 -translate-y-1/2 !border-none !bg-transparent opacity-100" />
+            <Toast.CloseButton aria-label="بستن" className="absolute end-3 top-1/2 -translate-y-1/2 !border-none !bg-transparent opacity-100">
+              <CloseGlyph />
+            </Toast.CloseButton>
           </Toast>
         );
       }}

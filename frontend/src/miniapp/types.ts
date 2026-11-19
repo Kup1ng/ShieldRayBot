@@ -25,24 +25,8 @@ export type Brand = {
   [key: string]: unknown;
 };
 
-/** One service row on home and in the list ("glance" rows). */
-export type ServiceGlance = {
-  id: number;
-  name?: string;
-  title?: string;
-  status?: string;
-  status_label?: string;
-  expires_at?: string | null;
-  days_left?: number | null;
-  usage_label?: string;
-  usage_percent?: number | null;
-  [key: string]: unknown;
-};
-
 export type HomeSummary = {
   service_count: number;
-  attention: ServiceGlance[];
-  recent: ServiceGlance[];
 };
 
 export type CustomerSummary = {
@@ -58,6 +42,9 @@ export type CustomerSummary = {
   points?: number;
   /** Extras of the purchase flow: a required service name, and free checkout for shop staff. */
   checkout?: { service_name_required?: boolean; staff_free?: boolean };
+  /** What «پشتیبانی» does: the ticket screen, or (link mode) a chat with the shop's support account. */
+  support_mode?: "ticket" | "link";
+  support_url?: string;
   [key: string]: unknown;
 };
 

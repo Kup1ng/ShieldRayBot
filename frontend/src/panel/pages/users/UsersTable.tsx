@@ -8,13 +8,14 @@ import { Icon } from "@/icons/Icon";
 import { expireToneClass, money, roleLabel, selectedIds, sortRows, type SortColumn } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { ServiceSummary, UserRow, UsersList } from "./types";
+import { CheckboxMark, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 export type RowAction = "message" | "renew" | "edit" | "block" | "delete";
 
 const SELECT_BOX = (
   <Checkbox.Content>
     <Checkbox.Control>
-      <Checkbox.Indicator />
+      <CheckboxMark />
     </Checkbox.Control>
   </Checkbox.Content>
 );
@@ -39,7 +40,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
     <Select aria-label="سرویس‌های کاربر" value={String(active.id)} onChange={(key) => key !== null && onPick(Number(key))} variant="secondary" className="min-w-44">
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
@@ -47,7 +48,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
             <ListBox.Item key={service.id} id={String(service.id)} textValue={service.label}>
               {service.label}
               {service.has_alert ? " ●" : ""}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>

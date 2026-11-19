@@ -15,6 +15,7 @@ import { faId, orderStatusColor, orderStatusLabel, payMethodLabel, stamp } from 
 import { useRowSelection } from "./selection";
 import type { BulkOp, OrderAction, OrderRow, OrdersPayload } from "./types";
 import { UserCell } from "./ui";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const BULK_ORDER: BulkOp[] = ["approve", "reject", "cancel"];
 const BULK: Record<string, BulkSpec> = {
@@ -106,7 +107,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                 <Checkbox aria-label="انتخاب همهٔ سفارش‌ها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -129,7 +130,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                     <Checkbox aria-label={`انتخاب سفارش ${faId(row.id)}`} slot="selection" variant="secondary">
                       <Checkbox.Content>
                         <Checkbox.Control>
-                          <Checkbox.Indicator />
+                          <CheckboxMark />
                         </Checkbox.Control>
                       </Checkbox.Content>
                     </Checkbox>
