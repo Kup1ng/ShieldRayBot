@@ -32,11 +32,16 @@ class HomeBadges:
         return asdict(self)
 
 
-async def home_badges(session: AsyncSession, user: BotUser, *, shop_id: int | None) -> HomeBadges:
-    """Badge counts; a failed count shows no badge rather than failing the launch."""
+async def home_badges(
+    session: AsyncSession, user: BotUser, *, shop_id: int | None, takes_tickets: bool = True
+) -> HomeBadges:
+    """Badge counts; a failed count shows no badge rather than failing the launch.
+
+    A desk in link mode has no ticket screen to open, so it shows no support badge.
+    """
     try:
         return HomeBadges(
-            support=await count_answered_tickets(session, int(user.id), shop_id=shop_id),
+            support=await count_answered_tickets(session, int(user.id), shop_id=shop_id) if takes_tickets else 0,
             club=await count_affordable_rewards(session, user, shop_id=shop_id),
         )
     except SQLAlchemyError:

@@ -177,7 +177,7 @@ class MiniappCustomerSummaryPointsTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             user = await session.get(BotUser, 1)
             with (
-                patch("app.api.miniapp_pages.customer_home_summary", AsyncMock(return_value=SimpleNamespace(payload=lambda: {"service_count": 0, "attention": [], "recent": []}))),
+                patch("app.api.miniapp_pages.customer_home_summary", AsyncMock(return_value=SimpleNamespace(payload=lambda: {"service_count": 0}))),
                 patch("app.api.miniapp_pages.home_badges", AsyncMock(return_value=SimpleNamespace(payload=lambda: {}))),
                 patch("app.api.miniapp_pages.checkout_options", AsyncMock(return_value={})),
                 patch("app.api.miniapp_pages.get_wallet_balance", AsyncMock(return_value=10_000)),

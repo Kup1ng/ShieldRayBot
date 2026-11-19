@@ -223,35 +223,20 @@ class OpsFeedTests(MiniAppFeedTestCase):
 
 
 class HomeSummaryTests(MiniAppFeedTestCase):
-    async def test_attention_lists_ending_services_soonest_first(self) -> None:
-        synced = {"quota_synced_at": NOW}
+    async def test_counts_only_this_customers_services_in_this_shop(self) -> None:
         await self.add_services(
-            svc(1, quota_expire_at=NOW + timedelta(days=2), **synced),
-            svc(2, quota_expire_at=NOW + timedelta(hours=5), **synced),
-            svc(3, quota_expire_at=NOW + timedelta(days=20), **synced),
-            svc(4, quota_status="limited", quota_expire_at=NOW + timedelta(days=20), **synced),
-            svc(5, quota_expire_at=NOW + timedelta(days=1), is_cancelled=True, **synced),
-            svc(6, quota_expire_at=NOW + timedelta(days=1)),
-            svc(7, owner=2, quota_expire_at=NOW + timedelta(days=1), **synced),
-            svc(8, shop_id=3, quota_expire_at=NOW + timedelta(days=1), **synced),
+            svc(1),
+            svc(2, is_cancelled=True),
+            svc(3, owner=2),
+            svc(4, shop_id=3),
         )
-        summary = await customer_home_summary(self.session, 1, now=NOW)
-        self.assertEqual(summary.service_count, 6)
-        self.assertEqual([g.id for g in summary.attention], [2, 1, 4])
-        self.assertEqual(summary.attention[0].days_left, 1)
-        self.assertEqual([g.id for g in summary.recent], [6, 5, 4])
-
-    async def test_unsynced_and_on_hold_services_are_never_unlimited(self) -> None:
-        await self.add_services(svc(1), svc(2, quota_status="on_hold"))
-        rows = {g.id: g for g in (await customer_home_summary(self.session, 1, now=NOW)).recent}
-        self.assertEqual(rows[1].remaining_label, "—")
-        self.assertEqual(rows[2].remaining_label, "پس از اتصال")
-        self.assertEqual(rows[1].status_fa, "نامشخص")
+        summary = await customer_home_summary(self.session, 1)
+        self.assertEqual(summary.payload(), {"service_count": 2})
+        self.assertEqual((await customer_home_summary(self.session, 1, shop_id=3)).service_count, 1)
 
     async def test_customer_without_services(self) -> None:
-        summary = await customer_home_summary(self.session, 1, now=NOW)
-        self.assertEqual(summary.payload(), {"service_count": 0, "attention": [], "recent": []})
-
+        summary = await customer_home_summary(self.session, 1)
+        self.assertEqual(summary.payload(), {"service_count": 0})
 
 
 class ServiceTimesTests(unittest.TestCase):

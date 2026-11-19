@@ -26,6 +26,7 @@ from app.services.customer_support import (
 )
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
+from app.services.miniapp_support_link import TICKETS_OFF, takes_tickets
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,8 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
     async def mini_support_open(request: Request, session: AsyncSession = Depends(get_db)):
         user = await load_mini_user(session, request)
         _require_commerce(user)
+        if not takes_tickets(await _scope_ui(session, request)):
+            raise HTTPException(403, TICKETS_OFF)
         actor = SupportActor.of(user, shop_id=mini_scope(request).shop_id)
         body = await _json_object(request)
         try:

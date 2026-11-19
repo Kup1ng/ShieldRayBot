@@ -65,6 +65,8 @@ from app.services.miniapp_branding import platform_brand, shop_brand
 from app.services.miniapp_badges import home_badges
 from app.services.miniapp_home import customer_home_summary
 from app.services.miniapp_main_app import platform_bot_username
+from app.services.miniapp_service_plan import purchased_plan
+from app.services.miniapp_support_link import support_payload, takes_tickets
 from app.services.miniapp_shop import (
     KEY_PATTERN,
     PLATFORM_SCOPE,
@@ -405,8 +407,9 @@ async def _customer_summary(session: AsyncSession, user: BotUser, *, scope: Mini
         "qr_enabled": on(ui.get("qr_enabled", "1")),
         "commerce_allowed": True,
         "home": home,
-        "badges": (await home_badges(session, user, shop_id=scope.shop_id)).payload(),
+        "badges": (await home_badges(session, user, shop_id=scope.shop_id, takes_tickets=takes_tickets(ui))).payload(),
         "checkout": await checkout_options(session, user, scope),
+        **support_payload(ui),
     }
     shop_id = scope.shop_id
     if on(ui.get("loyalty_enabled")):
@@ -455,7 +458,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
 
 
 def _empty_home() -> dict:
-    return {"service_count": 0, "attention": [], "recent": []}
+    return {"service_count": 0}
 
 
 def _mini_panel_base() -> str:
@@ -673,6 +676,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         row = _serialize_service(svc, info)
         row["addons_allowed"] = _addons_allowed(user, svc)
         row["auto_renew"] = await renew_switch_state(session, svc.id)
+        plan = await purchased_plan(session, svc.plan_id)
+        row["plan"] = plan.payload() if plan else None
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")
