@@ -1,5 +1,5 @@
-{# «مالی» tab strip, shared by the finance page and the owner's PAYG report. #}
-{% macro finance_tabs(finance_tab, can_orders=false, can_payments=false, cancel_alert=false, staff=none) -%}
+{# «مالی» tab strip of the finance page. #}
+{% macro finance_tabs(finance_tab, can_orders=false, can_payments=false, cancel_alert=false) -%}
 <nav class="section-tabs" role="tablist" aria-label="مالی">
   {% if can_orders or can_payments %}
   <a class="{% if finance_tab=='reports' %}active{% endif %}" href="/finance?tab=reports">گزارشات</a>
@@ -16,7 +16,6 @@
     <span class="nav-item-label"><span>درخواست‌های لغو</span>{% if cancel_alert %}<i class="nav-dot" aria-label="درخواست لغو در انتظار"></i>{% endif %}</span>
   </a>
   <a class="{% if finance_tab=='automation' %}active{% endif %}" href="/finance?tab=automation">تمدید خودکار</a>
-  {% if staff and staff.get('web_owner') %}<a class="{% if finance_tab=='payg' %}active{% endif %}" href="/finance/payg"{% if finance_tab=='payg' %} aria-current="page"{% endif %}>نمایندگان PAYG</a>{% endif %}
   {% endif %}
 </nav>
 {%- endmacro %}

@@ -42,9 +42,6 @@ from app.services.resellers import (
     format_reseller_plan_apply_detail,
     has_bot_perm,
     list_active_reseller_plans,
-    normalize_reseller_billing_mode,
-    reseller_billing_mode_label,
-    reseller_plan_mode_of,
 )
 from app.bot.handlers.automation_review import review_button
 from app.bot.handlers.cancellation_review import show_card as show_cancellation_card
@@ -101,8 +98,7 @@ def _can_start_reseller_apply(db_user: BotUser, owner_id: int | None) -> str | N
 
 
 async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyboardMarkup:
-    """Category hub (like user shop) when linked; else legacy fixed/PAYG modes."""
-    from app.services.billing import BILLING_MODE_FIXED, BILLING_MODE_PAYG
+    """Category hub (like user shop) when linked; else the plans themselves."""
     from app.services.button_styles import resolve_category_button_style
     from app.services.plan_categories import (
         reseller_categories_for_menu,
@@ -135,32 +131,7 @@ async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyb
                 ]
             )
     else:
-        fixed_n = len(
-            await list_active_reseller_plans(session, billing_mode=BILLING_MODE_FIXED)
-        )
-        payg_n = len(
-            await list_active_reseller_plans(session, billing_mode=BILLING_MODE_PAYG)
-        )
-        if fixed_n:
-            rows.append(
-                [
-                    kb._ikb(
-                        f"ثابت — {fixed_n} پلن",
-                        callback_data="resapply:mode:fixed",
-                        style=kb._style(ui, "plan_res_fixed", fallback="primary"),
-                    )
-                ]
-            )
-        if payg_n:
-            rows.append(
-                [
-                    kb._ikb(
-                        f"PAYG — {payg_n} پلن",
-                        callback_data="resapply:mode:payg",
-                        style=kb._style(ui, "plan_res_payg", fallback="primary"),
-                    )
-                ]
-            )
+        rows.extend(_resapply_plan_rows(all_plans, ui=ui, categories={}))
     rows.append(
         [
             kb._ikb(
@@ -175,9 +146,27 @@ async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyb
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-# Back-compat alias for tests / older call sites.
-async def _resapply_mode_keyboard(session: AsyncSession, ui: dict) -> InlineKeyboardMarkup:
-    return await _resapply_home_keyboard(session, ui)
+def _resapply_plan_rows(
+    plans: list, *, ui: dict, categories: dict[int, object]
+) -> list[list[InlineKeyboardButton]]:
+    """One button per reseller package, with its entry price."""
+    currency = get_settings().currency
+    rows: list[list[InlineKeyboardButton]] = []
+    for p in plans:
+        price = format_toman(p.price, currency) if p.price else "رایگان"
+        cid = getattr(p, "category_id", None)
+        cat_obj = categories.get(int(cid)) if cid is not None else None
+        rows.append(
+            [
+                kb._ikb(
+                    f"{p.name} — {price}",
+                    callback_data=f"resapply:plan:{p.id}",
+                    style=kb._plan_row_style(ui, p, kind="fixed", audience="resellers", category=cat_obj),
+                    icon_custom_emoji_id=kb.category_icon_for(p, categories),
+                )
+            ]
+        )
+    return rows
 
 
 async def _resapply_plan_list_keyboard(
@@ -187,31 +176,8 @@ async def _resapply_plan_list_keyboard(
     ui: dict,
     categories: dict[int, object] | None = None,
 ) -> InlineKeyboardMarkup:
-    """Plan rows for one category/mode — single Back climbs to category hub."""
-    cat_objs = categories or {}
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in plans:
-        price = format_toman(p.price, get_settings().currency) if p.price else "رایگان"
-        if reseller_plan_mode_of(p) == "payg":
-            rate = int(getattr(p, "price_per_gb", 0) or 0)
-            extra = f" · {format_toman(rate, get_settings().currency)}/گیگابایت" if rate else ""
-        else:
-            extra = ""
-        cid = getattr(p, "category_id", None)
-        cat_obj = cat_objs.get(int(cid)) if cid is not None else None
-        rows.append(
-            [
-                kb._ikb(
-                    f"{p.name} — {price}{extra}",
-                    callback_data=f"resapply:plan:{p.id}",
-                    style=kb._plan_row_style(
-                        ui, p, kind=reseller_plan_mode_of(p), audience="resellers",
-                        category=cat_obj,
-                    ),
-                    icon_custom_emoji_id=kb.category_icon_for(p, cat_objs),
-                )
-            ]
-        )
+    """Plan rows for one category — single Back climbs to category hub."""
+    rows = _resapply_plan_rows(plans, ui=ui, categories=categories or {})
     # One Back only — same action as the old «بازگشت به پلن‌ها» (hub).
     rows.append(
         [
@@ -763,77 +729,6 @@ async def res_stats(
         await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"))
 
 
-@router.callback_query(F.data == "res:billing")
-async def res_billing(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-):
-    """PAYG billing wallet — read-only for reseller (top-up is Super Admin only)."""
-    from app.services.billing import (
-        is_billing_enabled,
-        is_payg,
-        list_billing_transactions,
-        resolve_price_per_gb,
-        rate_context_for_profile,
-    )
-
-    owner_id, profile = await _actor(
-        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
-    if not owner_id or not profile:
-        await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
-        return
-    if not is_payg(profile):
-        await callback.answer("این فروشگاه PAYG نیست", show_alert=True)
-        return
-    await callback.answer()
-    enabled = await is_billing_enabled(session)
-    rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
-    from app.services.billing import ensure_payg_shop_wallet
-
-    owner_user, bal = await ensure_payg_shop_wallet(session, profile)
-    await session.commit()
-    txs = await list_billing_transactions(session, int(owner_id), limit=5)
-    currency = get_settings().currency
-    lines = [
-        "💰 <b>کیف پول (PAYG)</b>",
-        "",
-        f"موجودی: <b>{format_toman(int(bal), currency)}</b>",
-        f"نرخ پلن: {format_toman(rate, currency)} / گیگابایت",
-        f"وضعیت سیستم: {'فعال' if enabled else 'غیرفعال'}",
-        "",
-        "مصرف ترافیک از همین کیف پول (همان موجودی منوی کیف پول) کسر می‌شود.",
-        "برای افزایش موجودی از منوی «کیف پول» اقدام کنید یا با ادمین هماهنگ کنید.",
-    ]
-    if profile.billing_suspended_at is not None:
-        lines.insert(3, "⚠️ <b>حساب به‌خاطر موجودی صفر مسدود است</b>")
-    try:
-        from app.bot.handlers.shop_credit_bot import credit_summary_lines
-        from app.services.shop_credit import credit_overview
-
-        overview = await credit_overview(session, int(owner_id), balance=int(bal))
-        if overview.usage.limit > 0 or overview.account is not None:
-            lines.append("")
-            lines.extend(credit_summary_lines(overview, currency=currency))
-    except Exception:
-        logger.warning("reseller billing credit summary failed shop=%s", owner_id, exc_info=True)
-    if txs:
-        lines.append("")
-        lines.append("آخرین تراکنش‌ها:")
-        for tx in txs:
-            sign = "+" if tx.amount >= 0 else ""
-            lines.append(
-                f"• {tx.kind}: {sign}{format_toman(tx.amount, currency)}"
-            )
-    if callback.message:
-        await safe_edit_text(
-            callback.message, "\n".join(lines), reply_markup=_group_back("res_billing")
-        )
-
-
 @router.callback_query(F.data == "res:orders")
 async def res_orders(
     callback: CallbackQuery,
@@ -1125,12 +1020,11 @@ async def res_payments(
 
 
 def _resapply_list_back_for_plan(plan) -> str:
-    """Back from plan detail → category list when linked, else billing-mode list."""
+    """Back from plan detail → category list when linked, else the apply home with every plan."""
     cid = getattr(plan, "category_id", None)
     if cid is not None:
         return f"resapply:cat:{int(cid)}"
-    mode = reseller_plan_mode_of(plan)
-    return f"resapply:mode:{mode}"
+    return "resapply:home"
 
 
 async def _resapply_picker_copy(session: AsyncSession) -> tuple[str, str, bool]:
@@ -1147,9 +1041,7 @@ async def _resapply_picker_copy(session: AsyncSession) -> tuple[str, str, bool]:
         )
     return (
         "درخواست نمایندگی",
-        "ابتدا <b>نوع پلن</b> را انتخاب کنید:\n"
-        "• <b>ثابت</b> — اشتراک با قیمت ثابت\n"
-        "• <b>PAYG</b> — پرداخت بر اساس مصرف ترافیک",
+        "یکی از پلن‌های نمایندگی را انتخاب کنید:",
         False,
     )
 
@@ -1260,58 +1152,6 @@ async def resapply_category(
         )
 
 
-@router.callback_query(F.data.startswith("resapply:mode:"))
-async def resapply_mode(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-):
-    owner_id, _profile = await _actor(
-        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
-    deny = _can_start_reseller_apply(db_user, owner_id)
-    if deny:
-        await callback.answer(deny, show_alert=True)
-        return
-    mode = normalize_reseller_billing_mode(callback.data.split(":")[-1])
-    ui = await get_all_settings(session)
-    plans = await list_active_reseller_plans(session, billing_mode=mode)
-    await callback.answer()
-    label = reseller_billing_mode_label(mode)
-    wallet_hint = ""
-    if mode == "payg":
-        from app.services.billing import check_payg_purchase_wallet
-
-        gate = await check_payg_purchase_wallet(session, int(db_user.wallet_balance or 0))
-        if not gate.ok:
-            wallet_hint = "\n\n⚠️ " + gate.message
-    if not plans:
-        if callback.message:
-            await safe_edit_text(
-                callback.message,
-                format_message(
-                    label,
-                    "برای این نوع، پلن فعالی تعریف نشده است.\nنوع دیگری را انتخاب کنید."
-                    + wallet_hint,
-                ),
-                reply_markup=await _resapply_home_keyboard(session, ui),
-            )
-        return
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            format_message(
-                f"پلن‌های {label}",
-                "یکی از پلن‌های این دسته را انتخاب کنید." + wallet_hint,
-            ),
-            reply_markup=await _resapply_plan_list_keyboard(
-                plans, back_callback="resapply:home", ui=ui
-            ),
-        )
-
-
 @router.callback_query(F.data.startswith("resapply:plan:"))
 async def resapply_plan(
     callback: CallbackQuery,
@@ -1333,16 +1173,9 @@ async def resapply_plan(
     if not plan:
         await callback.answer("این پلن پیدا نشد", show_alert=True)
         return
-    mode = reseller_plan_mode_of(plan)
     body = format_reseller_plan_apply_detail(plan, currency=get_settings().currency)
-    if mode == "payg":
-        from app.services.billing import check_payg_purchase_wallet
-
-        gate = await check_payg_purchase_wallet(session, int(db_user.wallet_balance or 0))
-        if not gate.ok:
-            body = f"{body}\n\n⚠️ {gate.message}"
     ui = await get_all_settings(session)
-    # Single Back → plan list (category or mode). No redundant «بازگشت به پلن‌ها».
+    # Single Back → plan list (category or apply home). No redundant «بازگشت به پلن‌ها».
     back_cb = _resapply_list_back_for_plan(plan)
     rows = [
         [
@@ -1412,14 +1245,13 @@ async def resapply_buy(
         return
 
     await callback.answer()
-    mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan))
     if order is None:
         if callback.message:
             await safe_edit_text(
                 callback.message,
                 format_message(
                     "✅ درخواست ثبت شد",
-                    f"درخواست #{app.id} برای پلن «{html.escape(plan.name)}» ({mode_label}) ثبت شد.\n"
+                    f"درخواست #{app.id} برای پلن «{html.escape(plan.name)}» ثبت شد.\n"
                     "پس از تأیید ادمین، اطلاعات ورود وب‌پنل برایتان ارسال می‌شود.",
                 ),
                 reply_markup=kb.back_home(ui),
@@ -1427,7 +1259,6 @@ async def resapply_buy(
         notify = (
             f"🤝 درخواست نمایندگی جدید #{app.id}\n"
             f"کاربر: {html.escape(str(db_user.full_name or db_user.telegram_id))}\n"
-            f"نوع: {mode_label}\n"
             f"پلن: {html.escape(plan.name or '')}"
         )
         for aid in get_settings().admin_ids:
@@ -1453,7 +1284,7 @@ async def resapply_buy(
 
     summary = format_message(
         f"🧾 سفارش نمایندگی #{order.id}",
-        f"نوع: {mode_label}\nپلن: {html.escape(plan.name)}\n"
+        f"پلن: {html.escape(plan.name)}\n"
         f"مبلغ: <b>{format_toman(order.amount, get_settings().currency)}</b>",
     )
     if callback.message:

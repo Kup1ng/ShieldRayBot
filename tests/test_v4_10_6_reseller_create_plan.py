@@ -21,8 +21,7 @@ class ResellerCreatePlanUiTests(unittest.TestCase):
         self.assertIn('name="plan_id"', modal)
         self.assertIn("پلن نمایندگی", modal)
         self.assertIn("— انتخاب پلن —", modal)
-        self.assertIn("[PAYG]", modal)
-        self.assertIn("[ثابت]", modal)
+        self.assertNotIn("[PAYG]", modal)
         self.assertIn("reseller_plans", modal)
         self.assertNotIn('name="commission_percent"', modal)
         self.assertNotIn("کمیسیون ٪", modal)
@@ -51,9 +50,9 @@ class ResellerCreateOptionsTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
             session.add_all([
-                ResellerPlan(id=1, name="active", price=1, plan_kind="subscription", billing_mode="fixed", is_active=True),
-                ResellerPlan(id=2, name="inactive", price=1, plan_kind="subscription", billing_mode="fixed", is_active=False),
-                ResellerPlan(id=3, name="pack", price=1, plan_kind="addon_volume", billing_mode="fixed", is_active=True),
+                ResellerPlan(id=1, name="active", price=1, plan_kind="subscription", is_active=True),
+                ResellerPlan(id=2, name="inactive", price=1, plan_kind="subscription", is_active=False),
+                ResellerPlan(id=3, name="pack", price=1, plan_kind="addon_volume", is_active=True),
             ])
             await session.commit()
             owner = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
@@ -61,7 +60,7 @@ class ResellerCreateOptionsTests(unittest.IsolatedAsyncioTestCase):
             with patch("app.services.reseller_panel_list.get_pg", return_value=fake_pg):
                 options = await create_options_payload(session, owner)
         await engine.dispose()
-        self.assertEqual([plan["name"] for plan in options["plans"]], ["active"])
+        self.assertEqual(options["plans"], [{"id": 1, "name": "active"}])
 
 
 class ResellerCreatePlanApiTests(unittest.TestCase):

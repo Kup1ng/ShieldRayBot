@@ -7,7 +7,7 @@ Every change that raises a child's total, or re-enables a child, is checked here
 parent's remaining volume, under the parent profile lock, after the new total is flushed and
 before the panel is told.
 
-A parent that is not gated (PAYG, oversell allowed, no ceiling) passes anything on. A child
+A parent that is not gated (oversell allowed, no ceiling) passes anything on. A child
 without a subscription total is uncapped: it counts as zero for the parent and is listed as a
 warning on the parent's capacity page.
 """
@@ -21,9 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
-from app.services.billing import GB
-from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.formatting import format_bytes
+from app.services.numbers import GB
+from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.volume_allocation import child_ceilings_query, gated_ceiling_locked, sum_allocated_bytes
 
 # Bounds the children read for the capacity page warning, and the warning list itself.

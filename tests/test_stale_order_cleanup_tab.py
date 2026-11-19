@@ -95,7 +95,6 @@ class CleanupTabRenderTests(unittest.TestCase):
         ctx = {
             "open_finance_settings": "cleanup",
             "can_pending_orders": True,
-            "can_billing_settings": False,
             "values": dict(DEFAULT_SETTINGS),
             "payment_tab_groups": TAB_SETTING_GROUPS["payment"],
             "payment_groups": groups("payment"),
@@ -127,17 +126,11 @@ class CleanupTabRenderTests(unittest.TestCase):
         self.assertIn("/finance/cleanup/ack-retired", html)
         self.assertIn("متوجه شدم", html)
 
-    def test_cleanup_is_the_last_row_after_payg(self) -> None:
-        from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS
-
-        html = self._render(
-            can_billing_settings=True,
-            billing_tab_groups=TAB_SETTING_GROUPS["billing"],
-            billing_groups={n: SETTING_GROUPS[n] for n in TAB_SETTING_GROUPS["billing"]},
-            billing_settings_action="/settings?tab=billing",
-        )
-        tabs = [html.index(f'data-modal-list-open="{name}"') for name in ("payment", "billing", "cleanup")]
+    def test_cleanup_is_the_last_row_after_payment(self) -> None:
+        html = self._render()
+        tabs = [html.index(f'data-modal-list-open="{name}"') for name in ("payment", "cleanup")]
         self.assertEqual(tabs, sorted(tabs))
+        self.assertNotIn('data-modal-list-open="billing"', html)
 
 
 if __name__ == "__main__":

@@ -116,11 +116,10 @@ const amountText = (p: ResellerPlanRow) => (p.plan_kind === "addon_users" ? `+${
 
 export function ResellerPlansSection({ plans, error, reload }: { plans: ResellerPlanRow[]; error: string | null; reload: () => void }) {
   const fixed = plans.filter((p) => p.group === "fixed");
-  const payg = plans.filter((p) => p.group === "payg");
   const addons = plans.filter((p) => p.group === "addon");
   return (
     <div id="reseller-plans" className="flex flex-col gap-6">
-      <p className="text-sm text-muted">اشتراک (ثابت / PAYG) برای ورود نمایندگی؛ بسته‌های حجم/کاربر فقط برای نمایندگانی که قبلاً پلن خریده‌اند.</p>
+      <p className="text-sm text-muted">اشتراک برای ورود نمایندگی؛ بسته‌های حجم/کاربر فقط برای نمایندگانی که قبلاً پلن خریده‌اند.</p>
       {error ? <Notice>{error}</Notice> : null}
       <ResellerTable
         title="اشتراک ثابت"
@@ -134,29 +133,6 @@ export function ResellerPlansSection({ plans, error, reload }: { plans: Reseller
         ]}
         cells={(p) => [<PlanName key="n" plan={p} />, <Price key="p" value={p.price} />, <ActiveChip key="s" active={p.is_active} />]}
         empty="پلن اشتراک ثابت نیست — از «افزودن پلن» با مخاطب نمایندگان بسازید."
-        deleteText="این پلن نمایندگی حذف شود؟"
-        reload={reload}
-      />
-      <ResellerTable
-        title="اشتراک PAYG"
-        anchor="reseller-plans-payg"
-        ariaLabel="پلن‌های PAYG نمایندگان"
-        plans={payg}
-        columns={[
-          { id: "name", label: "نام", rowHeader: true },
-          { id: "price", label: "قیمت ورود" },
-          { id: "rate", label: "نرخ / گیگ" },
-          { id: "groups", label: "گروه‌ها" },
-          { id: "status", label: "وضعیت" },
-        ]}
-        cells={(p) => [
-          <PlanName key="n" plan={p} />,
-          <Price key="p" value={p.price} />,
-          p.price_per_gb ? <Price key="r" value={p.price_per_gb} /> : <Dash key="r" />,
-          p.pg_group_ids ? <bdi key="g" className="num">{p.pg_group_ids}</bdi> : <Dash key="g" />,
-          <ActiveChip key="s" active={p.is_active} />,
-        ]}
-        empty="پلن PAYG نیست — از «افزودن پلن» با نوع PAYG بسازید."
         deleteText="این پلن نمایندگی حذف شود؟"
         reload={reload}
       />

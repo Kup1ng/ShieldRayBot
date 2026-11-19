@@ -1,11 +1,10 @@
-"""«اشتراک من» › کیف پول، اعتبار و صورت‌حساب، هزینه‌ها: the shop owner's own money in the web panel.
+"""«اشتراک من» › کیف پول: the shop owner's own wallet in the web panel.
 
-The pages are the React panel's (``frontend/src/panel/pages/resellers/My*Page.tsx``); they read the
-``/api/panel/my-subscription/*`` endpoints below and post the handlers here. Thin routes over the
-services the bot and the Mini App already use (``wallet_topup``, ``payment_settlement``,
-``shop_credit``, ``credit_statements``, ``payg_charges``). The owner comes from the session
-(``shop_owner_context``), never from a request field; a top-up goes to the owner's platform purse,
-where PAYG charges and credit live, with the platform's own payment methods and reviewers.
+The page is the React panel's (``frontend/src/panel/pages/resellers/MyWalletPage.tsx``); it reads the
+``/api/panel/my-subscription/wallet`` endpoint below and posts the handlers here. Thin routes over the
+services the bot and the Mini App already use (``wallet_topup``, ``payment_settlement``). The owner
+comes from the session (``shop_owner_context``), never from a request field; a top-up goes to the
+owner's platform purse, with the platform's own payment methods and reviewers.
 """
 
 from __future__ import annotations
@@ -13,25 +12,21 @@ from __future__ import annotations
 import logging
 import secrets
 from collections.abc import Callable
-from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.reseller_subscription_pages import shop_owner_context
 from app.api.spa_pages import spa_response
-from app.db.models import BotUser, CreditStatement, ResellerCharge
-from app.services.billing import is_payg
+from app.db.models import BotUser
 from app.services.numbers import parse_int
 from app.services.payment_settlement import check_psp_payment, claim_psp_check_slot
 from app.services.redact import user_safe_error
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
-from app.services.shop_credit import CreditOverview, credit_overview
 from app.services.users import get_all_settings
 from app.services.wallet_topup import (
     PSP_CHECK_MESSAGES,
@@ -47,14 +42,8 @@ from app.services.wallet_topup import (
 logger = logging.getLogger(__name__)
 
 WALLET = "/my-subscription/wallet"
-CREDIT = "/my-subscription/credit"
-CHARGES = "/my-subscription/charges"
 WALLET_API = "/api/panel/my-subscription/wallet"
-CREDIT_API = "/api/panel/my-subscription/credit"
-CHARGES_API = "/api/panel/my-subscription/charges"
 NO_STORE = {"Cache-Control": "private, no-store"}
-CHARGES_PAGE_SIZE = 50
-STATEMENTS_SHOWN = 24
 TOPUP_STARTED = "پرداخت ایجاد شد؛ دستور پرداخت را دنبال کنید"
 _ID_MAX = 2**31 - 1
 
@@ -83,13 +72,6 @@ def _refused(message: str) -> JSONResponse:
     return _json({"ok": False, "message": message}, status_code=400)
 
 
-def _iso(value: datetime | None) -> str | None:
-    """UTC ISO text; a value without a time zone is read as UTC."""
-    if not isinstance(value, datetime):
-        return None
-    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
-
-
 def _amount(raw: str) -> int | None:
     try:
         return parse_int(str(raw or "").strip())
@@ -111,78 +93,14 @@ def _positive_id(raw: object) -> int | None:
     return value if 0 < value <= _ID_MAX else None
 
 
-def _credit_block(credit: CreditOverview) -> dict[str, Any]:
-    return {
-        "status": credit.status,
-        "limit": credit.usage.limit,
-        "used": credit.usage.used,
-        "available": credit.usage.available,
-    }
-
-
-async def _wallet_payload(session: AsyncSession, owner: BotUser, *, is_payg_shop: bool) -> dict[str, Any]:
-    balance = int(owner.wallet_balance or 0)
+async def _wallet_payload(session: AsyncSession, owner: BotUser) -> dict[str, Any]:
     ui = await get_all_settings(session)
     return {
-        "balance": balance,
-        "is_payg": is_payg_shop,
-        "credit": _credit_block(await credit_overview(session, int(owner.id), balance=balance)),
+        "balance": int(owner.wallet_balance or 0),
         "options": topup_options(ui),
         "recent": await recent_topups(session, int(owner.id), shop_id=None),
         # A fresh key per read: a resent form reuses its key, so it cannot start the top-up twice.
         "request_key": secrets.token_hex(16),
-    }
-
-
-async def _credit_payload(session: AsyncSession, owner: BotUser) -> dict[str, Any]:
-    balance = int(owner.wallet_balance or 0)
-    statements = (await session.scalars(
-        select(CreditStatement).where(CreditStatement.shop_id == int(owner.id))
-        .order_by(CreditStatement.period_start.desc()).limit(STATEMENTS_SHOWN)
-    )).all()
-    return {
-        "balance": balance,
-        "credit": _credit_block(await credit_overview(session, int(owner.id), balance=balance)),
-        "statements": [
-            {
-                "id": int(row.id),
-                "period": row.period_start.strftime("%Y-%m"),
-                "charges_total": int(row.charges_total or 0),
-                "amount_due": int(row.amount_due or 0),
-                "due_at": _iso(row.due_at),
-                "status": row.status,
-            }
-            for row in statements
-        ],
-    }
-
-
-async def _charges_page(session: AsyncSession, shop_id: int, before: int | None) -> list[ResellerCharge]:
-    """Newest first, keyset-paged by id."""
-    query = select(ResellerCharge).where(ResellerCharge.shop_id == int(shop_id))
-    if before is not None:
-        query = query.where(ResellerCharge.id < int(before))
-    return list((await session.scalars(query.order_by(ResellerCharge.id.desc()).limit(CHARGES_PAGE_SIZE))).all())
-
-
-async def _charges_payload(session: AsyncSession, owner: BotUser, *, before: int | None, is_payg_shop: bool) -> dict[str, Any]:
-    charges = await _charges_page(session, int(owner.id), before)
-    return {
-        "balance": int(owner.wallet_balance or 0),
-        "is_payg": is_payg_shop,
-        "charges": [
-            {
-                "id": int(row.id),
-                "event": row.event,
-                "quantity": int(row.quantity or 1),
-                "pg_username": row.pg_username or "",
-                "created_at": _iso(row.created_at),
-                "amount": int(row.amount or 0),
-                "status": row.status,
-            }
-            for row in charges
-        ],
-        "next_before": int(charges[-1].id) if len(charges) == CHARGES_PAGE_SIZE else None,
     }
 
 
@@ -243,8 +161,8 @@ def register_reseller_finance_pages(app: FastAPI, *, require_staff: Callable, ge
 
     @app.get(WALLET_API)
     async def my_wallet_data(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> JSONResponse:
-        owner, profile = await shop_owner_context(session, staff)
-        return _json(await _wallet_payload(session, owner, is_payg_shop=is_payg(profile)))
+        owner, _profile = await shop_owner_context(session, staff)
+        return _json(await _wallet_payload(session, owner))
 
     @app.post(f"{WALLET}/topup")
     async def my_wallet_topup(body: TopupBody, staff: dict = Depends(require_staff),
@@ -265,25 +183,3 @@ def register_reseller_finance_pages(app: FastAPI, *, require_staff: Callable, ge
                               session: AsyncSession = Depends(get_db)) -> RedirectResponse:
         owner, _profile = await shop_owner_context(session, staff)
         return await _check_gateway(session, owner, _positive_id(settlement_id))
-
-    @app.get(CREDIT)
-    async def my_credit(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> Response:
-        await shop_owner_context(session, staff)
-        return spa_response("my-subscription/credit")
-
-    @app.get(CREDIT_API)
-    async def my_credit_data(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> JSONResponse:
-        owner, _profile = await shop_owner_context(session, staff)
-        return _json(await _credit_payload(session, owner))
-
-    @app.get(CHARGES)
-    async def my_charges(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> Response:
-        await shop_owner_context(session, staff)
-        return spa_response("my-subscription/charges")
-
-    @app.get(CHARGES_API)
-    async def my_charges_data(request: Request, staff: dict = Depends(require_staff),
-                              session: AsyncSession = Depends(get_db)) -> JSONResponse:
-        owner, profile = await shop_owner_context(session, staff)
-        before = _positive_id(request.query_params.get("before"))
-        return _json(await _charges_payload(session, owner, before=before, is_payg_shop=is_payg(profile)))

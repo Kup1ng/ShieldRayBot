@@ -20,7 +20,6 @@ export type OpsData = {
   shop?: {
     bot_username?: string;
     active?: boolean;
-    billing?: { balance?: number; suspended?: boolean } | null;
   };
 };
 

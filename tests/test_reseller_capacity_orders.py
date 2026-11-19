@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.bot.handlers import reseller_capacity_buy as bot
 from app.db.models import Order, OrderStatus, Payment, PaymentMethod, PgAdminSubscription, ResellerPlan
 from app.services.approval_rule import is_delayed_purchase
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.orders import fulfill_paid_order, is_mutation_order_note, pay_with_wallet
 from app.services.pasarguard import PasarGuardError
 from app.services.reseller_capacity_orders import (

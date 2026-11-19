@@ -14,7 +14,6 @@ const PATH = "/api/mini/reseller/subscription";
 const OVERVIEW = {
   wallet: 900000,
   plan_name: HOSTILE,
-  is_payg: false,
   status: "active",
   expires_at: "2027-01-01T00:00:00+00:00",
   days_left: 12,
@@ -79,12 +78,11 @@ describe("the owner's subscription screen", () => {
     expect(packs.querySelector("b")).toBeNull();
   });
 
-  it("says when the package cannot be bought into, and offers no renewal for pay-as-you-go", async () => {
+  it("says when the package cannot be bought into, and offers no renewal or packs", async () => {
     mount(resellerMe(), {
-      [`GET ${PATH}`]: { json: { ...OVERVIEW, is_payg: true, unavailable: "پلن PAYG بسته و تمدید زمانی ندارد", renew_total: null, packs: [], unit_gb: null, unit_users: null } },
+      [`GET ${PATH}`]: { json: { ...OVERVIEW, unavailable: "این پلن دیگر فروخته نمی‌شود", renew_total: null, packs: [], unit_gb: null, unit_users: null } },
     });
-    expect(await screen.findByText("پلن PAYG بسته و تمدید زمانی ندارد")).toBeTruthy();
-    expect(screen.getByText("پرداخت به‌ازای مصرف")).toBeTruthy();
+    expect(await screen.findByText("این پلن دیگر فروخته نمی‌شود")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /تمدید/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "بسته‌های آماده" })).toBeNull();
   });

@@ -51,7 +51,7 @@ export function PgLimitsSection({ limits }: { limits: PgLimits }) {
       ) : null}
       {limits.lifetime_text ? (
         <p className="text-sm text-muted">
-          مصرف lifetime (مبنای صورتحساب PAYG): <Ltr>{limits.lifetime_text}</Ltr>
+          مصرف کل (lifetime): <Ltr>{limits.lifetime_text}</Ltr>
         </p>
       ) : null}
     </GlassSection>

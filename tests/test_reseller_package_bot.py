@@ -13,7 +13,7 @@ from app.bot.handlers import reseller as reseller_handlers
 from app.bot.handlers import reseller_package as handlers
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
 from app.services import bot_feedback_texts as feedback
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.reseller_package import STALE_PAGE
 from tests.pgtest import pg_engine
 
@@ -22,7 +22,7 @@ PERMS = '["orders","payments"]'
 
 def plan(plan_id: int, name: str, *, users: int, gb: int, price: int, **extra) -> ResellerPlan:
     fields = {
-        "plan_kind": "subscription", "billing_mode": "fixed", "duration_days": 30, "web_permissions": PERMS,
+        "plan_kind": "subscription", "duration_days": 30, "web_permissions": PERMS,
         "pg_role_id": 2, "pg_group_ids": "1", "create_pg_admin": True, "is_active": True, "is_system": False, **extra,
     }
     return ResellerPlan(id=plan_id, name=name, included_users=users, included_gb=gb, price=price, sort_order=plan_id, **fields)
@@ -57,7 +57,7 @@ class ResellerPackageBotTests(unittest.IsolatedAsyncioTestCase):
         self.edit = AsyncMock()
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
             patch.object(handlers, "safe_edit_text", self.edit),
             patch.object(reseller_handlers, "safe_edit_text", self.edit),

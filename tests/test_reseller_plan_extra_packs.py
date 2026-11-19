@@ -74,7 +74,7 @@ class ExtraPackServiceTests(unittest.IsolatedAsyncioTestCase):
             extra_gb_price=1000,
             extra_user_price=2000,
             plan_kind="subscription",
-            billing_mode="fixed",
+           
         )
         b = ResellerPlan(
             name="B",
@@ -83,7 +83,7 @@ class ExtraPackServiceTests(unittest.IsolatedAsyncioTestCase):
             extra_gb_price=1000,
             extra_user_price=2000,
             plan_kind="subscription",
-            billing_mode="fixed",
+           
         )
         session.add_all([a, b])
         await session.flush()
@@ -162,7 +162,7 @@ class ExtraPackServiceTests(unittest.IsolatedAsyncioTestCase):
                 user_id=1,
                 pg_admin_username="shop_a",
                 plan_id=int(a.id),
-                billing_mode="fixed",
+               
             )
             offer = await unit_offer_for_plan(session, profile, a, KIND_GB, 25)
             self.assertEqual(offer.gb, 25)
@@ -199,7 +199,7 @@ class ExtraPackFormApplyTests(unittest.IsolatedAsyncioTestCase):
                 allow_buy_extra=True,
                 extra_gb_price=100,
                 plan_kind="subscription",
-                billing_mode="fixed",
+               
             )
             session.add(plan)
             await session.flush()

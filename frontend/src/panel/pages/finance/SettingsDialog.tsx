@@ -160,7 +160,7 @@ function SettingsBody({ initialTab, onTabChange }: { initialTab: string; onTabCh
   );
 }
 
-/** «تنظیمات مالی»: payment methods, PAYG, pending-order cleanup and purge, posting the existing settings forms. */
+/** «تنظیمات مالی»: payment methods, pending-order cleanup and purge, posting the existing settings forms. */
 export function SettingsDialog({ open, tab, onTabChange, onClose }: { open: boolean; tab: string; onTabChange: (tab: string) => void; onClose: () => void }) {
   return (
     <Modal.Backdrop isOpen={open} onOpenChange={(next) => !next && onClose()} variant="blur">
@@ -169,7 +169,7 @@ export function SettingsDialog({ open, tab, onTabChange, onClose }: { open: bool
           <ModalClose />
           <Modal.Header>
             <Modal.Heading>تنظیمات مالی</Modal.Heading>
-            <p className="text-sm text-muted">پرداخت، کارت، درگاه، پاکسازی سفارش‌ها و PAYG</p>
+            <p className="text-sm text-muted">پرداخت، کارت، درگاه و پاکسازی سفارش‌ها</p>
           </Modal.Header>
           <Modal.Body>{open ? <SettingsBody initialTab={tab} onTabChange={onTabChange} /> : null}</Modal.Body>
         </Modal.Dialog>

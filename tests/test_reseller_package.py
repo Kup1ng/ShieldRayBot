@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.pg_admin_subscription import RENEW_UNKNOWN_WARNING
 from app.services.reseller_package import (
     NEEDS_SUPPORT,
@@ -25,12 +25,12 @@ from app.services.reseller_package import (
 from tests.pgtest import pg_engine
 
 PERMS = '["orders","payments"]'
-BRONZE, SILVER, GOLD_PERMS, TINY, PAYG, OTHER_ROLE = 1, 2, 3, 4, 5, 6
+BRONZE, SILVER, GOLD_PERMS, TINY, OTHER_ROLE = 1, 2, 3, 4, 6
 
 
 def plan(plan_id: int, name: str, *, users: int, gb: int, price: int, **extra) -> ResellerPlan:
     fields = {
-        "plan_kind": "subscription", "billing_mode": "fixed", "duration_days": 30, "web_permissions": PERMS,
+        "plan_kind": "subscription", "duration_days": 30, "web_permissions": PERMS,
         "pg_role_id": 2, "pg_group_ids": "1,2", "create_pg_admin": True, "is_active": True, "is_system": False,
         **extra,
     }
@@ -49,7 +49,6 @@ class ResellerPackageTestCase(unittest.IsolatedAsyncioTestCase):
             plan(SILVER, "نقره", users=20, gb=200, price=200_000),
             plan(GOLD_PERMS, "طلا", users=50, gb=500, price=500_000, web_permissions='["orders","payments","campaigns"]'),
             plan(TINY, "کوچک", users=5, gb=50, price=50_000),
-            plan(PAYG, "مصرفی", users=0, gb=0, price=0, billing_mode="payg"),
             plan(OTHER_ROLE, "نقش دیگر", users=20, gb=200, price=200_000, pg_role_id=9),
             ResellerProfile(id=1, user_id=3, pg_admin_username="shop1", plan_id=BRONZE, web_permissions=PERMS, is_active=True),
             PgAdminSubscription(pg_username="shop1", plan_id=BRONZE, access_status="active", base_users=10, base_gb=100, renew_generation=4),
@@ -64,7 +63,7 @@ class ResellerPackageTestCase(unittest.IsolatedAsyncioTestCase):
         )
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             # Volume cascade between parent and child admins is not under test here.
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
         ]
@@ -110,7 +109,6 @@ class PackageOfferTests(ResellerPackageTestCase):
         self.assertEqual(by_id[SILVER].invoice["total"], 200_000)
         self.assertEqual(by_id[GOLD_PERMS].blocked, NEEDS_SUPPORT, "different permissions need the admin")
         self.assertEqual(by_id[OTHER_ROLE].blocked, NEEDS_SUPPORT, "a different panel role needs the admin")
-        self.assertIsNotNone(by_id[PAYG].blocked)
         self.assertEqual(by_id[TINY].relation, RELATION_DOWNGRADE)
         self.assertIn("8 کاربر", by_id[TINY].blocked, "8 users do not fit a 5-user package")
 
@@ -119,13 +117,6 @@ class PackageOfferTests(ResellerPackageTestCase):
         overview = await package_overview(self.session, await self.profile())
         tiny = next(c for c in overview.choices if int(c.plan.id) == TINY)
         self.assertIsNone(tiny.blocked)
-
-    async def test_payg_shop_has_no_package_renewal(self) -> None:
-        profile = await self.profile()
-        profile.billing_mode = "payg"
-        await self.session.commit()
-        with self.assertRaises(ValueError):
-            await package_overview(self.session, await self.profile())
 
 
 class PackageRenewTests(ResellerPackageTestCase):
@@ -168,7 +159,7 @@ class PackageRenewTests(ResellerPackageTestCase):
         self.assertEqual(await self.wallet(), 1_000_000)
 
     async def test_packages_that_need_the_admin_are_refused_even_when_posted(self) -> None:
-        for plan_id in (GOLD_PERMS, OTHER_ROLE, PAYG, 999):
+        for plan_id in (GOLD_PERMS, OTHER_ROLE, 999):
             with self.subTest(plan_id=plan_id):
                 with self.assertRaises(ValueError):
                     await self.renew(plan_id)

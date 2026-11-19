@@ -446,33 +446,6 @@ async def _shop_bot_probe(profile) -> dict:
     return await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
 
 
-async def _shop_billing_card(session: AsyncSession, profile, rid: int) -> dict | None:
-    """The PAYG wallet card of a shop that pays per use."""
-    from app.services.billing import is_billing_enabled, is_payg
-    from app.services.db_safe import rollback_quiet
-    from app.services.formatting import format_toman
-
-    if profile is None:
-        return None
-    try:
-        if not (is_payg(profile) and await is_billing_enabled(session)):
-            return None
-        from app.services.billing import ensure_payg_shop_wallet
-
-        _u, bal = await ensure_payg_shop_wallet(session, profile)
-        await session.commit()
-        return {
-            "balance": int(bal),
-            "balance_fa": format_toman(int(bal)),
-            "mode": "payg",
-            "suspended": profile.billing_suspended_at is not None,
-        }
-    except Exception:
-        logger.exception("reseller home billing card failed rid=%s", rid)
-        await rollback_quiet(session)
-        return None
-
-
 async def _warn_capacity(session: AsyncSession, profile, pg_limits: dict | None) -> None:
     from app.services.db_safe import rollback_quiet
 
@@ -505,7 +478,6 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
         _safe_trend(reseller_id=rid),
     )
     await _warn_capacity(session, profile, pg_limits)
-    billing_card = await _shop_billing_card(session, profile, rid)
     action_center = await _visible_action_center(session, staff, action_center)
     return (
         "reseller_home.html",
@@ -516,7 +488,6 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
             "pg_limits": pg_limits,
             "bot_setup_needed": bot_setup_needed,
             "bot": bot,
-            "billing_card": billing_card,
             "pg_health": pg_health,
             "funnel_enabled": funnel_enabled,
             "funnel": funnel,
@@ -568,7 +539,6 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
                 "name": None,
                 "unchecked": True,
             },
-            "billing_card": None,
             "pg_health": dict(_UNCHECKED_CONN),
             "funnel_enabled": False,
             "funnel": dict(_EMPTY_FUNNEL),
@@ -643,7 +613,6 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
                 "name": None,
                 "unchecked": True,
             },
-            "billing_card": None,
             "pg_health": dict(_UNCHECKED_CONN),
             "funnel_enabled": False,
             "funnel": dict(_EMPTY_FUNNEL),

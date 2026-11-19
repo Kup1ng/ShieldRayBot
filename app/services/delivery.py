@@ -60,14 +60,10 @@ def _plan_type_label(order) -> str:
         plan = vars(order).get("plan")
         if plan is not None and bool(getattr(plan, "is_trial", False)):
             return "تست"
-        # ResellerPlan billing_mode
-        bm = (getattr(plan, "billing_mode", None) or "").strip().lower()
-        if bm == "payg":
-            return "PAYG"
         pk = (getattr(plan, "plan_kind", None) or "").strip().lower()
         if pk in {"addon_volume", "addon_users"}:
             return "بسته نماینده"
-        if pk == "subscription" or bm == "fixed":
+        if pk == "subscription":
             return "اشتراک ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)

@@ -107,7 +107,6 @@ class UnifiedCredentialsMessageTests(unittest.TestCase):
         text = format_credentials_message(
             {
                 "plan_name": "نقره‌ای",
-                "billing_mode": "fixed",
                 "unified_credentials": True,
                 "panel_username": "shop_abc",
                 "panel_password": "Secret1!",
@@ -122,7 +121,6 @@ class UnifiedCredentialsMessageTests(unittest.TestCase):
         )
         self.assertIn("ورود یکپارچه", text)
         self.assertIn("نقره‌ای", text)
-        self.assertIn("ثابت", text)
         self.assertNotIn("کمیسیون", text)
         self.assertIn("shop_abc", text)
         self.assertIn("Secret1!", text)

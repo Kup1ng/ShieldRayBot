@@ -11,11 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CredentialsMessageV412Tests(unittest.TestCase):
-    def test_plan_above_type_and_no_login_url(self):
+    def test_plan_above_login_and_no_login_url(self):
         text = format_credentials_message(
             {
-                "plan_name": "طلایی PAYG",
-                "billing_mode": "payg",
+                "plan_name": "طلایی",
                 "unified_credentials": True,
                 "panel_username": "shop_x",
                 "panel_password": "Aa1!bbbbbbbb",
@@ -24,12 +23,11 @@ class CredentialsMessageV412Tests(unittest.TestCase):
                 "share_pg_panel_url": True,
             }
         )
-        self.assertIn("طلایی PAYG", text)
-        self.assertIn("PAYG", text)
-        plan_idx = text.find("طلایی PAYG")
-        type_idx = text.find("PAYG")
-        self.assertLess(plan_idx, type_idx)
-        self.assertIn("<b>ورود یکپارچه</b>", text)
+        self.assertIn("طلایی", text)
+        plan_idx = text.find("طلایی")
+        login_idx = text.find("<b>ورود یکپارچه</b>")
+        self.assertGreater(login_idx, 0)
+        self.assertLess(plan_idx, login_idx)
         self.assertIn("<b>آدرس وب‌پنل</b>", text)
         self.assertNotIn("/login", text)
         self.assertNotIn("rsetup", text)

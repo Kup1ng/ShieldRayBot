@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.pasarguard import PasarGuardError
 from app.services.reseller_capacity import (
     EXTRA_FAILED_REFUNDED,
@@ -37,7 +37,7 @@ class ExtraPurchaseTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=3, telegram_id=33, referral_code="s3", role="reseller", wallet_balance=100_000),
                 ResellerPlan(
-                    id=1, name="p", plan_kind="subscription", billing_mode="fixed", included_users=10, included_gb=100,
+                    id=1, name="p", plan_kind="subscription", included_users=10, included_gb=100,
                     price=1, allow_buy_extra=True, extra_gb_price=1_000, extra_user_price=2_000, is_active=True,
                 ),
                 ResellerProfile(id=1, user_id=3, pg_admin_username="shop3", plan_id=1, is_active=True),

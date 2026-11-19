@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import switch_chip, page_header %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_perm_groups %}
-{% from "_payg_pricing_fields.html" import payg_pricing_fields %}
 {% block title %}ویرایش پلن نمایندگی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -41,30 +40,10 @@
     <label class="form-field"><span class="ds-label-text">نام <span class="ds-req" aria-hidden="true">*</span></span>
       <input name="name" required value="{{ plan.name }}" {% if is_system_plan %}readonly{% endif %} data-ds-label="نام" />
     </label>
-    <div class="ds-grid-2">
-      <label class="form-field"><span id="edit-price-label">{% if is_addon %}قیمت بسته (تومان){% else %}قیمت (تومان){% endif %}</span>
-        <span class="ds-unit"><input name="price" type="number" data-money value="{{ plan.price }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted" id="edit-price-hint">{% if is_addon %}فقط برای نمایندگان با اشتراک فعال{% else %}قیمت خرید پکیج نمایندگی — ۰ = رایگان{% endif %}</small>
-      </label>
-      <div id="edit-billing-wrap" {% if is_system_plan %}hidden{% endif %}>
-        <label class="form-field">حالت پرداخت
-          <select name="billing_mode" id="edit-billing-mode">
-            <option value="fixed" {% if (plan.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
-            {% if not is_system_plan %}
-            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>PAYG</option>
-            {% endif %}
-          </select>
-        </label>
-      </div>
-    </div>
-    {% if is_system_plan %}<input type="hidden" name="billing_mode" value="fixed" />{% endif %}
-    <div id="edit-price-per-gb-field" class="form-stack" hidden>
-      <label class="form-field">نرخ هر گیگ
-        <span class="ds-unit"><input name="price_per_gb" id="edit-price-per-gb-input" type="number" data-money min="0" value="{{ plan.price_per_gb or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted">نرخ مصرف این پلن PAYG — برای گروه‌های با قیمت متفاوت، پلن جدا بسازید</small>
-      </label>
-      {{ payg_pricing_fields('edit', plan) }}
-    </div>
+    <label class="form-field"><span id="edit-price-label">{% if is_addon %}قیمت بسته (تومان){% else %}قیمت (تومان){% endif %}</span>
+      <span class="ds-unit"><input name="price" type="number" data-money value="{{ plan.price }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+      <small class="muted" id="edit-price-hint">{% if is_addon %}فقط برای نمایندگان با اشتراک فعال{% else %}قیمت خرید پکیج نمایندگی — ۰ = رایگان{% endif %}</small>
+    </label>
   {% endcall %}
 
   {% call ds_sec('مدت و ظرفیت') %}
@@ -117,7 +96,7 @@
   <section class="ds-sec" id="edit-buy-extra-block" data-edit-subscription-only>
     <div class="ds-sec-head"><h3 class="ds-sec-title">ظرفیت اضافه</h3></div>
     <div class="ds-card">
-      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط اشتراک ثابت — بسته‌های همین پلن؛ برای PAYG لازم نیست', plan.allow_buy_extra) }}
+      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط اشتراک — بسته‌های همین پلن', plan.allow_buy_extra) }}
       <div class="ds-grid-2" id="edit-extra-prices" {% if not plan.allow_buy_extra %}hidden{% endif %}>
         <label class="form-field">قیمت هر گیگ اضافه
           <span class="ds-unit"><input name="extra_gb_price" type="number" data-money min="0" value="{{ plan.extra_gb_price or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -146,7 +125,7 @@
           <span class="muted">گروهی لود نشد.</span>
           {% endfor %}
         </div>
-        <small class="muted">حداقل یک گروه — برای ثابت و PAYG</small>
+        <small class="muted">حداقل یک گروه</small>
       </div>
       <label class="form-field" id="edit-role-field" {% if is_system_plan %}hidden{% endif %}>نقش پاسارگارد
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
@@ -219,19 +198,10 @@
 <script src="/static/reseller-extra-packs.js?v={{ asset_v('reseller-extra-packs.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 <script>
 (function(){
-  const mode = document.getElementById('edit-billing-mode');
-  const rateField = document.getElementById('edit-price-per-gb-field');
-  const billingWrap = document.getElementById('edit-billing-wrap');
   const planKind = document.getElementById('edit-plan-kind');
   const roleSel = document.getElementById('edit-pg-role');
   const priceLabel = document.getElementById('edit-price-label');
   const priceHint = document.getElementById('edit-price-hint');
-
-  function syncBilling(){
-    if (!mode) return;
-    const payg = mode.value === 'payg';
-    if (rateField) rateField.hidden = !payg;
-  }
 
   function syncExtra(){
     const extraPrices = document.getElementById('edit-extra-prices');
@@ -239,13 +209,12 @@
     const allowExtra = document.querySelector('#edit-buy-extra-block input[name="allow_buy_extra"]');
     const buyBlock = document.getElementById('edit-buy-extra-block');
     const renewMode = document.getElementById('edit-renew-pricing-mode');
-    const payg = mode && mode.value === 'payg';
     const kind = (planKind && planKind.value) || 'subscription';
     const clockKind = kind === 'subscription' || kind === 'current_capacity';
-    if (buyBlock) buyBlock.hidden = payg || !clockKind;
+    if (buyBlock) buyBlock.hidden = !clockKind;
     if (renewMode) {
       const fixedOpt = renewMode.querySelector('option[value="fixed"]');
-      const forceCapacity = !!(allowExtra && allowExtra.checked) && !payg;
+      const forceCapacity = !!(allowExtra && allowExtra.checked);
       if (forceCapacity) {
         renewMode.value = 'from_capacity';
         if (fixedOpt) fixedOpt.disabled = true;
@@ -254,13 +223,6 @@
       }
     }
     if (!extraPrices) return;
-    if (payg) {
-      extraPrices.hidden = true;
-      if (window.ResellerExtraPacks && packs) window.ResellerExtraPacks.setEditorVisible(packs, false);
-      else if (packs) packs.hidden = true;
-      if (allowExtra) allowExtra.checked = false;
-      return;
-    }
     const on = !!(allowExtra && allowExtra.checked);
     extraPrices.hidden = !on;
     if (window.ResellerExtraPacks && packs) {
@@ -284,7 +246,6 @@
     const isVol = v === 'addon_volume';
     const isUsers = v === 'addon_users';
     const isAddon = isVol || isUsers;
-    const payg = mode && mode.value === 'payg';
     setHidden(document.getElementById('edit-included-fields'), !isSub);
     setHidden(document.getElementById('edit-renew-fields'), !isClock);
     setHidden(document.getElementById('edit-duration-field'), !isClock);
@@ -292,10 +253,8 @@
     setHidden(document.getElementById('edit-addon-gb-field'), !isVol);
     setHidden(document.getElementById('edit-addon-users-field'), !isUsers);
     document.querySelectorAll('[data-edit-subscription-only]').forEach((el) => setHidden(el, isAddon));
-    setHidden(billingWrap, isAddon || isCurrent);
-    setHidden(rateField, isAddon || isCurrent || !payg);
-    setHidden(document.getElementById('edit-buy-extra-block'), isAddon || payg);
-    setHidden(document.getElementById('edit-renew-carry-block'), isAddon || payg);
+    setHidden(document.getElementById('edit-buy-extra-block'), isAddon);
+    setHidden(document.getElementById('edit-renew-carry-block'), isAddon);
     setHidden(document.getElementById('edit-groups'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-role-field'), isAddon || isCurrent);
     if (roleSel) {
@@ -311,13 +270,9 @@
         ? 'فقط برای نمایندگان با اشتراک فعال — بدون نام‌گذاری سرویس'
         : 'قیمت خرید پکیج نمایندگی — ۰ = رایگان';
     }
-    if (!isAddon) {
-      syncBilling();
-      syncExtra();
-    }
+    if (!isAddon) syncExtra();
   }
 
-  if (mode) mode.addEventListener('change', () => { syncBilling(); syncKind(); });
   const allowExtra = document.querySelector('input[name="allow_buy_extra"]');
   if (allowExtra) allowExtra.addEventListener('change', syncExtra);
   if (planKind) planKind.addEventListener('change', syncKind);

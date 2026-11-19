@@ -19,7 +19,7 @@ def create_modal() -> str:
         custom_panel_url="", custom_pg_panel_url="", panel_url="", pg_panel_url="",
         using_custom_panel_url=False, using_custom_pg_panel_url=False,
         resellers=[], rows=[], items=[], feature_perms=FEATURE_PERMS, pg_roles=[],
-        reseller_plans=[SimpleNamespace(id=1, name="p", billing_mode="fixed", price_per_gb=0)],
+        reseller_plans=[SimpleNamespace(id=1, name="p")],
     )
     return html.split('id="modal-reseller-create"', 1)[1].split('id="modal-reseller-create-child"', 1)[0]
 

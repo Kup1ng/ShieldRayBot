@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,14 +45,7 @@ class SsrfProbeTests(unittest.TestCase):
         self.assertIn("follow_redirects=False", src)
 
 
-class BillingTopupIdempotencyTests(unittest.IsolatedAsyncioTestCase):
-    async def test_requires_idempotency_key(self):
-        from app.services.billing import credit_topup
-
-        with self.assertRaises(ValueError) as ctx:
-            await credit_topup(AsyncMock(), 1, 5000, idempotency_key=None)
-        self.assertIn("یکتا", str(ctx.exception))
-
+class ResellerWalletFormNonceTests(unittest.TestCase):
     def test_web_form_rejects_empty_nonce(self):
         src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
         self.assertIn("len(nonce) < 8", src)

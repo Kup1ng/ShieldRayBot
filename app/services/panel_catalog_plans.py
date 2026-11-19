@@ -245,7 +245,7 @@ def serialize_pack(pack: ServiceAddonPack, *, category_map: dict[int, PlanCatego
 def reseller_plan_group(plan: ResellerPlan) -> str:
     if plan.plan_kind in ADDON_PLAN_KINDS:
         return "addon"
-    return "payg" if plan.billing_mode == "payg" else "fixed"
+    return "fixed"
 
 
 def serialize_reseller_plan(plan: ResellerPlan, *, category_map: dict[int, PlanCategory]) -> dict[str, Any]:
@@ -256,9 +256,6 @@ def serialize_reseller_plan(plan: ResellerPlan, *, category_map: dict[int, PlanC
         "description": plan.description or "",
         "price": plan.price,
         "plan_kind": plan.plan_kind or "subscription",
-        "billing_mode": plan.billing_mode or "fixed",
-        "price_per_gb": plan.price_per_gb or 0,
-        "pg_group_ids": plan.pg_group_ids or None,
         "addon_gb": plan.addon_gb or 0,
         "addon_users": plan.addon_users or 0,
         "is_system": bool(plan.is_system) or (plan.plan_kind or "") == "current_capacity",
@@ -505,8 +502,6 @@ async def reseller_plan_edit_data(session: AsyncSession, staff: dict, plan: Rese
             "description": plan.description or "",
             "price": plan.price,
             "plan_kind": plan.plan_kind or "subscription",
-            "billing_mode": plan.billing_mode or "fixed",
-            "price_per_gb": plan.price_per_gb or 0,
             "sort_order": plan.sort_order,
             "category_id": plan.category_id,
             "duration_days": plan.duration_days or 0,
@@ -529,11 +524,6 @@ async def reseller_plan_edit_data(session: AsyncSession, staff: dict, plan: Rese
             "carry_remaining_period": bool(plan.carry_remaining_period),
             "keep_extras_on_renew": bool(plan.keep_extras_on_renew),
             "allow_pg_panel_access": bool(plan.allow_pg_panel_access),
-            "payg_basis": plan.payg_basis or "traffic",
-            "payg_charge_upfront": bool(plan.payg_charge_upfront),
-            "payg_user_price": plan.payg_user_price or 0,
-            "payg_user_price_per_30d": bool(plan.payg_user_price_per_30d),
-            "payg_unlimited_price": plan.payg_unlimited_price,
         },
         "packs": await reseller_plan_packs(session, int(plan.id)),
         "pack_style_options": style_options(ITEM_BUTTON_STYLE_OPTIONS),

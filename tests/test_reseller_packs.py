@@ -22,7 +22,7 @@ from app.db.models import (
     ResellerProfile,
     WalletTransaction,
 )
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.miniapp_shop import MiniScope
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_admin_subscription import list_addon_plans
@@ -57,9 +57,9 @@ class PackTestBase(unittest.IsolatedAsyncioTestCase):
             ])
             await session.flush()
             session.add_all([
-                ResellerPlan(id=1, name="vip plan", plan_kind="subscription", billing_mode="fixed", included_users=10,
+                ResellerPlan(id=1, name="vip plan", plan_kind="subscription", included_users=10,
                              included_gb=100, price=1, is_active=True, category_id=1, duration_days=30, renew_price=500_000),
-                ResellerPlan(id=2, name="plain plan", plan_kind="subscription", billing_mode="fixed", included_users=10,
+                ResellerPlan(id=2, name="plain plan", plan_kind="subscription", included_users=10,
                              included_gb=100, price=1, is_active=True, category_id=None),
                 _pack(10, kind="addon_volume", amount=200, price=250_000),
                 _pack(11, kind="addon_volume", amount=200, price=200_000, category_id=1),
@@ -83,7 +83,7 @@ class PackTestBase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.reseller_capacity.assert_child_growth_fits", AsyncMock()),
             
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
         ]
         for p in self.patches:
             p.start()

@@ -529,17 +529,12 @@
           "text": "اشتراک ثابت"
         },
         {
-          "callback_data": "nv:adm:ra:adm_plans_kind_res_payg",
-          "style": "primary",
-          "text": "اشتراک PAYG"
-        }
-      ],
-      [
-        {
           "callback_data": "nv:adm:ra:adm_plans_kind_res_addon_vol",
           "style": "primary",
           "text": "بسته حجم"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "nv:adm:ra:adm_plans_kind_res_addon_users",
           "style": "primary",
@@ -963,41 +958,6 @@
           "callback_data": "nv:res:grp:daily",
           "style": "success",
           "text": "📥 کارهای روزانه (۳)"
-        },
-        {
-          "callback_data": "nv:res:grp:customers",
-          "style": "success",
-          "text": "👥 مشتریان"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:res:grp:shop",
-          "style": "primary",
-          "text": "🏪 فروشگاه من"
-        },
-        {
-          "callback_data": "nv:res:grp:account",
-          "style": "primary",
-          "text": "💼 حساب من"
-        }
-      ],
-      [
-        {
-          "callback_data": "menu:home",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
-  "hub.reseller.manage_payg": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "nv:res:grp:daily",
-          "style": "success",
-          "text": "📥 کارهای روزانه"
         },
         {
           "callback_data": "nv:res:grp:customers",
@@ -1495,17 +1455,12 @@
           "text": "اشتراک ثابت"
         },
         {
-          "callback_data": "adm:plans:kind:resellers:payg",
-          "style": "primary",
-          "text": "اشتراک PAYG"
-        }
-      ],
-      [
-        {
           "callback_data": "adm:plans:kind:resellers:addon_volume",
           "style": "primary",
           "text": "بسته حجم"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:plans:kind:resellers:addon_users",
           "style": "primary",
@@ -1691,21 +1646,15 @@
           "text": "➖ کاهش کیف"
         },
         {
-          "callback_data": "adm:resellers:credit:6",
-          "text": "💳 پلن اعتباری"
+          "callback_data": "adm:resellers:tag:6",
+          "text": "🏷 تگ: 🟢 مطمئن"
         }
       ],
       [
-        {
-          "callback_data": "adm:resellers:tag:6",
-          "text": "🏷 تگ: 🟢 مطمئن"
-        },
         {
           "callback_data": "adm:users:svcs:6",
           "text": "🛒 سرویس‌های فروشگاه"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:users:unres:6",
           "text": "🤝 حذف نمایندگی"
@@ -3560,14 +3509,10 @@
         },
         {
           "style": "primary",
-          "text": "اشتراک PAYG"
+          "text": "بسته حجم"
         }
       ],
       [
-        {
-          "style": "primary",
-          "text": "بسته حجم"
-        },
         {
           "style": "primary",
           "text": "بسته کاربر"

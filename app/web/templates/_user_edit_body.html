@@ -104,7 +104,7 @@
       <select name="reseller_plan_id" class="select-block">
         <option value="">— بدون پلن —</option>
         {% for p in reseller_plans or [] %}
-        <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}</option>
+        <option value="{{ p.id }}">{{ p.name }}</option>
         {% endfor %}
       </select>
       <small class="muted">نقش پاسارگارد، سقف‌ها و دسترسی‌ها از همین پلن گرفته می‌شود؛ اگر پنل چند نقش دارد، انتخاب پلن لازم است.</small>

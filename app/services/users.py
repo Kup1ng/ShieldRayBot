@@ -939,7 +939,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_hub_product": "📦 محصول و پاسارگارد",
     "btn_adm_hub_marketing": "🎯 بازاریابی",
     "btn_adm_hub_system": "🛠 سیستم",
-    "btn_adm_payg_review": "🧾 بازبینی PAYG",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
@@ -983,7 +982,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_plans_addons": "⏱ بسته حجم و زمان",
     "btn_adm_plans_add": "➕ افزودن پلن",
     "btn_adm_plans_kind_res_fixed": "اشتراک ثابت",
-    "btn_adm_plans_kind_res_payg": "اشتراک PAYG",
     "btn_adm_plans_kind_res_addon_vol": "بسته حجم",
     "btn_adm_plans_kind_res_addon_users": "بسته کاربر",
     "btn_res_plan_add": "➕ پلن جدید",
@@ -1014,7 +1012,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_campaigns": "📣 کمپین‌ها",
     "btn_adm_cashback": "💸 کش‌بک",
     "btn_res_cashback": "💸 کش‌بک",
-    "btn_res_child_pricing": "🏷 قیمت زیرمجموعه",
     "btn_adm_trial_users": "🧪 کاربران تست",
     "btn_adm_broadcast_history": "📜 تاریخچهٔ ارسال‌ها",
     "btn_adm_staff_audit": "🧾 گزارش کارکنان",
@@ -1050,7 +1047,6 @@ DEFAULT_SETTINGS = {
     "btn_res_loyalty": "⭐ باشگاه مشتریان",
     "btn_res_broadcast": "📢 پیام گروهی",
     "btn_res_settings": "⚙️ تنظیمات فروشگاه",
-    "btn_res_billing": "💰 کیف پول PAYG",
     "btn_res_grp_daily": "📥 کارهای روزانه",
     "btn_res_grp_customers": "👥 مشتریان",
     "btn_res_grp_shop": "🏪 فروشگاه من",
@@ -1179,17 +1175,6 @@ DEFAULT_SETTINGS = {
     "stars_toman_per_star": "500",
     "stars_title": "خرید سرویس",
     "stars_description": "پرداخت سفارش با استارز تلگرام",
-    # Unified Billing (platform; PAYG resellers)
-    "billing_enabled": "0",
-    "billing_price_per_gb": "0",
-    "billing_low_balance": "10000",
-    "billing_on_empty": "block_provision",
-    "billing_tick_minutes": "15",
-    # Credit statements: days after month end, then days after due for each ladder step.
-    "credit_due_days": "7",
-    "credit_block_create_days": "3",
-    "credit_block_changes_days": "7",
-    "credit_block_days": "14",
     "volume_external_sync_minutes": "15",
     # UX20 ops
     "shop_maintenance_enabled": "0",
@@ -1269,7 +1254,6 @@ SETTINGS_TABS: list[tuple[str, str]] = [
 # Legacy bot-settings tabs moved to page-level modals (finance / support / loyalty).
 SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "payment": "/finance?tab=orders&settings=payment",
-    "billing": "/finance?tab=orders&settings=billing",
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
@@ -1507,57 +1491,6 @@ SETTING_GROUPS = {
             "select",
             "منوی اصلی داخل کیبورد پایین است؛ انتخاب‌ها (پلن/پرداخت/…) زیر پیام اینلاین می‌آیند",
             [("classic", "تکی — هر دکمه یک ردیف"), ("compact", "فشرده — دکمه‌ها جفتی")],
-        ),
-    ],
-    "مدیریت PAYG": [
-        (
-            "billing_enabled",
-            "فعال‌سازی PAYG",
-            "toggle",
-            "فقط روی نمایندگان PAYG اثر دارد؛ Fixed دست‌نخورده می‌ماند",
-        ),
-        (
-            "billing_low_balance",
-            "حداقل موجودی PAYG (تومان)",
-            "number",
-            "حداقل موجودی کیف پول برای خرید پلن پرداخت به‌ازای مصرف. شارژ لازم برای رفع تعلیق دو برابر آن است. هشدارهای موجودی کم ثابت‌اند (۱۰۰٬۰۰۰ و ۵۰٬۰۰۰ تومان).",
-        ),
-        (
-            "billing_on_empty",
-            "رفتار اتمام موجودی",
-            "select",
-            "پیش‌فرض: مسدود کردن همه عملیات ساخت/تمدید سرویس (ساخت/تمدید/افزایش حجم/…)",
-            [("block_provision", "مسدود کردن ساخت و تمدید سرویس")],
-        ),
-        (
-            "billing_tick_minutes",
-            "بازه شارژ خودکار (دقیقه)",
-            "number",
-            "فاصله اجرای billing tick برای کسر مصرف تفاضلی (دلتا) از watermark نماینده",
-        ),
-        (
-            "credit_due_days",
-            "مهلت پرداخت صورت‌حساب (روز)",
-            "number",
-            "روز بعد از پایان ماه تا سررسید صورت‌حساب اعتبار؛ از سررسید، اعتبار تازه داده نمی‌شود",
-        ),
-        (
-            "credit_block_create_days",
-            "بستن ساخت کاربر (روز بعد از سررسید)",
-            "number",
-            "از این روز، نمایندهٔ بدهکار کاربر تازه نمی‌سازد",
-        ),
-        (
-            "credit_block_changes_days",
-            "بستن تمدید و تغییر (روز بعد از سررسید)",
-            "number",
-            "از این روز، تمدید، افزایش حجم و ریست هم بسته است",
-        ),
-        (
-            "credit_block_days",
-            "مسدودسازی کامل (روز بعد از سررسید)",
-            "number",
-            "از این روز حساب نماینده تعلیق می‌شود؛ با پرداخت خودکار باز می‌شود",
         ),
     ],
     "هشدار سرویس کاربر": [
@@ -2113,7 +2046,6 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
-    "billing": ["مدیریت PAYG"],
     "notifications": ["هشدار سرویس کاربر", "گزارش و عملیات", "سلامت ارتباط پاسارگارد"],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
@@ -2295,8 +2227,6 @@ async def delete_bot_user(
         PaymentStatus,
         Plan,
         ResellerApplication,
-        ResellerBillingRate,
-        ResellerBillingTransaction,
         ResellerSetting,
         Ticket,
         TicketMessage,
@@ -2575,14 +2505,6 @@ async def delete_bot_user(
     await session.execute(
         delete(ResellerSetting).where(ResellerSetting.reseller_user_id == user_id)
     )
-    await session.execute(
-        delete(ResellerBillingTransaction).where(
-            ResellerBillingTransaction.reseller_user_id == user_id
-        )
-    )
-    await session.execute(
-        delete(ResellerBillingRate).where(ResellerBillingRate.reseller_user_id == user_id)
-    )
     plan_ids = list(
         (
             await session.execute(select(Plan.id).where(Plan.owner_reseller_id == user_id))
@@ -2593,8 +2515,8 @@ async def delete_bot_user(
             update(Order).where(Order.plan_id.in_(plan_ids)).values(plan_id=None)
         )
         await session.execute(delete(Plan).where(Plan.id.in_(plan_ids)))
-    # Shop catalog labels / add-on packs (FK owner_reseller_id → bot_users, no CASCADE).
-    # PAYG shops often have these; without cleanup DELETE bot_users raises IntegrityError.
+    # Shop catalog labels / add-on packs (FK owner_reseller_id → bot_users, no CASCADE);
+    # without cleanup DELETE bot_users raises IntegrityError.
     from app.db.models import PlanCategory, ServiceAddonPack
 
     await session.execute(

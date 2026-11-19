@@ -7,7 +7,6 @@ import type { ActionResult } from "../../core/api";
 import { Ltr, StatusChip } from "../../ui/Data";
 import { FormGrid, FormSection, SelectInput, SwitchInput, TextInput } from "../../ui/Fields";
 import { GlassSection } from "../../ui/Page";
-import { Notice } from "../../ui/States";
 import { FormActions } from "./Actions";
 import { buildEditFields, type EditFormState } from "./editFields";
 import { parseIdList } from "./idList";
@@ -17,8 +16,6 @@ import type { ResellerEdit } from "./types";
 function initialState(data: ResellerEdit): EditFormState {
   const { profile } = data;
   return {
-    billingMode: profile.billing_mode === "payg" ? "payg" : "fixed",
-    confirmBillingChange: false,
     pgAdminUsername: profile.pg_admin_username ?? "",
     pgRoleId: profile.pg_role_id === null ? "" : String(profile.pg_role_id),
     perms: [...data.selected_perms],
@@ -57,13 +54,13 @@ function Identities({ data }: { data: ResellerEdit }) {
   );
 }
 
-/** The main edit form: billing mode, panel link, permissions, credentials, bot admins and switches. */
+/** The main edit form: panel link, permissions, credentials, bot admins and switches. */
 export function EditProfileForm({ data, onSettled }: { data: ResellerEdit; onSettled: (result: ActionResult | null) => void }) {
   const [form, setForm] = useState<EditFormState>(() => initialState(data));
   const { pending, track } = usePending();
   const { profile } = data;
   const set = <K extends keyof EditFormState>(key: K, value: EditFormState[K]) => setForm((current) => ({ ...current, [key]: value }));
-  const oversellSwitch = data.can_toggle_oversell && !data.is_payg;
+  const oversellSwitch = data.can_toggle_oversell;
 
   const togglePerm = (key: string, on: boolean) => set("perms", on ? Array.from(new Set([...form.perms, key])) : form.perms.filter((k) => k !== key));
 
@@ -73,26 +70,9 @@ export function EditProfileForm({ data, onSettled }: { data: ResellerEdit; onSet
   };
 
   return (
-    <GlassSection title="مشخصات و دسترسی‌ها" description="حالت پرداخت، اتصال پاسارگارد، دسترسی‌ها و ادمین‌های ربات این نماینده">
+    <GlassSection title="مشخصات و دسترسی‌ها" description="اتصال پاسارگارد، دسترسی‌ها و ادمین‌های ربات این نماینده">
       <form className="flex flex-col gap-5" autoComplete="off" onSubmit={submit}>
-        <FormGrid cols={3}>
-          <div className="flex flex-col gap-3">
-            <SelectInput
-              label="حالت پرداخت"
-              value={form.billingMode}
-              onChange={(value) => set("billingMode", value)}
-              options={[
-                { id: "fixed", label: "ثابت" },
-                { id: "payg", label: "PAYG" },
-              ]}
-            />
-            <SwitchInput
-              label="تأیید تغییر نوع پرداخت"
-              help="مصرف PAYG از مصرف فعلی ادمین شروع می‌شود و مسدودی PAYG در بازگشت به «ثابت» برداشته می‌شود"
-              checked={form.confirmBillingChange}
-              onChange={(value) => set("confirmBillingChange", value)}
-            />
-          </div>
+        <FormGrid>
           <TextInput label="یوزرنیم پاسارگارد" value={form.pgAdminUsername} onChange={(value) => set("pgAdminUsername", value)} ltr />
           <SelectInput
             label="نقش پاسارگارد"
@@ -169,9 +149,6 @@ export function EditProfileForm({ data, onSettled }: { data: ResellerEdit; onSet
           ) : null}
         </div>
 
-        {form.billingMode !== (profile.billing_mode === "payg" ? "payg" : "fixed") && !form.confirmBillingChange ? (
-          <Notice tone="warning">برای تغییر حالت پرداخت، «تأیید تغییر نوع پرداخت» را روشن کنید.</Notice>
-        ) : null}
         <FormActions submitLabel="ذخیره" pending={pending} />
       </form>
     </GlassSection>

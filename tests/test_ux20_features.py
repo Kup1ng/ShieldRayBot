@@ -130,8 +130,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         inbox = Path("app/web/templates/inbox.html").read_text(encoding="utf-8")
         self.assertIn("مرکز اقدام امروز", inbox)
         self.assertIn("'مرکز اقدام'", inbox)
-        self.assertIn("نماینده PAYG", inbox)
-        self.assertIn("payg_risk", inbox)
         self.assertIn("ac.entries", inbox)
         self.assertNotIn("bot_token", inbox)
         self.assertNotIn("webhook_secret", inbox)
@@ -413,7 +411,6 @@ class ButtonStyleTests(unittest.TestCase):
         self.assertIn("btn_style_home", DEFAULT_SETTINGS)
         self.assertIn("btn_style_confirm", DEFAULT_SETTINGS)
         self.assertIn("btn_style_plan_res_fixed", DEFAULT_SETTINGS)
-        self.assertIn("btn_style_plan_res_payg", DEFAULT_SETTINGS)
         from app.services.button_styles import get_button_style
 
         self.assertEqual(get_button_style({}, "rev_ok"), "success")
@@ -433,7 +430,8 @@ class ButtonStyleTests(unittest.TestCase):
         self.assertIn("style_options", settings_html)
         self.assertIn("colors_page_sections", settings_html)
         labels = "".join(item["label"] for item in BUTTON_STYLE_CATALOG)
-        self.assertIn("پلن PAYG نماینده", labels)
+        self.assertIn("پلن نماینده ثابت", labels)
+        self.assertNotIn("PAYG", labels)
         self.assertNotIn("Pay As You Go", labels)
         # Expanded catalog covers user/admin/reseller reply hubs.
         ids = {item["id"] for item in BUTTON_STYLE_CATALOG}
@@ -464,17 +462,19 @@ class ButtonStyleTests(unittest.TestCase):
         from app.bot.keyboards import admin_plan_kind_keyboard
         from app.services.button_styles import setting_key
 
-        kb = admin_plan_kind_keyboard("resellers", ui={})
-        fixed, payg = kb.inline_keyboard[0][0], kb.inline_keyboard[0][1]
-        self.assertEqual(fixed.style, "primary")
-        self.assertEqual(payg.style, "primary")
+        def by_kind(markup) -> dict[str, object]:
+            return {b.callback_data.rsplit(":", 1)[-1]: b for row in markup.inline_keyboard for b in row}
+
+        kb = by_kind(admin_plan_kind_keyboard("resellers", ui={}))
+        self.assertEqual(kb["fixed"].style, "primary")
+        self.assertEqual(kb["addon_volume"].style, "primary")
         custom = {
             setting_key("plan_res_fixed"): "success",
-            setting_key("plan_res_payg"): "danger",
+            setting_key("plan_res_addon_vol"): "danger",
         }
-        kb2 = admin_plan_kind_keyboard("resellers", ui=custom)
-        self.assertEqual(kb2.inline_keyboard[0][0].style, "success")
-        self.assertEqual(kb2.inline_keyboard[0][1].style, "danger")
+        kb2 = by_kind(admin_plan_kind_keyboard("resellers", ui=custom))
+        self.assertEqual(kb2["fixed"].style, "success")
+        self.assertEqual(kb2["addon_volume"].style, "danger")
 
     def test_global_home_back_footer_styles(self):
         from app.bot.keyboards import Role, main_reply_keyboard, wallet_reply_keyboard

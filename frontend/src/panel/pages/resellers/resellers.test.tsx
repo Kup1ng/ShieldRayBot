@@ -32,7 +32,6 @@ const ROW: ResellerRow = {
   telegram_id: 303,
   role: "reseller",
   tag: { key: "green", title: "مطمئن" },
-  billing_mode: "fixed",
   status: "active",
   oversold: false,
   bot_username: null,

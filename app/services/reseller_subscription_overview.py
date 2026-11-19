@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
-from app.services.billing import GB, is_payg
+from app.services.numbers import GB
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_ADDON_VOLUME,
@@ -44,7 +44,6 @@ logger = logging.getLogger(__name__)
 
 USAGE_READ_TIMEOUT_SEC = 6.0
 SECONDS_PER_DAY = 86400
-NOT_AVAILABLE_PAYG = "پلن PAYG بسته و تمدید زمانی ندارد؛ از شارژ کیف پول استفاده کنید"
 NOT_AVAILABLE_EXPIRED = "اشتراک منقضی شده است؛ اول تمدید کنید"
 NOT_AVAILABLE_NO_PLAN = "هنوز پلن نمایندگی (اشتراک) ندارید"
 
@@ -69,7 +68,6 @@ class UnitOffer:
 class SubscriptionOverview:
     wallet: int
     plan_name: str
-    is_payg: bool
     status: str
     expires_at: str | None
     days_left: int | None
@@ -125,9 +123,7 @@ async def _live_usage(uname: str) -> dict[str, int] | None:
     return {"users": usage.users, "used_gb": usage.used_bytes // GB}
 
 
-def _unavailable(plan: ResellerPlan | None, profile: ResellerProfile, status: str, expired: bool) -> str | None:
-    if is_payg(profile):
-        return NOT_AVAILABLE_PAYG
+def _unavailable(plan: ResellerPlan | None, status: str, expired: bool) -> str | None:
     if plan is None or not is_subscription_plan(plan):
         return NOT_AVAILABLE_NO_PLAN
     if status != STATUS_ACTIVE or expired:
@@ -143,12 +139,11 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
     now = datetime.now(timezone.utc)
     expires = _aware(sub.expires_at) if sub is not None else None
     status = str(sub.access_status) if sub is not None else STATUS_ACTIVE
-    unavailable = _unavailable(plan, profile, status, expires is not None and expires <= now)
-    invoice = compute_renew_invoice(plan, sub) if plan is not None and unavailable != NOT_AVAILABLE_PAYG else None
+    unavailable = _unavailable(plan, status, expires is not None and expires <= now)
+    invoice = compute_renew_invoice(plan, sub) if plan is not None else None
     overview = SubscriptionOverview(
         wallet=await get_wallet_balance(session, user, shop_id=None),
         plan_name=str(plan.name or "") if plan is not None else "",
-        is_payg=is_payg(profile),
         status=status,
         expires_at=expires.isoformat() if expires is not None else None,
         days_left=_days_left(expires, now),

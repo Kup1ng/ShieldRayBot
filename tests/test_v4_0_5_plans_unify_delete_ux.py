@@ -23,7 +23,7 @@ class DeleteWalletWarnTests(unittest.TestCase):
         html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
         self.assertIn("wallet_balance", html)
         self.assertIn("موجودی کیف پول", html)
-        # PAYG money lives on shop wallet — do not double-warn a separate billing pot
+        # Only the wallet is warned about; there is no separate billing pot.
         self.assertNotIn("موجودی PAYG", html)
         # Wallet label lives on the shared edit body (page is a thin include wrapper)
         body = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(encoding="utf-8")
@@ -42,7 +42,7 @@ class PlansUnifyTests(unittest.TestCase):
         self.assertIn("reseller-plans", html)
         self.assertIn('action="/resellers/plans"', html)
         self.assertNotIn("commission_percent", html)
-        self.assertIn("billing_mode", html)
+        self.assertNotIn("billing_mode", html)
         # Old multi-button create chrome removed
         self.assertNotIn('data-modal-open="modal-plan-create"', html)
         self.assertNotIn('data-modal-open="modal-trial"', html)
@@ -56,23 +56,11 @@ class PlansUnifyTests(unittest.TestCase):
         ]
         self.assertIn('RedirectResponse("/plans#reseller-plans"', fn)
 
-    def test_billing_mode_on_model(self):
-        src = (ROOT / "app/db/models.py").read_text(encoding="utf-8")
-        block = src[src.find("class ResellerPlan") : src.find("class ResellerApplicationStatus")]
-        self.assertIn("billing_mode", block)
-        self.assertNotIn("commission_percent", block)
-
-    def test_reseller_plan_table_has_billing_mode(self):
+    def test_reseller_plan_table_has_no_billing_mode_or_commission(self):
         from app.db.models import ResellerPlan
 
-        self.assertIn("billing_mode", ResellerPlan.__table__.c)
-
-    def test_make_reseller_accepts_billing_mode(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def make_reseller") : src.find("async def list_active_reseller_plans")]
-        # make_reseller is before list - find differently
-        fn = src[src.find("async def make_reseller") : src.find("async def make_reseller") + 3500]
-        self.assertIn("billing_mode", fn)
+        self.assertNotIn("billing_mode", ResellerPlan.__table__.c)
+        self.assertNotIn("commission_percent", ResellerPlan.__table__.c)
 
 
 class NeutralRowActionsTests(unittest.TestCase):

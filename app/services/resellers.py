@@ -531,24 +531,16 @@ async def get_reseller_profile(session: AsyncSession, user_id: int) -> ResellerP
 async def list_active_reseller_plans(
     session: AsyncSession,
     *,
-    billing_mode: str | None = None,
     plan_kind: str | None = "subscription",
 ) -> list[ResellerPlan]:
-    """Active reseller packages. Optionally filter by ``fixed`` / ``payg`` and kind.
+    """Active reseller packages, optionally of one kind.
 
     Default ``plan_kind=subscription`` so apply / grant lists exclude addon packs.
     Pass ``plan_kind=None`` to include every kind.
     """
-    from app.services.billing import BILLING_MODE_FIXED, BILLING_MODE_PAYG
-
     q = select(ResellerPlan).where(ResellerPlan.is_active.is_(True))
     if plan_kind is not None:
         q = q.where(ResellerPlan.plan_kind == str(plan_kind))
-    if billing_mode is not None:
-        mode = str(billing_mode).strip().lower()
-        if mode not in {BILLING_MODE_FIXED, BILLING_MODE_PAYG}:
-            mode = BILLING_MODE_FIXED
-        q = q.where(ResellerPlan.billing_mode == mode)
     result = await session.execute(q.order_by(ResellerPlan.sort_order, ResellerPlan.id))
     return list(result.scalars().all())
 
@@ -580,28 +572,10 @@ async def reseller_plan_from_form(session: AsyncSession, staff: dict | None, raw
     return await grantable_reseller_plan(session, int(text))
 
 
-def normalize_reseller_billing_mode(raw: str | None) -> str:
-    from app.services.billing import BILLING_MODE_FIXED, BILLING_MODE_PAYG
-
-    mode = str(raw or "").strip().lower()
-    return mode if mode in {BILLING_MODE_FIXED, BILLING_MODE_PAYG} else BILLING_MODE_FIXED
-
-
-def reseller_billing_mode_label(mode: str | None) -> str:
-    from app.services.billing import BILLING_MODE_PAYG
-
-    return "PAYG" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
-
-
-def reseller_plan_mode_of(plan: ResellerPlan | None) -> str:
-    return normalize_reseller_billing_mode(getattr(plan, "billing_mode", None) if plan else None)
-
-
 def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> str:
     """Type-specific Persian body for apply / review screens."""
     import html
 
-    from app.services.billing import BILLING_MODE_PAYG
     from app.services.formatting import format_toman
     from app.services.pg_admin_subscription import is_addon_plan, plan_kind_of
 
@@ -629,40 +603,32 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
             ]
         )
 
-    mode = reseller_plan_mode_of(plan)
     lines = [
         f"<b>{name}</b>",
         desc,
         "",
-        f"نوع: <b>{reseller_billing_mode_label(mode)}</b>",
         f"قیمت ورود: <b>{format_toman(plan.price, currency) if plan.price else 'رایگان'}</b>",
     ]
-    if mode == BILLING_MODE_PAYG:
-        rate = int(getattr(plan, "price_per_gb", 0) or 0)
+    if bool(getattr(plan, "allow_buy_extra", False)):
+        eg = int(getattr(plan, "extra_gb_price", 0) or 0)
+        eu = int(getattr(plan, "extra_user_price", 0) or 0)
         lines.append(
-            f"نرخ مصرف: <b>{format_toman(rate, currency) if rate else '—'} / گیگ</b>"
+            "خرید اضافه: <b>فعال</b> "
+            f"(گیگ {format_toman(eg, currency) if eg else '—'} · "
+            f"کاربر {format_toman(eu, currency) if eu else '—'})"
         )
-    else:
-        if bool(getattr(plan, "allow_buy_extra", False)):
-            eg = int(getattr(plan, "extra_gb_price", 0) or 0)
-            eu = int(getattr(plan, "extra_user_price", 0) or 0)
-            lines.append(
-                "خرید اضافه: <b>فعال</b> "
-                f"(گیگ {format_toman(eg, currency) if eg else '—'} · "
-                f"کاربر {format_toman(eu, currency) if eu else '—'})"
-            )
-        carry_period = bool(getattr(plan, "carry_remaining_period", True))
-        keep_extras = bool(getattr(plan, "keep_extras_on_renew", True))
-        lines.append(
-            "زمان مانده در تمدید: <b>"
-            + ("منتقل می‌شود" if carry_period else "منتقل نمی‌شود")
-            + "</b>"
-        )
-        lines.append(
-            "حجم/کاربر اضافه در تمدید: <b>"
-            + ("حفظ می‌شود" if keep_extras else "پاک می‌شود")
-            + "</b>"
-        )
+    carry_period = bool(getattr(plan, "carry_remaining_period", True))
+    keep_extras = bool(getattr(plan, "keep_extras_on_renew", True))
+    lines.append(
+        "زمان مانده در تمدید: <b>"
+        + ("منتقل می‌شود" if carry_period else "منتقل نمی‌شود")
+        + "</b>"
+    )
+    lines.append(
+        "حجم/کاربر اضافه در تمدید: <b>"
+        + ("حفظ می‌شود" if keep_extras else "پاک می‌شود")
+        + "</b>"
+    )
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
         f"گروه‌های پاسارگارد: <code>{html.escape(groups) if groups else '—'}</code>"
@@ -718,9 +684,6 @@ async def ensure_current_capacity_reseller_plan(session: AsyncSession) -> Resell
         if int(getattr(plan, "included_users", 0) or 0) != 0:
             plan.included_users = 0
             changed = True
-        if str(getattr(plan, "billing_mode", "") or "").lower() != "fixed":
-            plan.billing_mode = "fixed"
-            changed = True
         if (plan.name or "").strip() != CURRENT_CAPACITY_PLAN_NAME:
             plan.name = CURRENT_CAPACITY_PLAN_NAME
             changed = True
@@ -746,8 +709,6 @@ async def ensure_current_capacity_reseller_plan(session: AsyncSession) -> Resell
         create_web_access=True,
         share_pg_panel_url=False,
         pg_role_id=None,
-        billing_mode="fixed",
-        price_per_gb=0,
         pg_group_ids=None,
         plan_kind=CURRENT_CAPACITY_PLAN_KIND,
         duration_days=0,
@@ -788,10 +749,7 @@ async def make_reseller(
     web_permissions: str | None = None,
     bot_permissions: str | None = None,
     plan_id: int | None = None,
-    billing_mode: str | None = None,
     issue_setup_token: bool = False,
-    confirm_mode_change: bool = False,
-    watermark_bytes: int | None = None,
 ) -> ResellerProfile:
     user.role = Role.RESELLER.value
     result = await session.execute(
@@ -803,28 +761,9 @@ async def make_reseller(
     if can_approve_receipts and "payments" not in parse_perms(perms):
         perms = join_perms(parse_perms(perms) + ["payments"])
     approve = "payments" in parse_perms(perms)
-    mode = (billing_mode or "").strip().lower()
-    if mode not in {"fixed", "payg"}:
-        mode = None
 
-    mode_change = None
     if profile:
         profile.can_approve_receipts = approve
-        if mode:
-            # billing_mode imports billing, which imports this module's dependents.
-            from app.services.billing_mode import (
-                ModeChange,
-                apply_mode_fields,
-                assert_mode_change_confirmed,
-                normalize_mode,
-            )
-
-            change = ModeChange(previous=normalize_mode(profile.billing_mode), new=mode)
-            if change.changed:
-                if profile.is_active:
-                    assert_mode_change_confirmed(change.previous, mode, confirmed=confirm_mode_change)
-                apply_mode_fields(profile, mode, watermark_bytes=watermark_bytes)
-                mode_change = change
         if pg_admin_username is not None:
             profile.pg_admin_username = pg_admin_username
         if pg_admin_password_enc is not None:
@@ -843,8 +782,6 @@ async def make_reseller(
         profile = ResellerProfile(
             user_id=user.id,
             can_approve_receipts=approve,
-            billing_mode=mode or "fixed",
-            billing_watermark_bytes=int(watermark_bytes or 0),
             pg_admin_username=pg_admin_username,
             pg_admin_password_enc=pg_admin_password_enc,
             pg_role_id=pg_role_id,
@@ -880,16 +817,7 @@ async def make_reseller(
 
     # Fresh install: map this shop to its depth-1 Principal now (idempotent).
     await bind_reseller_profile_principal(session, profile)
-    final_mode = str(profile.billing_mode or "fixed").lower()
     await session.commit()
-    if final_mode == "payg" or mode_change is not None:
-        from app.services.billing_mode import ModeChange, finish_mode_change
-
-        await finish_mode_change(
-            session,
-            profile,
-            mode_change or ModeChange(previous=final_mode, new=final_mode),
-        )
     await session.refresh(profile)
     return profile
 
@@ -988,17 +916,6 @@ async def create_application(
         raise ValueError("شما هم‌اکنون نماینده هستید")
     if user.role == Role.ADMIN.value:
         raise ValueError("ادمین نیاز به درخواست نمایندگی ندارد")
-
-    from app.services.billing import BillingError, assert_payg_purchase_wallet
-
-    if reseller_plan_mode_of(plan) == "payg":
-        from app.services.billing import require_billable_payg_plan
-
-        require_billable_payg_plan(plan)
-        try:
-            await assert_payg_purchase_wallet(session, int(user.wallet_balance or 0))
-        except BillingError as e:
-            raise ValueError(e.message) from e
 
     # Clear orphan pending_payment rows (order cancelled/rejected) before the lock check.
     await release_stale_pending_payment_apps(session, user_id=int(user.id))
@@ -1146,7 +1063,6 @@ async def _start_new_subscription(
     fails (panel timeout) the subscription is still recorded locally; it is never left unlimited
     and never without an expiry.
     """
-    # Function-local: pg_admin_subscription imports billing, which imports this module.
     from app.services.pg_admin_subscription import start_or_refresh_subscription
 
     try:
@@ -1208,13 +1124,6 @@ async def provision_reseller(
             "برای ساخت نمایندهٔ جدید پلن دیگری انتخاب کنید"
         )
 
-    plan_billing = str(getattr(plan, "billing_mode", None) or "fixed").strip().lower()
-    if plan_billing not in {"fixed", "payg"}:
-        plan_billing = "fixed"
-    if plan_billing == "payg":
-        from app.services.billing import require_billable_payg_plan
-
-        require_billable_payg_plan(plan)
     perms = normalize_feature_perms(
         web_permissions
         or bot_permissions
@@ -1283,7 +1192,6 @@ async def provision_reseller(
             "panel_url": base,
             "permissions": existing.web_permissions or perms,
             "plan_name": (plan.name if plan else None) or None,
-            "billing_mode": plan_billing,
             "already_provisioned": True,
         }
 
@@ -1346,7 +1254,6 @@ async def provision_reseller(
         web_permissions=perms,
         bot_permissions=perms,
         plan_id=plan.id if plan else None,
-        billing_mode=plan_billing,
         issue_setup_token=True,
     )
     profile.share_pg_panel_url = share_pg
@@ -1378,7 +1285,6 @@ async def provision_reseller(
         "panel_url": base,
         "permissions": perms,
         "plan_name": (plan.name if plan else None) or None,
-        "billing_mode": plan_billing,
     }
 
 
@@ -1389,7 +1295,6 @@ def format_credentials_message(creds: dict) -> str:
     from app.services.formatting import copyable
 
     plan_name = html.escape(str(creds.get("plan_name") or "").strip())
-    billing = str(creds.get("billing_mode") or "").strip().lower()
 
     lines: list[str] = [
         "✅ <b>نمایندگی فعال شد</b>",
@@ -1398,11 +1303,6 @@ def format_credentials_message(creds: dict) -> str:
     if plan_name:
         lines.append(f"📦 <b>پلن</b>\n{plan_name}")
         lines.append("")
-    if billing == "payg":
-        lines.append("💳 <b>نوع</b>\nPAYG")
-    else:
-        lines.append("📦 <b>نوع</b>\nثابت")
-    lines.append("")
 
     panel = (creds.get("panel_url") or "").strip().rstrip("/")
     pg_panel = (creds.get("pg_panel_url") or "").strip().rstrip("/")
@@ -1475,7 +1375,6 @@ def reseller_my_service_list_label(profile) -> str:
 
 async def format_reseller_my_service_card(session: AsyncSession, profile) -> str:
     """Service info + remaining volume/users for a reseller's PG admin account."""
-    from app.services.billing import is_payg
     from app.services.formatting import (
         copyable,
         format_expire_short,
@@ -1504,10 +1403,6 @@ async def format_reseller_my_service_card(session: AsyncSession, profile) -> str
     ]
     if plan is not None:
         block.append(kv_line("💎", "پلن", str(plan.name or "—")))
-    if is_payg(profile):
-        block.append(kv_line("💳", "حالت صورتحساب", "PAYG"))
-    else:
-        block.append(kv_line("💳", "حالت صورتحساب", "اشتراک ثابت"))
 
     if overview.get("ready"):
         status_label = overview.get("status_label") or overview.get("status") or "—"
@@ -1919,7 +1814,6 @@ async def provision_existing_pg_admin(
     note: str = "",
     web_permissions: str | None = None,
     share_pg_panel_url: bool | None = None,
-    confirm_mode_change: bool = False,
 ) -> tuple[ResellerProfile | None, str | None, str | None]:
     """Grant web + shop access to an existing PG admin using a reseller plan.
 
@@ -1952,13 +1846,6 @@ async def provision_existing_pg_admin(
     plan = await session.get(ResellerPlan, int(plan_id))
     if not plan or not plan.is_active:
         return None, None, "پلن نمایندگی معتبر نیست — ابتدا یک پلن فعال بسازید"
-    if reseller_plan_mode_of(plan) == "payg":
-        from app.services.billing import PaygRateError, require_billable_payg_plan
-
-        try:
-            require_billable_payg_plan(plan)
-        except PaygRateError as exc:
-            return None, None, str(exc)
     if is_current_capacity_plan(plan):
         # Nothing is created unless the admin's existing limits can be read, so a grant can
         # never record «unlimited» by mistake.
@@ -1992,24 +1879,6 @@ async def provision_existing_pg_admin(
         conflict = await conflict_message_for_reseller_link(session, pg_u)
         if conflict:
             return None, None, conflict
-
-    from app.services.billing_mode import (
-        BillingModeChangeError,
-        assert_mode_change_confirmed,
-        normalize_mode,
-        starting_watermark,
-    )
-
-    plan_mode = reseller_plan_mode_of(plan)
-    watermark_bytes: int | None = None
-    try:
-        current_mode = normalize_mode(getattr(current, "billing_mode", None))
-        if current is not None and current.is_active:
-            assert_mode_change_confirmed(current_mode, plan_mode, confirmed=confirm_mode_change)
-        if plan_mode == "payg" and (current is None or current_mode != "payg"):
-            watermark_bytes = await starting_watermark(pg_u)
-    except BillingModeChangeError as exc:
-        return None, None, str(exc)
 
     # Unified login: web username must match the Pasarguard admin username.
     if cleaned != pg_u:
@@ -2087,10 +1956,7 @@ async def provision_existing_pg_admin(
         web_permissions=perms,
         bot_permissions=perms,
         plan_id=int(plan.id),
-        billing_mode=plan_mode,
         issue_setup_token=True,
-        confirm_mode_change=confirm_mode_change,
-        watermark_bytes=watermark_bytes,
     )
     if note:
         # Store operator note on profile via unused field if present; else ignore

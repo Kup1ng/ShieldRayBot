@@ -226,7 +226,6 @@ function WalletBody({ data, reload }: { data: WalletData; reload: () => void }) 
     <div className="flex flex-col gap-6">
       <div className="grid gap-3 sm:grid-cols-2">
         <StatTile icon="solar:wallet-money-bold" tone="green" label="موجودی کیف پول" value={<Ltr>{toman(data.balance)}</Ltr>} />
-        {data.credit.limit ? <StatTile icon="solar:hand-money-bold" tone="blue" label="اعتبار قابل استفاده" value={<Ltr>{toman(data.credit.available)}</Ltr>} /> : null}
       </div>
       {topup ? <Instructions topup={topup} onClose={() => setTopup(null)} reload={reload} /> : null}
       <GlassSection title="شارژ کیف پول" description="شارژ به کیف پول فروشگاه شما می‌رود و هزینهٔ تمدید و خریدها از آن کسر می‌شود.">
@@ -244,7 +243,7 @@ function Body() {
   const state = useJson<WalletData>(DATA_PATH);
   return (
     <>
-      <PageHeader icon="solar:card-bold" tone="green" title="اشتراک من" description="بستهٔ فروشگاه شما، کیف پول، اعتبار و هزینه‌ها" />
+      <PageHeader icon="solar:card-bold" tone="green" title="اشتراک من" description="بستهٔ فروشگاه شما و کیف پول" />
       <MyAccountTabs active="wallet" />
       <Loadable state={state} rows={4}>
         {(data) => <WalletBody data={data} reload={state.reload} />}

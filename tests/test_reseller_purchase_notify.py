@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.reseller_capacity import buy_extra_gb
 from app.services.reseller_package import renew_package
 from app.services.reseller_packs import buy_addon_pack
@@ -79,7 +79,7 @@ class WalletBuyNotifiesOwnerTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=3, telegram_id=33, referral_code="s3", role="reseller", wallet_balance=1_000_000),
                 ResellerPlan(
-                    id=1, name="برنز", plan_kind="subscription", billing_mode="fixed",
+                    id=1, name="برنز", plan_kind="subscription",
                     included_users=10, included_gb=100, price=100_000, duration_days=30,
                     allow_buy_extra=True, extra_gb_price=1_000, extra_user_price=2_000,
                     is_active=True, pg_role_id=2, pg_group_ids="1", create_pg_admin=True,
@@ -116,7 +116,7 @@ class WalletBuyNotifiesOwnerTests(unittest.IsolatedAsyncioTestCase):
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.reseller_capacity.assert_child_growth_fits", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch(
                 "app.services.reseller_purchase_notify.notify_capacity_wallet_purchase",
                 self.notify_cap,

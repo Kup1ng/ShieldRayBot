@@ -116,7 +116,7 @@ class ItemButtonStyleTests(unittest.TestCase):
         from app.services.button_styles import CATALOG_BY_ID
 
         self.assertIn("پلن ثابت", CATALOG_BY_ID["shop_kind_fixed"]["label"])
-        self.assertIn("PAYG", CATALOG_BY_ID["plan_res_payg"]["label"])
+        self.assertIn("ثابت", CATALOG_BY_ID["plan_res_fixed"]["label"])
         self.assertNotIn("زیرمنو هم همین رنگ", CATALOG_BY_ID["shop_kind_fixed"]["label"])
 
     def test_colors_page_grouped_sections(self):

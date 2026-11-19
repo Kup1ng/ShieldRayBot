@@ -1,7 +1,7 @@
 """Shared PG-admin subscription: time expiry, capacity extras, renew invoice.
 
 Clock is keyed by PasarGuard username so reseller and pg_staff share one period.
-PAYG profiles are skipped (no time gate). Mid-period add-ons do not extend expires_at.
+Mid-period add-ons do not extend expires_at.
 """
 
 from __future__ import annotations
@@ -22,9 +22,10 @@ from app.db.models import (
     ResellerPlan,
     ResellerProfile,
 )
-from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
+from app.services.numbers import GB
+from app.services.pg_admin_cutoff import list_owned_user_ids, set_admin_enabled
 from app.services.volume_allocation import is_hard_panel_rejection
 from app.services.volume_allocation_cascade import assert_child_growth_fits, assert_parent_has_room
 
@@ -558,25 +559,6 @@ async def start_or_refresh_subscription(
                 )
             raise
 
-    # PAYG: no time clock (current_capacity is always fixed billing)
-    if str(getattr(plan, "billing_mode", "") or "").lower() == "payg" and not preserve:
-        sub = await get_or_create_subscription(session, pg_username)
-        previous_gb = _total_gb(sub)
-        previous_users = _total_users(sub)
-        sub.plan_id = int(plan.id)
-        sub.access_status = STATUS_ACTIVE
-        sub.expires_at = None
-        sub.base_gb = max(0, int(getattr(plan, "included_gb", 0) or 0))
-        sub.base_users = max(0, int(getattr(plan, "included_users", 0) or 0))
-        if reset_extras:
-            sub.extra_gb_purchased = 0
-            sub.extra_users_purchased = 0
-        sub.started_at = sub.started_at or _utcnow()
-        await session.flush()
-        await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
-        if apply_pg_limits and (sub.base_gb or sub.base_users):
-            await sync_pg_capacity_from_sub(session, sub)
-        return sub
 
     base_gb, base_users = await _resolve_base()
     sub = await get_or_create_subscription(session, pg_username)
@@ -679,7 +661,6 @@ async def expire_subscription(
     ``expires_at`` wins the race. If renew takes the row back mid-panel, expiry aborts and
     restores access instead of leaving a paid period cut.
     """
-    from app.services.billing_suspend import _set_admin_enabled, list_owned_user_ids
     from app.services.pasarguard import get_pg
 
     stats = {"users_cut": 0, "already": 0, "errors": 0, "skipped": 0, "aborted": 0}
@@ -744,7 +725,7 @@ async def expire_subscription(
         return stats
 
     try:
-        await _set_admin_enabled(pg, uname, enabled=False)
+        await set_admin_enabled(pg, uname, enabled=False)
     except Exception:
         logger.exception("expire: disable admin failed %s", uname)
         stats["errors"] += 1
@@ -753,7 +734,7 @@ async def expire_subscription(
         return stats
 
     try:
-        owned = await list_owned_user_ids(pg, uname, skip_disabled=True)
+        owned = await list_owned_user_ids(pg, uname)
     except Exception:
         logger.exception("expire: list users failed %s", uname)
         owned = []
@@ -815,7 +796,6 @@ async def restore_subscription_access(
     ``also_enable_user_ids`` covers users disabled in the current expire pass before they
     were written to ``expiry_disabled_user_ids`` (renew race mid-cut).
     """
-    from app.services.billing_suspend import _set_admin_enabled
     from app.services.pasarguard import get_pg
 
     stats = {"users_restored": 0, "errors": 0}
@@ -825,7 +805,7 @@ async def restore_subscription_access(
     uname = normalize_pg_username(sub.pg_username)
     pg = get_pg()
     try:
-        await _set_admin_enabled(pg, uname, enabled=True)
+        await set_admin_enabled(pg, uname, enabled=True)
     except Exception:
         logger.exception("restore: enable admin failed %s", uname)
         stats["errors"] += 1
@@ -1065,8 +1045,6 @@ async def renew_subscription(
         raise ValueError("تمدید فقط برای پلن اشتراک است")
     if sub.access_status == STATUS_REVOKED:
         raise ValueError("اشتراک لغو شده است")
-    if str(getattr(plan, "billing_mode", "") or "").lower() == "payg":
-        raise ValueError("پلن PAYG تمدید زمانی ندارد")
     timed = plan_has_time(plan)
     if not timed and not moving:
         raise ValueError(NO_TIME_RENEWAL)
@@ -1138,7 +1116,7 @@ EXPIRY_TICK_LIMIT = 100
 
 
 async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
-    """Scheduler: expire due subscriptions; skip PAYG-linked plans.
+    """Scheduler: expire due subscriptions and warn the ones about to expire.
 
     Processes at most ``EXPIRY_TICK_LIMIT`` due rows per tick. Each expiry claims and
     commits on its own so a renew cannot be overwritten by a stale in-memory row.
@@ -1156,7 +1134,7 @@ async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
     )
     due = list(result.scalars().all())
     stats = {
-        "expired": 0, "skipped_payg": 0, "skipped": 0, "aborted": 0, "errors": 0, "warned": 0,
+        "expired": 0, "skipped": 0, "aborted": 0, "errors": 0, "warned": 0,
     }
 
     # Warnings (active, within WARN_DAYS_BEFORE)
@@ -1183,22 +1161,6 @@ async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
     await session.commit()
 
     for sub in due:
-        plan = None
-        if sub.plan_id:
-            plan = await session.get(ResellerPlan, int(sub.plan_id))
-        if plan is not None and str(getattr(plan, "billing_mode", "") or "").lower() == "payg":
-            stats["skipped_payg"] += 1
-            continue
-        rp = (
-            await session.execute(
-                select(ResellerProfile).where(
-                    ResellerProfile.pg_admin_username == sub.pg_username
-                )
-            )
-        ).scalar_one_or_none()
-        if rp is not None and is_payg(rp):
-            stats["skipped_payg"] += 1
-            continue
         try:
             # Expire commits its own claim; never batch-commit over a renewed row.
             outcome = await expire_subscription(session, sub, commit=True)

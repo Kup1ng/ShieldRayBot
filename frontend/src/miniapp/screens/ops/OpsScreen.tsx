@@ -11,20 +11,10 @@ import { Settled } from "../../ui/ScreenState";
 import { AttentionList, PanelShortcuts, RESELLER_STATS, type OpsData } from "./opsKit";
 import { Block, HeroCard, StatGrid } from "./parts";
 
-/** Shop hero: revenue, bot state and, for pay-as-you-go shops, the credit left. */
+/** Shop hero: revenue and bot state. */
 function ShopHero({ ops }: { ops: OpsData }) {
   const shop = ops.shop ?? {};
-  const billing = shop.billing;
-  return (
-    <HeroCard label="درآمد فروشگاه" chip={shop.active ? "ربات فعال" : "ربات غیرفعال"} value={money(ops.stats?.revenue)} ariaLabel="فروشگاه من">
-      {billing ? (
-        <span>
-          اعتبار فروشگاه (پرداخت به‌ازای مصرف): <bdi className="num font-semibold">{money(billing.balance)}</bdi>
-          {billing.suspended ? <strong>، مسدود</strong> : null}
-        </span>
-      ) : null}
-    </HeroCard>
-  );
+  return <HeroCard label="درآمد فروشگاه" chip={shop.active ? "ربات فعال" : "ربات غیرفعال"} value={money(ops.stats?.revenue)} ariaLabel="فروشگاه من" />;
 }
 
 function ResellerOps({ ops }: { ops: OpsData }) {

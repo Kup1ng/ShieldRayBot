@@ -201,7 +201,6 @@ async def bulk_reseller_plan_action(
     plan_ids: list[int],
     action: str,
 ) -> tuple[int, int, str | None]:
-    from app.services.billing import sync_plan_billing_rate
     from app.services.plans_catalog import PlanDeleteBlocked, delete_reseller_plan
 
     ids = parse_bulk_ids(plan_ids)
@@ -218,7 +217,6 @@ async def bulk_reseller_plan_action(
                     raise PlanDeleteBlocked("پلن سیستمی («ظرفیت فعلی») قابل حذف یا خاموش‌کردن نیست")
                 if action == "toggle":
                     plan.is_active = not plan.is_active
-                    await sync_plan_billing_rate(session, plan)
                     await session.flush()
                     ok += 1
                 elif action == "delete":

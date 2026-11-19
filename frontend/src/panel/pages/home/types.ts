@@ -78,7 +78,6 @@ export type HomeWidgets = {
   notice: { kind: "stale" | "unavailable"; minutes: number } | null;
   update: { remote_version: string } | null;
   bot_setup_needed: boolean;
-  billing: { balance: number; suspended: boolean } | null;
   kpi: {
     sales_today: number;
     sales_compare: boolean;
@@ -149,14 +148,6 @@ export type InboxData = {
   ticket_alert: { title: string; detail: string; href: string; entity_id: string } | null;
   shop_maintenance: boolean;
   capacity_warn: boolean;
-  payg: {
-    suspended: { label: string; balance: number }[];
-    low: { label: string; balance: number }[];
-    threshold: number;
-    /** Charges whose panel outcome is unknown; the Owner decides each one. */
-    review: number;
-    max_names: number;
-  };
   action_center: ActionCenter;
 };
 

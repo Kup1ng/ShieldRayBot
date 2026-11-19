@@ -312,36 +312,6 @@ async def check_expiring_services(bot: Bot) -> None:
             await session.rollback()
 
 
-
-# Track last billing run so tick minutes setting works without reschedule
-_last_billing_tick_at: float | None = None
-
-
-async def run_reseller_billing_tick() -> None:
-    """Periodic PAYG usage charge; respects billing_tick_minutes setting."""
-    global _last_billing_tick_at
-    import time
-
-    async with SessionLocal() as session:
-        try:
-            from app.services.billing import get_tick_minutes, is_billing_enabled, run_billing_tick
-
-            if not await is_billing_enabled(session):
-                return
-            mins = await get_tick_minutes(session)
-            now = time.time()
-            if _last_billing_tick_at is not None and (now - _last_billing_tick_at) < mins * 60:
-                return
-            stats = await run_billing_tick(session)
-            _last_billing_tick_at = now
-            if stats.get("checked"):
-                logger.info("billing tick %s", stats)
-        except Exception:
-            logger.exception("billing tick failed")
-            return
-        await _run_payg_reconcile(session)
-
-
 async def run_cashback_mature_job() -> None:
     """Every 5 minutes: credit cashback whose hold has passed, once each."""
     async with SessionLocal() as session:
@@ -353,32 +323,6 @@ async def run_cashback_mature_job() -> None:
                 logger.info("cashback credited %s", credited)
         except Exception:
             logger.exception("cashback maturity failed")
-
-
-async def run_credit_cycle_job() -> None:
-    """Hourly: close last month's credit statements, settle paid debt, apply the overdue ladder."""
-    async with SessionLocal() as session:
-        try:
-            from app.services.credit_cycle import run_credit_cycle
-
-            stats = await run_credit_cycle(session)
-            if stats.get("shops"):
-                logger.info("credit cycle %s", stats)
-        except Exception:
-            logger.exception("credit cycle failed")
-
-
-async def _run_payg_reconcile(session) -> None:
-    """Charge PAYG shops for user changes made in the panel outside the bot."""
-    try:
-        from app.services.pasarguard import get_pg
-        from app.services.payg_reconcile import run_payg_reconcile
-
-        stats = await run_payg_reconcile(session, get_pg())
-        if stats.shops or stats.swept:
-            logger.info("payg reconcile %s", stats)
-    except Exception:
-        logger.exception("payg reconcile failed")
 
 
 async def run_auto_order_purge() -> None:
@@ -877,8 +821,6 @@ BOT_PHOTO_FIRST_RUN_MINUTES = 2
 def start_background_scheduler() -> None:
     """Run financial and maintenance jobs as soon as the database is ready."""
     jobs = (
-        ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
-        ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),
         ("order_purge", run_auto_order_purge, {"hours": 1}, 3600),

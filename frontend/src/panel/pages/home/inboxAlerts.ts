@@ -9,13 +9,7 @@ export type InboxAlert = {
   title: string;
   detail: string;
   action: { label: string; href: string; primary?: boolean };
-  /** A decision to take, not a notice: it stays until the work is done and has no «حذف». */
-  undismissable?: boolean;
 };
-
-function names(rows: { label: string }[], max: number): string {
-  return rows.slice(0, max).map((row) => row.label).join("، ") + (rows.length > max ? "…" : "");
-}
 
 /** The notification rows of the inbox, in the order the old page showed them (the work queue is separate). */
 export function inboxAlerts(data: InboxData): InboxAlert[] {
@@ -58,42 +52,6 @@ export function inboxAlerts(data: InboxData): InboxAlert[] {
       title: "ظرفیت پاسارگارد نزدیک پر شدن است",
       detail: "قبل از قفل شدن سهمیه، ظرفیت را افزایش دهید.",
       action: { label: "اشتراک من", href: "/my-subscription" },
-    });
-  }
-  const { suspended, low, threshold, review, max_names: max } = data.payg;
-  if (suspended.length) {
-    rows.push({
-      key: "payg_suspended",
-      entity: "",
-      status: "danger",
-      title: `${fa(suspended.length)} نماینده PAYG مسدود`,
-      detail: names(suspended, max),
-      action: { label: "نمایندگان", href: "/resellers" },
-    });
-  }
-  if (review > 0) {
-    rows.push({
-      key: "payg_review",
-      entity: "",
-      status: "warning",
-      title: `${fa(review)} هزینهٔ PAYG در انتظار بازبینی`,
-      detail: "پنل پاسخ روشن نداد؛ اعمال شدن یا نشدن تغییر را مشخص کنید",
-      action: { label: "بازبینی", href: "/payg/charges/review" },
-      undismissable: true,
-    });
-  }
-  if (low.length) {
-    const list = low
-      .slice(0, max)
-      .map((row) => `${row.label} (${fa(row.balance)})`)
-      .join("، ");
-    rows.push({
-      key: "payg_low",
-      entity: "",
-      status: "warning",
-      title: `${fa(low.length)} نماینده PAYG با موجودی پایین`,
-      detail: `آستانه ${fa(threshold)} — ${list}${low.length > max ? "…" : ""}`,
-      action: { label: "نمایندگان", href: "/resellers" },
     });
   }
   return rows;

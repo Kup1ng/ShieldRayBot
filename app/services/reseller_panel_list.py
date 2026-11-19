@@ -17,9 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings, normalize_pg_base_url
 from app.db.models import BotUser, ResellerApplication, ResellerProfile
-from app.services.billing import ensure_payg_shop_wallet, is_payg
-from app.services.billing_suspend import restore_payg_reseller
-from app.services.child_pricing import staff_can_price_children
 from app.services.color_tags import (
     color_tag_meta,
     color_tags_for_ui,
@@ -97,8 +94,6 @@ def _tag(user: BotUser) -> dict[str, str]:
 
 
 def _status_of(profile: ResellerProfile) -> str:
-    if profile.billing_suspended_at is not None:
-        return "suspended"
     return "active" if profile.is_active else "inactive"
 
 
@@ -138,33 +133,8 @@ def _filter_rows(rows: list[tuple[BotUser, ResellerProfile]], query: ListQuery) 
             pair[1].web_username,
             pair[1].bot_username,
             pair[1].pg_admin_username,
-            pair[1].billing_mode,
         ),
     )
-
-
-async def link_payg_wallets(session: AsyncSession, profiles: list[ResellerProfile]) -> None:
-    """One-time link of a PAYG shop's billing pot to its wallet; a wrongful empty-pot suspend lifts on first link only."""
-    touched = False
-    for profile in profiles:
-        if not is_payg(profile):
-            continue
-        was_linked = bool(profile.payg_wallet_linked)
-        try:
-            _owner, balance = await ensure_payg_shop_wallet(session, profile)
-            touched = True
-            if not was_linked and balance > 0 and profile.billing_suspended_at is not None:
-                await restore_payg_reseller(session, profile, commit=False)
-        except Exception:  # one bad shop must not hide the list; rolled back and logged below
-            logger.warning("PAYG wallet link failed for shop profile %s", profile.id, exc_info=True)
-            await rollback_quiet(session)
-            touched = False
-    if touched:
-        try:
-            await session.commit()
-        except SQLAlchemyError:
-            logger.warning("PAYG wallet link commit failed", exc_info=True)
-            await rollback_quiet(session)
 
 
 async def _usage_by_shop(profiles: list[ResellerProfile]) -> dict[int, dict[str, Any]]:
@@ -214,7 +184,6 @@ def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool, oversold:
         "telegram_id": user.telegram_id,
         "role": user.role,
         "tag": _tag(user),
-        "billing_mode": profile.billing_mode or "fixed",
         "status": _status_of(profile),
         "oversold": owner_view and int(user.id) in oversold,
         "bot_username": profile.bot_username,
@@ -233,7 +202,6 @@ async def list_payload(session: AsyncSession, staff: dict, query: ListQuery) -> 
     size = DEFAULT_LIST_PAGE_SIZE
     pager = build_list_pager(page=query.page, page_size=size, fetched=len(rows), total=len(rows))
     visible = rows[list_offset(pager["page"], size) :][:size]
-    await link_payg_wallets(session, [profile for _user, profile in visible])
     usage: dict[int, dict[str, Any]] = {}
     oversold: set[int] = set()
     if owner_view:
@@ -242,7 +210,6 @@ async def list_payload(session: AsyncSession, staff: dict, query: ListQuery) -> 
     return {
         "owner_view": owner_view,
         "can_create": MODE_OWNER if owner_view else MODE_CHILD,
-        "can_price_children": staff_can_price_children(staff),
         "q": query.q,
         "color": query.color or "",
         "color_tags": _picker_tags(),
@@ -305,10 +272,7 @@ async def create_options_payload(session: AsyncSession, staff: dict) -> dict[str
     return {
         "mode": MODE_OWNER,
         "roles": await _owner_roles(),
-        "plans": [
-            {"id": int(plan.id), "name": plan.name, "billing_mode": plan.billing_mode or "fixed", "price_per_gb": int(plan.price_per_gb or 0)}
-            for plan in plans
-        ],
+        "plans": [{"id": int(plan.id), "name": plan.name} for plan in plans],
         "feature_perms": [{"key": key, "label": label} for key, label in FEATURE_PERMS],
         "color_tags": _picker_tags(),
     }

@@ -280,7 +280,7 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             session.add(BotUser(id=5, telegram_id=5, referral_code="r5", role="user"))
             session.add(ResellerPlan(
-                id=1, name="closed", price=0, plan_kind="subscription", billing_mode="fixed",
+                id=1, name="closed", price=0, plan_kind="subscription",
                 create_pg_admin=True, share_pg_panel_url=True, allow_pg_panel_access=False,
             ))
             await session.commit()

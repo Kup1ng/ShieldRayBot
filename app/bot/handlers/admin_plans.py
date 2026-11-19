@@ -20,7 +20,6 @@ from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin_settings import CUSTOM_PRICE
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ResellerPlan
-from app.services.billing import PaygRateError, require_positive_payg_rate
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.orders import parse_wholesale_tiers, wholesale_description
 from app.services.pasarguard import get_pg
@@ -30,7 +29,6 @@ from app.services.resellers import (
     format_reseller_plan_apply_detail,
     list_reseller_plans,
     parse_perms,
-    reseller_plan_mode_of,
 )
 from app.bot import menu_nav as nav
 from app.bot.list_pages import page_line, page_number, page_of, pager_row
@@ -60,7 +58,6 @@ class AdminPlansStates(StatesGroup):
     edit_value = State()
     res_plan_name = State()
     res_plan_price = State()
-    res_plan_rate_gb = State()
     res_plan_addon_amount = State()
     res_plan_link = State()
     res_plan_role = State()
@@ -262,19 +259,18 @@ async def resellers_plans_overview_view(
     ui = await get_all_settings(session)
     all_plans = await list_reseller_plans(session)
     by_kind = {
-        "fixed": [p for p in all_plans if reseller_plan_mode_of(p) == "fixed" and is_subscription_plan(p)],
-        "payg": [p for p in all_plans if reseller_plan_mode_of(p) == "payg" and is_subscription_plan(p)],
+        "fixed": [p for p in all_plans if is_subscription_plan(p)],
         "addon": [p for p in all_plans if is_addon_plan(p)],
     }
     # One sequence in display order, so a page may hold the end of one kind and the start of the next.
     page = page_of([(kind, p) for kind, rows in by_kind.items() for p in rows], page_index, PLANS_OVERVIEW_PAGE_SIZE)
     shown = {kind: [p for k, p in page.items if k == kind] for kind in by_kind}
     plan_rows = kb.admin_resellers_plans_overview_keyboard(
-        shown["fixed"], shown["payg"], ui=ui, addon_plans=shown["addon"], back_callback=None
+        shown["fixed"], ui=ui, addon_plans=shown["addon"], back_callback=None
     ).inline_keyboard
     text = (
         f"{_audience_heading(ui, 'resellers')}\n\n"
-        f"اشتراک ثابت: <b>{len(by_kind['fixed'])}</b> · PAYG: <b>{len(by_kind['payg'])}</b>"
+        f"اشتراک ثابت: <b>{len(by_kind['fixed'])}</b>"
         f" · بسته: <b>{len(by_kind['addon'])}</b>\n"
         "برای ویرایش، روی پلن بزنید. برای پلن تازه «افزودن پلن» را بزنید."
         + page_line(page)
@@ -482,9 +478,8 @@ async def reseller_plans_list_view(
         empty = "هنوز بسته‌ای در این دسته نیست."
         add_callback = f"adm:plans:add:resellers:{kind}"
     else:
-        plans = [p for p in all_plans if reseller_plan_mode_of(p) == kind and is_subscription_plan(p)]
-        label = "PAYG" if kind == "payg" else "ثابت"
-        heading = f"🤝 <b>پلن‌های نماینده — {label}</b>"
+        plans = [p for p in all_plans if is_subscription_plan(p)]
+        heading = "🤝 <b>پلن‌های نماینده — ثابت</b>"
         empty = "هنوز پلنی در این دسته نیست."
         add_callback = f"adm:resplan:add:{kind}"
     page = page_of(plans, page_index, RESELLER_PLANS_PAGE_SIZE)
@@ -527,7 +522,7 @@ async def open_kind_screen(
         await send_users_trial(message, session)
     elif audience == "users" and kind == "wholesale":
         await send_users_wholesale(message, session)
-    elif audience == "resellers" and kind in {"fixed", "payg", "addon_volume", "addon_users"}:
+    elif audience == "resellers" and kind in {"fixed", "addon_volume", "addon_users"}:
         await send_reseller_plans_list(message, session, kind, page_index)
     else:
         await message.answer("نوع پلن نامعتبر است.")
@@ -558,15 +553,14 @@ async def open_add_kind_action(
             edit=False,
         )
         return
-    if audience == "resellers" and kind in {"fixed", "payg"}:
-        label = "اشتراک PAYG" if kind == "payg" else "اشتراک ثابت"
-        await state.update_data(res_plan_mode=kind, res_plan_kind="subscription")
+    if audience == "resellers" and kind == "fixed":
+        await state.update_data(res_plan_kind="subscription")
         from app.bot.nav_input import ask_text
 
         await ask_text(
             message,
             state,
-            prompt=f"➕ <b>پلن {label}</b>\nنام پلن نمایندگی:",
+            prompt="➕ <b>پلن اشتراک ثابت</b>\nنام پلن نمایندگی:",
             cancel_code="adm_pln",
             return_to=f"adm:plans:aud:{audience}",
             fsm_state=AdminPlansStates.res_plan_name,
@@ -575,7 +569,7 @@ async def open_add_kind_action(
         return
     if audience == "resellers" and kind in {"addon_volume", "addon_users"}:
         label = "بسته حجم" if kind == "addon_volume" else "بسته کاربر"
-        await state.update_data(res_plan_mode="fixed", res_plan_kind=kind)
+        await state.update_data(res_plan_kind=kind)
         from app.bot.nav_input import ask_text
 
         await ask_text(
@@ -616,7 +610,7 @@ async def _rerender_plans_screen(
     elif aud == "users" and kind == "fixed":
         text, markup = await users_fixed_list_view(session)
         await callback.message.edit_text(text, reply_markup=markup)
-    elif aud == "resellers" and kind in {"fixed", "payg", "addon_volume", "addon_users"}:
+    elif aud == "resellers" and kind in {"fixed", "addon_volume", "addon_users"}:
         text, markup = await reseller_plans_list_view(session, kind)
         await callback.message.edit_text(text, reply_markup=markup)
 
@@ -1453,7 +1447,6 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
     from app.services.pg_admin_subscription import is_addon_plan, is_subscription_plan
     from app.services.reseller_capacity import plan_allows_buy_extra
 
-    mode = reseller_plan_mode_of(plan)
     pid = plan.id
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(text="✏️ نام", callback_data=f"adm:resplan:edit:name:{pid}")],
@@ -1487,10 +1480,6 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         )
         return _kb(_pack_resplan_detail(rows))
 
-    if mode == "payg":
-        rows.append(
-            [InlineKeyboardButton(text="✏️ نرخ / گیگ", callback_data=f"adm:resplan:edit:rate:{pid}")]
-        )
     rows.append(
         [InlineKeyboardButton(text="📁 گروه PG", callback_data=f"adm:resplan:edit:grp:{pid}")]
     )
@@ -1501,7 +1490,12 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         [
             [InlineKeyboardButton(text="✏️ توضیح", callback_data=f"adm:resplan:edit:desc:{pid}")],
             [InlineKeyboardButton(text="🔐 دسترسی‌ها", callback_data=f"adm:resplan:perms:{pid}")],
-            [InlineKeyboardButton(text="💳 PAYG و دسترسی پاسارگارد", callback_data=f"adm:rpg:{pid}")],
+            [
+                InlineKeyboardButton(
+                    text=("✅ " if plan.allow_pg_panel_access is not False else "⬜️ ") + "دسترسی به پاسارگارد",
+                    callback_data=f"adm:resplan:flag:pgaccess:{pid}",
+                )
+            ],
             [
                 InlineKeyboardButton(
                     text="🎨 رنگ دکمه",
@@ -1522,7 +1516,7 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
             ],
         ]
     )
-    if is_subscription_plan(plan) and mode != "payg":
+    if is_subscription_plan(plan):
         rows.append(
             [
                 InlineKeyboardButton(
@@ -1627,8 +1621,16 @@ async def resplan_toggle(callback: CallbackQuery, session: AsyncSession, db_user
             reply_markup=_resplan_detail_keyboard(plan),
         )
 
+# Package switches that only a clock-bearing subscription has, with the refusal for any other kind.
+SUBSCRIPTION_ONLY_FLAGS = {
+    "buyextra": "خرید حجم/کاربر اضافه فقط برای اشتراک ثابت است",
+    "carryperiod": "انتقال زمان فقط برای اشتراک ثابت است",
+    "keepextras": "حفظ اضافه فقط برای اشتراک ثابت است",
+}
+
+
 @router.callback_query(
-    F.data.regexp(r"^adm:resplan:flag:(pgadmin|sharepg|buyextra|carryperiod|keepextras):\d+$")
+    F.data.regexp(r"^adm:resplan:flag:(pgadmin|sharepg|pgaccess|buyextra|carryperiod|keepextras):\d+$")
 )
 @require_bot_owner_handler
 async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -1646,10 +1648,10 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
     if is_addon_plan(plan):
         await callback.answer("برای بسته افزونه این گزینه در دسترس نیست", show_alert=True)
         return
+    if flag in SUBSCRIPTION_ONLY_FLAGS and not is_subscription_plan(plan):
+        await callback.answer(SUBSCRIPTION_ONLY_FLAGS[flag], show_alert=True)
+        return
     if flag == "buyextra":
-        if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("خرید حجم/کاربر اضافه فقط برای اشتراک ثابت است", show_alert=True)
-            return
         plan.allow_buy_extra = not bool(plan.allow_buy_extra)
         if plan.allow_buy_extra:
             plan.renew_pricing_mode = "from_capacity"
@@ -1660,15 +1662,11 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
             plan.extra_gb_price = 0
             plan.extra_user_price = 0
     elif flag == "carryperiod":
-        if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("انتقال زمان فقط برای اشتراک ثابت است", show_alert=True)
-            return
         plan.carry_remaining_period = not bool(getattr(plan, "carry_remaining_period", True))
     elif flag == "keepextras":
-        if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("حفظ اضافه فقط برای اشتراک ثابت است", show_alert=True)
-            return
         plan.keep_extras_on_renew = not bool(getattr(plan, "keep_extras_on_renew", True))
+    elif flag == "pgaccess":
+        plan.allow_pg_panel_access = plan.allow_pg_panel_access is False
     elif flag == "pgadmin":
         plan.create_pg_admin = not bool(plan.create_pg_admin)
         if not plan.create_pg_admin:
@@ -1722,6 +1720,7 @@ async def resplan_del(callback: CallbackQuery, session: AsyncSession, db_user: B
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
+    from app.services.pg_admin_subscription import is_addon_plan
     from app.services.plans_catalog import PlanDeleteBlocked, delete_reseller_plan
 
     pid = int(callback.data.rsplit(":", 1)[-1])
@@ -1732,7 +1731,7 @@ async def resplan_del(callback: CallbackQuery, session: AsyncSession, db_user: B
     if bool(getattr(plan, "is_system", False)):
         await callback.answer("پلن سیستمی قابل حذف نیست", show_alert=True)
         return
-    mode = reseller_plan_mode_of(plan)
+    list_kind = str(plan.plan_kind) if is_addon_plan(plan) else "fixed"
     try:
         await delete_reseller_plan(session, plan)
         await _persist(session)
@@ -1745,13 +1744,13 @@ async def resplan_del(callback: CallbackQuery, session: AsyncSession, db_user: B
         await callback.answer(msg, show_alert=True)
         return
     await callback.answer(feedback.DELETED)
-    await state.update_data(_adm_plans_aud="resellers", _adm_plans_kind=mode)
+    await state.update_data(_adm_plans_aud="resellers", _adm_plans_kind=list_kind)
     if callback.message:
-        await _rerender_plans_screen(callback, session, "resellers", mode)
+        await _rerender_plans_screen(callback, session, "resellers", list_kind)
 
 @router.callback_query(
     F.data.regexp(
-        r"^adm:resplan:edit:(name|price|comm|rate|desc|grp|role|addon_gb|addon_users|extra_gb|extra_user):\d+$"
+        r"^adm:resplan:edit:(name|price|comm|desc|grp|role|addon_gb|addon_users|extra_gb|extra_user):\d+$"
     )
 )
 @require_bot_owner_handler
@@ -1772,9 +1771,8 @@ async def resplan_edit_ask(
     if not plan:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    mode = reseller_plan_mode_of(plan)
     kind = str(getattr(plan, "plan_kind", "") or "subscription")
-    list_kind = kind if is_addon_plan(plan) else mode
+    list_kind = kind if is_addon_plan(plan) else "fixed"
     await state.update_data(
         resplan_edit_id=plan.id,
         resplan_edit_field=field,
@@ -1785,7 +1783,7 @@ async def resplan_edit_ask(
         await callback.answer("برای بسته افزونه گروه/نقش لازم نیست", show_alert=True)
         return
     if field in {"extra_gb", "extra_user"}:
-        if is_addon_plan(plan) or mode == "payg" or not is_subscription_plan(plan):
+        if is_addon_plan(plan) or not is_subscription_plan(plan):
             await callback.answer("فقط برای اشتراک ثابت با خرید اضافه", show_alert=True)
             return
     if field == "addon_gb" and kind != "addon_volume":
@@ -1814,7 +1812,6 @@ async def resplan_edit_ask(
     prompts = {
         "name": "نام جدید:",
         "price": "قیمت بسته (تومان):" if is_addon_plan(plan) else "قیمت ورود (تومان):",
-        "rate": "نرخ هر گیگ (تومان):",
         "desc": "توضیح (خالی = حذف):",
         "addon_gb": "حجم بسته (گیگابایت):",
         "addon_users": "تعداد کاربر بسته:",
@@ -1925,9 +1922,6 @@ async def resplan_edit_grp_done(
         await callback.answer("حداقل یک گروه الزامی است", show_alert=True)
         return
     plan.pg_group_ids = ",".join(str(x) for x in selected)
-    from app.services.billing import sync_plan_billing_rate
-
-    await sync_plan_billing_rate(session, plan)
     await _persist(session)
     await state.update_data(resplan_edit_groups=[])
     await callback.answer(feedback.SAVED)
@@ -2039,11 +2033,9 @@ async def resplan_edit_save(
         await state.clear()
         return
     text = (message.text or "").strip()
-    from app.services.billing import sync_plan_billing_rate
     from app.services.pg_admin_subscription import is_addon_plan
 
     is_addon = is_addon_plan(plan)
-    is_payg = reseller_plan_mode_of(plan) == "payg"
     try:
         if field == "name":
             if not text:
@@ -2052,11 +2044,6 @@ async def resplan_edit_save(
             plan.name = text[:128]
         elif field == "price":
             plan.price = max(0, parse_bot_int(text))
-        elif field == "rate":
-            new_rate = max(0, parse_bot_int(text))
-            if is_payg:
-                require_positive_payg_rate(new_rate)
-            plan.price_per_gb = new_rate
         elif field == "desc":
             plan.description = text or None
         elif field == "addon_gb":
@@ -2070,25 +2057,21 @@ async def resplan_edit_save(
                 return
             plan.addon_users = max(1, parse_bot_int(text))
         elif field == "extra_gb":
-            if is_addon or is_payg:
+            if is_addon:
                 await message.answer("این فیلد برای این پلن در دسترس نیست.")
                 return
             plan.extra_gb_price = max(0, parse_bot_int(text))
         elif field == "extra_user":
-            if is_addon or is_payg:
+            if is_addon:
                 await message.answer("این فیلد برای این پلن در دسترس نیست.")
                 return
             plan.extra_user_price = max(0, parse_bot_int(text))
         else:
             await state.clear()
             return
-    except PaygRateError as exc:
-        await message.answer(str(exc))
-        return
     except ValueError:
         await message.answer(feedback.ENTER_VALID_NUMBER)
         return
-    await sync_plan_billing_rate(session, plan)
     await _persist(session)
     await state.set_state(None)
     bubble = await _prompt_panel(message, state)
@@ -2096,23 +2079,16 @@ async def resplan_edit_save(
     _ = bubble
 
 
-async def _resplan_origin(state: FSMContext) -> str:
-    """The reseller plans list the add form was started from."""
-    mode = (await state.get_data()).get("res_plan_mode") or "fixed"
-    return f"adm:plans:kind:resellers:{mode}"
+RESELLER_FIXED_LIST = "adm:plans:kind:resellers:fixed"
 
-@router.callback_query(F.data.in_({"adm:resplan:add:fixed", "adm:resplan:add:payg"}))
+@router.callback_query(F.data == "adm:resplan:add:fixed")
 @require_bot_owner_handler
 async def resplan_add_start(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    mode = callback.data.rsplit(":", 1)[-1]
-    if mode not in {"fixed", "payg"}:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
     await callback.answer()
-    await state.update_data(res_plan_mode=mode, _adm_plans_aud="resellers", _adm_plans_kind=mode)
+    await state.update_data(_adm_plans_aud="resellers", _adm_plans_kind="fixed")
     from app.bot.nav_input import ask_text
 
     await ask_text(
@@ -2120,7 +2096,7 @@ async def resplan_add_start(callback: CallbackQuery, state: FSMContext, db_user:
         state,
         prompt="نام پلن نمایندگی:",
         cancel_code="adm_pln",
-        return_to=await _resplan_origin(state),
+        return_to=RESELLER_FIXED_LIST,
         fsm_state=AdminPlansStates.res_plan_name,
         edit=True,
     )
@@ -2190,33 +2166,20 @@ async def resplan_price(message: Message, state: FSMContext, session: AsyncSessi
             edit=False,
         )
         return
-    if data.get("res_plan_mode") == "payg":
-        from app.bot.nav_input import ask_text
+    await state.update_data(res_plan_groups=[])
+    from app.bot.nav_input import ask_text
 
-        await ask_text(
-            message,
-            state,
-            prompt="نرخ هر گیگ (تومان):",
-            cancel_code="adm_pln",
-            return_to=await form_origin(state),
-            fsm_state=AdminPlansStates.res_plan_rate_gb,
-            edit=False,
-        )
-    else:
-        await state.update_data(res_plan_groups=[])
-        from app.bot.nav_input import ask_text
-
-        await ask_text(
-            message,
-            state,
-            prompt="📁 گروه پاسارگارد را انتخاب کنید (حداقل یک گروه الزامی):",
-            cancel_code="adm_pln",
-            return_to=await form_origin(state),
-            fsm_state=AdminPlansStates.res_plan_link,
-            edit=False,
-        )
-        bubble = await message.answer("⏳")
-        await _show_resplan_add_groups(bubble, state)
+    await ask_text(
+        message,
+        state,
+        prompt="📁 گروه پاسارگارد را انتخاب کنید (حداقل یک گروه الزامی):",
+        cancel_code="adm_pln",
+        return_to=await form_origin(state),
+        fsm_state=AdminPlansStates.res_plan_link,
+        edit=False,
+    )
+    bubble = await message.answer("⏳")
+    await _show_resplan_add_groups(bubble, state)
 
 @router.message(AdminPlansStates.res_plan_addon_amount)
 @require_bot_owner_handler
@@ -2265,46 +2228,6 @@ async def resplan_addon_amount(
         back_callback="adm:plans:aud:resellers",
     )
 
-@router.message(AdminPlansStates.res_plan_rate_gb)
-@require_bot_owner_handler
-async def resplan_rate_gb(
-    message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await state.set_state(None)
-        await _answer_plans_cancel(message, state, session)
-        return
-    if kb.is_cancel_text(message.text):
-        from app.bot.nav_input import try_legacy_cancel
-
-        if await try_legacy_cancel(message, state, session, db_user):
-            return
-        await state.set_state(None)
-        await _answer_plans_cancel(message, state, session)
-        return
-    try:
-        rate = require_positive_payg_rate(parse_bot_int(message.text))
-    except PaygRateError as exc:
-        await message.answer(str(exc))
-        return
-    except ValueError:
-        await message.answer(feedback.ENTER_VALID_NUMBER)
-        return
-    await state.update_data(res_plan_rate_gb=rate, res_plan_groups=[])
-    from app.bot.nav_input import ask_text
-
-    await ask_text(
-        message,
-        state,
-        prompt="📁 گروه پاسارگارد را انتخاب کنید (حداقل یک گروه الزامی):",
-        cancel_code="adm_pln",
-        return_to=await form_origin(state),
-        fsm_state=AdminPlansStates.res_plan_link,
-        edit=False,
-    )
-    bubble = await message.answer("⏳")
-    await _show_resplan_add_groups(bubble, state)
-
 @router.message(AdminPlansStates.res_plan_link)
 @require_bot_owner_handler
 async def resplan_link_cancel(message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser):
@@ -2342,8 +2265,7 @@ async def resplan_role_cancel(message: Message, state: FSMContext, session: Asyn
 async def _show_resplan_add_groups(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     selected = [int(x) for x in (data.get("res_plan_groups") or [])]
-    mode = data.get("res_plan_mode") or "fixed"
-    label = "PAYG" if mode == "payg" else "ثابت"
+    label = "ثابت"
     try:
         groups = await get_pg().get_groups_simple()
     except Exception:
@@ -2517,21 +2439,17 @@ async def resplan_add_color(
     if await state.get_state() != AdminPlansStates.res_plan_color.state:
         await callback.answer("ابتدا ساخت پلن را کامل کنید", show_alert=True)
         return
-    from app.services.billing import sync_plan_billing_rate
     from app.services.button_styles import parse_plan_button_style_callback
 
     style = parse_plan_button_style_callback(callback.data.rsplit(":", 1)[-1])
     data = await state.get_data()
     create_kind = str(data.get("res_plan_create_kind") or "")
-    mode = data.get("res_plan_mode") or "fixed"
     try:
         if create_kind == "addon":
             plan_kind = str(data.get("res_plan_kind") or "")
             plan = ResellerPlan(
                 name=data.get("res_plan_name") or "بسته اضافه",
                 price=int(data.get("res_plan_price") or 0),
-                billing_mode="fixed",
-                price_per_gb=0,
                 pg_group_ids=None,
                 plan_kind=plan_kind,
                 duration_days=0,
@@ -2555,8 +2473,6 @@ async def resplan_add_color(
                 is_active=True,
             )
             session.add(plan)
-            await session.flush()
-            await sync_plan_billing_rate(session, plan)
             await _persist(session)
             await session.refresh(plan)
             saved_label = "بسته"
@@ -2564,12 +2480,11 @@ async def resplan_add_color(
             plan = await _save_reseller_plan(
                 session,
                 state,
-                price_per_gb=int(data.get("res_plan_rate_gb") or 0) if mode == "payg" else 0,
                 pg_group_ids=",".join(str(int(x)) for x in (data.get("res_plan_groups") or [])),
                 pg_role_id=int(data.get("res_plan_role_id") or 0),
                 button_style=style,
             )
-            saved_label = "PAYG" if mode == "payg" else "ثابت"
+            saved_label = "ثابت"
     except Exception:
         await callback.answer("ذخیره انجام نشد. دوباره تلاش کنید.", show_alert=True)
         return
@@ -2670,15 +2585,11 @@ async def _save_reseller_plan(
     session: AsyncSession,
     state: FSMContext,
     *,
-    price_per_gb: int | None = None,
     pg_group_ids: str | None = None,
     pg_role_id: int | None = None,
     button_style: str | None = None,
 ) -> ResellerPlan:
-    from app.services.billing import sync_plan_billing_rate
-
     data = await state.get_data()
-    mode = data.get("res_plan_mode") or "fixed"
     if not pg_group_ids:
         groups = data.get("res_plan_groups") or []
         if groups:
@@ -2688,16 +2599,9 @@ async def _save_reseller_plan(
     role_id = pg_role_id if pg_role_id is not None else data.get("res_plan_role_id")
     if not role_id:
         raise ValueError("pg_role_id required")
-    is_payg = mode == "payg"
-    if is_payg:
-        require_positive_payg_rate(int(price_per_gb or data.get("res_plan_rate_gb") or 0))
     plan = ResellerPlan(
         name=data.get("res_plan_name") or "پلن نماینده",
         price=int(data.get("res_plan_price") or 0),
-        billing_mode=mode,
-        price_per_gb=int(price_per_gb or data.get("res_plan_rate_gb") or 0) if is_payg else 0,
-        # Match the web create form: new PAYG packages charge volume at provision time.
-        payg_charge_upfront=True if is_payg else False,
         pg_group_ids=pg_group_ids,
         pg_role_id=int(role_id),
         plan_kind="subscription",
@@ -2712,8 +2616,6 @@ async def _save_reseller_plan(
         is_active=True,
     )
     session.add(plan)
-    await session.flush()
-    await sync_plan_billing_rate(session, plan)
     await _persist(session)
     await session.refresh(plan)
     return plan

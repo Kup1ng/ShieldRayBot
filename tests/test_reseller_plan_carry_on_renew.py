@@ -114,7 +114,7 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             name="ماهانه",
             price=100_000,
             renew_price=100_000,
-            billing_mode="fixed",
+           
             plan_kind="subscription",
             duration_days=30,
             included_gb=100,
@@ -353,7 +353,7 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             name="دیگر",
             price=50_000,
             renew_price=50_000,
-            billing_mode="fixed",
+           
             plan_kind="subscription",
             duration_days=30,
             included_gb=50,

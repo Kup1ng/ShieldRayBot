@@ -10,8 +10,6 @@ export type FinanceOverview = {
   can_payments: boolean;
   can_settings: boolean;
   can_void_payment: boolean;
-  /** Only the web Owner: shows the «نمایندگان PAYG» tab. */
-  can_payg_report: boolean;
 };
 
 export type UserRef = { id: number | null; name: string; is_demo: boolean };
@@ -175,12 +173,12 @@ export type PurgePayload = {
   run_action: string;
 };
 
-export type SettingsTabId = "payment" | "billing" | "cleanup" | "purge";
+export type SettingsTabId = "payment" | "cleanup" | "purge";
 
 export type FinanceSettingsPayload = {
   tabs: { id: SettingsTabId; label: string }[];
-  groups: Record<"payment" | "billing" | "cleanup", SettingGroup[]>;
-  actions: Record<"payment" | "billing" | "cleanup" | "pending_orders", string>;
+  groups: Record<"payment" | "cleanup", SettingGroup[]>;
+  actions: Record<"payment" | "cleanup" | "pending_orders", string>;
   cleanup_status: { ready_count: number; last_run: string; last_count: number } | null;
   purge: PurgePayload | null;
 };

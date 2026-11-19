@@ -30,7 +30,7 @@ USER_ALERT_CAPTION = "هشدار خودکار برای مشتری‌های فر�
 IMPORT_ADMINS_GROUP = "مسیرها و ادمین‌های مجاز"
 # A group's own warning, drawn inside its box under the title.
 GROUP_NOTICES = {FORCE_JOIN_GROUP: "forcejoin", TERMS_GROUP: "terms"}
-MONEY_NUMBER_KEYS = frozenset({"referral_bonus", "stars_toman_per_star", "billing_price_per_gb", "billing_low_balance"})
+MONEY_NUMBER_KEYS = frozenset({"referral_bonus", "stars_toman_per_star"})
 PERCENT_KEYS = frozenset({"user_alert_low_traffic_pct", "user_alert_low_time_pct"})
 MONEY_LIST_KEYS = frozenset({"wallet_topup_presets"})
 LIST_PLACEHOLDERS = {"wallet_topup_presets": "50000", "service_import_paths": "/sub", "service_import_admins": "admin"}

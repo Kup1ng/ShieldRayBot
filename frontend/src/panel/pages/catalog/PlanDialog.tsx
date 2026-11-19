@@ -21,7 +21,6 @@ const USER_KINDS = [
 ];
 const RESELLER_KINDS = [
   { id: "fixed", label: "اشتراک ثابت" },
-  { id: "payg", label: "اشتراک PAYG" },
   { id: "addon_volume", label: "بسته حجم" },
   { id: "addon_users", label: "بسته کاربر" },
 ];

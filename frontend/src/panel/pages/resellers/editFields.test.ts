@@ -4,8 +4,6 @@ import { buildEditFields, nextStep, type EditFormState } from "./editFields";
 import { addId, formatIdList, parseIdList } from "./idList";
 
 const BASE: EditFormState = {
-  billingMode: "fixed",
-  confirmBillingChange: false,
   pgAdminUsername: " shop_a ",
   pgRoleId: "10",
   perms: ["orders", "payments"],
@@ -22,7 +20,6 @@ describe("edit form fields", () => {
   it("posts the names the old form used and leaves secrets out when empty", () => {
     const fields = buildEditFields(BASE, { oversellSwitch: false });
     expect(fields).toMatchObject({
-      billing_mode: "fixed",
       pg_admin_username: "shop_a",
       pg_role_id: "10",
       perm_orders: true,
@@ -34,6 +31,7 @@ describe("edit form fields", () => {
     expect(fields).not.toHaveProperty("pg_api_key");
     expect(fields).not.toHaveProperty("clear_pg_api_key");
     expect(fields).not.toHaveProperty("volume_oversell_shown");
+    expect(fields).not.toHaveProperty("billing_mode");
   });
 
   it("sends a new password and key only when typed", () => {

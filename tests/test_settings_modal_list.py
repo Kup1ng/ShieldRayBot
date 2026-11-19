@@ -43,25 +43,26 @@ def back_is_shown(html: str) -> bool:
 
 class FinanceSettingsModalTests(unittest.TestCase):
     def finance(self, open_settings: str = "", **perms: bool) -> str:
-        ctx = {"can_billing_settings": False, "can_pending_orders": False, **perms}
+        ctx = {"can_pending_orders": False, **perms}
         return _render("_modal_finance_settings.html", open_finance_settings=open_settings, values={}, **ctx)
 
     def test_a_role_with_every_section_opens_on_the_list(self) -> None:
-        html = self.finance(can_billing_settings=True, can_pending_orders=True)
-        self.assertEqual(rows(html), ["payment", "billing", "cleanup"])
+        html = self.finance(can_pending_orders=True)
+        self.assertEqual(rows(html), ["payment", "cleanup"])
         self.assertEqual(shown(html), [])
         self.assertFalse(list_is_hidden(html))
         self.assertFalse(back_is_shown(html))
         self.assertEqual(heading(html, "finance-settings-title"), "تنظیمات مالی")
 
     def test_a_named_section_opens_directly_with_its_title_and_way_back(self) -> None:
-        html = self.finance("cleanup", can_billing_settings=True, can_pending_orders=True)
+        html = self.finance("cleanup", can_pending_orders=True)
         self.assertEqual(shown(html), ["cleanup"])
         self.assertTrue(list_is_hidden(html))
         self.assertTrue(back_is_shown(html))
         self.assertEqual(heading(html, "finance-settings-title"), "پاکسازی")
 
-    def test_a_section_the_role_lacks_has_no_row_and_cannot_be_opened(self) -> None:
+    def test_a_section_that_does_not_exist_has_no_row_and_cannot_be_opened(self) -> None:
+        # The pay-as-you-go «billing» section was removed; an old link to it opens the list.
         html = self.finance("billing", can_pending_orders=True)
         self.assertEqual(rows(html), ["payment", "cleanup"])
         self.assertNotIn('data-modal-tab-panel="billing"', html)

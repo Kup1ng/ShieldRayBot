@@ -543,18 +543,11 @@ async def _reseller_ops_payload(
         except Exception:
             await rollback_quiet(session)
     base = (await get_reseller_panel_base_url(session) or "").rstrip("/") or _mini_panel_base()
-    billing = None
-    if profile is not None and (profile.billing_mode or "") == "payg":
-        billing = {
-            "balance": int(profile.billing_balance or 0),
-            "suspended": bool(getattr(profile, "billing_suspended_at", None)),
-        }
     return {
         "stats": stats,
         "shop": {
             "bot_username": (profile.bot_username if profile else None) or "",
             "active": bool(profile.is_active) if profile else False,
-            "billing": billing,
         },
         "panel_links": miniapp_shortcuts(MINIAPP_RESELLER_SHORTCUTS) if base else [],
         "panel_base": base,

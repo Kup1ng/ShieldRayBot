@@ -77,7 +77,6 @@ class InboxDismissalsLogicTests(unittest.TestCase):
                         "update": {"update_available": False},
                         "shop_maintenance": False,
                         "capacity_warn": False,
-                        "payg_risk": {},
                         "ticket_alert": None,
                         "action_center": {"pending": 3, "entries": []},
                     },

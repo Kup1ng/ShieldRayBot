@@ -107,7 +107,7 @@ def test_financial_report_groups_revenue_and_payment_totals(template_env: Enviro
         assert amount in text
 
 
-@pytest.mark.parametrize("key", ["referral_bonus", "stars_toman_per_star", "billing_low_balance", "billing_price_per_gb"])
+@pytest.mark.parametrize("key", ["referral_bonus", "stars_toman_per_star"])
 def test_money_settings_enable_grouped_input_without_changing_value(template_env: Environment, key: str) -> None:
     html = template_env.get_template("_settings_field.html").render(
         field=(key, "مبلغ", "number"), values={key: "1250000"},

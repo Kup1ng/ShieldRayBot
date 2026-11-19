@@ -80,7 +80,6 @@
     "🕸 نودها": "pg_nodes"
   },
   "admin.plans_add_resellers": {
-    "اشتراک PAYG": "adm_plans_kind_res_payg",
     "اشتراک ثابت": "adm_plans_kind_res_fixed",
     "بسته حجم": "adm_plans_kind_res_addon_vol",
     "بسته کاربر": "adm_plans_kind_res_addon_users",

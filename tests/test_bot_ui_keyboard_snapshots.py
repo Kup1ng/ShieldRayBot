@@ -61,12 +61,11 @@ def sample_plan(plan_id: int = 3, **overrides: object) -> Plan:
     return Plan(**fields)
 
 
-def sample_reseller_profile(*, billing_mode: str = "fixed") -> ResellerProfile:
+def sample_reseller_profile() -> ResellerProfile:
     return ResellerProfile(
         id=11,
         user_id=21,
         is_active=True,
-        billing_mode=billing_mode,
         web_permissions=_ALL_SHOP_PERMS,
         bot_permissions=_ALL_SHOP_PERMS,
     )
@@ -189,7 +188,7 @@ def _inline_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "inline.admin.plans_list": lambda: kb.admin_plans_list_keyboard(plans, ui),
         "inline.admin.users_plans_overview": lambda: kb.admin_users_plans_overview_keyboard(plans, ui),
         "inline.admin.resellers_plans_overview": lambda: kb.admin_resellers_plans_overview_keyboard(
-            [], [], ui
+            [], ui
         ),
         "inline.admin.user_actions": lambda: kb.admin_user_actions(
             5, is_blocked=False, role="user", ui=ui, has_services=True
@@ -224,7 +223,6 @@ def _inline_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
 def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
     """Inline panels: since inline-only navigation these are the menus people see."""
     profile = sample_reseller_profile()
-    payg_profile = sample_reseller_profile(billing_mode="payg")
     services = [sample_service(7), sample_service(8)]
     return {
         "hub.wallet": lambda: hubs.wallet_hub_keyboard(ui),
@@ -272,7 +270,6 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.reseller.manage": lambda: hubs.reseller_manage_hub_keyboard(
             profile, ui, can_add_representative=True, pending_payments=2, pending_tickets=1
         ),
-        "hub.reseller.manage_payg": lambda: hubs.reseller_manage_hub_keyboard(payg_profile, ui),
         "hub.reseller.main_bot": lambda: hubs.reseller_main_bot_hub_keyboard(profile, ui, show_pg=True),
         "hub.reseller.access_card": lambda: hubs.reseller_access_card_keyboard(profile, ui),
         "hub.reseller.settings": lambda: hubs.reseller_settings_hub_keyboard(ui),

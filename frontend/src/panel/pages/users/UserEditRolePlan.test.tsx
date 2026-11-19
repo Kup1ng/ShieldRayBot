@@ -19,8 +19,8 @@ import { roleFields, takesResellerPlan } from "./UserEditForms";
 import { EditBody } from "./UserEditPage";
 
 const PLANS = [
-  { id: 3, label: "[ثابت] پایه" },
-  { id: 4, label: "[PAYG] حجمی" },
+  { id: 3, label: "پایه" },
+  { id: 4, label: "طلایی" },
 ];
 
 function edit(patch: Partial<UserEdit> = {}, role = "user"): UserEdit {
@@ -85,7 +85,7 @@ describe("the reseller package next to the role", () => {
     const ui = userEvent.setup();
     await chooseRole(ui, "نماینده");
     await ui.click(await screen.findByRole("button", { name: /پلن نمایندگی/ }));
-    await ui.click(await screen.findByRole("option", { name: "[PAYG] حجمی" }));
+    await ui.click(await screen.findByRole("option", { name: "طلایی" }));
     await ui.click(screen.getByRole("button", { name: "اعمال نقش" }));
     await waitFor(() => expect(action).toHaveBeenCalledWith("/users/7/role", { role: "reseller", reseller_plan_id: "4" }));
   });
@@ -103,7 +103,7 @@ describe("the reseller package next to the role", () => {
     const ui = userEvent.setup();
     await chooseRole(ui, "نماینده");
     await ui.click(await screen.findByRole("button", { name: /پلن نمایندگی/ }));
-    await ui.click(await screen.findByRole("option", { name: "[ثابت] پایه" }));
+    await ui.click(await screen.findByRole("option", { name: "پایه" }));
     await chooseRole(ui, "مدیر");
     await ui.click(screen.getByRole("button", { name: "اعمال نقش" }));
     await waitFor(() => expect(action).toHaveBeenCalledWith("/users/7/role", { role: "admin" }));

@@ -58,7 +58,6 @@ class FinanceAccess:
     can_orders: bool
     can_payments: bool
     can_settings: bool
-    can_billing: bool
     can_void_payment: bool
     platform: bool
 
@@ -88,7 +87,6 @@ def finance_access(staff: dict) -> FinanceAccess:
         can_orders=can_shop(authz, "orders"),
         can_payments=can_shop(authz, "payments"),
         can_settings=can_settings,
-        can_billing=can_settings and staff.get("role") == "admin" and platform,
         can_void_payment=can_shop(authz, "payment_void") and (platform or bool(shop_owner_id(staff))),
         platform=platform,
     )

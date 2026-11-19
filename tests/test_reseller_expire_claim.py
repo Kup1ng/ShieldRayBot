@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.pg_admin_subscription import (
     STATUS_ACTIVE,
     STATUS_EXPIRED,
@@ -32,7 +32,7 @@ class ExpireClaimTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=3, telegram_id=33, referral_code="s3", role="reseller", wallet_balance=1_000_000),
                 ResellerPlan(
-                    id=1, name="fixed", plan_kind="subscription", billing_mode="fixed",
+                    id=1, name="fixed", plan_kind="subscription",
                     duration_days=30, included_users=10, included_gb=100, price=100_000,
                     is_active=True, create_pg_admin=True, pg_role_id=2,
                 ),
@@ -52,7 +52,7 @@ class ExpireClaimTests(unittest.IsolatedAsyncioTestCase):
         )
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
         ]
         for p in self.patches:

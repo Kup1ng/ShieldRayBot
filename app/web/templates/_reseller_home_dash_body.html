@@ -24,17 +24,6 @@
 </div>
 {% endif %}
 
-{% if billing_card %}
-<div class="card home-conn-card">
-  {{ card_title('wallet', 'کیف پول (PAYG)') }}
-  <p class="muted">مصرف ترافیک از همین کیف پول فروشگاهی کسر می‌شود</p>
-  <p class="home-balance"><strong><span dir="ltr">{{ billing_card.balance | money }}</span> تومان</strong></p>
-  {% if billing_card.suspended %}
-  <p class="flash err">حساب به‌خاطر موجودی صفر مسدود است</p>
-  {% endif %}
-</div>
-{% endif %}
-
 {% from "_home_widgets.html" import kpi_strip, status_tiles, connection_banner %}
 
 {% set tiles = [] %}

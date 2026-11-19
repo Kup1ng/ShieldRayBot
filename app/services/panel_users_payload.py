@@ -146,8 +146,7 @@ def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: 
 
 
 def reseller_plan_option(plan: ResellerPlan) -> dict[str, Any]:
-    mode = "PAYG" if (plan.billing_mode or "fixed") == "payg" else "ثابت"
-    return {"id": int(plan.id), "label": f"[{mode}] {plan.name}"}
+    return {"id": int(plan.id), "label": str(plan.name or "")}
 
 
 def plan_option(plan: Plan) -> dict[str, Any]:

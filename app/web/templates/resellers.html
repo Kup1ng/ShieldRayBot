@@ -8,8 +8,6 @@
 {% call(slot) page_header('resellers' if owner_view else 'users', 'نمایندگان' if owner_view else 'نمایندگان من', help='resellers') %}
   {%- if slot == 'primary' and owner_view or can_create_l2 %}
   <button type="button" class="btn" data-modal-open="{{ 'modal-reseller-create' if owner_view else 'modal-reseller-create-child' }}">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
-  {%- elif slot == 'more' and not owner_view and can_create_l2 %}
-  <a class="btn btn-ghost" href="/resellers/children-pricing">{{ icon('money', 'more-ico') }}قیمت و اعتبار زیرمجموعه</a>
   {%- endif %}
 {% endcall %}
 
@@ -144,7 +142,6 @@
         <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="3">کاربر</th>
         <th class="col-hide-sm" data-sort-type="num">تلگرام</th>
         <th class="col-hide-sm" data-sort-type="text">نقش</th>
-        <th data-sort-type="text">نوع پلن</th>
         <th data-sort-type="text">وضعیت</th>
         <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین کاربر" data-list-sort-dir="descending" data-list-sort-order="1">کاربران</th>
         <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین مصرف" data-list-sort-dir="descending" data-list-sort-order="2">حجم</th>
@@ -183,22 +180,15 @@
             {% if u.role=='admin' %}مدیر{% elif u.role=='reseller' %}نماینده{% else %}کاربر{% endif %}
           </span>
         </td>
-        <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
-          {#- On phones line two: billing mode, the tags that matter, the bot and the users used. -#}
-          {% if (p.billing_mode or 'fixed') == 'payg' %}
-          <span class="badge info">PAYG</span>
-          {% else %}
-          <span class="badge fixed">ثابت</span>
-          {% endif %}
+        <td class="li-only-cell li-sub">
+          {#- On phones line two: the tags that matter, the bot and the users used. -#}
           {% if oversold %}<span class="li-only badge rejected">تجاوز از سقف حجم</span>{% endif %}
           {% if tag and tag.key != color_tag_meta(none).key %}<span class="li-only badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
           {% if p.bot_username %}<span class="li-only"><bdi dir="ltr">@{{ p.bot_username }}</bdi></span>{% endif %}
           <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
         </td>
-        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active %}1{% else %}0{% endif %}">
-          {% if p.billing_suspended_at %}
-          <span class="badge rejected">مسدود</span>
-          {% elif p.is_active %}
+        <td class="li-badge" data-sort-value="{% if p.is_active %}1{% else %}0{% endif %}">
+          {% if p.is_active %}
           <span class="badge approved">فعال</span>
           {% else %}
           <span class="badge warn">غیرفعال</span>
@@ -257,7 +247,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=(13 if owner_view else 12)) }}
+      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=(12 if owner_view else 11)) }}
     {% endfor %}
     </tbody>
   </table>
@@ -305,10 +295,9 @@
         <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+          <option value="{{ p.id }}">{{ p.name }}</option>
           {% endfor %}
         </select>
-        <small class="muted">ثابت یا PAYG — نرخ گیگ و حالت پرداخت از همین پلن تنظیم می‌شود</small>
       </label>
 
       {% if color_tags is defined and color_tags %}

@@ -1,11 +1,10 @@
 {% from "_icons.html" import icon %}
-{# Finance settings modal: a list of پرداخت | PAYG | پاکسازی, each opening its section (DESIGN_SYSTEM.md §3). #}
+{# Finance settings modal: a list of پرداخت | پاکسازی, each opening its section (DESIGN_SYSTEM.md §3). #}
 {% from "macros.html" import modal_title %}
 {% from "_settings_hub.html" import modal_settings_list, modal_shown_section, modal_list_heading, modal_list_back %}
 
 {% set open_settings = (open_finance_settings or '')|string %}
 {% set rows = [{'key': 'payment', 'label': 'پرداخت', 'desc': 'درگاه‌ها، کارت به کارت و تأیید پرداخت', 'icon': 'card', 'url': 'settings=payment'}] %}
-{% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'مدیریت PAYG', 'desc': 'صورتحساب و حداقل موجودی نمایندگان', 'icon': 'payg', 'url': 'settings=billing'}] %}{% endif %}
 {% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'desc': 'سفارش‌های رهاشده و قوانین حذف', 'icon': 'trash', 'url': 'settings=cleanup'}] %}{% endif %}
 {% set shown = modal_shown_section(rows, open_settings) %}
 {% set strip_keys = 'settings,supports,stab,saved,ok,err,msg,_' %}
@@ -52,14 +51,6 @@
         {% set groups = payment_groups %}
         {% include "_domain_settings_form.html" %}
       </div>
-      {% if can_billing_settings %}
-      <div class="modal-tab-panel" data-modal-tab-panel="billing" {% if shown != 'billing' %}hidden{% endif %}>
-        {% set settings_form_action = billing_settings_action %}
-        {% set tab_groups = billing_tab_groups %}
-        {% set groups = billing_groups %}
-        {% include "_domain_settings_form.html" %}
-      </div>
-      {% endif %}
       {% if can_pending_orders %}
       <div class="modal-tab-panel" data-modal-tab-panel="cleanup" {% if shown != 'cleanup' %}hidden{% endif %}>
         {% include "_settings_cleanup_tab.html" %}

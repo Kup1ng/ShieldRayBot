@@ -6866,7 +6866,7 @@ td.byte-size {
   line-height: 1.35;
   white-space: nowrap;
 }
-.payg-meta {
+.capacity-meta {
   list-style: none;
   margin: 0 0 var(--space-2);
   padding: 0;
@@ -6875,7 +6875,7 @@ td.byte-size {
   gap: var(--space-1);
   text-align: right;
 }
-.payg-meta li {
+.capacity-meta li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -6883,19 +6883,14 @@ td.byte-size {
   gap: var(--space-0) var(--space-1_5);
   text-align: right;
 }
-.payg-meta-label {
+.capacity-meta-label {
   font-size: var(--fs-2);
   color: var(--muted-fg);
 }
-.payg-meta-value {
+.capacity-meta-value {
   font-size: var(--fs-3);
   font-weight: 600;
   text-align: right;
-}
-.payg-help {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-2);
-  line-height: 1.45;
 }
 /* Reseller edit: usage/limits and wallet sections share the panel's stat-tile language. */
 .reseller-section-head {

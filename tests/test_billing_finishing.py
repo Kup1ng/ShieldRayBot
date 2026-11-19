@@ -1,4 +1,4 @@
-"""Cashback preview at checkout, the buyer notice when cashback is credited, ladder day settings."""
+"""Cashback preview at checkout and the buyer notice when cashback is credited."""
 
 from __future__ import annotations
 
@@ -14,8 +14,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db.models import Base, BotUser, CashbackGrant
 from app.services.cashback import credited_text, mature_grants
 from app.services.checkout_summary import _cashback_line
-from app.services.credit_statements import ladder_days
-from app.services.users import set_setting
 from tests.pgtest import pg_engine
 
 NOW = datetime(2026, 11, 8, tzinfo=timezone.utc)
@@ -74,22 +72,6 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         text = credited_text(SimpleNamespace(amount=10_000, order_id=42))
         self.assertIn("کش‌بک", text)
         self.assertIn("#42", text)
-
-
-class LadderSettingTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_settings_drive_the_ladder_and_bad_values_fall_back(self) -> None:
-        engine = pg_engine()
-        self.addAsyncCleanup(engine.dispose)
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-            defaults = await ladder_days(session)
-            self.assertEqual((defaults.due, defaults.block_create, defaults.block_changes, defaults.block), (7, 3, 7, 14))
-            await set_setting(session, "credit_due_days", "10")
-            await set_setting(session, "credit_block_days", "-4")
-            await session.commit()
-            days = await ladder_days(session)
-        self.assertEqual((days.due, days.block), (10, 14))
 
 
 if __name__ == "__main__":

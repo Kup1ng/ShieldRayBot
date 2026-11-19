@@ -70,7 +70,7 @@ class ButtonColorsAclTests(unittest.TestCase):
         self.assertNotIn("btn_style_adm_dash", shop)
         self.assertIn("btn_style_res_orders", shop)
         self.assertIn("btn_style_shop_kind_fixed", shop)
-        self.assertNotIn("btn_style_plan_res_payg", shop)
+        self.assertNotIn("btn_style_plan_res_fixed", shop)
         self.assertTrue(shop.issubset(owner))
 
     def test_shop_colors_page_lists_only_reseller_allowed_keys(self):
@@ -119,7 +119,6 @@ class PlanKindInheritanceTests(unittest.TestCase):
 
         self.assertEqual(plan_kind_style_id("fixed"), "shop_kind_fixed")
         self.assertEqual(plan_kind_style_id("wholesale"), "shop_kind_wholesale")
-        self.assertEqual(plan_kind_style_id("payg"), "plan_res_payg")
         self.assertEqual(plan_kind_style_id("res_fixed"), "plan_res_fixed")
         self.assertEqual(plan_kind_style_id("addon_volume"), "plan_res_addon_vol")
         self.assertEqual(plan_kind_style_id("addon_users"), "plan_res_addon_users")
@@ -179,16 +178,15 @@ class PlanKindInheritanceTests(unittest.TestCase):
             is_trial=False,
             pg_template_id=1,
             pg_group_ids="",
-            price_per_gb=0,
         )
         ui = {
             setting_key("shop_kind_fixed"): "danger",
-            setting_key("plan_res_payg"): "success",
+            setting_key("plan_res_addon_vol"): "success",
         }
         fixed = admin_plans_list_keyboard([plan], ui, kind="fixed")
         self.assertEqual(fixed.inline_keyboard[0][0].style, "danger")
-        payg = admin_reseller_plans_list_keyboard([plan], ui, mode="payg")
-        self.assertEqual(payg.inline_keyboard[0][0].style, "success")
+        reseller = admin_reseller_plans_list_keyboard([plan], ui, mode="addon_volume")
+        self.assertEqual(reseller.inline_keyboard[0][0].style, "success")
 
 
 class PlanButtonStyleOverrideTests(unittest.TestCase):

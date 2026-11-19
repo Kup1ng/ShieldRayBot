@@ -700,7 +700,7 @@ def format_reseller_plan_delete_blocked(
 
 
 async def delete_reseller_plan(session: AsyncSession, plan: ResellerPlan) -> None:
-    """Delete a reseller package plan after FK pre-check + billing-rate cleanup.
+    """Delete a reseller package plan after an FK pre-check.
 
     Raises PlanDeleteBlocked. Does not commit — caller owns the transaction.
     """
@@ -713,9 +713,6 @@ async def delete_reseller_plan(session: AsyncSession, plan: ResellerPlan) -> Non
                 refs, plan_name=getattr(plan, "name", None)
             )
         )
-    from app.services.billing import delete_plan_billing_rate
-
-    await delete_plan_billing_rate(session, int(plan.id))
     await session.delete(plan)
     try:
         await session.flush()

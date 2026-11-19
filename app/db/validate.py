@@ -33,8 +33,6 @@ TABLE_ORDER: tuple[str, ...] = (
     "charge_code_uses",
     "broadcast_logs",
     "reseller_profiles",
-    "reseller_billing_transactions",
-    "reseller_billing_rates",
     "reseller_settings",
     "reseller_applications",
     "settings",
@@ -52,7 +50,6 @@ CRITICAL_TABLES = (
     "payments",
     "settings",
     "wallet_transactions",
-    "reseller_billing_transactions",
     "tickets",
     "panel_tickets",
     "user_services",
@@ -174,20 +171,6 @@ def compare_databases(source_url: str, target_url: str) -> ValidationReport:
                 report.extras["wallet_balance_sum"] = {"source": sw, "target": dw}
                 if sw != dw:
                     report.fail(f"wallet_balance sum mismatch: source={sw} target={dw}")
-
-        if src_counts.get("reseller_profiles", 0) > 0:
-            with src.connect() as sc, dst.connect() as dc:
-                sb = int(
-                    sc.execute(text("SELECT COALESCE(SUM(billing_balance),0) FROM reseller_profiles")).scalar()
-                    or 0
-                )
-                db = int(
-                    dc.execute(text("SELECT COALESCE(SUM(billing_balance),0) FROM reseller_profiles")).scalar()
-                    or 0
-                )
-                report.extras["billing_balance_sum"] = {"source": sb, "target": db}
-                if sb != db:
-                    report.fail(f"billing_balance sum mismatch: source={sb} target={db}")
 
         # Length violations on source (pre-migration gate)
         report.length_violations = scan_varchar_overflows(src)

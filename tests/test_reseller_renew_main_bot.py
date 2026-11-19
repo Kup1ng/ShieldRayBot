@@ -64,8 +64,8 @@ class MainBotCapacityKeyboardTests(unittest.TestCase):
     def test_main_keyboard_has_single_reseller_hub_entry(self):
         from app.bot.keyboards import _reply_user_entries
 
-        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False, billing_mode="fixed")
-        profile = MagicMock(plan=plan, billing_mode="fixed")
+        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False)
+        profile = MagicMock(plan=plan)
         with patch("app.services.authz.shop_feature_allowed", return_value=True):
             labels = [
                 t
@@ -84,7 +84,7 @@ class MainBotCapacityKeyboardTests(unittest.TestCase):
     def test_capacity_entries_hidden_without_creds(self):
         from app.bot.keyboards import _reply_user_entries
 
-        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False, billing_mode="fixed")
+        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False)
         profile = MagicMock(plan=plan)
         labels = [
             t
@@ -101,7 +101,7 @@ class MainBotCapacityKeyboardTests(unittest.TestCase):
     def test_reply_action_map_registers_renew_on_main(self):
         from app.bot.keyboards import reply_action_map
 
-        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False, billing_mode="fixed")
+        plan = MagicMock(plan_kind="subscription", allow_buy_extra=False)
         profile = MagicMock(plan=plan)
         mapping = reply_action_map(
             "user",

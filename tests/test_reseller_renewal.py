@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import select
 
 from app.db.models import PgAdminSubscription, WalletTransaction
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,

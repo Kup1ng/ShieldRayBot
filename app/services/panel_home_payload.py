@@ -34,7 +34,6 @@ PAYMENT_STATUS_LABELS = {
     "rejected": ("ردشده", "danger"),
     "voided": ("ابطال‌شده", "danger"),
 }
-MAX_PAYG_NAMES = 3
 
 
 def _int(value: Any) -> int:
@@ -288,7 +287,6 @@ def home_widgets_payload(
     tiles.append(_pg_tile(ctx.get("pg_health"), href=OWNER_PG_HREF if owner else SHOP_PG_HREF))
     if owner and ctx.get("show_pg_nodes"):
         tiles.append(_nodes_tile(_mapping(ctx.get("overview")).get("nodes")))
-    billing = _mapping(ctx.get("billing_card"))
     update_info = _mapping(update)
     return {
         "variant": "owner" if owner else "shop",
@@ -298,7 +296,6 @@ def home_widgets_payload(
         if owner and update_info.get("update_available")
         else None,
         "bot_setup_needed": bool(ctx.get("bot_setup_needed")),
-        "billing": {"balance": _int(billing.get("balance")), "suspended": bool(billing.get("suspended"))} if billing else None,
         "kpi": _kpi_payload(periods, action_center, ctx.get("trend"), links),
         "tiles": tiles,
         "link_health": link_health_payload(ctx.get("pg_link_health"), can_reconnect=owner_may_reconnect(staff)) if owner else None,
@@ -311,15 +308,10 @@ def home_widgets_payload(
     }
 
 
-def _payg_rows(rows: Any) -> list[dict[str, Any]]:
-    return [{"label": _text(row.get("label")), "balance": _int(row.get("balance"))} for row in rows or [] if isinstance(row, Mapping)]
-
-
 def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
     """The notifications and work queue of one staff member, dismissals already applied."""
     update = _mapping(ctx.get("update"))
     ticket = _mapping(ctx.get("ticket_alert"))
-    payg = _mapping(ctx.get("payg_risk"))
     return {
         "has_items": bool(ctx.get("inbox_has")),
         "hidden_count": _int(ctx.get("inbox_hidden_by_dismiss")),
@@ -336,13 +328,6 @@ def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
         else None,
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
         "capacity_warn": bool(ctx.get("capacity_warn")),
-        "payg": {
-            "suspended": _payg_rows(payg.get("suspended")),
-            "low": _payg_rows(payg.get("low")),
-            "threshold": _int(payg.get("threshold")),
-            "review": _int(payg.get("review")),
-            "max_names": MAX_PAYG_NAMES,
-        },
         "action_center": action_center_payload(ctx.get("action_center")),
     }
 

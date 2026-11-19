@@ -294,19 +294,6 @@ SECTIONS: dict[str, dict] = {
                 ("auto_approve_after_max_amount", "سقف مبلغ (تومان، ۰ = بدون سقف)", "number"),
                 ("auto_approve_after_returning_only", "فقط مشتریان با خرید قبلی", "toggle"),
             ]),
-            # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
-            ("payg", "مدیریت PAYG", [
-                ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
-                ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
-                ("billing_on_empty", "رفتار اتمام موجودی", "select"),
-                ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
-            ]),
-            ("payg_credit", "مهلت اعتبار PAYG", [
-                ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
-                ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
-                ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
-                ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
-            ]),
         ],
     },
     "support": {
@@ -471,18 +458,11 @@ FIELDS = _field_lookup()
 
 # Select fields cycle through these (value, Persian label); keep in sync with SETTING_GROUPS.
 SELECT_CYCLE_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
-    "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
 }
 
-# Integer ranges for PAYG settings (consumers clamp the same bounds).
+# Integer ranges for number settings (consumers clamp the same bounds).
 NUMBER_INT_RANGES: dict[str, tuple[int, int]] = {
-    "billing_low_balance": (0, 10_000_000_000),
-    "billing_tick_minutes": (1, 1440),
-    "credit_due_days": (0, 365),
-    "credit_block_create_days": (0, 365),
-    "credit_block_changes_days": (0, 365),
-    "credit_block_days": (0, 365),
     # Same bounds the consumers apply (approval_rule, daily_report, service_import_config).
     "auto_approve_after_minutes": (0, APPROVAL_MAX_MINUTES),
     "auto_approve_after_max_amount": (0, MAX_PRICE),

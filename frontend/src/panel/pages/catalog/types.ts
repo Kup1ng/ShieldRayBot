@@ -113,14 +113,11 @@ export type PackRow = {
 
 export type ResellerPlanRow = {
   id: number;
-  group: "fixed" | "payg" | "addon";
+  group: "fixed" | "addon";
   name: string;
   description: string;
   price: number;
   plan_kind: string;
-  billing_mode: string;
-  price_per_gb: number;
-  pg_group_ids: string | null;
   addon_gb: number;
   addon_users: number;
   is_system: boolean;
@@ -211,8 +208,6 @@ export type ResellerPlanEdit = {
     description: string;
     price: number;
     plan_kind: string;
-    billing_mode: string;
-    price_per_gb: number;
     sort_order: number;
     category_id: number | null;
     duration_days: number;
@@ -235,12 +230,6 @@ export type ResellerPlanEdit = {
     carry_remaining_period: boolean;
     keep_extras_on_renew: boolean;
     allow_pg_panel_access: boolean;
-    payg_basis: string;
-    payg_charge_upfront: boolean;
-    payg_user_price: number;
-    payg_user_price_per_30d: boolean;
-    /** null forbids unlimited users on the package. */
-    payg_unlimited_price: number | null;
   };
   packs: ResellerPackLines;
   pack_style_options: StyleOption[];

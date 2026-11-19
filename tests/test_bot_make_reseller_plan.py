@@ -68,8 +68,7 @@ class MakeResellerPlanFlowTests(unittest.IsolatedAsyncioTestCase):
             session.add(BotUser(id=1, telegram_id=100, referral_code="r1", role="admin"))
             session.add(BotUser(id=5, telegram_id=500, referral_code="r5", role="user"))
             session.add(ResellerPlan(
-                id=3, name="<b>shop</b>", price=0, plan_kind="subscription", billing_mode="payg",
-                price_per_gb=1000, pg_role_id=7, is_active=True,
+                id=3, name="<b>shop</b>", price=0, plan_kind="subscription", pg_role_id=7, is_active=True,
             ))
             session.add(ResellerPlan(id=8, name="off", price=1, plan_kind="subscription", is_active=False))
             await session.commit()

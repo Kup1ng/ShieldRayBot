@@ -215,7 +215,7 @@ class OwnerCredsMenuTests(unittest.TestCase):
         from app.bot.reply_keyboards import REPLY_ACTION_CREDS, _reseller_submenu_entries
         from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 
-        profile = sample_reseller_profile(billing_mode="fixed")
+        profile = sample_reseller_profile()
         with patch("app.bot.reply_keyboards._reseller_capacity_entries", return_value=[]):
             plain = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
             owner = {

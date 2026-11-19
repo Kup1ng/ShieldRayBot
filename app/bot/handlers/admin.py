@@ -54,7 +54,6 @@ from app.services.tickets import get_ticket, reply_ticket
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings, get_setting, on, set_setting
-from app.services.billing import is_payg
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
@@ -3883,7 +3882,7 @@ RESELLER_SVCS_PAGE_SIZE = 10
 
 
 def _oversell_button_state(profile) -> bool | None:
-    return None if profile is None or is_payg(profile) else bool(profile.allow_volume_oversell)
+    return None if profile is None else bool(profile.allow_volume_oversell)
 
 
 def _oversell_line(profile) -> str:
@@ -3919,11 +3918,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         select(func.count()).select_from(UserService).where(UserService.bot_user_id == user.id)
     ) or 0
     pg_uname = (profile.pg_admin_username if profile else None) or "—"
-    mode = (profile.billing_mode if profile else None) or "fixed"
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
-    suspended = ""
-    if profile and profile.billing_suspended_at:
-        suspended = "\nوضعیت PAYG: <b>مسدود</b>"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (
@@ -3933,8 +3928,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         f"تگ ریسک: {html.escape(tag_line)}\n"
         f"کیف پول: {format_toman(user.wallet_balance, get_settings().currency)}\n"
         f"ادمین پاسارگارد: <code>{html.escape(str(pg_uname))}</code>\n"
-        f"حالت پرداخت: {html.escape(mode)}\n"
-        f"نمایندگی: {active}{suspended}\n"
+        f"نمایندگی: {active}\n"
         f"ربات اختصاصی: {html.escape(bot_uname)}\n"
         f"سرویس‌های فروشگاه: {shop_svc_count}\n"
         f"{_oversell_line(profile)}\n"
@@ -4524,9 +4518,8 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
     await callback.answer()
     u = app.user
     plan = app.plan
-    from app.services.resellers import format_reseller_plan_apply_detail, reseller_billing_mode_label, reseller_plan_mode_of
+    from app.services.resellers import format_reseller_plan_apply_detail
 
-    mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan)) if plan else "—"
     detail = (
         format_reseller_plan_apply_detail(plan, currency=get_settings().currency)
         if plan
@@ -4545,8 +4538,7 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         f"🤝 درخواست #{app.id}\n"
         f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
         f"کاربر: {html.escape(str(u.full_name or u.username or u.telegram_id)) if u else '—'}\n"
-        f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
-        f"نوع: <b>{mode_label}</b>\n\n"
+        f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n\n"
         f"{detail}"
     )
     if callback.message:

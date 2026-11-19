@@ -200,7 +200,7 @@ class UpdateNoticeRenderingTests(unittest.TestCase):
     def _inbox(self, staff: dict, **extra) -> str:
         ctx = {
             "staff": staff, "update": dict(UPDATE_AVAILABLE), "ticket_alert": None, "action_center": {},
-            "shop_maintenance": False, "capacity_warn": False, "payg_risk": {}, "inbox_count": 1, "inbox_has": True,
+            "shop_maintenance": False, "capacity_warn": False, "inbox_count": 1, "inbox_has": True,
         }
         if extra.pop("update_from_cache", False):
             del ctx["update"]

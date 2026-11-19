@@ -29,7 +29,6 @@ from app.bot.broadcast_entries import BROADCAST_HISTORY
 from app.bot.keyboards import _ikb, _label_or, _t
 from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
 from app.bot.list_pages import Page, page_of, pager_row
-from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
@@ -660,12 +659,8 @@ def admin_ops_hub_keyboard(
     pending_payments: int = 0,
     pending_tickets: int = 0,
     pending_deliveries: int = 0,
-    pending_payg_review: int = 0,
 ) -> InlineKeyboardMarkup:
-    """Daily ops — leaf buttons reuse existing ``adm:*`` callbacks.
-
-    PAYG charges waiting for a decision add their own button, only while there is one.
-    """
+    """Daily ops — leaf buttons reuse existing ``adm:*`` callbacks."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADMIN_DASH,
         REPLY_ACTION_ADMIN_ORDERS,
@@ -699,8 +694,6 @@ def admin_ops_hub_keyboard(
         for key, text in _reply_admin_ops_entries(ui)
         if key in cb_map
     ]
-    if pending_payg_review > 0:
-        buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
     return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
 
 
@@ -954,7 +947,6 @@ def _reseller_entry_buttons(
     entries: list[tuple[str, str]], ui: dict | None, badge_for: dict[str, int]
 ) -> list[InlineKeyboardButton]:
     from app.bot.handlers.cashback_tools import SHOP_CASHBACK_PANEL_CALLBACK
-    from app.bot.handlers.child_pricing_bot import PANEL_CALLBACK as CHILD_PRICING_HUB
     from app.bot.marketing_panels import SHOP_CAMPAIGN_PANEL_CALLBACK, SHOP_GIFT_PANEL_CALLBACK
     from app.bot.handlers.shop_broadcast import CB_HUB as SHOP_BROADCAST_HUB
     from app.services.admin_counters import with_badge
@@ -963,7 +955,6 @@ def _reseller_entry_buttons(
     dedicated = {
         "res_broadcast": SHOP_BROADCAST_HUB,
         "res_cashback": SHOP_CASHBACK_PANEL_CALLBACK,
-        "res_child_pricing": CHILD_PRICING_HUB,
         "res_gift_codes": SHOP_GIFT_PANEL_CALLBACK,
         "res_campaigns": SHOP_CAMPAIGN_PANEL_CALLBACK,
         "res_discounts": DISCOUNTS_CALLBACK,

@@ -1008,11 +1008,7 @@ async def _pending_order_detail_lines(
             app_id = 0
         if app_id:
             from app.db.models import ResellerApplication, ResellerPlan
-            from app.services.resellers import (
-                format_reseller_plan_apply_detail,
-                reseller_billing_mode_label,
-                reseller_plan_mode_of,
-            )
+            from app.services.resellers import format_reseller_plan_apply_detail
 
             app = await session.get(ResellerApplication, app_id)
             rplan = (
@@ -1023,14 +1019,7 @@ async def _pending_order_detail_lines(
             if rplan is not None:
                 plan_name = rplan.name or "—"
                 extras.append(kv_line("💎", "پلن", plan_name))
-                extras.append(
-                    kv_line(
-                        "🏷",
-                        "نوع",
-                        reseller_billing_mode_label(reseller_plan_mode_of(rplan)),
-                    )
-                )
-                # PAYG / fixed detail lines (rate, groups)
+                # Package detail lines (capacity rules, groups, role)
                 detail = format_reseller_plan_apply_detail(
                     rplan, currency=get_settings().currency
                 )

@@ -417,7 +417,6 @@ def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list
     if audience == "resellers":
         return [
             (REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED, _t(ui, "btn_adm_plans_kind_res_fixed")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG, _t(ui, "btn_adm_plans_kind_res_payg")),
             (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL, _t(ui, "btn_adm_plans_kind_res_addon_vol")),
             (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS, _t(ui, "btn_adm_plans_kind_res_addon_users")),
         ]
@@ -447,7 +446,6 @@ REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM = "adm_plans_kind_users_custom"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL = "adm_plans_kind_users_trial"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE = "adm_plans_kind_users_wholesale"
 REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED = "adm_plans_kind_res_fixed"
-REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG = "adm_plans_kind_res_payg"
 REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL = "adm_plans_kind_res_addon_vol"
 REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS = "adm_plans_kind_res_addon_users"
 REPLY_ACTION_RES_PLAN_CATEGORIES = "res_plan_categories"
@@ -599,15 +597,6 @@ def _reseller_submenu_entries(
         entries.append(("res_users", _t(ui, "btn_res_users")))
     if can_add_representative:
         entries.append((REPLY_ACTION_RES_ADD_REP, _t(ui, "btn_res_add_rep")))
-        entries.append(("res_child_pricing", _t(ui, "btn_res_child_pricing")))
-    # PAYG billing wallet — only when mode is payg
-    try:
-        from app.services.billing import is_payg
-
-        if is_payg(profile):
-            entries.append(("res_billing", _t(ui, "btn_res_billing")))
-    except Exception:
-        logger.debug("_reseller_submenu_entries: ignored failure", exc_info=True)
     entries.extend(_reseller_capacity_entries(profile, ui))
     if shop_feature_allowed(key="orders", profile=profile) or shop_feature_allowed(
         key="payments", profile=profile

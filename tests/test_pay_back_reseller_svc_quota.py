@@ -109,7 +109,6 @@ class ResellerMyServiceCardTests(unittest.IsolatedAsyncioTestCase):
             user_id=9,
             pg_admin_username="shop_admin",
             pg_role_id=2,
-            billing_mode="fixed",
             plan_id=1,
         )
         overview = {
@@ -144,10 +143,6 @@ class ResellerMyServiceCardTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.services.pg_admin_subscription.get_subscription",
                 AsyncMock(return_value=None),
-            ),
-            patch(
-                "app.services.billing.is_payg",
-                return_value=False,
             ),
         ):
             text = await format_reseller_my_service_card(session, profile)

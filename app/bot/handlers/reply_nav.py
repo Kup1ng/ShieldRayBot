@@ -26,11 +26,8 @@ from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.db.models import BotUser, Order, ResellerProfile, Role
-from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message
 from app.services.home_overview import admin_customer_counts
-from app.services.numbers import to_fa_digits
-from app.services.payg_charges import count_review_charges
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
@@ -47,7 +44,6 @@ logger = logging.getLogger(__name__)
 router = Router(name="reply_nav")
 
 _RESELLER_HUB_BACK = "nv:res:home"
-PAYG_REVIEW_LINE = "🧾 هزینهٔ PAYG در انتظار بازبینی: {count}"
 
 # Prompts whose answer is a free-form message: only labels of the visible main keyboard
 # (plus home / back) may interrupt them; hidden submenu labels are delivered as text.
@@ -1074,7 +1070,6 @@ async def dispatch_admin_inline_reply_action(
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-        kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     }
@@ -1085,7 +1080,6 @@ async def dispatch_admin_inline_reply_action(
             kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL: "trial",
             kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE: "wholesale",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED: "fixed",
-            kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG: "payg",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL: "addon_volume",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS: "addon_users",
         }
@@ -1096,7 +1090,6 @@ async def dispatch_admin_inline_reply_action(
             if action
             in {
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-                kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
             }
@@ -1506,13 +1499,10 @@ async def open_admin_ops_hub(
     except Exception:
         logger.warning("admin ops pending_counts failed", exc_info=True)
         queue = PendingCounts()
-    payg_review = await _payg_review_count(session)
     body = with_caption(screen_heading(ui, "a.ops"), screen_caption(ui, "a.ops"))
     queue_line = format_queue_summary(queue)
     if queue_line:
         body = f"{body}\n\n{queue_line}"
-    if payg_review:
-        body = f"{body}\n{PAYG_REVIEW_LINE.format(count=to_fa_digits(payg_review))}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_OPS, push=push)
     await present_nav_panel(
@@ -1523,21 +1513,10 @@ async def open_admin_ops_hub(
             pending_payments=queue.payments,
             pending_tickets=queue.tickets,
             pending_deliveries=queue.deliveries,
-            pending_payg_review=payg_review,
         ),
         state=state,
     )
     return
-
-
-async def _payg_review_count(session: AsyncSession) -> int:
-    """PAYG charges waiting for the owner; the hub still opens if the count fails."""
-    try:
-        return await count_review_charges(session)
-    except SQLAlchemyError:
-        await rollback_quiet(session)
-        logger.warning("admin ops payg review count failed", exc_info=True)
-        return 0
 
 
 async def open_admin_people_hub(
@@ -1695,7 +1674,6 @@ _OWNER_ONLY_REPLY_ACTIONS = frozenset(
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-        kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     }
@@ -2410,19 +2388,6 @@ async def _soft_reseller(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    if action == "res_child_pricing":
-        from app.bot.handlers.child_pricing_bot import open_child_pricing_panel
-
-        await open_child_pricing_panel(
-            message,
-            session,
-            db_user,
-            state,
-            push=False,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
     if action == "res_broadcast":
         from app.bot.handlers.shop_broadcast import open_shop_broadcast_hub
 
@@ -2526,7 +2491,6 @@ async def _soft_reseller(
     mapping = {
         "res_dash": ("res:dash", "res_dash"),
         "res_users": ("res:users:0", "res_users"),
-        "res_billing": ("res:billing", "res_billing"),
         "res_reports": ("res:reports:week", "res_reports"),
         "res_stats": ("res:stats", "res_stats"),
         "res_orders": ("res:orders", "res_orders"),
@@ -2616,7 +2580,6 @@ async def reply_main_nav(
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-        kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
         "adm_plan_add",
         "res_plan_add",
         kb.REPLY_ACTION_RES_PLAN_CATEGORIES,
@@ -2627,7 +2590,6 @@ async def reply_main_nav(
         "res_plans",
         "res_dash",
         "res_users",
-        "res_billing",
         "res_reports",
         "res_stats",
         "res_orders",
@@ -2635,7 +2597,6 @@ async def reply_main_nav(
         "res_tickets",
         "res_loyalty",
         "res_cashback",
-        "res_child_pricing",
         *SHOP_LEAF_OPENERS,
         "res_broadcast",
         "res_renew",
@@ -3122,7 +3083,6 @@ async def reply_main_nav(
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-        kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     }:
@@ -3132,7 +3092,6 @@ async def reply_main_nav(
             kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL: "trial",
             kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE: "wholesale",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED: "fixed",
-            kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG: "payg",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL: "addon_volume",
             kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS: "addon_users",
         }
@@ -3143,7 +3102,6 @@ async def reply_main_nav(
             if action
             in {
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-                kb.REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
                 kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
             }

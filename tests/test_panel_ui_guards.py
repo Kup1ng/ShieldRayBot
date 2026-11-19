@@ -359,7 +359,7 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         ):
             src = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("btn-danger", src)
-            # Ignore wholesale/PAYG tier-remove ghost buttons (not destructive deletes)
+            # Ignore wholesale tier-remove ghost buttons (not destructive deletes)
             cleaned = re.sub(
                 r'btn-ghost[^>]*data-tier-remove[^>]*>\s*حذف\s*<',
                 "",

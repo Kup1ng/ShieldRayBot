@@ -31,7 +31,7 @@ class PlansDashboardRebuildTests(unittest.TestCase):
     def test_type_picker_after_add(self):
         self.assertIn("def admin_plans_add_type_keyboard", KEYBOARDS)
         self.assertIn("adm:plans:add:users:fixed", KEYBOARDS)
-        self.assertIn("adm:plans:add:resellers:payg", KEYBOARDS)
+        self.assertIn("adm:plans:add:resellers:fixed", KEYBOARDS)
         self.assertIn("open_add_kind_action", ADMIN_PLANS)
 
     def test_overview_lists_plans_inline(self):

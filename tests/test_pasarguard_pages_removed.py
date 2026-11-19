@@ -123,7 +123,7 @@ class LeftoverStaffAccessTests(unittest.IsolatedAsyncioTestCase):
                 pg_username=self.PG_ADMIN, web_username=self.PG_ADMIN,
                 web_password_hash=hash_password(STAFF_PASSWORD), is_active=True,
             ))
-            plan = ResellerPlan(name="fixed", billing_mode="fixed", price_per_gb=0, is_active=True)
+            plan = ResellerPlan(name="fixed", is_active=True)
             session.add(plan)
             await session.commit()
             self.plan_id = int(plan.id)

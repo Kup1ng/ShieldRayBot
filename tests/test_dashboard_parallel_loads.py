@@ -106,7 +106,6 @@ class ShopDashboardTests(unittest.IsolatedAsyncioTestCase):
              patch.object(home_pages, "_parallel_home_ops", _slow(EMPTY_OPS)), \
              patch.object(home_pages, "_safe_trend", _slow({})), \
              patch.object(home_pages, "_warn_capacity", AsyncMock()), \
-             patch.object(home_pages, "_shop_billing_card", AsyncMock(return_value=None)), \
              patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)), \
              patch("app.services.db_safe.recover_session", AsyncMock()):
             started = time.monotonic()

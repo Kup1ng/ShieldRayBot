@@ -5,6 +5,9 @@ _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 _TO_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
+# Bytes in one gigabyte as PasarGuard counts volume (binary).
+GB = 1024**3
+
 
 def to_fa_digits(value: int | str | None) -> str:
     """Map ASCII digits to Persian digits for operator-facing labels."""

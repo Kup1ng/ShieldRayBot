@@ -5,7 +5,7 @@ import type { RiskTag } from "../users/types";
 
 export type { RiskTag };
 
-export type ShopStatus = "active" | "inactive" | "suspended";
+export type ShopStatus = "active" | "inactive";
 export type SetupState = "complete" | "no_bot" | "none";
 
 export type UsageText = {
@@ -20,7 +20,6 @@ export type ResellerRow = {
   telegram_id: number;
   role: string;
   tag: RiskTag;
-  billing_mode: string;
   status: ShopStatus;
   oversold: boolean;
   bot_username: string | null;
@@ -47,7 +46,7 @@ export type RoleOption = { id: number; name: string; is_owner: boolean };
 export type OwnerCreateOptions = {
   mode: "owner";
   roles: RoleOption[];
-  plans: { id: number; name: string; billing_mode: string; price_per_gb: number }[];
+  plans: { id: number; name: string }[];
   feature_perms: { key: string; label: string }[];
   color_tags: RiskTag[];
 };
@@ -123,37 +122,7 @@ export type CapacityView = {
   alloc_unlimited: { id: number; pg_username: string; kind: string }[];
 };
 
-export type LedgerRow = { id: number; amount: number; balance_after: number; label: string; note: string | null };
-
-export type PaygBlock = {
-  balance: number;
-  rate_per_gb: number;
-  min_unsuspend: number;
-  billing_txs: LedgerRow[];
-  wallet_txs: LedgerRow[];
-};
-
-export type CreditStatement = { id: number; period: string; amount_due: number; due_at: string; status: string };
-
-export type CreditEvent = { id: number; kind: string; old_value: string; new_value: string; note: string; actor: string; created_at: string };
-
-/** A PAYG shop's credit line: the limit it may spend below zero, its statements and recent changes. */
-export type CreditBlock = {
-  status: string;
-  frozen: boolean;
-  limit: number;
-  used: number;
-  available: number;
-  percent: number;
-  credit_limit: number;
-  temp_limit: number | null;
-  temp_limit_until: string;
-  statements: CreditStatement[];
-  events: CreditEvent[];
-};
-
 export type EditProfile = {
-  billing_mode: string;
   pg_admin_username: string | null;
   pg_role_id: number | null;
   web_username: string | null;
@@ -162,10 +131,8 @@ export type EditProfile = {
   is_active: boolean;
   share_pg_panel_url: boolean;
   allow_volume_oversell: boolean;
-  billing_suspended: boolean;
   /** A new panel-admin password was saved but the panel has not confirmed it yet. */
   pg_password_rotation_pending: boolean;
-  watermark_text: string;
 };
 
 export type ResellerEdit = {
@@ -176,9 +143,6 @@ export type ResellerEdit = {
   selected_perms: string[];
   miniapp_status: string;
   color_tags: RiskTag[];
-  is_payg: boolean;
-  payg: PaygBlock | null;
-  credit: CreditBlock | null;
   pg_limits: PgLimits | null;
   pg_subscription: CapacityView | null;
   pg_api_key_stored: boolean;

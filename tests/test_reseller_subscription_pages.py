@@ -19,7 +19,7 @@ from app.api import spa_pages
 from app.api.panel_resellers_api import register_panel_resellers_api
 from app.api.reseller_subscription_pages import register_reseller_subscription_pages
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerPlanExtraPack, ResellerProfile
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.reseller_package import EXTRAS_CLEARED_WARN, STALE_PAGE
 from tests.pgtest import pg_engine
 
@@ -28,7 +28,7 @@ PERMS = '["orders","payments"]'
 
 def plan(plan_id: int, *, users: int, gb: int, price: int, **extra) -> ResellerPlan:
     fields = {
-        "plan_kind": "subscription", "billing_mode": "fixed", "duration_days": 30, "web_permissions": PERMS,
+        "plan_kind": "subscription", "duration_days": 30, "web_permissions": PERMS,
         "pg_role_id": 2, "pg_group_ids": "1", "create_pg_admin": True, "is_active": True, "is_system": False, **extra,
     }
     return ResellerPlan(id=plan_id, name=f"plan{plan_id}", included_users=users, included_gb=gb, price=price, sort_order=plan_id, **fields)
@@ -61,7 +61,7 @@ class MySubscriptionPageTests(unittest.IsolatedAsyncioTestCase):
         )
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
             patch("app.services.reseller_capacity.assert_child_growth_fits", AsyncMock()),
         ]

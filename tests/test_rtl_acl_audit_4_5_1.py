@@ -47,12 +47,6 @@ class RtlLtrHotspotsTests(unittest.TestCase):
         self.assertNotIn("commission_percent", src)
         self.assertNotIn("کمیسیون", src)
 
-    def test_payg_rate_isolates_amount(self):
-        src = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(encoding="utf-8")
-        # Rate amount uses num-ratio (RTL presentation); unit «/ گیگ» stays beside it
-        self.assertIn('class="num-ratio"', src)
-        self.assertIn("/ گیگ", src)
-
 
 class PlansTemplateCreateAclTests(unittest.TestCase):
     def test_helper_requires_exact_create_action(self):

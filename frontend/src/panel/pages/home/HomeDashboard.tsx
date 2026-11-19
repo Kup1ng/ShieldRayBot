@@ -11,7 +11,7 @@ import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { ErrorBlock, LoadingBlock, Notice } from "../../ui/States";
 import { DismissDialog, type DismissTarget } from "./DismissDialog";
-import { AccountCard, BillingCard, KpiStrip, LinkHealthCard, PeriodsCard, PgLimitsCard, Portals, StatusTiles, WorkQueue } from "./HomeParts";
+import { AccountCard, KpiStrip, LinkHealthCard, PeriodsCard, PgLimitsCard, Portals, StatusTiles, WorkQueue } from "./HomeParts";
 import { SalesChart } from "./SalesChart";
 import type { HomeShell, HomeWidgets, QueueEntry } from "./types";
 import { LinkButton } from "./ui";
@@ -80,7 +80,6 @@ function WidgetsPlaceholder() {
 function Widgets({ data, onDismiss, onReload }: { data: HomeWidgets; onDismiss: (entry: QueueEntry) => void; onReload: () => void }) {
   return (
     <div className="flex flex-col gap-6">
-      {data.billing ? <BillingCard billing={data.billing} /> : null}
       <KpiStrip kpi={data.kpi} />
       <StatusTiles tiles={data.tiles} />
       <Portals portals={data.portals} />

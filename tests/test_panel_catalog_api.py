@@ -41,7 +41,7 @@ PLAN_ROW_KEYS = {
     "category_name", "is_active", "template_missing", "source_empty", "limit_issue",
 }
 RESELLER_ROW_KEYS = {
-    "id", "group", "name", "description", "price", "plan_kind", "billing_mode", "price_per_gb", "pg_group_ids",
+    "id", "group", "name", "description", "price", "plan_kind",
     "addon_gb", "addon_users", "is_system", "is_active", "category_id", "category_name",
 }
 
@@ -125,7 +125,7 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
                     Plan(id=1, name="PlatformPlan", price=100, duration_days=30, owner_reseller_id=None, pg_template_id=99),
                     Plan(id=2, name="Shop2Plan", price=200, duration_days=30, owner_reseller_id=2, category_id=2, pg_group_ids="1,2"),
                     Plan(id=3, name="Shop3Plan", price=300, duration_days=30, owner_reseller_id=3),
-                    ResellerPlan(id=1, name="ResellerPackage", price=500, plan_kind="subscription", billing_mode="payg", price_per_gb=7, pg_group_ids="1"),
+                    ResellerPlan(id=1, name="ResellerPackage", price=500, plan_kind="subscription", pg_group_ids="1"),
                     ResellerPlan(id=2, name="ResellerPack", price=50, plan_kind="addon_volume", addon_gb=5),
                     ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10, owner_reseller_id=None),
                     ServiceAddonPack(id=2, name="Shop2Pack", kind="duration", amount=7, price=20, owner_reseller_id=2, category_id=2, is_general=False),
@@ -227,7 +227,7 @@ class ResellerPlanEditTests(CatalogApiCase):
         response = await self.get(OWNER, "/api/panel/plans/reseller/1")
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["plan"]["billing_mode"], "payg")
+        self.assertEqual((body["plan"]["plan_kind"], body["plan"]["pg_group_ids"]), ("subscription", ["1"]))
         self.assertEqual(body["groups"], [{"id": 1, "name": "G1"}])
         self.assertEqual(body["pg_roles"], [{"id": 4, "name": "R4"}])
         self.assertIn(["plans", "پلن‌های فروش"], body["feature_perms"])

@@ -1,12 +1,12 @@
-"""Volume allocation gate for fixed-plan reseller shops.
+"""Volume allocation gate for reseller shops.
 
 Ceiling comes from ``PgAdminSubscription`` (base_gb + extra_gb_purchased). Allocation is the SQL
 sum of non-cancelled ``UserService.quota_data_limit_bytes`` of the shop, its live
 ``VolumeHold`` rows, ``ResellerProfile.external_allocated_bytes`` (panel users without a
 local row, counted by ``volume_allocation_external``) and, for a level-1 shop, the ceilings of
 its active level-2 child shops (their subscription totals; see ``volume_allocation_cascade``). Unlimited (0) and unsynced (NULL) services count as zero and are listed as
-warnings. PAYG shops, shops with ``allow_volume_oversell`` and shops without a ceiling (no
-subscription, or an unlimited one) are not gated.
+warnings. Shops with ``allow_volume_oversell`` and shops without a ceiling (no subscription, or
+an unlimited one) are not gated.
 
 A sale that is about to call the panel takes a hold first (``hold_volume``): lock, insert the
 hold, check the total including it, commit. The hold is released in the same commit that writes
@@ -26,8 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerPlan, ResellerProfile, UserService, VolumeHold
-from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.formatting import format_bytes
+from app.services.numbers import GB
 from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,6 @@ class AllocationSnapshot:
     external_synced_at: datetime | None
     ceiling_bytes: int | None
     allow_oversell: bool
-    is_payg: bool
     expired_held_bytes: int
     unlimited_services: list[dict[str, Any]]
     is_oversold: bool
@@ -176,7 +175,7 @@ async def _gated_ceiling(session: AsyncSession, shop_id: int, *, lock: bool) -> 
         profile = await lock_reseller_profile(session, shop_id)
     else:
         profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
-    if profile is None or is_payg(profile) or bool(profile.allow_volume_oversell):
+    if profile is None or bool(profile.allow_volume_oversell):
         return None
     return await ceiling_bytes_for_profile(session, profile)
 
@@ -438,18 +437,12 @@ async def build_allocation_snapshot(
     )
     if profile is None:
         return None
-    payg = is_payg(profile)
     ceiling = await ceiling_bytes_for_profile(session, profile)
     allocated = await sum_allocated_bytes(session, shop_id)
     expired_held = await sum_expired_held_bytes(session, shop_id)
     unlimited = await list_unlimited_or_unsynced_services(session, shop_id)
     allow = bool(getattr(profile, "allow_volume_oversell", True))
-    oversold = (
-        (not payg)
-        and (not allow)
-        and ceiling is not None
-        and allocated > ceiling
-    )
+    oversold = (not allow) and ceiling is not None and allocated > ceiling
     return AllocationSnapshot(
         shop_id=int(shop_id),
         allocated_bytes=allocated,
@@ -457,7 +450,6 @@ async def build_allocation_snapshot(
         external_synced_at=profile.external_alloc_synced_at,
         ceiling_bytes=ceiling,
         allow_oversell=allow,
-        is_payg=payg,
         expired_held_bytes=expired_held,
         unlimited_services=unlimited,
         is_oversold=oversold,
@@ -481,7 +473,6 @@ async def gated_allocations(session: AsyncSession, *, limit: int = GATED_SHOPS_B
             .where(
                 ResellerProfile.is_active.is_(True),
                 ResellerProfile.allow_volume_oversell.is_(False),
-                func.lower(ResellerProfile.billing_mode) != BILLING_MODE_PAYG,
                 ResellerProfile.pg_admin_username.is_not(None),
             )
             .order_by(ResellerProfile.user_id)
@@ -591,7 +582,6 @@ def apply_oversell_switch(profile: ResellerProfile, *, shown: bool, allow: bool,
 
 
 OVERSELL_OWNER_ONLY_MSG = "فقط مالک سیستم می‌تواند فروش بیش از سقف حجم را تغییر دهد"
-OVERSELL_PAYG_MSG = "نمایندهٔ PAYG سقف حجم ندارد"
 
 
 async def set_shop_oversell(session: AsyncSession, shop_id: int, *, allow: bool, actor_is_owner: bool) -> bool:
@@ -601,8 +591,6 @@ async def set_shop_oversell(session: AsyncSession, shop_id: int, *, allow: bool,
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
     if profile is None:
         raise ValueError("نماینده یافت نشد")
-    if is_payg(profile):
-        raise ValueError(OVERSELL_PAYG_MSG)
     profile.allow_volume_oversell = bool(allow)
     await session.commit()
     return bool(allow)
@@ -613,13 +601,13 @@ async def apply_create_form_oversell(
 ) -> None:
     """Turn oversell on for a shop just created from a form whose switch was checked.
 
-    New shops start with oversell off, so an unchecked switch, a non-owner actor or a PAYG
-    shop changes nothing.
+    New shops start with oversell off, so an unchecked switch or a non-owner actor changes
+    nothing.
     """
     if shop_id is None or not form_value or not actor_is_owner:
         return
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
-    if profile is None or is_payg(profile):
+    if profile is None:
         return
     profile.allow_volume_oversell = True
     await session.commit()

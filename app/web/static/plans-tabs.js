@@ -7,7 +7,6 @@
   var RESELLER_HASH_KINDS = {
     '#reseller-plans': 'fixed',
     '#reseller-plans-fixed': 'fixed',
-    '#reseller-plans-payg': 'payg',
     '#reseller-plans-addons': 'addon_volume'
   };
 

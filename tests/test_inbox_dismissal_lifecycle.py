@@ -40,7 +40,6 @@ def _ctx(pending: int = 0, tickets: int = 0) -> dict:
             "has_items": bool(entries),
         },
         "action_center_ok": True,
-        "payg_risk": {},
     }
 
 

@@ -44,7 +44,6 @@ class ProvisionPasswordKeepTests(unittest.IsolatedAsyncioTestCase):
             is_active=True,
             web_permissions="dashboard,plans",
             bot_permissions="dashboard,plans",
-            billing_mode="fixed",
         )
         existing = SimpleNamespace(
             id=3,

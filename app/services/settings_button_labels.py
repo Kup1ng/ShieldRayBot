@@ -20,7 +20,6 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_orders",
         "btn_adm_payments",
         "btn_adm_tickets",
-        "btn_adm_payg_review",
         "btn_adm_plans",
         "btn_adm_pg",
         "btn_adm_users",
@@ -100,7 +99,6 @@ BTN_ADMIN_OPS: list[Field] = [
     ("btn_adm_tickets", "تیکت‌ها", "text"),
     ("btn_adm_plans", "پلن‌ها", "text"),
     ("btn_adm_pg", "پاسارگارد", "text"),
-    ("btn_adm_payg_review", "بازبینی هزینه‌های PAYG", "text"),
 ]
 
 BTN_ADMIN_SYS: list[Field] = [
@@ -235,7 +233,6 @@ BTN_SERVICE_MORE: list[Field] = [
 
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
     ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
-    ("btn_adm_plans_kind_res_payg", "اشتراک PAYG", "text"),
     ("btn_adm_plans_kind_res_addon_vol", "بسته حجم", "text"),
     ("btn_adm_plans_kind_res_addon_users", "بسته کاربر", "text"),
 ]
@@ -272,14 +269,12 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_loyalty", "باشگاه مشتریان", "text"),
     ("btn_res_broadcast", "پیام گروهی", "text"),
     ("btn_res_settings", "تنظیمات فروشگاه", "text"),
-    ("btn_res_billing", "کیف پول PAYG", "text"),
     ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
     ("btn_res_renew", "تمدید سرویس", "text"),
 ]
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.
 BTN_RESELLER_HUB_EXTRA: list[Field] = [
-    ("btn_res_child_pricing", "قیمت زیرمجموعه", "text"),
     ("btn_res_cashback", "کش‌بک", "text"),
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),

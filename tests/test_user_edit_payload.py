@@ -39,9 +39,9 @@ class UserEditPayloadTests(unittest.IsolatedAsyncioTestCase):
             BotUser(id=11, telegram_id=9011, username="shop_customer", full_name=HOSTILE_NAME, referral_code="c11",
                     reseller_id=SHOP_A),
             BotUser(id=1, telegram_id=9001, referral_code="c1", full_name="Platform customer", is_blocked=True),
-            ResellerPlan(id=1, name="پایه", billing_mode="fixed", is_active=True),
-            ResellerPlan(id=2, name="حجمی", billing_mode="payg", is_active=True),
-            ResellerPlan(id=3, name="قدیمی", billing_mode="fixed", is_active=False),
+            ResellerPlan(id=1, name="پایه", is_active=True),
+            ResellerPlan(id=2, name="حجمی", is_active=True),
+            ResellerPlan(id=3, name="قدیمی", is_active=False),
         ])
         await self.session.commit()
 
@@ -76,9 +76,9 @@ class UserEditPayloadTests(unittest.IsolatedAsyncioTestCase):
     async def edit(self, user_id: int) -> httpx.Response:
         return await self.client.get(f"/api/panel/users/{user_id}/edit")
 
-    async def test_the_owner_is_offered_the_active_reseller_packages_with_their_billing_kind(self) -> None:
+    async def test_the_owner_is_offered_the_active_reseller_packages_by_name(self) -> None:
         payload = (await self.edit(1)).json()
-        self.assertEqual(payload["reseller_plans"], [{"id": 1, "label": "[ثابت] پایه"}, {"id": 2, "label": "[PAYG] حجمی"}])
+        self.assertEqual(payload["reseller_plans"], [{"id": 1, "label": "پایه"}, {"id": 2, "label": "حجمی"}])
 
     async def test_shop_staff_are_never_offered_reseller_packages(self) -> None:
         self.staff = shop_staff(SHOP_A)

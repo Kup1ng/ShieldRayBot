@@ -3,8 +3,6 @@
 import { formatIdList } from "./idList";
 
 export type EditFormState = {
-  billingMode: string;
-  confirmBillingChange: boolean;
   pgAdminUsername: string;
   pgRoleId: string;
   perms: string[];
@@ -24,8 +22,6 @@ export type EditFields = Record<string, string | boolean>;
 
 export function buildEditFields(form: EditFormState, shown: EditFormShown): EditFields {
   const fields: EditFields = {
-    billing_mode: form.billingMode,
-    confirm_billing_mode_change: form.confirmBillingChange,
     pg_admin_username: form.pgAdminUsername.trim(),
     pg_role_id: form.pgRoleId,
     bot_admin_ids: formatIdList(form.botAdminIds),

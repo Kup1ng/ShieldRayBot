@@ -119,8 +119,8 @@ const base: FinanceSettingsPayload = {
     { id: "payment", label: "پرداخت" },
     { id: "purge", label: "حذف کامل" },
   ],
-  groups: { payment: [], billing: [], cleanup: [] },
-  actions: { payment: "/settings?tab=payment&next=%2Ffinance", billing: "", cleanup: "", pending_orders: "/settings/cancel-pending-orders" },
+  groups: { payment: [], cleanup: [] },
+  actions: { payment: "/settings?tab=payment&next=%2Ffinance", cleanup: "", pending_orders: "/settings/cancel-pending-orders" },
   cleanup_status: null,
   purge: null,
 };

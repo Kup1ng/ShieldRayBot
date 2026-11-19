@@ -421,7 +421,6 @@ async def svc_reseller_view(
     reseller_owner_id: int | None = None,
 ):
     """Show reseller PG capacity + remaining volume under My Services."""
-    from app.services.billing import is_payg
     from app.services.pg_admin_subscription import is_subscription_plan
     from app.services.reseller_access import load_reseller_my_service_profile
     from app.services.reseller_capacity import load_reseller_plan
@@ -442,7 +441,7 @@ async def svc_reseller_view(
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(text="🔄 به‌روزرسانی", callback_data="svc:reseller")],
     ]
-    if plan is not None and is_subscription_plan(plan) and not is_payg(profile):
+    if plan is not None and is_subscription_plan(plan):
         rows.append(
             [InlineKeyboardButton(text="♻️ تمدید نمایندگی", callback_data="res:renew")]
         )

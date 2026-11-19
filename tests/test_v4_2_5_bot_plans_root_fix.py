@@ -31,7 +31,7 @@ class ResellerAddRoutingTests(unittest.TestCase):
     def test_resplan_add_start_exact_modes_only(self):
         """Bug: startswith(adm:resplan:add:) stole toggrp/grpdone → نامعتبر."""
         self.assertIn(
-            'F.data.in_({"adm:resplan:add:fixed", "adm:resplan:add:payg"})',
+            'F.data == "adm:resplan:add:fixed"',
             ADMIN_PLANS,
         )
         self.assertNotIn(

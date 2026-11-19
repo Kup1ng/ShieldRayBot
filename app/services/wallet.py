@@ -292,25 +292,6 @@ async def credit_wallet(
         balance_after = int(balance_after)
         row.balance = balance_after
 
-    # PAYG restore before the ledger insert so its queries do not autoflush a
-    # conflicting idempotency_key row mid-flight.
-    if sid is None:
-        try:
-            # Local import: billing_suspend imports wallet helpers (cycle).
-            from app.services.billing_suspend import maybe_restore_after_wallet_credit
-
-            await maybe_restore_after_wallet_credit(
-                session, uid, int(amount), commit=False
-            )
-        except Exception:
-            logger.exception(
-                "PAYG restore-after-wallet-credit failed user=%s", uid
-            )
-        # Local import: credit_lift reaches billing_suspend, which imports this module.
-        from app.services.credit_lift import mark_restricted_shop_paid
-
-        await mark_restricted_shop_paid(session, uid)
-
     session.add(
         WalletTransaction(
             user_id=uid,

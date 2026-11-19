@@ -1,4 +1,4 @@
-"""v4.2.5 — bot plans CRUD: commit, handler routing, PAYG group picker."""
+"""v4.2.5 — bot plans CRUD: commit, handler routing, reseller package group picker."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ class PlansCrudFixTests(unittest.TestCase):
 
     def test_reseller_edit_routing_excludes_toggrp(self):
         self.assertIn(
-            'F.data.regexp(\n        r"^adm:resplan:edit:(name|price|comm|rate|desc|grp|role|addon_gb|addon_users|extra_gb|extra_user):\\d+$"',
+            'F.data.regexp(\n        r"^adm:resplan:edit:(name|price|comm|desc|grp|role|addon_gb|addon_users|extra_gb|extra_user):\\d+$"',
             ADMIN_PLANS,
         )
         self.assertIn("adm:resplan:edit:toggrp:", ADMIN_PLANS)
         self.assertIn("adm:resplan:edit:grpdone:", ADMIN_PLANS)
 
-    def test_payg_create_has_group_picker(self):
+    def test_reseller_plan_create_has_group_picker(self):
         self.assertIn("res_plan_link", ADMIN_PLANS)
         self.assertIn("adm:resplan:add:toggrp:", ADMIN_PLANS)
         self.assertIn("adm:resplan:add:grpdone", ADMIN_PLANS)
@@ -50,15 +50,14 @@ class PlansCrudFixTests(unittest.TestCase):
 
 
 class ResellerPlanDeleteHandlerTests(unittest.IsolatedAsyncioTestCase):
-    """Billing-rate cleanup lives in delete_reseller_plan (covered in
-    test_v4_0_7_payg_multi_plan_rates); the handler must commit afterwards."""
+    """delete_reseller_plan does the delete; the handler must commit afterwards."""
 
     async def _delete(self, *, delete_side_effect=None):
         from app.bot.handlers import admin_plans
 
         calls: list[str] = []
         session = AsyncMock()
-        plan = MagicMock(id=4, is_system=False)
+        plan = MagicMock(id=4, is_system=False, plan_kind="subscription")
         session.get = AsyncMock(return_value=plan)
         session.commit = AsyncMock(side_effect=lambda: calls.append("commit"))
         session.rollback = AsyncMock(side_effect=lambda: calls.append("rollback"))
@@ -74,7 +73,6 @@ class ResellerPlanDeleteHandlerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)),
             patch.object(admin_plans, "_is_admin", MagicMock(return_value=True)),
-            patch.object(admin_plans, "reseller_plan_mode_of", MagicMock(return_value="payg")),
             patch.object(admin_plans, "_rerender_plans_screen", AsyncMock()),
             patch("app.services.plans_catalog.delete_reseller_plan", _fake_delete),
         ):

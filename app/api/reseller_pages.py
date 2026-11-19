@@ -23,7 +23,6 @@ from app.services.miniapp_shop import (
     STATE_SETUP,
     STATE_SHOP_OFF,
 )
-from app.api.payg_plan_form import apply_payg_settings, payg_rate_and_settings
 from app.api.pg_panel_access_pages import (
     access_target_from_form,
     apply_access_after_save,
@@ -570,19 +569,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 )
             except ValueError as e:
                 return _redirect_reseller_edit(user_id, err=str(e))
-        mode = str(form.get("billing_mode") or "").strip().lower()
-        if mode in {"fixed", "payg"}:
-            from app.services.billing_mode import switch_billing_mode
-
-            try:
-                await switch_billing_mode(
-                    session,
-                    profile,
-                    mode,
-                    confirmed=bool(form.get("confirm_billing_mode_change")),
-                )
-            except ValueError as e:
-                return _redirect_reseller_edit(user_id, err=str(e))
         user.role = Role.RESELLER.value if profile.is_active else Role.USER.value
         await session.commit()
         if was_active != bool(profile.is_active):
@@ -602,7 +588,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        """Manual increase or decrease of a reseller wallet (PAYG or fixed), Super Admin only."""
+        """Manual increase or decrease of a reseller wallet, Super Admin only."""
         from app.services.bot_user_admin import parse_admin_wallet_amount, parse_admin_wallet_mode
         from app.services.reseller_wallet import adjust_reseller_wallet, schedule_followups
 
@@ -991,8 +977,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 name=name,
                 description=str(form.get("description") or "").strip() or None,
                 price=max(0, price),
-                billing_mode="fixed",
-                price_per_gb=0,
                 pg_group_ids=None,
                 plan_kind=plan_kind,
                 duration_days=0,
@@ -1018,23 +1002,12 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 sort_order=sort_order,
             )
             session.add(plan)
-            await session.flush()
-            from app.services.billing import sync_plan_billing_rate
-
-            await sync_plan_billing_rate(session, plan)
             await session.commit()
             return RedirectResponse(
                 f"/plans?ok={_q('بسته اضافه ذخیره شد')}#reseller-plans-addons",
                 status_code=303,
             )
 
-        billing_mode = str(form.get("billing_mode") or "fixed").strip().lower()
-        if billing_mode not in {"fixed", "payg"}:
-            billing_mode = "fixed"
-        try:
-            price_per_gb, payg_settings = payg_rate_and_settings(form, billing_mode=billing_mode)
-        except ValueError as e:
-            return RedirectResponse(f"/plans?err={_q(str(e))}#reseller-plans", status_code=303)
         pg_group_ids = _parse_pg_group_ids(form)
         if not pg_group_ids:
             return RedirectResponse(
@@ -1083,8 +1056,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             name=name,
             description=str(form.get("description") or "").strip() or None,
             price=max(0, price),
-            billing_mode=billing_mode,
-            price_per_gb=price_per_gb,
             pg_group_ids=pg_group_ids,
             plan_kind="subscription",
             duration_days=_parse_nonneg_int(form, "duration_days"),
@@ -1092,15 +1063,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             included_users=_parse_nonneg_int(form, "included_users"),
             addon_gb=0,
             addon_users=0,
-            allow_buy_extra=bool(form.get("allow_buy_extra")) if billing_mode == "fixed" else False,
-            extra_gb_price=_parse_nonneg_int(form, "extra_gb_price") if billing_mode == "fixed" else 0,
-            extra_user_price=_parse_nonneg_int(form, "extra_user_price")
-            if billing_mode == "fixed"
-            else 0,
-            renew_pricing_mode=_parse_renew_pricing_mode(
-                form,
-                allow_buy_extra=bool(form.get("allow_buy_extra")) if billing_mode == "fixed" else False,
-            ),
+            allow_buy_extra=bool(form.get("allow_buy_extra")),
+            extra_gb_price=_parse_nonneg_int(form, "extra_gb_price"),
+            extra_user_price=_parse_nonneg_int(form, "extra_user_price"),
+            renew_pricing_mode=_parse_renew_pricing_mode(form, allow_buy_extra=bool(form.get("allow_buy_extra"))),
             renew_price=_parse_nonneg_int(form, "renew_price"),
             carry_remaining_period=bool(form.get("carry_remaining_period")),
             keep_extras_on_renew=bool(form.get("keep_extras_on_renew")),
@@ -1117,13 +1083,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             is_active=bool(form.get("is_active", "1")),
             sort_order=sort_order,
         )
-        apply_payg_settings(plan, payg_settings)
         session.add(plan)
         await session.flush()
-        from app.services.billing import sync_plan_billing_rate
         from app.services.reseller_plan_extra_packs import apply_extra_packs_from_form
 
-        await sync_plan_billing_rate(session, plan)
         try:
             await apply_extra_packs_from_form(session, plan, form)
         except ValueError as e:
@@ -1179,8 +1142,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             plan.plan_kind = "current_capacity"
             plan.is_system = True
             plan.is_active = True
-            plan.billing_mode = "fixed"
-            plan.price_per_gb = 0
             plan.pg_group_ids = None
             plan.included_gb = 0
             plan.included_users = 0
@@ -1212,10 +1173,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             from app.services.resellers import CURRENT_CAPACITY_PLAN_NAME
 
             plan.name = CURRENT_CAPACITY_PLAN_NAME
-            from app.services.billing import sync_plan_billing_rate
             from app.services.reseller_plan_extra_packs import apply_extra_packs_from_form
 
-            await sync_plan_billing_rate(session, plan)
             try:
                 await apply_extra_packs_from_form(session, plan, form)
             except ValueError as e:
@@ -1285,8 +1244,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 )
             # Strip subscription-only knobs — addons never provision admins/groups.
             plan.plan_kind = plan_kind
-            plan.billing_mode = "fixed"
-            plan.price_per_gb = 0
             plan.pg_group_ids = None
             plan.duration_days = 0
             plan.included_gb = 0
@@ -1305,19 +1262,12 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             plan.create_web_access = False
             plan.share_pg_panel_url = False
             plan.pg_role_id = None
-            from app.services.billing import sync_plan_billing_rate
-
-            await sync_plan_billing_rate(session, plan)
             await session.commit()
             return RedirectResponse(
                 f"/plans?ok={_q('بسته اضافه ذخیره شد')}#reseller-plans-addons",
                 status_code=303,
             )
 
-        billing_mode = str(form.get("billing_mode") or plan.billing_mode or "fixed").strip().lower()
-        if billing_mode not in {"fixed", "payg"}:
-            billing_mode = "fixed"
-        plan.billing_mode = billing_mode
         pg_group_ids = _parse_pg_group_ids(form)
         if not pg_group_ids:
             return RedirectResponse(
@@ -1336,26 +1286,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 f"/resellers/plans/{plan_id}/edit?err={_q(str(e))}",
                 status_code=303,
             )
-        try:
-            payg_rate, payg_settings = payg_rate_and_settings(form, billing_mode=billing_mode)
-        except ValueError as e:
-            return RedirectResponse(
-                f"/resellers/plans/{plan_id}/edit?err={_q(str(e))}",
-                status_code=303,
-            )
-        if billing_mode == "payg":
-            plan.price_per_gb = payg_rate
-            apply_payg_settings(plan, payg_settings)
-            plan.pg_group_ids = pg_group_ids
-            plan.allow_buy_extra = False
-            plan.extra_gb_price = 0
-            plan.extra_user_price = 0
-        else:
-            plan.price_per_gb = 0
-            plan.pg_group_ids = pg_group_ids
-            plan.allow_buy_extra = bool(form.get("allow_buy_extra"))
-            plan.extra_gb_price = _parse_nonneg_int(form, "extra_gb_price")
-            plan.extra_user_price = _parse_nonneg_int(form, "extra_user_price")
+        plan.pg_group_ids = pg_group_ids
+        plan.allow_buy_extra = bool(form.get("allow_buy_extra"))
+        plan.extra_gb_price = _parse_nonneg_int(form, "extra_gb_price")
+        plan.extra_user_price = _parse_nonneg_int(form, "extra_user_price")
         perms = _feature_perms_from_form(form)
         plan.web_permissions = perms
         plan.bot_permissions = perms
@@ -1402,10 +1336,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 f"/resellers/plans/{plan_id}/edit?err={_q(str(e))}",
                 status_code=303,
             )
-        from app.services.billing import sync_plan_billing_rate
         from app.services.reseller_plan_extra_packs import apply_extra_packs_from_form
 
-        await sync_plan_billing_rate(session, plan)
         try:
             await apply_extra_packs_from_form(session, plan, form)
         except ValueError as e:
@@ -1433,9 +1365,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                     status_code=303,
                 )
             plan.is_active = not plan.is_active
-            from app.services.billing import sync_plan_billing_rate
-
-            await sync_plan_billing_rate(session, plan)
             await session.commit()
         return RedirectResponse("/plans#reseller-plans", status_code=303)
 

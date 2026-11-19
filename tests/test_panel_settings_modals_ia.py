@@ -14,7 +14,7 @@ class DomainSettingsRedirectTests(unittest.TestCase):
         from app.services.users import SETTINGS_DOMAIN_REDIRECTS, SETTINGS_TABS
 
         keys = {k for k, _ in SETTINGS_TABS}
-        for removed in ("payment", "supports", "billing", "reseller"):
+        for removed in ("payment", "supports", "reseller"):
             self.assertNotIn(removed, keys)
             self.assertIn(removed, SETTINGS_DOMAIN_REDIRECTS)
         self.assertIn("loyalty", SETTINGS_DOMAIN_REDIRECTS)
@@ -50,7 +50,7 @@ class DomainModalTemplateTests(unittest.TestCase):
         html = (TEMPLATES / "finance.html").read_text(encoding="utf-8")
         tabs = (TEMPLATES / "_finance_tabs.html").read_text(encoding="utf-8")
         self.assertIn('data-modal-open="modal-finance-settings"', html)
-        # Page tabs live in the shared partial used by finance and PAYG report.
+        # Page tabs live in the shared finance tabs partial.
         self.assertIn("finance_tabs(", html)
         self.assertIn("section-tabs", tabs)
         self.assertIn("_modal_finance_settings.html", html)

@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 
 import { run, usePending } from "../../core/actions";
 import { useJson } from "../../core/data";
-import { toman } from "../../core/format";
 import { FormGrid, FormModal, FormSection, SelectInput, SwitchInput, TextInput } from "../../ui/Fields";
 import { Loadable, Notice } from "../../ui/States";
 import { RiskTagPicker } from "../users/RiskTagChip";
@@ -12,12 +11,6 @@ import { FormActions } from "./Actions";
 import type { ChildCreateOptions, CreateOptions, OwnerCreateOptions } from "./types";
 
 const OPTIONS_PATH = "/api/panel/resellers/create-options";
-
-const planLabel = (plan: OwnerCreateOptions["plans"][number]): string => {
-  const payg = plan.billing_mode === "payg";
-  const rate = payg && plan.price_per_gb ? ` · ${toman(plan.price_per_gb)} / گیگ` : "";
-  return `${payg ? "[PAYG]" : "[ثابت]"} ${plan.name}${rate}`;
-};
 
 /** A Telegram id typed as digits; the server checks the rest. */
 export const telegramIdOk = (raw: string): boolean => /^\d{1,15}$/.test(raw.trim());
@@ -97,8 +90,8 @@ function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; 
         onChange={setPlanId}
         disabled={noPlans}
         placeholder="— انتخاب پلن —"
-        options={options.plans.map((plan) => ({ id: String(plan.id), label: planLabel(plan) }))}
-        help="ثابت یا PAYG — نرخ گیگ و حالت پرداخت از همین پلن تنظیم می‌شود"
+        options={options.plans.map((plan) => ({ id: String(plan.id), label: plan.name }))}
+        help="سقف کاربر، حجم و مدت اشتراک نماینده از همین پلن تنظیم می‌شود"
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground">تگ ریسک</span>
@@ -117,7 +110,7 @@ function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; 
         <SwitchInput label="ارسال لینک و یوزر/رمز پنل پاسارگارد" help="اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند" checked={sharePanel} onChange={setSharePanel} />
         <SwitchInput
           label="اجازه فروش بیش از سقف حجم"
-          help="خاموش: فروش این نماینده از سقف حجم اشتراکش بیشتر نمی‌شود. روشن: محدودیتی نیست. برای پلن PAYG اثری ندارد. بعداً از صفحهٔ ویرایش نماینده هم قابل تغییر است."
+          help="خاموش: فروش این نماینده از سقف حجم اشتراکش بیشتر نمی‌شود. روشن: محدودیتی نیست. بعداً از صفحهٔ ویرایش نماینده هم قابل تغییر است."
           checked={oversell}
           onChange={setOversell}
         />

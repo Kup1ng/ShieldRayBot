@@ -1,6 +1,6 @@
 """Second step of «ساخت نماینده» in the bot: choose the reseller package.
 
-A package carries the PasarGuard role, limits, billing mode and permissions. Without
+A package carries the PasarGuard role, limits and permissions. Without
 one, a panel with several roles cannot tell which role the new admin should get.
 """
 
@@ -45,7 +45,7 @@ class MakeResellerPlan(StatesGroup):
 def _plan_keyboard(plans: list) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(
-            text=f"{'[PAYG]' if (p.billing_mode or 'fixed') == 'payg' else '[ثابت]'} {p.name}"[:64],
+            text=str(p.name or "")[:64],
             callback_data=f"{CALLBACK_PREFIX}{int(p.id)}",
         )]
         for p in plans[:PLAN_BUTTON_LIMIT]

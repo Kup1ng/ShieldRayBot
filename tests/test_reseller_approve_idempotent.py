@@ -16,7 +16,6 @@ from app.db.models import (
     ResellerPlan,
     ResellerProfile,
 )
-from app.services.billing import GB
 from app.services.resellers import (
     ALREADY_RESELLER,
     APP_IN_PROGRESS,
@@ -61,7 +60,7 @@ class ApproveIdempotentTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=9, telegram_id=99, referral_code="u9", role="user", wallet_balance=0),
                 ResellerPlan(
-                    id=1, name="fixed", plan_kind="subscription", billing_mode="fixed",
+                    id=1, name="fixed", plan_kind="subscription",
                     duration_days=30, included_users=5, included_gb=50, price=0,
                     create_pg_admin=True, pg_role_id=2, is_active=True,
                     web_permissions='["orders"]',
@@ -75,7 +74,7 @@ class ApproveIdempotentTests(unittest.IsolatedAsyncioTestCase):
         self.pg = FakePasarGuard()
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_new_admin_fits_owner_budget", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
             patch("app.services.resellers.get_reseller_panel_base_url", AsyncMock(return_value="https://panel.example")),

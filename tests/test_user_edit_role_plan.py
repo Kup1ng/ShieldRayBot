@@ -15,7 +15,7 @@ def render(role: str) -> str:
         id=40, role=role, telegram_id=1, username="ali", first_name="علی", wallet_balance=0, points=0,
         is_blocked=False, created_at=None,
     )
-    plans = [SimpleNamespace(id=3, name="پایه", billing_mode="fixed")]
+    plans = [SimpleNamespace(id=3, name="پایه")]
     return templates.env.get_template("_user_edit_body.html").render(
         user=user, can_manage_users=True, reseller_plans=plans, csrf_token="t"
     )

@@ -30,11 +30,11 @@ class PlansModalDynamicKindTests(unittest.TestCase):
         self.assertIn("RESELLER_KINDS", html)
         self.assertIn("function setKindOptions", html)
         self.assertIn("function kindsFor", html)
-        # Reseller kinds only fixed + payg
+        # Reseller kinds: subscription and packs only
         reseller_block = html[
             html.find("const RESELLER_KINDS") : html.find("const RESELLER_KINDS") + 280
         ]
-        self.assertIn("payg", reseller_block)
+        self.assertNotIn("payg", reseller_block)
         self.assertIn("fixed", reseller_block)
         self.assertNotIn("wholesale", reseller_block)
         self.assertNotIn("custom", reseller_block)
@@ -44,7 +44,6 @@ class PlansModalDynamicKindTests(unittest.TestCase):
         html = template_with_includes("plans.html")
         self.assertIn("Switching audience: reset to the first kind", html)
         self.assertIn("kindsFor(audience)[0].value", html)
-        self.assertIn("syncResellerBilling", html)
 
     def test_panel_js_watches_all_select_option_mutations(self):
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")

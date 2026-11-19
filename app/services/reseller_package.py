@@ -3,7 +3,7 @@
 Moving happens at renewal: the owner pays the target package's renewal invoice, the period
 extends from the current expiry and the target's capacity applies at once. Self-service is
 limited to packages that differ only in capacity, duration and price (same permissions, panel
-role, groups and fixed billing), so a package change can never widen or narrow what the shop
+role and groups), so a package change can never widen or narrow what the shop
 may do. A smaller package is offered only when the shop's live usage fits it.
 
 Every renewal carries the subscription's ``renew_generation`` read when the page was shown,
@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB, is_payg
+from app.services.numbers import GB
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_SUBSCRIPTION,
@@ -163,16 +163,15 @@ def _perm_set(plan: ResellerPlan) -> frozenset[str]:
     return frozenset(parse_perms(normalize_feature_perms(plan.web_permissions or plan.bot_permissions)))
 
 
-def _is_fixed_subscription(plan: ResellerPlan) -> bool:
-    billing = str(plan.billing_mode or "fixed").strip().lower()
-    return plan_kind_of(plan) == PLAN_KIND_SUBSCRIPTION and billing == "fixed"
+def _is_standard_subscription(plan: ResellerPlan) -> bool:
+    return plan_kind_of(plan) == PLAN_KIND_SUBSCRIPTION
 
 
 def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | None:
     """Why the owner may not move to ``target`` alone, or None when they may."""
-    if not target.is_active or bool(target.is_system) or not _is_fixed_subscription(target):
+    if not target.is_active or bool(target.is_system) or not _is_standard_subscription(target):
         return "این بسته برای تمدید در دسترس نیست"
-    if current is None or not _is_fixed_subscription(current):
+    if current is None or not _is_standard_subscription(current):
         return NEEDS_SUPPORT
     same_rules = (
         target.pg_role_id == current.pg_role_id
@@ -230,8 +229,6 @@ async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
 
 async def package_overview(session: AsyncSession, profile: ResellerProfile) -> PackageOverview:
     """The current package first, then every package the owner could renew into."""
-    if is_payg(profile):
-        raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)
     sub = await get_subscription(session, uname)
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
@@ -311,8 +308,6 @@ async def renew_package(
     """
     # Expiry flips is_active off; renew must still work. Soft-deactivate while open is refused.
     await assert_shop_allows_renew(session, profile)
-    if is_payg(profile):
-        raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)
     target = await session.get(ResellerPlan, int(plan_id))
     if target is None:

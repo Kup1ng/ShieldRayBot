@@ -20,7 +20,7 @@ from app.db.models import (
     Role,
     UserService,
 )
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.pg_admin_subscription import admin_adjust_reseller_subscription, record_unit_extra
 from app.services.volume_allocation import (
@@ -66,14 +66,12 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
             parent_prof = ResellerProfile(
                 user_id=10,
                 pg_admin_username="parent-admin",
-                billing_mode="fixed",
                 allow_volume_oversell=False,
                 is_active=True,
             )
             child_prof = ResellerProfile(
                 user_id=20,
                 pg_admin_username="child-admin",
-                billing_mode="fixed",
                 allow_volume_oversell=False,
                 is_active=True,
             )
@@ -218,7 +216,7 @@ class ParentBudgetTests(CascadeHarness):
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
         async with self.Session() as session:
             session.add(BotUser(id=30, telegram_id=30, role=Role.RESELLER.value, referral_code="c2"))
-            profile = ResellerProfile(user_id=30, pg_admin_username="child2", billing_mode="fixed",
+            profile = ResellerProfile(user_id=30, pg_admin_username="child2",
                                       allow_volume_oversell=False, is_active=True)
             session.add(profile)
             await session.flush()

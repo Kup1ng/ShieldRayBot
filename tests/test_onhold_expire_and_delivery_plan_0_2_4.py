@@ -145,7 +145,7 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
     async def test_delivery_includes_plan_type_line(self):
         from app.services.delivery import build_delivery_content
 
-        plan = SimpleNamespace(id=3, name="یک‌ماهه", is_trial=False, billing_mode=None, plan_kind=None)
+        plan = SimpleNamespace(id=3, name="یک‌ماهه", is_trial=False, plan_kind=None)
         order = SimpleNamespace(
             id=11,
             service_id=1,

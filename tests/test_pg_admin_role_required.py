@@ -127,8 +127,7 @@ class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
         pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE, STAFF_ROLE])
         async with self.Session() as session:
             session.add(ResellerPlan(
-                id=3, name="payg", price=0, plan_kind="subscription", billing_mode="payg",
-                price_per_gb=1000, pg_role_id=7, is_active=True,
+                id=3, name="shop", price=0, plan_kind="subscription", pg_role_id=7, is_active=True,
             ))
             await session.commit()
             plan = await grantable_reseller_plan(session, 3)

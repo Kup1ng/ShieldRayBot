@@ -30,7 +30,7 @@ from app.db.models import (
     VolumeHold,
     WalletTransaction,
 )
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.pasarguard import PasarGuardError
 from app.services.provision_gate import ProvisionError, hold_create_volume, hold_limit_change
 from app.services.volume_allocation import (
@@ -73,7 +73,6 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
         shop_id: int = 10,
         ceiling_gb: int = 10,
         allow_oversell: bool = False,
-        payg: bool = False,
         extra_gb: int = 0,
     ) -> int:
         async with self.Session() as session:
@@ -89,7 +88,6 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
                 ResellerProfile(
                     user_id=shop_id,
                     pg_admin_username=f"admin{shop_id}",
-                    billing_mode="payg" if payg else "fixed",
                     allow_volume_oversell=allow_oversell,
                     is_active=True,
                 )
@@ -242,14 +240,6 @@ class GateBehaviourTests(VolumeHarness):
             snap = await build_allocation_snapshot(session, shop)
             self.assertTrue(snap.is_oversold)
 
-    async def test_payg_exempt(self) -> None:
-        shop = await self._shop(ceiling_gb=1, allow_oversell=False, payg=True)
-        await self._service(shop, bytes_=10 * GB)
-        async with self.Session() as session:
-            await assert_volume_delta_allowed(
-                session, shop_id=shop, delta_bytes=10 * GB, audience="admin"
-            )
-
     async def test_shop_without_ceiling_is_not_gated(self) -> None:
         shop = await self._shop(ceiling_gb=0, allow_oversell=False)
         async with self.Session() as session:
@@ -297,7 +287,6 @@ class GateBehaviourTests(VolumeHarness):
             plan = ResellerPlan(
                 name="بسته 200 گیگ",
                 plan_kind="subscription",
-                billing_mode="fixed",
                 included_gb=200,
                 included_users=10,
                 is_active=True,
@@ -399,19 +388,16 @@ class OversellSwitchTests(VolumeHarness):
         self.assertTrue(await self._allow(10))
         self.assertFalse(await self._allow(20))
 
-    async def test_unchecked_create_switch_and_payg_change_nothing(self) -> None:
+    async def test_unchecked_create_switch_and_a_missing_shop_change_nothing(self) -> None:
         await self._shop(shop_id=10)
-        await self._shop(shop_id=20, payg=True)
         async with self.Session() as session:
             await apply_create_form_oversell(session, 10, form_value=None, actor_is_owner=True)
-            await apply_create_form_oversell(session, 20, form_value="1", actor_is_owner=True)
             await apply_create_form_oversell(session, None, form_value="1", actor_is_owner=True)
+            await apply_create_form_oversell(session, 99, form_value="1", actor_is_owner=True)
         self.assertFalse(await self._allow(10))
-        self.assertFalse(await self._allow(20))
 
-    async def test_bot_toggle_sets_both_ways_and_refuses_payg_and_non_owner(self) -> None:
+    async def test_bot_toggle_sets_both_ways_and_refuses_non_owner(self) -> None:
         await self._shop(shop_id=10)
-        await self._shop(shop_id=20, payg=True)
         async with self.Session() as session:
             self.assertTrue(await set_shop_oversell(session, 10, allow=True, actor_is_owner=True))
             self.assertTrue(await self._allow(10))
@@ -420,11 +406,9 @@ class OversellSwitchTests(VolumeHarness):
             with self.assertRaises(ValueError):
                 await set_shop_oversell(session, 10, allow=True, actor_is_owner=False)
             with self.assertRaises(ValueError):
-                await set_shop_oversell(session, 20, allow=True, actor_is_owner=True)
-            with self.assertRaises(ValueError):
                 await set_shop_oversell(session, 99, allow=True, actor_is_owner=True)
 
-    def test_reseller_card_button_shows_state_and_hides_for_payg(self) -> None:
+    def test_reseller_card_button_shows_state_and_hides_without_a_profile(self) -> None:
         from app.bot import keyboards as kb
 
         def labels(markup) -> dict[str, str]:
@@ -517,7 +501,6 @@ class PathGateTests(VolumeHarness):
             )
             plan = SimpleNamespace(
                 allow_buy_extra=True,
-                billing_mode="fixed",
                 plan_kind="subscription",
                 extra_gb_price=1000,
             )
@@ -526,7 +509,6 @@ class PathGateTests(VolumeHarness):
             pg.modify_admin = AsyncMock()
             with (
                 patch("app.services.reseller_capacity.plan_allows_buy_extra", return_value=True),
-                patch("app.services.reseller_capacity.is_payg", return_value=False),
                 patch("app.services.pasarguard.get_pg", return_value=pg),
                 patch(
                     "app.services.pg_admin_subscription.record_unit_extra",

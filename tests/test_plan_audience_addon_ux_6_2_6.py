@@ -34,7 +34,7 @@ class PlanAudienceAddonUxTests(unittest.TestCase):
     def test_addon_section_in_list(self):
         self.assertIn('id="reseller-plans-addons"', PLANS_HTML)
         self.assertIn("addon_reseller_plans", PLANS_HTML)
-        self.assertIn("subscription_reseller_plans", PLANS_HTML)
+        self.assertIn("fixed_reseller_plans", PLANS_HTML)
 
     def test_edit_page_hides_extras_for_addons(self):
         self.assertIn("مخاطب پلن", EDIT_HTML)
@@ -52,7 +52,7 @@ class PlanAudienceAddonUxTests(unittest.TestCase):
         self.assertIn('share_pg_panel_url=False', create)
         self.assertIn('allow_buy_extra=False', create)
         self.assertIn('pg_role_id=None', create)
-        self.assertIn('billing_mode="fixed"', create)
+        self.assertIn('pg_group_ids=None', create)
 
     def test_edit_api_strips_addon_extras(self):
         edit = RESELLER_PAGES[

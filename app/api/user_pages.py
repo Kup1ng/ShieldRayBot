@@ -303,7 +303,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
             return _redirect_user(user_id, err=str(e) or "مبلغ نامعتبر است")
         try:
             if await load_reseller_profile(session, int(user.id)) is not None:
-                # A reseller's wallet is also their PAYG shop wallet: same path as the reseller page.
+                # A reseller is told about the change: same path as the reseller page.
                 nonce = str(form.get("nonce") or "").strip()
                 key = f"user-page:{mode}:{user_id}:{amount}:{nonce}" if len(nonce) >= 8 else None
                 change = await adjust_reseller_wallet(

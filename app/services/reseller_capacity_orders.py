@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, ResellerPlan, ResellerProfile
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import GB
 from app.services.reseller_capacity import (
     CapacityOffer,
     PanelRaiseRefused,
@@ -178,7 +179,6 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
     except PanelRaiseUnknown as exc:
         raise CapacityPendingReview from exc
     if offer.gb and new_limit:
-        from app.services.billing import GB
         from app.services.pg_admin_subscription import get_subscription, raise_subscription_total_to_live
 
         sub = await get_subscription(session, offer.uname)

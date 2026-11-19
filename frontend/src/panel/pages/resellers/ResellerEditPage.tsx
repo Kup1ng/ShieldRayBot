@@ -20,11 +20,10 @@ import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable, LoadingBlock } from "../../ui/States";
 import { ColorTagPanel } from "./ColorTagDialog";
 import { CapacitySection, PgLimitsSection } from "./EditCapacity";
-import { CreditSection } from "./EditCredit";
 import { nextStep } from "./editFields";
 import { EditProfileForm } from "./EditProfileForm";
 import { RotationRetry } from "./EditRotation";
-import { FixedWalletSection, PaygSection } from "./EditWallet";
+import { ResellerWalletSection } from "./EditWallet";
 import { roleLabel } from "./labels";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import type { ResellerEdit } from "./types";
@@ -180,12 +179,7 @@ function EditBody({ id }: { id: number }) {
             <RotationRetry shopId={data.user.id} pending={data.profile.pg_password_rotation_pending} onSettled={settled} />
             {data.pg_limits ? <PgLimitsSection limits={data.pg_limits} /> : null}
             {data.pg_subscription ? <CapacitySection key={data.topup_nonce} shopId={data.user.id} sub={data.pg_subscription} onSettled={settled} /> : null}
-            {data.is_payg && data.payg ? (
-              <PaygSection key={data.topup_nonce} shopId={data.user.id} payg={data.payg} suspended={data.profile.billing_suspended} watermark={data.profile.watermark_text} nonce={data.topup_nonce} onSettled={settled} />
-            ) : (
-              <FixedWalletSection key={data.topup_nonce} shopId={data.user.id} balance={data.user.wallet_balance} nonce={data.topup_nonce} onSettled={settled} />
-            )}
-            {data.is_payg && data.credit ? <CreditSection shopId={data.user.id} credit={data.credit} onSettled={settled} /> : null}
+            <ResellerWalletSection key={data.topup_nonce} shopId={data.user.id} balance={data.user.wallet_balance} nonce={data.topup_nonce} onSettled={settled} />
             <DangerSections data={data} onSettled={settled} />
           </div>
         )}

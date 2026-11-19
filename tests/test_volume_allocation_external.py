@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
 from app.db.models import BotUser, PgAdminSubscription, ResellerProfile, Role, UserService
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.volume_allocation import VolumeAllocationError, assert_volume_delta_allowed, sum_allocated_bytes
 from app.services.volume_allocation_external import (
     IN_CHUNK,
@@ -57,7 +57,6 @@ class ExternalHarness(unittest.IsolatedAsyncioTestCase):
             profile = ResellerProfile(
                 user_id=shop_id,
                 pg_admin_username=f"admin{shop_id}",
-                billing_mode="fixed",
                 allow_volume_oversell=False,
                 is_active=True,
                 external_allocated_bytes=0,

@@ -15,7 +15,7 @@ def _callbacks(markup) -> list[str]:
 
 
 def _plan() -> SimpleNamespace:
-    return SimpleNamespace(id=1, category_id=None, plan_kind="subscription", billing_mode="fixed",
+    return SimpleNamespace(id=1, category_id=None, plan_kind="subscription",
                            allow_buy_extra=True, extra_gb_price=1000, extra_user_price=500)
 
 

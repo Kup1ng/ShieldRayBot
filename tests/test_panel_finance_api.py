@@ -177,14 +177,11 @@ class PermissionTests(FinanceApiCase):
         owner = (await self.get("/api/panel/finance", dict(OWNER))).json()
         self.assertEqual(owner["tabs"], ["reports", "orders", "payments", "delivery", "cancellations", "automation"])
         self.assertTrue(owner["can_settings"])
-        self.assertTrue(owner["can_payg_report"])
+        self.assertNotIn("can_payg_report", owner)
         payments_only = (await self.get("/api/panel/finance", shop_staff(SHOP_A, ["payments"]))).json()
         self.assertEqual(payments_only["tabs"], ["reports", "payments"])
         self.assertFalse(payments_only["can_settings"])
         self.assertFalse(payments_only["can_void_payment"])
-        self.assertFalse(payments_only["can_payg_report"])
-        with_orders = (await self.get("/api/panel/finance", shop_staff(SHOP_A))).json()
-        self.assertFalse(with_orders["can_payg_report"], "the PAYG shops report is the web Owner's only")
 
     async def test_a_shop_member_needs_the_void_permission_and_a_shop_to_void(self) -> None:
         voider = shop_staff(SHOP_A, ["payments", "payment_void"])
@@ -347,10 +344,12 @@ class SettingsTests(FinanceApiCase):
         self.assertNotIn("merchant_id", psp[0])
         self.assertIn(PLATFORM_CARD, self.field(data, "payment", "payment_cards")["value"])
 
-    async def test_the_platform_gets_billing_and_the_tag_cleanup_tab(self) -> None:
+    async def test_the_platform_gets_payment_and_the_tag_cleanup_tab(self) -> None:
         data = (await self.get("/api/panel/finance/settings", dict(OWNER))).json()
         # The automatic cancelling of pending orders is retired: no tab, status or «cancel now» action.
-        self.assertEqual([t["id"] for t in data["tabs"]], ["payment", "billing", "purge"])
+        self.assertEqual([t["id"] for t in data["tabs"]], ["payment", "purge"])
+        self.assertNotIn("billing", data["groups"])
+        self.assertNotIn("billing", data["actions"])
         self.assertEqual(data["actions"]["payment"].split("?")[0], "/settings")
         self.assertIsNone(data["cleanup_status"])
         self.assertEqual((data["actions"]["cleanup"], data["actions"]["pending_orders"]), ("", ""))

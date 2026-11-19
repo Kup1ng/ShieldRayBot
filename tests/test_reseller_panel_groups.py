@@ -43,15 +43,12 @@ class PanelLayoutTests(unittest.TestCase):
 
     def test_every_panel_entry_has_a_group(self) -> None:
         grouped = {action for group in RESELLER_GROUPS for action in group.actions}
-        for mode in ("fixed", "payg"):
-            with self.subTest(mode=mode), patch(
-                "app.bot.reply_keyboards._reseller_capacity_entries",
-                return_value=[("res_addon_packs", "📦"), ("res_renew", "🔄")],
-            ):
-                entries = _reseller_submenu_entries(
-                    sample_reseller_profile(billing_mode=mode), can_add_representative=True, ui={}
-                )
-                self.assertEqual({key for key, _text in entries} - grouped, set())
+        with patch(
+            "app.bot.reply_keyboards._reseller_capacity_entries",
+            return_value=[("res_addon_packs", "📦"), ("res_renew", "🔄")],
+        ):
+            entries = _reseller_submenu_entries(sample_reseller_profile(), can_add_representative=True, ui={})
+        self.assertEqual({key for key, _text in entries} - grouped, set())
 
 
 class ScreenBackTests(unittest.IsolatedAsyncioTestCase):

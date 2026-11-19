@@ -1,12 +1,11 @@
-"""PAYG suspend + reseller capacity add-ons tests."""
+"""Reseller capacity add-ons: buy-extra switch, whitelisted amounts, renew price and schema."""
 
 from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
-from app.services.billing import BILLING_MODE_PAYG, payg_purchase_min_wallet
 from app.services.reseller_capacity import (
     ALLOWED_EXTRA_GB,
     ALLOWED_EXTRA_USERS,
@@ -17,48 +16,17 @@ from app.services.reseller_capacity import (
 from tests.template_source import template_with_includes
 
 
-class PaygSuspendHelpersTests(unittest.IsolatedAsyncioTestCase):
-    async def test_min_topup_is_2x_threshold(self):
-        from app.services.billing_suspend import min_topup_to_unsuspend
-
-        with patch(
-            "app.services.billing_suspend.get_low_balance_threshold",
-            AsyncMock(return_value=10_000),
-        ):
-            need = await min_topup_to_unsuspend(AsyncMock())
-        self.assertEqual(need, 20_000)
-
-    async def test_assert_topup_when_suspended(self):
-        from app.services.billing import BillingError
-        from app.services.billing_suspend import assert_topup_clears_suspend
-
-        profile = MagicMock()
-        profile.billing_suspended_at = object()
-        with patch(
-            "app.services.billing_suspend.min_topup_to_unsuspend",
-            AsyncMock(return_value=20_000),
-        ):
-            with self.assertRaises(BillingError):
-                await assert_topup_clears_suspend(AsyncMock(), profile, 5_000)
-
-    def test_purchase_min_still_strict(self):
-        self.assertEqual(payg_purchase_min_wallet(10_000), 20_001)
-
-    async def test_buy_extra_gb_rejects_forged_amount(self):
+class BuyExtraAmountTests(unittest.TestCase):
+    def test_buy_extra_gb_rejects_forged_amount(self):
         from app.services.reseller_capacity import unit_offer
 
         plan = MagicMock(
             id=None,
             allow_buy_extra=True,
-            billing_mode="fixed",
             plan_kind="subscription",
             extra_gb_price=1000,
         )
-        profile = MagicMock(
-            billing_mode="fixed",
-            billing_balance=100_000,
-            pg_admin_username="r1",
-        )
+        profile = MagicMock(pg_admin_username="r1")
         with self.assertRaises(ValueError):
             unit_offer(profile, plan, "gb", 999_999)
 
@@ -73,7 +41,6 @@ class ResellerCapacityPlanTests(unittest.TestCase):
     def test_allow_flag(self):
         plan = MagicMock(
             allow_buy_extra=True,
-            billing_mode="fixed",
             plan_kind="subscription",
             extra_gb_price=1500,
             renew_price=0,
@@ -82,14 +49,6 @@ class ResellerCapacityPlanTests(unittest.TestCase):
         self.assertTrue(plan_allows_buy_extra(plan))
         self.assertEqual(plan_extra_gb_price(plan), 1500)
         self.assertEqual(plan_renew_price(plan), 50_000)
-
-    def test_payg_disallows_buy_extra(self):
-        plan = MagicMock(
-            allow_buy_extra=True,
-            billing_mode=BILLING_MODE_PAYG,
-            plan_kind="subscription",
-        )
-        self.assertFalse(plan_allows_buy_extra(plan))
 
     def test_renew_price_override(self):
         plan = MagicMock(renew_price=12_000, price=50_000)
@@ -108,10 +67,9 @@ class ResellerCapacityPlanTests(unittest.TestCase):
 
         plan_on = MagicMock(
             allow_buy_extra=True,
-            billing_mode="fixed",
             plan_kind="subscription",
         )
-        profile = MagicMock(billing_mode="fixed", plan=plan_on)
+        profile = MagicMock(plan=plan_on)
         with patch("app.services.authz.shop_feature_allowed", return_value=True):
             labels = [t for _, t in _reseller_submenu_entries(profile)]
         # Unit buy-extra + catalog packs share one hub button.
@@ -122,7 +80,6 @@ class ResellerCapacityPlanTests(unittest.TestCase):
 
         plan_off = MagicMock(
             allow_buy_extra=False,
-            billing_mode="fixed",
             plan_kind="subscription",
         )
         profile.plan = plan_off
@@ -132,29 +89,15 @@ class ResellerCapacityPlanTests(unittest.TestCase):
         self.assertIn("📦 بسته‌های حجم/کاربر", labels2)
         self.assertIn("🔄 تمدید سرویس", labels2)
 
-        payg_plan = MagicMock(
-            allow_buy_extra=True,
-            billing_mode=BILLING_MODE_PAYG,
-            plan_kind="subscription",
-        )
-        profile.plan = payg_plan
-        profile.billing_mode = BILLING_MODE_PAYG
-        with patch("app.services.authz.shop_feature_allowed", return_value=True):
-            labels3 = [t for _, t in _reseller_submenu_entries(profile)]
-        self.assertNotIn("📦 خرید حجم اضافه", labels3)
-        self.assertNotIn("👤 خرید کاربر اضافه", labels3)
-        self.assertIn("📦 بسته‌های حجم/کاربر", labels3)
-
 
 class SchemaAddonTests(unittest.TestCase):
     def test_model_fields(self):
-        from app.db.models import ResellerPlan, ResellerProfile
+        from app.db.models import ResellerPlan
 
-        self.assertTrue(hasattr(ResellerProfile, "billing_suspended_at"))
         self.assertTrue(hasattr(ResellerPlan, "allow_buy_extra"))
         self.assertTrue(hasattr(ResellerPlan, "extra_gb_price"))
 
-    def test_upgrade_adds_the_suspend_and_addon_columns(self):
+    def test_upgrade_adds_the_addon_columns(self):
         from sqlalchemy import inspect
 
         from app.db.alembic_runner import upgrade_head
@@ -165,11 +108,9 @@ class SchemaAddonTests(unittest.TestCase):
         engine = pg_sync_engine(schema=schema)
         try:
             inspector = inspect(engine)
-            profile_columns = {column["name"] for column in inspector.get_columns("reseller_profiles")}
             plan_columns = {column["name"] for column in inspector.get_columns("reseller_plans")}
         finally:
             engine.dispose()
-        self.assertLessEqual({"billing_suspended_at", "billing_suspended_user_ids"}, profile_columns)
         self.assertLessEqual({"allow_buy_extra", "extra_gb_price"}, plan_columns)
 
 

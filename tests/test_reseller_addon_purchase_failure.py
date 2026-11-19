@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.reseller_packs import buy_addon_pack
 from tests.pgtest import pg_engine
 
@@ -36,7 +36,7 @@ class ResellerAddonOwnerBudgetTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=1, telegram_id=1001, referral_code="reseller", role="reseller", wallet_balance=5000),
                 ResellerPlan(
-                    id=1, name="base", plan_kind="subscription", billing_mode="fixed", included_gb=30,
+                    id=1, name="base", plan_kind="subscription", included_gb=30,
                     included_users=10, price=1, is_active=True,
                 ),
                 ResellerPlan(id=9, name="10 GB", plan_kind="addon_volume", addon_gb=10, price=1000, is_active=True),

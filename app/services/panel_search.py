@@ -30,7 +30,6 @@ SYSTEM_SETTINGS_LABEL = "تنظیمات سیستم"
 # Settings that live in a modal on their own page; the modal opens from the redirect target.
 MODAL_SETTINGS_LABELS: dict[str, str] = {
     "payment": "تنظیمات مالی",
-    "billing": "تنظیمات PAYG",
     "supports": "تنظیمات پشتیبانی",
     "loyalty": "تنظیمات دعوت دوستان",
 }

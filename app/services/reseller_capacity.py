@@ -13,9 +13,9 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
+from app.services.numbers import GB
 from app.services.reseller_plan_extra_packs import (
     DEFAULT_EXTRA_GB_AMOUNTS,
     DEFAULT_EXTRA_USER_AMOUNTS,
@@ -40,17 +40,13 @@ GENERATION_REQUIRED = "این صفحه قدیمی است؛ صفحه را دوب�
 
 
 def plan_allows_buy_extra(plan: ResellerPlan | None) -> bool:
-    """Quick-buy extras: fixed subscription plans only (not PAYG, not addon packs)."""
+    """Quick-buy extras: subscription plans only (not addon packs)."""
     if plan is None:
         return False
     if not bool(getattr(plan, "allow_buy_extra", False)):
         return False
-    from app.services.billing import BILLING_MODE_PAYG
     from app.services.pg_admin_subscription import is_subscription_plan
 
-    mode = str(getattr(plan, "billing_mode", "") or "fixed").strip().lower()
-    if mode == BILLING_MODE_PAYG:
-        return False
     return is_subscription_plan(plan)
 
 
@@ -424,8 +420,6 @@ def unit_offer(
     noun, price_of, reason = UNIT_TEXTS[kind]
     if not plan_allows_buy_extra(plan):
         raise ValueError(f"این پلن امکان خرید {noun} اضافه ندارد")
-    if is_payg(profile):
-        raise ValueError(f"خرید {noun} اضافه برای پلن PAYG فعال نیست")
     if isinstance(amount, bool) or not isinstance(amount, int):
         raise ValueError(f"مقدار {noun} نامعتبر است")
     allowed = allowed_amounts if allowed_amounts is not None else (

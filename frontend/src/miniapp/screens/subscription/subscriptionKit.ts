@@ -8,7 +8,6 @@ export type UnitOffer = { unit_price: number; options: number[] };
 export type SubscriptionOverview = {
   wallet: number;
   plan_name: string;
-  is_payg: boolean;
   status: string;
   days_left: number | null;
   base_gb: number;
@@ -53,6 +52,5 @@ export function isActive(overview: SubscriptionOverview): boolean {
 }
 
 export function daysLeftText(overview: SubscriptionOverview): string {
-  if (overview.is_payg) return "پرداخت به‌ازای مصرف";
   return overview.days_left === null || overview.days_left === undefined ? "بدون انقضا" : `${num(overview.days_left)} روز مانده`;
 }

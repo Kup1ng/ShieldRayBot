@@ -11,7 +11,6 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
-from app.services.billing import is_payg
 from app.services.pg_admin_subscription import (
     PLAN_KIND_ADDON_VOLUME,
     is_addon_plan,
@@ -28,7 +27,6 @@ from app.services.reseller_shop_gates import (
 )
 
 NO_PACK = "این بسته پیدا نشد یا برای پلن شما در دسترس نیست"
-PACK_NOT_FOR_PAYG = "خرید بسته برای پلن PAYG فعال نیست"
 PACK_NEEDS_SUBSCRIPTION = "اول یک پلن نمایندگی (اشتراک) بخرید"
 # Stable aliases for callers/tests that imported the pack-module names.
 PACK_NEEDS_ACTIVE = SUB_NEEDS_ACTIVE
@@ -45,7 +43,6 @@ __all__ = (
     "PACK_EXPIRED",
     "PACK_NEEDS_ACTIVE",
     "PACK_NEEDS_SUBSCRIPTION",
-    "PACK_NOT_FOR_PAYG",
     "SHOP_INACTIVE",
     "assert_shop_allows_capacity",
     "assert_subscription_open",
@@ -89,8 +86,6 @@ async def pack_offer(
     """
     if profile.user_id != user.id:
         raise ValueError(NO_PACK)
-    if is_payg(profile):
-        raise ValueError(PACK_NOT_FOR_PAYG)
     if plan is None or not is_subscription_plan(plan):
         raise ValueError(PACK_NEEDS_SUBSCRIPTION)
     uname = (profile.pg_admin_username or "").strip()

@@ -32,7 +32,7 @@ const OVERVIEW = {
 } as unknown as PlansOverview;
 
 const reseller = (over: Partial<ResellerPlanRow>): ResellerPlanRow => ({
-  id: 1, group: "fixed", name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription", billing_mode: "fixed", price_per_gb: 0, pg_group_ids: null,
+  id: 1, group: "fixed", name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription",
   addon_gb: 0, addon_users: 0, is_system: false, is_active: true, category_id: null, category_name: null, ...over,
 });
 

@@ -6,17 +6,13 @@ import logging
 import time
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerProfile
-from app.services.payg_charges import count_review_charges
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 logger = logging.getLogger(__name__)
 
 _EMPTY_ACTION = {"entries": [], "has_items": False}
-_EMPTY_PAYG = {"suspended": [], "low": [], "threshold": 0, "review": 0, "has_items": False}
 
 # Soft cache for sidebar dot — avoid rebuilding action center on every navigation.
 _SIDEBAR_CACHE: dict[str, tuple[float, bool]] = {}
@@ -48,101 +44,10 @@ def inbox_alert_count(ctx: dict[str, Any]) -> int:
         n += 1
     if ctx.get("capacity_warn"):
         n += 1
-    pr = ctx.get("payg_risk") or {}
-    if pr.get("suspended"):
-        n += 1
-    if pr.get("low"):
-        n += 1
-    if pr.get("review"):
-        n += 1
     ac = ctx.get("action_center") or {}
     if ac.get("has_items"):
         n += len(ac.get("entries") or [])
     return n
-
-
-async def _payg_risk_strip(session: AsyncSession) -> dict:
-    """Platform-admin strip: suspended + low-balance PAYG resellers."""
-    from app.services.billing import (
-        BILLING_MODE_PAYG,
-        get_low_balance_threshold,
-        payg_available_balance,
-    )
-    from app.services.db_safe import rollback_quiet
-
-    out: dict = {
-        "suspended": [],
-        "low": [],
-        "threshold": 0,
-        "review": 0,
-        "has_items": False,
-    }
-    try:
-        threshold = await get_low_balance_threshold(session)
-    except Exception:
-        await rollback_quiet(session)
-        threshold = 0
-    out["threshold"] = int(threshold or 0)
-    try:
-        profiles = list(
-            (
-                await session.execute(
-                    select(ResellerProfile).where(
-                        ResellerProfile.is_active.is_(True),
-                        ResellerProfile.billing_mode == BILLING_MODE_PAYG,
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-    except Exception:
-        logger.exception("payg risk: list profiles failed")
-        await rollback_quiet(session)
-        return out
-
-    user_ids = [int(p.user_id) for p in profiles if p.user_id]
-    users: dict[int, BotUser] = {}
-    if user_ids:
-        try:
-            users = {
-                int(u.id): u
-                for u in (
-                    await session.execute(select(BotUser).where(BotUser.id.in_(user_ids)))
-                )
-                .scalars()
-                .all()
-            }
-        except Exception:
-            logger.exception("payg risk: load users failed")
-            await rollback_quiet(session)
-            users = {}
-
-    for profile in profiles:
-        uid = int(profile.user_id)
-        user = users.get(uid)
-        label = (user.full_name or user.username or str(uid)) if user else str(uid)
-        item = {"user_id": uid, "label": label, "balance": 0}
-        if getattr(profile, "billing_suspended_at", None):
-            try:
-                item["balance"] = await payg_available_balance(session, profile)
-            except Exception:
-                item["balance"] = int(getattr(profile, "billing_balance", 0) or 0)
-            out["suspended"].append(item)
-            continue
-        try:
-            bal = await payg_available_balance(session, profile)
-        except Exception:
-            bal = int(getattr(profile, "billing_balance", 0) or 0)
-        item["balance"] = bal
-        if out["threshold"] > 0 and bal <= out["threshold"]:
-            out["low"].append(item)
-
-    out["suspended"].sort(key=lambda x: x["balance"])
-    out["low"].sort(key=lambda x: x["balance"])
-    out["review"] = await count_review_charges(session)
-    out["has_items"] = bool(out["suspended"] or out["low"] or out["review"])
-    return out
 
 
 async def _safe_action_center(
@@ -233,16 +138,8 @@ async def build_inbox_context(
 
     shop_maintenance = on(ui.get("shop_maintenance_enabled"))
     capacity_warn = False
-    payg_risk = dict(_EMPTY_PAYG)
 
-    if is_platform_admin(staff):
-        try:
-            payg_risk = await _payg_risk_strip(session)
-        except Exception:
-            logger.exception("inbox payg_risk failed")
-            await rollback_quiet(session)
-            payg_risk = dict(_EMPTY_PAYG)
-    elif rid and staff.get("pg_admin_username"):
+    if not admin_scope and rid and staff.get("pg_admin_username"):
         try:
             from app.services.pg_overview import build_reseller_pg_overview
             from app.services.ux20 import capacity_should_warn
@@ -268,7 +165,6 @@ async def build_inbox_context(
         "action_center": action_center or dict(_EMPTY_ACTION),
         "shop_maintenance": shop_maintenance,
         "capacity_warn": capacity_warn,
-        "payg_risk": payg_risk,
         "inbox_count": 0,
         "inbox_has": False,
         "action_center_ok": action_center_ok,

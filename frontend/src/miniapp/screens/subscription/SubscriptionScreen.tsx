@@ -72,7 +72,6 @@ function StatusCard({ overview }: { overview: SubscriptionOverview }) {
 
 function RenewBlock({ overview, onBuy, pending }: { overview: SubscriptionOverview; onBuy: (purchase: Purchase) => void; pending: boolean }) {
   const total = overview.renew_total;
-  if (overview.is_payg) return null;
   if (total === null || total === undefined) {
     return overview.renew_note ? (
       <p role="note" className="text-xs leading-6 text-muted">

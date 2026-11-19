@@ -27,7 +27,7 @@ def _assert_escaped(case: unittest.TestCase, text: str, escaped: str) -> None:
 class ResellerApplyMessageTests(unittest.IsolatedAsyncioTestCase):
     def _plan(self) -> ResellerPlan:
         return ResellerPlan(
-            id=3, name=HOSTILE_PLAN, price=0, billing_mode="fixed", plan_kind="subscription",
+            id=3, name=HOSTILE_PLAN, price=0, plan_kind="subscription",
             duration_days=30, included_gb=10, included_users=5, is_active=True,
         )
 

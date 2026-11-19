@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Tooltip } from "@heroui/react";
+import { Button, Tooltip } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
@@ -13,7 +13,6 @@ import { StatusChip, Ltr } from "../../ui/Data";
 import { describeChange } from "./format";
 import type { ActionCenter, HomeWidgets, LinkHealth, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
-import { AlertGlyph } from "@/components/ui/Glyphs";
 
 /* ---------- KPI strip ---------- */
 
@@ -320,7 +319,7 @@ export function WorkQueue({ queue, onDismiss }: { queue: ActionCenter; onDismiss
   );
 }
 
-/* ---------- Period sales, account, billing ---------- */
+/* ---------- Period sales, account ---------- */
 
 const PERIOD_ROWS: { key: keyof Periods; label: string }[] = [
   { key: "day", label: "امروز" },
@@ -376,24 +375,6 @@ export function AccountCard({ account }: { account: NonNullable<HomeWidgets["acc
           </LinkButton>
           <LinkButton href={`/users/${account.user_id}/edit#user-services`}>سرویس‌های من</LinkButton>
         </div>
-      ) : null}
-    </GlassSection>
-  );
-}
-
-export function BillingCard({ billing }: { billing: NonNullable<HomeWidgets["billing"]> }) {
-  return (
-    <GlassSection title="کیف پول (PAYG)" description="مصرف ترافیک از همین کیف پول فروشگاهی کسر می‌شود">
-      <p className="num text-2xl font-bold text-foreground">
-        <Ltr>{fa(billing.balance)}</Ltr> <span className="text-sm font-medium text-muted">تومان</span>
-      </p>
-      {billing.suspended ? (
-        <Alert status="danger">
-          <AlertGlyph status="danger" />
-          <Alert.Content>
-            <Alert.Title>حساب به‌خاطر موجودی صفر مسدود است</Alert.Title>
-          </Alert.Content>
-        </Alert>
       ) : null}
     </GlassSection>
   );

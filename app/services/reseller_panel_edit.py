@@ -1,4 +1,4 @@
-"""Data of the reseller edit screen for the React panel (profile, panel limits, capacity, wallet, PAYG ledger).
+"""Data of the reseller edit screen for the React panel (profile, panel limits, capacity, wallet).
 
 Only the platform owner opens it. Passwords, API keys and hashes are never returned: the screen
 learns that a panel API key is stored (a flag), never its value.
@@ -16,29 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.authz import resolve_shop_permissions_from_profile
-from app.services.billing import (
-    ensure_payg_shop_wallet,
-    is_payg,
-    list_billing_transactions,
-    rate_context_for_profile,
-    resolve_price_per_gb,
-)
-from app.services.billing_suspend import min_topup_to_unsuspend, restore_payg_reseller
-from app.services.bot_user_admin import list_wallet_txs
 from app.services.color_tags import color_tags_for_ui, normalize_color_tag
-from app.services.formatting import format_bytes, format_expire_short
+from app.services.formatting import format_expire_short
 from app.services.miniapp_shop import shop_miniapp_state
 from app.services.org_principals import get_principal_by_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.pg_admin_subscription import get_subscription, is_current_capacity_plan
 from app.services.pg_overview import build_reseller_pg_overview
 from app.services.reseller_capacity_view import allocation_view_for_shop, build_capacity_view, live_capacity_from_overview
-from app.services.reseller_credit_panel import credit_payload
 from app.services.resellers import FEATURE_PERMS
 
 logger = logging.getLogger(__name__)
 
-LEDGER_LIMIT = 15
 NONCE_BYTES = 8
 METER_KEYS = ("has_limit", "pct", "remain_pct", "tone", "exhausted", "used_text", "limit_text", "remain_text", "ratio_text")
 ALLOCATION_TEXT_KEYS = (
@@ -93,19 +82,6 @@ def _subscription(view: Mapping[str, Any], expires_text: str | None) -> dict[str
     return data
 
 
-def _ledger_rows(rows: list[Any], *, billing: bool) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": int(tx.id),
-            "amount": int(tx.amount),
-            "balance_after": int(tx.balance_after),
-            "label": tx.kind if billing else tx.reason,
-            "note": tx.note if billing else None,
-        }
-        for tx in rows
-    ]
-
-
 async def _roles() -> list[dict[str, Any]]:
     try:
         roles = await get_pg().get_admin_roles()
@@ -117,33 +93,6 @@ async def _roles() -> list[dict[str, Any]]:
         for role in roles or []
         if isinstance(role, dict) and role.get("id") is not None
     ]
-
-
-async def _payg_block(session: AsyncSession, user: BotUser, profile: ResellerProfile) -> dict[str, Any]:
-    """Wallet link, ledgers and rate of a PAYG shop; the first view links the old billing pot to the wallet."""
-    was_linked = bool(profile.payg_wallet_linked)
-    await ensure_payg_shop_wallet(session, profile)
-    await session.refresh(user)
-    balance = int(user.wallet_balance or 0)
-    if not was_linked and balance > 0 and profile.billing_suspended_at is not None:
-        try:
-            await restore_payg_reseller(session, profile, commit=True)
-        except Exception:  # lifting an old suspend is a courtesy; the screen shows the state as it is
-            logger.warning("PAYG restore on first view failed", exc_info=True)
-    else:
-        await session.commit()
-    billing_txs = await list_billing_transactions(session, int(user.id), limit=LEDGER_LIMIT)
-    # The PAYG billing pot is the platform purse (shop_id None).
-    wallet_txs = await list_wallet_txs(session, int(user.id), limit=LEDGER_LIMIT, shop_id=None)
-    rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
-    min_unsuspend = await min_topup_to_unsuspend(session) if profile.billing_suspended_at is not None else 0
-    return {
-        "balance": balance,
-        "rate_per_gb": rate,
-        "min_unsuspend": min_unsuspend,
-        "billing_txs": _ledger_rows(billing_txs, billing=True),
-        "wallet_txs": _ledger_rows(wallet_txs, billing=False),
-    }
 
 
 async def _pg_limits(session: AsyncSession, staff: dict, profile: ResellerProfile) -> dict[str, Any] | None:
@@ -185,7 +134,6 @@ async def _api_key_stored(session: AsyncSession, profile: ResellerProfile) -> bo
 
 def _profile_block(profile: ResellerProfile) -> dict[str, Any]:
     return {
-        "billing_mode": profile.billing_mode or "fixed",
         "pg_admin_username": profile.pg_admin_username,
         "pg_role_id": profile.pg_role_id,
         "web_username": profile.web_username,
@@ -194,10 +142,8 @@ def _profile_block(profile: ResellerProfile) -> dict[str, Any]:
         "is_active": bool(profile.is_active),
         "share_pg_panel_url": bool(profile.share_pg_panel_url),
         "allow_volume_oversell": bool(profile.allow_volume_oversell),
-        "billing_suspended": profile.billing_suspended_at is not None,
         # A flag only: the stored rotation password is never returned.
         "pg_password_rotation_pending": bool((profile.pg_password_rotation_enc or "").strip()),
-        "watermark_text": format_bytes(int(profile.billing_watermark_bytes or 0)),
     }
 
 
@@ -220,8 +166,6 @@ async def edit_payload(
     if shop is None:
         return None
     user, profile = shop
-    payg = is_payg(profile)
-    wallet = await _payg_block(session, user, profile) if payg else None
     overview = await _pg_limits(session, staff, profile)
     return {
         "user": {
@@ -238,9 +182,6 @@ async def edit_payload(
         "selected_perms": list(resolve_shop_permissions_from_profile(profile) or []),
         "miniapp_status": miniapp_status_text[await shop_miniapp_state(session, profile)],
         "color_tags": [{"key": tag["key"], "title": tag["title_fa"]} for tag in color_tags_for_ui()],
-        "is_payg": payg,
-        "payg": wallet,
-        "credit": await credit_payload(session, int(user.id), balance=int(user.wallet_balance or 0)) if payg else None,
         "pg_limits": _limits(overview),
         "pg_subscription": await _capacity(session, profile, overview),
         "pg_api_key_stored": await _api_key_stored(session, profile),

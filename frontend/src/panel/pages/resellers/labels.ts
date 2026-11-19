@@ -7,7 +7,6 @@ export const ROLE_LABELS: Record<string, string> = { admin: "مدیر", reseller
 export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? ROLE_LABELS.user!;
 
 export const STATUS_LABELS: Record<ShopStatus, { label: string; color: ChipColor }> = {
-  suspended: { label: "مسدود", color: "danger" },
   active: { label: "فعال", color: "success" },
   inactive: { label: "غیرفعال", color: "warning" },
 };
@@ -18,8 +17,6 @@ export const SETUP_LABELS: Record<SetupState, { label: string; color: ChipColor 
   none: null,
 };
 
-export const isPayg = (mode: string): boolean => mode === "payg";
-
 export const APPLICATION_STATUS: Record<string, { label: string; color: ChipColor }> = {
   awaiting_approval: { label: "منتظر تأیید", color: "warning" },
   pending_payment: { label: "منتظر پرداخت", color: "warning" },
@@ -29,8 +26,6 @@ export const APPLICATION_STATUS: Record<string, { label: string; color: ChipColo
 };
 
 export const applicationStatus = (status: string): { label: string; color: ChipColor } => APPLICATION_STATUS[status] ?? { label: status, color: "default" };
-
-export const LEDGER_KIND_LABELS: Record<string, string> = { topup: "شارژ", usage: "مصرف", adjustment: "تنظیم دستی" };
 
 /** The reseller area's sibling pages (the platform owner's two tabs). */
 export const RESELLER_TABS: SectionLink[] = [

@@ -180,7 +180,7 @@ class ResellerApplyCategoryKeyboardTests(unittest.IsolatedAsyncioTestCase):
         cbs = [b.callback_data for row in markup.inline_keyboard for b in row]
         self.assertIn("resapply:cat:7", cbs)
         self.assertIn("menu:home", cbs)
-        self.assertNotIn("resapply:mode:fixed", cbs)
+        self.assertFalse(any(c.startswith("resapply:plan:") for c in cbs))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ HOSTILE = '<a href="https://evil.example">✅ پرداخت تأیید شد</a> &
 
 class DeliveryPlanNameEscapingTests(unittest.TestCase):
     def test_plan_name_markup_is_shown_as_text(self):
-        order = SimpleNamespace(plan=SimpleNamespace(name=HOSTILE, plan_kind="subscription", billing_mode="fixed"))
+        order = SimpleNamespace(plan=SimpleNamespace(name=HOSTILE, plan_kind="subscription"))
         line = _plan_delivery_line(order)
         self.assertNotIn("<a ", line)
         self.assertNotIn("<b\n", line + "\n")

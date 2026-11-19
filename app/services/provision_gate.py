@@ -1,4 +1,4 @@
-"""Shared Provision Gate: PG quota + Billing empty-balance policy + volume holds.
+"""Shared Provision Gate: PG quota + volume holds.
 
 Every operation that creates a new financial commitment for a reseller shop
 must pass through here (create user, renew, volume/plan change, similar).
@@ -16,7 +16,6 @@ from uuid import uuid4
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.billing import BillingError, assert_billing_allows_provision
 from app.services.db_safe import rollback_quiet
 from app.services.pg_quota import (
     PgQuotaError,
@@ -46,7 +45,7 @@ PANEL_ONLY_HOLD_TTL = timedelta(hours=1)
 
 
 class ProvisionError(Exception):
-    """Unified provision failure (quota or billing)."""
+    """Unified provision failure (quota or volume)."""
 
     def __init__(self, message: str):
         self.message = message
@@ -56,13 +55,13 @@ class ProvisionError(Exception):
 def _wrap(exc: Exception) -> ProvisionError:
     if isinstance(exc, VolumeAllocationError):
         return ProvisionError(exc.user_message())
-    if isinstance(exc, (PgQuotaError, BillingError, ProvisionError)):
+    if isinstance(exc, (PgQuotaError, ProvisionError)):
         return ProvisionError(getattr(exc, "message", str(exc)))
     return ProvisionError(str(exc))
 
 
 def reseller_id_from_staff(staff: dict | None) -> int | None:
-    """Billing applies to reseller shop owners (not platform admin / bare pg_staff)."""
+    """The shop a staff member acts for: its owner (None for platform admin / bare pg_staff)."""
     return shop_owner_id(staff)
 
 
@@ -83,11 +82,6 @@ async def assert_provision_create(
     rid = reseller_user_id
     if rid is None and staff is not None:
         rid = reseller_id_from_staff(staff)
-
-    try:
-        await assert_billing_allows_provision(session, reseller_user_id=rid)
-    except BillingError as e:
-        raise _wrap(e) from e
 
     try:
         if staff is not None and pg_admin_username is None:
@@ -144,11 +138,6 @@ async def assert_provision_renew(
         rid = reseller_id_from_staff(staff)
 
     try:
-        await assert_billing_allows_provision(session, reseller_user_id=rid)
-    except BillingError as e:
-        raise _wrap(e) from e
-
-    try:
         if staff is not None and pg_admin_username is None:
             if from_template:
                 await assert_can_mutate_owned_users(staff, session=session)
@@ -179,11 +168,6 @@ async def assert_provision_renew(
 
 async def assert_provision_mutate(session: AsyncSession, staff: dict) -> None:
     """Gate for generic owned-user mutations that still commit resources (reset, etc.)."""
-    rid = reseller_id_from_staff(staff)
-    try:
-        await assert_billing_allows_provision(session, reseller_user_id=rid)
-    except BillingError as e:
-        raise _wrap(e) from e
     try:
         await assert_can_mutate_owned_users(staff, session=session)
     except PgQuotaError as e:

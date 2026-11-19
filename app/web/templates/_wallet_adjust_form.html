@@ -1,6 +1,6 @@
 {# One wallet form for users and resellers: amount, «کاهش» / «افزایش», note. The nonce makes a
-   repeated submit a no-op on the PAYG ledger. #}
-{% macro wallet_adjust_form(action, confirm, nonce=none, amount_value='', note_max=120, hint=none, note_label='یادداشت', note_required=false) -%}
+   repeated submit a no-op on the wallet ledger. #}
+{% macro wallet_adjust_form(action, confirm, nonce=none, note_max=120, hint=none, note_label='یادداشت', note_required=false) -%}
 <form method="post" action="{{ action }}" class="form-stack"
       data-confirm="{{ confirm }}"
       data-confirm-title="تأیید تنظیم کیف پول"
@@ -8,7 +8,7 @@
   {% if nonce %}<input type="hidden" name="nonce" value="{{ nonce }}" />{% endif %}
   <div class="user-edit-fields">
     <label class="form-field">مبلغ (تومان)
-      <input name="amount" type="number" data-money min="1000" step="1000" value="{{ amount_value }}" required placeholder="مثلاً ۵۰,۰۰۰" inputmode="numeric" />
+      <input name="amount" type="number" data-money min="1000" step="1000" value="" required placeholder="مثلاً ۵۰,۰۰۰" inputmode="numeric" />
       {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
     </label>
     <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم کیف پول">

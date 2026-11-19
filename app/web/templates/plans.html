@@ -236,12 +236,10 @@
 {% if is_platform_admin %}
 <div data-plans-panel="resellers" role="tabpanel"{% if plans_tab != 'resellers' %} hidden{% endif %}>
 {% set addon_reseller_plans = reseller_plans | selectattr('plan_kind', 'in', ['addon_volume', 'addon_users']) | list %}
-{% set subscription_reseller_plans = reseller_plans | rejectattr('plan_kind', 'in', ['addon_volume', 'addon_users']) | list %}
-{% set payg_reseller_plans = subscription_reseller_plans | selectattr('billing_mode', 'equalto', 'payg') | list %}
-{% set fixed_reseller_plans = subscription_reseller_plans | rejectattr('billing_mode', 'equalto', 'payg') | list %}
+{% set fixed_reseller_plans = reseller_plans | rejectattr('plan_kind', 'in', ['addon_volume', 'addon_users']) | list %}
 <div class="card card-flush" id="reseller-plans">
   <h2>پلن‌های نمایندگان</h2>
-  <p class="muted update-card-caption">اشتراک (ثابت / PAYG) برای ورود نمایندگی؛ بسته‌های حجم/کاربر فقط برای نمایندگانی که قبلاً پلن خریده‌اند.</p>
+  <p class="muted update-card-caption">اشتراک ثابت برای ورود نمایندگی؛ بسته‌های حجم/کاربر فقط برای نمایندگانی که قبلاً پلن خریده‌اند.</p>
   {% if reseller_plans_err %}
   <div class="flash warn">{{ reseller_plans_err }}</div>
   {% endif %}
@@ -292,57 +290,6 @@
       </tr>
     {% else %}
       {{ empty_state('پلن اشتراک ثابت نیست — از «افزودن پلن» با مخاطب نمایندگان بسازید.', 'plans', colspan=5) }}
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-
-  <h3 id="reseller-plans-payg" class="card-subhead">⚡ اشتراک PAYG</h3>
-    {{ table_bulk_bar('/resellers/plans/bulk-action', [
-    {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن نمایندگی تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
-    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
-  ]) }}
-  <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
-    <thead>
-      <tr>
-        {{ table_select_head() }}
-        <th>نام</th>
-        <th>قیمت ورود</th>
-        <th class="col-hide-sm">نرخ / گیگ</th>
-        <th class="col-hide-sm">گروه‌ها</th>
-        <th>وضعیت</th>
-        <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ payg_reseller_plans | length | num }} پلن</span></th>
-      </tr>
-    </thead>
-    <tbody>
-    {% for p in payg_reseller_plans %}
-      <tr data-bulk-ops="toggle,delete">
-        {{ table_select_cell(p.id) }}
-        <td class="li-title"><span dir="auto">{{ p.name }}</span>{% if p.description %}<br class="li-hide"><small class="muted li-hide">{{ p.description }}</small>{% endif %}</td>
-        <td class="mono li-value">{{ p.price | money }}</td>
-        <td class="col-hide-sm li-sub"><span class="li-only">هر گیگ</span> <bdi dir="ltr">{% if p.price_per_gb %}{{ p.price_per_gb | money }}{% else %}—{% endif %}</bdi> <span class="li-only">· گروه <bdi dir="ltr">{{ p.pg_group_ids or '—' }}</bdi></span></td>
-        <td class="mono col-hide-sm">{{ p.pg_group_ids or '—' }}</td>
-        <td class="li-badge">{% if p.is_active %}<span class="badge active">فعال</span>{% else %}<span class="badge warn">خاموش</span>{% endif %}</td>
-        <td class="col-actions">
-          {% call row_actions() %}
-            <a class="btn btn-ghost btn-sm" href="/resellers/plans/{{ p.id }}/edit">ویرایش</a>
-            <form method="post" action="/resellers/plans/{{ p.id }}/toggle">
-              <button class="btn btn-ghost btn-sm" type="submit">{% if p.is_active %}خاموش{% else %}روشن{% endif %}</button>
-            </form>
-            <form method="post" action="/resellers/plans/{{ p.id }}/delete"
-                  data-confirm="این پلن نمایندگی حذف شود؟"
-                  data-confirm-title="تأیید حذف"
-                  data-confirm-danger="1"
-                  data-confirm-label="حذف">
-              <button class="btn btn-danger btn-sm" type="submit">حذف</button>
-            </form>
-          {% endcall %}
-        </td>
-      </tr>
-    {% else %}
-      {{ empty_state('پلن PAYG نیست — از «افزودن پلن» با نوع PAYG بسازید.', 'plans', colspan=7) }}
     {% endfor %}
     </tbody>
   </table>
@@ -446,7 +393,7 @@
       </nav>
       {% endfor %}
       {% if is_platform_admin %}
-      <nav class="ds-steps" data-ds-form="reseller-plan-form" data-plan-steps="resellers:fixed resellers:payg" aria-label="بخش‌های فرم" hidden>
+      <nav class="ds-steps" data-ds-form="reseller-plan-form" data-plan-steps="resellers:fixed" aria-label="بخش‌های فرم" hidden>
         <a href="#rp-sec-basic">مشخصات</a>
         <a href="#rp-sec-cap">ظرفیت</a>
         <a href="#reseller-buy-extra-block">بسته‌ها</a>
@@ -481,7 +428,6 @@
       <div class="ds-types" role="radiogroup" aria-labelledby="plan-kind-title" data-ds-choice data-ds-target="#plan-kind" id="plan-kinds-resellers" hidden>
         {% for value, also, title, hint, icon in [
           ('fixed', '', 'اشتراک ثابت', 'قیمت، مدت و ظرفیت مشخص', 'fixed'),
-          ('payg', '', 'PAYG', 'پرداخت به ازای هر گیگ مصرفی', 'payg'),
           ('addon_volume', 'addon_users', 'بستهٔ عمومی', 'حجم یا کاربر اضافه برای همهٔ نمایندگان', 'pack')] %}
         <button type="button" class="ds-type" role="radio" data-value="{{ value }}"{% if also %} data-ds-also="{{ also }}"{% endif %}>
           <span class="ds-type-ico" aria-hidden="true">{{ ico(icon) }}</span>
@@ -825,7 +771,6 @@
   ];
   const RESELLER_KINDS = [
     {value: 'fixed', label: 'اشتراک ثابت'},
-    {value: 'payg', label: 'اشتراک PAYG'},
     {value: 'addon_volume', label: 'بسته حجم'},
     {value: 'addon_users', label: 'بسته کاربر'}
   ];
@@ -914,9 +859,7 @@
 
   function syncResellerForm(){
     const kind = kindSel ? kindSel.value : 'fixed';
-    const billing = document.getElementById('reseller-billing-mode');
     const planKindInput = document.getElementById('reseller-plan-kind');
-    const rateField = document.getElementById('reseller-price-per-gb-field');
     const extras = document.getElementById('reseller-subscription-extras');
     const included = document.getElementById('reseller-included-fields');
     const addon = document.getElementById('reseller-addon-fields');
@@ -934,17 +877,14 @@
     const isVol = kind === 'addon_volume';
     const isUsers = kind === 'addon_users';
     const isAddon = isVol || isUsers;
-    const isPayg = kind === 'payg';
 
     if (planKindInput) {
       planKindInput.value = isVol ? 'addon_volume' : (isUsers ? 'addon_users' : 'subscription');
     }
-    if (billing) billing.value = isPayg ? 'payg' : 'fixed';
 
-    setVisible(rateField, !isAddon && isPayg);
     setVisible(extras, !isAddon);
-    setVisible(document.getElementById('reseller-buy-extra-block'), !isAddon && !isPayg);
-    setVisible(document.getElementById('reseller-renew-carry-block'), !isAddon && !isPayg);
+    setVisible(document.getElementById('reseller-buy-extra-block'), !isAddon);
+    setVisible(document.getElementById('reseller-renew-carry-block'), !isAddon);
     setVisible(included, !isAddon);
     setVisible(renew, !isAddon);
     setVisible(duration, !isAddon);
@@ -959,7 +899,7 @@
         : 'برچسب نمایش برای پلن‌های نمایندگی — از «برچسب دسته» با مخاطب نمایندگان بسازید';
     }
 
-    if (isPayg || isAddon) {
+    if (isAddon) {
       const sw = document.querySelector('#reseller-plan-form input[name="allow_buy_extra"]');
       if (sw) sw.checked = false;
       const eg = document.getElementById('reseller-extra-gb-price');
@@ -991,17 +931,11 @@
         hint.textContent = 'بسته حجم — بدون گروه/نقش/دسترسی/نام‌گذاری سرویس؛ فقط برای نمایندگان با اشتراک فعال.';
       } else if (isUsers) {
         hint.textContent = 'بسته کاربر — بدون گروه/نقش/دسترسی/نام‌گذاری سرویس؛ فقط برای نمایندگان با اشتراک فعال.';
-      } else if (isPayg) {
-        hint.textContent = 'اشتراک PAYG — نرخ هر گیگ، گروه و نقش پاسارگارد الزامی است؛ خرید حجم/کاربر اضافه لازم نیست.';
       } else {
         hint.textContent = 'اشتراک ثابت — گروه و نقش پاسارگارد الزامی است.';
       }
     }
     if (!isAddon) syncResellerExtras();
-  }
-
-  function syncResellerBilling(){
-    syncResellerForm();
   }
 
   document.addEventListener('change', (e) => {
@@ -1069,7 +1003,7 @@
     dsSync();
   }
 
-  const RESELLER_KIND_LABELS = {fixed: 'اشتراک ثابت', payg: 'PAYG', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
+  const RESELLER_KIND_LABELS = {fixed: 'اشتراک ثابت', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
 
   function toNumber(raw){
     return Number(String(raw == null ? '' : raw).replace(/[^\d.]/g, '')) || 0;
@@ -1385,7 +1319,6 @@
   if (
     hash === '#reseller-plans' ||
     hash === '#reseller-plans-fixed' ||
-    hash === '#reseller-plans-payg' ||
     hash === '#reseller-plans-addons'
   ) {
     const section = document.getElementById(hash.slice(1)) || document.getElementById('reseller-plans');
@@ -1394,8 +1327,7 @@
     }
     if (isPlatformAdmin) {
       let k = 'fixed';
-      if (hash === '#reseller-plans-payg') k = 'payg';
-      else if (hash === '#reseller-plans-addons') k = 'addon_volume';
+      if (hash === '#reseller-plans-addons') k = 'addon_volume';
       applyPlanOpen('resellers', k);
     }
   }

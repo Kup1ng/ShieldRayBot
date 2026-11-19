@@ -1,4 +1,4 @@
-"""Data of the finance settings dialog (payment, PAYG, cleanup) for the React panel.
+"""Data of the finance settings dialog (payment, cleanup) for the React panel.
 
 The forms still post the existing settings handlers; this module only describes their fields. Secret
 fields (``password`` kind) are never sent back, only whether a value is saved, and the online gateway
@@ -126,20 +126,16 @@ async def settings_payload(session: AsyncSession, staff: dict, access: FinanceAc
         base = "/shop-settings"
     purge = await purge_panel_context(session, staff, values, return_to=f"{NEXT_BASE}&settings=purge")
     tabs = [{"id": "payment", "label": "پرداخت"}]
-    if access.can_billing:
-        tabs.append({"id": "billing", "label": "مدیریت PAYG"})
     if purge:
         tabs.append({"id": "purge", "label": "پاکسازی"})
     return {
         "tabs": tabs,
         "groups": {
             "payment": _groups_payload("payment", values),
-            "billing": _groups_payload("billing", values) if access.can_billing else [],
             "cleanup": [],
         },
         "actions": {
             "payment": f"{base}?tab=payment&next={_next('payment')}",
-            "billing": f"{base}?tab=billing&next={_next('billing')}",
             "cleanup": "",
             "pending_orders": "",
         },

@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB
+from app.services.numbers import GB
 from app.services.reseller_package import renew_package
 from app.services.reseller_packs import PACK_EXPIRED, buy_addon_pack
 from app.services.reseller_shop_gates import SHOP_INACTIVE, SUB_EXPIRED, SUB_NEEDS_ACTIVE
@@ -26,13 +26,13 @@ class Phase1SafetyGateTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([
             BotUser(id=3, telegram_id=33, referral_code="s3", role="reseller", wallet_balance=1_000_000),
             ResellerPlan(
-                id=1, name="fixed", plan_kind="subscription", billing_mode="fixed", duration_days=30,
+                id=1, name="fixed", plan_kind="subscription", duration_days=30,
                 included_users=10, included_gb=100, price=100_000, allow_buy_extra=True,
                 extra_gb_price=1_000, addon_gb=10, is_active=True, create_pg_admin=True, pg_role_id=2,
                 web_permissions='["orders"]',
             ),
             ResellerPlan(
-                id=11, name="vol", plan_kind="addon_volume", billing_mode="fixed", addon_gb=10,
+                id=11, name="vol", plan_kind="addon_volume", addon_gb=10,
                 price=50_000, is_active=True,
             ),
             ResellerProfile(
@@ -53,7 +53,7 @@ class Phase1SafetyGateTests(unittest.IsolatedAsyncioTestCase):
         )
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
             patch("app.services.pg_admin_subscription.assert_child_growth_fits", AsyncMock()),
             patch("app.services.reseller_capacity.assert_child_growth_fits", AsyncMock()),
         ]

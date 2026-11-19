@@ -860,7 +860,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
     REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
     REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-    REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
     REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
     REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     REPLY_ACTION_RES_PLAN_CATEGORIES,
@@ -1185,13 +1184,6 @@ def admin_plan_kind_keyboard(
                     "اشتراک ثابت",
                     callback_data="adm:plans:kind:resellers:fixed",
                     style=_style(ui, "plan_res_fixed", fallback="primary"),
-                )
-            ],
-            [
-                _ikb(
-                    "اشتراک PAYG",
-                    callback_data="adm:plans:kind:resellers:payg",
-                    style=_style(ui, "plan_res_payg", fallback="primary"),
                 )
             ],
             [
@@ -1705,7 +1697,6 @@ def admin_users_plans_overview_keyboard(
 
 def admin_resellers_plans_overview_keyboard(
     fixed_plans: list,
-    payg_plans: list,
     ui: dict | None = None,
     addon_plans: list | None = None,
     *,
@@ -1713,7 +1704,6 @@ def admin_resellers_plans_overview_keyboard(
 ) -> InlineKeyboardMarkup:
     """Reseller subscription + addon packs — mirrors web /plans sections; no back row when ``back_callback`` is None."""
     fixed_style = _style(ui, "plan_res_fixed", fallback="primary")
-    payg_style = _style(ui, "plan_res_payg", fallback="primary")
     addon_style = _style(ui, "plan_res_fixed", fallback="primary")
     addons = addon_plans or []
     rows: list[list[InlineKeyboardButton]] = []
@@ -1726,20 +1716,6 @@ def admin_resellers_plans_overview_keyboard(
                     f"{flag} 📦 {name}"[:60],
                     callback_data=f"adm:resplan:view:{p.id}",
                     style=fixed_style,
-                )
-            ]
-        )
-    for p in payg_plans[: LIST_BUTTON_CAP - len(rows)]:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        rate = int(getattr(p, "price_per_gb", 0) or 0)
-        extra = f" · {rate:,} ت/گیگ".replace(",", "٬") if rate else ""
-        rows.append(
-            [
-                _ikb(
-                    f"{flag} ⚡ {name}{extra}"[:60],
-                    callback_data=f"adm:resplan:view:{p.id}",
-                    style=payg_style,
                 )
             ]
         )
@@ -1762,7 +1738,7 @@ def admin_resellers_plans_overview_keyboard(
                 )
             ]
         )
-    if not fixed_plans and not payg_plans and not addons:
+    if not fixed_plans and not addons:
         rows.append(
             [
                 _ikb(
@@ -1789,12 +1765,6 @@ def admin_plans_add_type_keyboard(audience: str, ui: dict | None = None) -> Inli
                     InlineKeyboardButton(
                         text="اشتراک ثابت",
                         callback_data="adm:plans:add:resellers:fixed",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="اشتراک PAYG",
-                        callback_data="adm:plans:add:resellers:payg",
                     )
                 ],
                 [
@@ -1915,19 +1885,12 @@ def admin_reseller_plans_list_keyboard(
 ) -> InlineKeyboardMarkup:
     """Platform reseller subscription / addon packs — per-plan color; ``pager`` pages a long list."""
     mode_key = (mode or "fixed").strip().lower()
-    kind_style = _style(
-        ui,
-        "plan_res_payg" if mode_key == "payg" else "plan_res_fixed",
-        fallback="primary",
-    )
+    kind_style = _style(ui, "plan_res_fixed", fallback="primary")
     rows: list[list[InlineKeyboardButton]] = []
     for p in plans[:LIST_BUTTON_CAP]:
         flag = "✅" if getattr(p, "is_active", True) else "⏸"
         name = (getattr(p, "name", "") or "")[:22]
-        if mode_key == "payg":
-            rate = int(getattr(p, "price_per_gb", 0) or 0)
-            extra = f" · {rate:,} ت/گیگ".replace(",", "٬") if rate else ""
-        elif mode_key == "addon_volume":
+        if mode_key == "addon_volume":
             qty = int(getattr(p, "addon_gb", 0) or 0)
             extra = f" · +{qty} گیگ"
         elif mode_key == "addon_users":
@@ -2035,7 +1998,7 @@ def admin_reseller_actions(
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
-    ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
+    ``oversell`` is the volume-oversell switch; None hides it.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2062,12 +2025,6 @@ def admin_reseller_actions(
         # One button per row: pack_detail_rows pairs them two by two.
         [InlineKeyboardButton(text="➕ افزایش کیف", callback_data=f"adm:resellers:wcredit:{user_id}")],
         [InlineKeyboardButton(text="➖ کاهش کیف", callback_data=f"adm:resellers:wdebit:{user_id}")],
-        [
-            InlineKeyboardButton(
-                text="💳 پلن اعتباری",
-                callback_data=f"adm:resellers:credit:{user_id}",
-            )
-        ],
         [
             InlineKeyboardButton(
                 text=f"🏷 تگ: {tag_label}"[:64],

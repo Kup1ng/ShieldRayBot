@@ -27,7 +27,6 @@ STYLE_ALIASES: dict[str, str] = {
     "adm_plans_kind_users_custom": "shop_kind_custom",
     "adm_plans_kind_users_wholesale": "shop_kind_wholesale",
     "adm_plans_kind_res_fixed": "plan_res_fixed",
-    "adm_plans_kind_res_payg": "plan_res_payg",
     "adm_plans_kind_res_addon_vol": "plan_res_addon_vol",
     "adm_plans_kind_res_addon_users": "plan_res_addon_users",
     "adm_plans_kind_users_trial": "shop_kind_trial",
@@ -137,12 +136,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
         "default": "primary",
     },
     {
-        "id": "plan_res_payg",
-        "label": "پلن PAYG نماینده — پیش‌فرض",
-        "group": "پلن نمایندگی",
-        "default": "primary",
-    },
-    {
         "id": "plan_res_addon_vol",
         "label": "بسته حجم نماینده — پیش‌فرض",
         "group": "پلن نمایندگی",
@@ -186,7 +179,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_orders", "label": "سفارش‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_payments", "label": "رسیدها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_tickets", "label": "تیکت‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
-    {"id": "adm_payg_review", "label": "بازبینی هزینه‌های PAYG", "group": "منوی ادمین", "default": "danger"},
     {"id": "adm_plans", "label": "پلن‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_users", "label": "کاربران (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_resellers", "label": "نمایندگان (ادمین)", "group": "منوی ادمین", "default": "success"},
@@ -270,7 +262,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_dash", "label": "خانه نماینده", "group": "منوی نماینده", "default": "success"},
     {"id": "res_users", "label": "مشتریان نماینده", "group": "منوی نماینده", "default": "success"},
     {"id": "res_add_rep", "label": "افزودن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_billing", "label": "کیف پول PAYG", "group": "منوی نماینده", "default": "success"},
     {"id": "res_reports", "label": "گزارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_stats", "label": "آمار", "group": "منوی نماینده", "default": "success"},
     {"id": "res_orders", "label": "سفارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},
@@ -286,7 +277,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_tickets", "label": "تیکت‌های مشتریان", "group": "منوی نماینده", "default": "success"},
     {"id": "res_loyalty", "label": "باشگاه مشتریان (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_cashback", "label": "کش‌بک (نماینده)", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_child_pricing", "label": "قیمت زیرمجموعه", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_trial_users", "label": "کاربران تست (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_staff_audit", "label": "گزارش کارکنان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_gift_codes", "label": "کد هدیه (نماینده)", "group": "منوی نماینده", "default": "primary"},
@@ -580,7 +570,6 @@ PLAN_KIND_STYLE_IDS: dict[str, str] = {
     "trial": "shop_kind_trial",
     "wholesale": "shop_kind_wholesale",
     "res_fixed": "plan_res_fixed",
-    "payg": "plan_res_payg",
     "addon_volume": "plan_res_addon_vol",
     "addon_users": "plan_res_addon_users",
 }
@@ -591,8 +580,6 @@ def plan_kind_style_id(kind: str | None) -> str | None:
     k = (kind or "").strip().lower()
     if k in {"resellers:fixed", "reseller_fixed", "fixed_res"}:
         k = "res_fixed"
-    if k in {"resellers:payg", "reseller_payg"}:
-        k = "payg"
     if k in {"resellers:addon_volume", "reseller_addon_volume"}:
         k = "addon_volume"
     if k in {"resellers:addon_users", "reseller_addon_users"}:
@@ -614,9 +601,6 @@ def infer_reseller_plan_kind(plan: object | None) -> str:
         return "addon_volume"
     if pk == "addon_users":
         return "addon_users"
-    bm = (getattr(plan, "billing_mode", "") or "fixed").strip().lower()
-    if bm == "payg":
-        return "payg"
     return "res_fixed"
 
 
@@ -694,7 +678,6 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
         "reseller_apply",
         "reseller_creds",
         "plan_res_fixed",
-        "plan_res_payg",
         "plan_res_addon_vol",
         "plan_res_addon_users",
     }:

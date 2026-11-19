@@ -4,7 +4,6 @@
 {% block content %}
 <div class="ds ds-settings">
 {% set ac = action_center or {} %}
-{% set pr = payg_risk or {} %}
 
 {{ page_header('inbox', 'مرکز اقدام', 'neutral', help='inbox') }}
 
@@ -82,42 +81,6 @@
   <div class="inbox-alert-actions">
     <a class="btn btn-sm btn-ghost" href="/my-subscription">اشتراک من</a>
     {{ inbox_dismiss_btn('capacity_warn') }}
-  </div>
-</div>
-{% endif %}
-
-{% if pr.suspended %}
-<div class="flash err home-update-banner inbox-alert-row">
-  <div class="home-update-copy">
-    <strong>{{ pr.suspended|length }} نماینده PAYG مسدود</strong>
-    <span class="muted">{% for r in pr.suspended[:3] %}{{ r.label }}{% if not loop.last %}، {% endif %}{% endfor %}{% if pr.suspended|length > 3 %}…{% endif %}</span>
-  </div>
-  <div class="inbox-alert-actions">
-    <a class="btn btn-sm btn-ghost" href="/resellers">نمایندگان</a>
-    {{ inbox_dismiss_btn('payg_suspended') }}
-  </div>
-</div>
-{% endif %}
-{% if pr.review %}
-<div class="flash warn home-update-banner inbox-alert-row">
-  <div class="home-update-copy">
-    <strong><span dir="ltr">{{ pr.review }}</span> هزینهٔ PAYG در انتظار بازبینی</strong>
-    <span class="muted">پنل پاسخ روشن نداد؛ اعمال شدن یا نشدن تغییر را مشخص کنید</span>
-  </div>
-  <div class="inbox-alert-actions">
-    <a class="btn btn-sm btn-ghost" href="/payg/charges/review">بازبینی</a>
-  </div>
-</div>
-{% endif %}
-{% if pr.low %}
-<div class="flash warn home-update-banner inbox-alert-row">
-  <div class="home-update-copy">
-    <strong>{{ pr.low|length }} نماینده PAYG با موجودی پایین</strong>
-    <span class="muted">آستانه <span dir="ltr">{{ pr.threshold | money }}</span> — {% for r in pr.low[:3] %}{{ r.label }} (<span dir="ltr">{{ r.balance | money }}</span>){% if not loop.last %}، {% endif %}{% endfor %}{% if pr.low|length > 3 %}…{% endif %}</span>
-  </div>
-  <div class="inbox-alert-actions">
-    <a class="btn btn-sm btn-ghost" href="/resellers">نمایندگان</a>
-    {{ inbox_dismiss_btn('payg_low') }}
   </div>
 </div>
 {% endif %}

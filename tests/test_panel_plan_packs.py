@@ -1,4 +1,4 @@
-"""The pack, PAYG and renewal data the React plan forms read: scoped to the viewer's own plans."""
+"""The pack and renewal data the React plan forms read: scoped to the viewer's own plans."""
 
 from __future__ import annotations
 
@@ -77,52 +77,20 @@ class PackFormDataTests(CatalogApiCase):
 
 
 class ResellerPlanFlagsTests(CatalogApiCase):
-    async def test_payg_pricing_and_renewal_flags_are_sent_for_the_form(self) -> None:
+    async def test_renewal_and_access_flags_are_sent_for_the_form(self) -> None:
         async with self.Session() as session:
             plan = await session.get(ResellerPlan, 1)
-            plan.payg_basis = "user_traffic"
-            plan.payg_charge_upfront = True
-            plan.payg_user_price = 1500
-            plan.payg_user_price_per_30d = True
-            plan.payg_unlimited_price = None
             plan.carry_remaining_period = False
             plan.keep_extras_on_renew = False
             plan.allow_pg_panel_access = False
             await session.commit()
         plan = (await self.get(OWNER, "/api/panel/plans/reseller/1")).json()["plan"]
-        self.assertEqual(
-            {k: plan[k] for k in ("payg_basis", "payg_charge_upfront", "payg_user_price", "payg_user_price_per_30d", "payg_unlimited_price")},
-            {"payg_basis": "user_traffic", "payg_charge_upfront": True, "payg_user_price": 1500, "payg_user_price_per_30d": True, "payg_unlimited_price": None},
-        )
+        self.assertFalse([key for key in plan if key.startswith("payg_") or key in {"billing_mode", "price_per_gb"}])
         self.assertEqual((plan["carry_remaining_period"], plan["keep_extras_on_renew"], plan["allow_pg_panel_access"]), (False, False, False))
-
-    async def test_an_unlimited_price_of_zero_stays_distinct_from_forbidden(self) -> None:
-        async with self.Session() as session:
-            (await session.get(ResellerPlan, 1)).payg_unlimited_price = 0
-            await session.commit()
-        plan = (await self.get(OWNER, "/api/panel/plans/reseller/1")).json()["plan"]
-        self.assertEqual(plan["payg_unlimited_price"], 0)
 
 
 class FormContractTests(CatalogApiCase):
     """The browser posts repeated fields; the existing handlers must read them back as the editor showed them."""
-
-    async def test_payg_fields_round_trip_through_the_handler_parser(self) -> None:
-        from starlette.datastructures import FormData
-
-        from app.api.payg_plan_form import payg_settings_from_form
-
-        form = FormData(
-            [
-                ("payg_fields_shown", "1"), ("payg_basis", "user_traffic"), ("payg_charge_upfront", "1"), ("payg_user_price", "1500"),
-                ("payg_user_price_per_30d", "1"), ("payg_unlimited_price", ""),
-            ]
-        )
-        settings = payg_settings_from_form(form, price_per_gb=700)
-        self.assertEqual((settings.basis, settings.charge_upfront, settings.user_price, settings.user_price_per_30d, settings.unlimited_price), ("user_traffic", True, 1500, True, None))
-        free = FormData([("payg_fields_shown", "1"), ("payg_basis", "user"), ("payg_user_price", "0"), ("payg_unlimited_price", "")])
-        with self.assertRaises(ValueError):
-            payg_settings_from_form(free, price_per_gb=0)
 
     async def test_reseller_stairs_keep_their_row_pairing_and_the_white_colour(self) -> None:
         from starlette.datastructures import FormData

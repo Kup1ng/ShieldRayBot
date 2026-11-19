@@ -43,7 +43,7 @@ class SubscriptionExpiryTests(unittest.IsolatedAsyncioTestCase):
         self.pg = FakePanel()
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
-            patch("app.services.billing_suspend._set_admin_enabled", AsyncMock()),
+            patch("app.services.pg_admin_subscription.set_admin_enabled", AsyncMock()),
         ]
         for p in self.patches:
             p.start()

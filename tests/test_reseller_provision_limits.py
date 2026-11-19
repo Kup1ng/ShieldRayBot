@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan
-from app.services.billing_suspend import _set_admin_enabled
+from app.services.pg_admin_cutoff import set_admin_enabled
 from app.services.pg_admin_subscription import _apply_pg_capacity
 from app.services.resellers import provision_reseller
 from tests.pgtest import pg_engine
@@ -79,7 +79,7 @@ class ProvisionCase(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             session.add(BotUser(id=5, telegram_id=5, referral_code="r5", role="user"))
             session.add(ResellerPlan(
-                id=1, name="fixed", price=100, plan_kind="subscription", billing_mode="fixed", duration_days=30,
+                id=1, name="fixed", price=100, plan_kind="subscription", duration_days=30,
                 included_gb=20, included_users=10, pg_role_id=3, create_pg_admin=True,
             ))
             await session.commit()
@@ -148,9 +148,9 @@ class ProvisionLimitTests(ProvisionCase):
 class PanelWriteTests(unittest.IsolatedAsyncioTestCase):
     async def test_disabling_and_enabling_an_admin_actually_changes_its_status(self) -> None:
         pg = FakePasarGuard()
-        await _set_admin_enabled(pg, "owner", enabled=False)
+        await set_admin_enabled(pg, "owner", enabled=False)
         self.assertEqual(pg.admins["owner"]["status"], "disabled")
-        await _set_admin_enabled(pg, "owner", enabled=True)
+        await set_admin_enabled(pg, "owner", enabled=True)
         self.assertEqual(pg.admins["owner"]["status"], "active")
 
     async def test_a_capacity_sync_keeps_the_admins_other_overrides(self) -> None:

@@ -10,7 +10,7 @@ import { ButtonStyleField, CategorySelect, FormActions, asOptions, groupFields }
 import type { Limits, PgOption, ResellerPackConfig, ResellerPackLines, ResellerPlanEdit, StyleOption } from "./types";
 import { useFormSubmit } from "./useFormSubmit";
 
-export type ResellerKind = "fixed" | "payg" | "addon_volume" | "addon_users" | "current_capacity";
+export type ResellerKind = "fixed" | "addon_volume" | "addon_users" | "current_capacity";
 
 type Plan = ResellerPlanEdit["plan"];
 
@@ -35,32 +35,24 @@ type Props = {
 
 const KIND_OPTIONS = [
   { id: "fixed", label: "اشتراک ثابت" },
-  { id: "payg", label: "اشتراک PAYG" },
   { id: "addon_volume", label: "بسته حجم" },
   { id: "addon_users", label: "بسته کاربر" },
 ];
 
 const KIND_HINTS: Record<ResellerKind, string> = {
   fixed: "اشتراک ثابت — گروه و نقش پاسارگارد الزامی است.",
-  payg: "اشتراک PAYG — نرخ هر گیگ، گروه و نقش پاسارگارد الزامی است؛ خرید حجم/کاربر اضافه لازم نیست.",
   addon_volume: "بسته حجم — بدون گروه/نقش/دسترسی/نام‌گذاری سرویس؛ فقط برای نمایندگان با اشتراک فعال.",
   addon_users: "بسته کاربر — بدون گروه/نقش/دسترسی/نام‌گذاری سرویس؛ فقط برای نمایندگان با اشتراک فعال.",
   current_capacity: "پلن سیستمی «ظرفیت فعلی» — نوع و حجم/کاربر پایه قفل است؛ سقف از پاسارگارد ادمین خوانده می‌شود. فقط قیمت، مدت، تمدید و دسترسی قابل ویرایش است.",
 };
 
-export function kindOfPlan(plan: Pick<Plan, "is_system" | "plan_kind" | "billing_mode">): ResellerKind {
+export function kindOfPlan(plan: Pick<Plan, "is_system" | "plan_kind">): ResellerKind {
   if (plan.is_system || plan.plan_kind === "current_capacity") return "current_capacity";
   if (plan.plan_kind === "addon_volume" || plan.plan_kind === "addon_users") return plan.plan_kind;
-  return plan.billing_mode === "payg" ? "payg" : "fixed";
+  return "fixed";
 }
 
-const text = (n: number | null | undefined, empty = "0") => (n === null || n === undefined ? empty : String(n));
-
-const PAYG_BASES = [
-  { id: "traffic", label: "حجم" },
-  { id: "user", label: "کاربر" },
-  { id: "user_traffic", label: "کاربر + حجم" },
-];
+const text = (n: number | null | undefined) => (n === null || n === undefined ? "0" : String(n));
 
 function packSpecs(config: ResellerPackConfig, gbRate: string, userRate: string): PackKindSpec[] {
   return [
@@ -102,7 +94,6 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
   const [category, setCategory] = useState(plan?.category_id ? String(plan.category_id) : "");
   const [name, setName] = useState(plan?.name ?? "");
   const [price, setPrice] = useState(text(plan?.price));
-  const [pricePerGb, setPricePerGb] = useState(text(plan?.price_per_gb));
   const [sort, setSort] = useState(text(plan?.sort_order));
   const [description, setDescription] = useState(plan?.description ?? "");
   const [duration, setDuration] = useState(text(plan?.duration_days));
@@ -119,11 +110,6 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
   const [panelAccess, setPanelAccess] = useState(plan?.allow_pg_panel_access ?? true);
   const [carryPeriod, setCarryPeriod] = useState(plan?.carry_remaining_period ?? true);
   const [keepExtras, setKeepExtras] = useState(plan?.keep_extras_on_renew ?? true);
-  const [paygBasis, setPaygBasis] = useState(plan?.payg_basis ?? "traffic");
-  const [paygUpfront, setPaygUpfront] = useState(plan ? plan.payg_charge_upfront : true);
-  const [paygUserPrice, setPaygUserPrice] = useState(text(plan?.payg_user_price));
-  const [paygPer30, setPaygPer30] = useState(plan?.payg_user_price_per_30d ?? false);
-  const [paygUnlimited, setPaygUnlimited] = useState(text(plan?.payg_unlimited_price, ""));
   const [allowExtra, setAllowExtra] = useState(plan?.allow_buy_extra ?? false);
   const [extraGb, setExtraGb] = useState(text(plan?.extra_gb_price));
   const [extraUser, setExtraUser] = useState(text(plan?.extra_user_price));
@@ -138,8 +124,7 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
   const isVol = kind === "addon_volume";
   const isUsers = kind === "addon_users";
   const isAddon = isVol || isUsers;
-  const isPayg = kind === "payg";
-  const buyExtraAllowed = !isAddon && !isPayg;
+  const buyExtraAllowed = !isAddon;
   const extraOn = buyExtraAllowed && allowExtra;
 
   const submit = () => {
@@ -154,12 +139,11 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
     };
     let fields: Record<string, string | boolean | string[]>;
     if (isAddon) {
-      fields = { ...base, plan_kind: kind, billing_mode: "fixed", addon_gb: addonGb, addon_users: addonUsers };
+      fields = { ...base, plan_kind: kind, addon_gb: addonGb, addon_users: addonUsers };
     } else {
       fields = {
         ...base,
         plan_kind: system ? "current_capacity" : "subscription",
-        billing_mode: isPayg ? "payg" : "fixed",
         duration_days: duration,
         renew_price: renewPrice,
         renew_pricing_mode: extraOn ? "from_capacity" : renewMode,
@@ -173,17 +157,6 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
         ...(system
           ? {}
           : {
-              price_per_gb: isPayg ? pricePerGb : "0",
-              ...(isPayg
-                ? {
-                    payg_fields_shown: true,
-                    payg_basis: paygBasis,
-                    payg_charge_upfront: paygUpfront,
-                    payg_user_price: paygUserPrice,
-                    payg_user_price_per_30d: paygPer30,
-                    payg_unlimited_price: paygUnlimited,
-                  }
-                : {}),
               included_gb: includedGb,
               included_users: includedUsers,
               create_pg_admin: createAdmin,
@@ -226,25 +199,9 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
       <FormGrid cols={3}>
         <TextInput label="نام" value={name} onChange={setName} required readOnly={system} placeholder={placeholder} />
         <MoneyInput label={priceLabel} value={price} onChange={setPrice} help={priceHint} />
-        {isPayg && !system ? <MoneyInput label="نرخ هر گیگ (تومان)" value={pricePerGb} onChange={setPricePerGb} help="فقط برای PAYG — هر پلن می‌تواند نرخ جدا داشته باشد" /> : null}
         <TextInput label="ترتیب" type="number" value={sort} onChange={setSort} />
       </FormGrid>
       <TextAreaInput label="توضیح" value={description} onChange={setDescription} />
-      {isPayg && !system ? (
-        <FormSection title="هزینهٔ PAYG" description="مبنای محاسبه و قیمت کاربر — هر فیلد فقط برای مبنایی که آن را حساب می‌کند نمایش داده می‌شود">
-          <SelectInput label="مبنای هزینه" value={paygBasis} onChange={setPaygBasis} options={PAYG_BASES} help="حجم: نرخ هر گیگ · کاربر: قیمت هر کاربر · هر دو: جمع آن دو" />
-          {paygBasis !== "user" ? (
-            <SwitchInput label="کسر هزینهٔ حجم هنگام ساخت کاربر" help="روشن: حجمی که روی کاربر زده می‌شود همان لحظه از کیف پول نماینده کم می‌شود · خاموش: بر اساس مصرف" checked={paygUpfront} onChange={setPaygUpfront} />
-          ) : null}
-          {paygBasis !== "traffic" ? (
-            <SwitchInput label="قیمت کاربر به ازای هر ۳۰ روز" help="روشن: کاربر ۹۰ روزه سه برابر · خاموش: یک قیمت برای هر کاربر" checked={paygPer30} onChange={setPaygPer30} />
-          ) : null}
-          <FormGrid>
-            {paygBasis !== "traffic" ? <MoneyInput label="قیمت هر کاربر (تومان)" value={paygUserPrice} onChange={setPaygUserPrice} /> : null}
-            <MoneyInput label="قیمت کاربر نامحدود (تومان)" value={paygUnlimited} onChange={setPaygUnlimited} placeholder="ممنوع" help="خالی بماند تا ساخت کاربر نامحدود ممنوع باشد" />
-          </FormGrid>
-        </FormSection>
-      ) : null}
 
       {isAddon ? (
         <FormGrid>
@@ -290,16 +247,14 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
               help="اگر خرید حجم/کاربر اضافه روشن باشد، همیشه بر اساس ظرفیت محاسبه می‌شود."
             />
           </FormGrid>
-          {isPayg ? null : (
-            <div className="flex flex-col gap-3">
-              <SwitchInput label="انتقال زمان باقی‌مانده در تمدید" help="روشن: مدت جدید از تاریخ انقضای فعلی اضافه می‌شود. خاموش: دوره از همین الان شروع می‌شود." checked={carryPeriod} onChange={setCarryPeriod} />
-              <SwitchInput label="حفظ حجم و کاربر اضافه در تمدید" help="روشن: ظرفیت اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود." checked={keepExtras} onChange={setKeepExtras} />
-            </div>
-          )}
+          <div className="flex flex-col gap-3">
+            <SwitchInput label="انتقال زمان باقی‌مانده در تمدید" help="روشن: مدت جدید از تاریخ انقضای فعلی اضافه می‌شود. خاموش: دوره از همین الان شروع می‌شود." checked={carryPeriod} onChange={setCarryPeriod} />
+            <SwitchInput label="حفظ حجم و کاربر اضافه در تمدید" help="روشن: ظرفیت اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود." checked={keepExtras} onChange={setKeepExtras} />
+          </div>
           {system ? null : (
             <CheckGroup
               label="گروه‌های پاسارگارد (الزامی)"
-              help="حداقل یک گروه باید انتخاب شود — برای ثابت و PAYG."
+              help="حداقل یک گروه باید انتخاب شود."
               options={asOptions(groups)}
               selected={selectedGroups}
               onChange={setSelectedGroups}
@@ -316,7 +271,7 @@ export function ResellerPlanForm({ mode, groups, pgRoles, featurePerms, limits, 
             {buyExtraAllowed ? (
               <SwitchInput
                 label="امکان خرید حجم و کاربر اضافه"
-                help="فقط اشتراک ثابت — بسته‌های همین پلن در ربات و «اشتراک من» دیده می‌شوند؛ برای PAYG لازم نیست"
+                help="بسته‌های همین پلن در ربات و «اشتراک من» دیده می‌شوند"
                 checked={allowExtra}
                 onChange={(on) => {
                   setAllowExtra(on);

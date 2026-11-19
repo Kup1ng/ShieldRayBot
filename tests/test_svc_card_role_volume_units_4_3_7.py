@@ -40,27 +40,10 @@ class ResellerModalLayoutTests(unittest.TestCase):
         )
         role_i = src.find("تغییر نقش کاربر")
         edit_i = src.find('action="/resellers/{{ user.id }}/edit"')
-        payg_i = src.find("مدیریت PAYG")
         self.assertGreater(role_i, 0)
         self.assertGreater(edit_i, role_i)
         self.assertIn('class="select-block"', src)
         self.assertIn("user-edit-inline-row", src)
-        # PAYG status lives in section head, not loose inline margins before save
-        self.assertIn("آخرین مصرف صورتحساب‌شده", src)
-        self.assertNotIn("watermark", src.lower().split("آخرین مصرف")[0][-200:])
-        head = src.split("مدیریت PAYG")[1].split("موجودی کیف پول")[0]
-        self.assertIn("وضعیت:", head)
-        self.assertNotIn('style="margin-top:', head)
-        if payg_i > 0:
-            self.assertGreater(payg_i, edit_i)
-
-    def test_payg_rate_uses_gig(self):
-        src = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/ گیگ", src)
-        self.assertNotIn("/ GB", src)
-        self.assertIn("payg-meta", src)
 
 
 def _python_string_literals(src: str) -> list[str]:

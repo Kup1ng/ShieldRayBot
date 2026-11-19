@@ -30,7 +30,7 @@ class InboxTitleTests(unittest.TestCase):
     def test_the_inbox_title_has_no_caption_under_it(self):
         ctx = {
             "staff": OWNER, "update": None, "ticket_alert": None, "action_center": {}, "shop_maintenance": False,
-            "capacity_warn": False, "payg_risk": {}, "inbox_count": 0, "inbox_has": False,
+            "capacity_warn": False, "inbox_count": 0, "inbox_has": False,
         }
         html = app_module.render(_request("/inbox"), "inbox.html", ctx).body.decode("utf-8")
         self.assertIn("<h1>مرکز اقدام</h1>", html)

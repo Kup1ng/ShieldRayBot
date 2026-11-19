@@ -21,7 +21,7 @@
   {%- endif %}
 {% endcall %}
 
-{{ finance_tabs(finance_tab, can_orders=can_orders, can_payments=can_payments, cancel_alert=cancel_alert, staff=staff) }}
+{{ finance_tabs(finance_tab, can_orders=can_orders, can_payments=can_payments, cancel_alert=cancel_alert) }}
 
 {% if finance_tab == 'reports' and (can_orders or can_payments) %}
 {% include "_finance_reports.html" %}

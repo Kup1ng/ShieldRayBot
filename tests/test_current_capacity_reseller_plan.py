@@ -77,7 +77,6 @@ class EnsureCurrentCapacityPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(plan.create_pg_admin)
         self.assertEqual(plan.included_gb, 0)
         self.assertEqual(plan.included_users, 0)
-        self.assertEqual(plan.billing_mode, "fixed")
 
     async def test_ensure_heals_existing_row(self):
         from app.services.resellers import (
@@ -94,7 +93,6 @@ class EnsureCurrentCapacityPlanTests(unittest.IsolatedAsyncioTestCase):
             create_pg_admin=True,
             included_gb=50,
             included_users=10,
-            billing_mode="payg",
         )
 
         class _Result:
@@ -116,7 +114,6 @@ class EnsureCurrentCapacityPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(plan.create_pg_admin)
         self.assertEqual(plan.included_gb, 0)
         self.assertEqual(plan.included_users, 0)
-        self.assertEqual(plan.billing_mode, "fixed")
         self.assertEqual(plan.name, CURRENT_CAPACITY_PLAN_NAME)
         session.add.assert_not_called()
 
@@ -139,7 +136,6 @@ class StartOrRefreshCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
         plan = SimpleNamespace(
             id=7,
             plan_kind="current_capacity",
-            billing_mode="fixed",
             duration_days=30,
             included_gb=0,
             included_users=0,
@@ -210,7 +206,6 @@ class RenewCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
         plan = SimpleNamespace(
             id=7,
             plan_kind="current_capacity",
-            billing_mode="fixed",
             duration_days=30,
             included_gb=0,
             included_users=0,
@@ -277,7 +272,6 @@ class ProvisionRejectsCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
         plan = SimpleNamespace(
             id=1,
             plan_kind="current_capacity",
-            billing_mode="fixed",
             web_permissions=None,
             bot_permissions=None,
             pg_role_id=None,

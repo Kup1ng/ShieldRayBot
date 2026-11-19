@@ -216,12 +216,11 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual({tile["state"] for tile in body["tiles"]}, {"neutral"})
         self.assertNotIn("boom", response.text)
 
-    async def test_shop_widgets_hide_owner_only_parts_and_keep_the_payg_wallet(self) -> None:
+    async def test_shop_widgets_hide_owner_only_parts(self) -> None:
         self.staff = shop(SHOP_A, ["dashboard", "payments"])
         context = {
             "staff": self.staff, "trend": None, "pg_limits": None, "bot_setup_needed": True,
             "bot": {"ok": False, "error": "توکن تنظیم نشده", "username": None, "name": None},
-            "billing_card": {"balance": 800, "balance_fa": "800", "mode": "payg", "suspended": True},
             "pg_health": {"unchecked": True, "ok": None, "error": None, "version": None},
             "periods": {}, "action_center": {"entries": [], "has_items": False}, "dashboard_degraded": False,
             "pg_link_health": {"circuit": {"paused": True}},
@@ -233,7 +232,7 @@ class HomeWidgetsTests(ApiHarness):
         self.assertIsNone(body["link_health"])
         self.assertIsNone(body["account"])
         self.assertIsNone(body["update"])
-        self.assertEqual(body["billing"], {"balance": 800, "suspended": True})
+        self.assertNotIn("billing", body)
         self.assertEqual(body["tiles"][0]["state"], "err")
         self.assertEqual(body["tiles"][0]["detail"], "توکن تنظیم نشده")
         self.assertEqual(body["tiles"][1]["state"], "neutral")
@@ -347,7 +346,6 @@ class InboxEndpointTests(ApiHarness):
             "inbox_has": True, "inbox_hidden_by_dismiss": 2, "update": {"update_available": True, "version": "1.0", "remote_version": "1.1", "url": PANEL_SECRET},
             "ticket_alert": {"title": "<b>t</b>", "detail": "d", "href": "/tickets", "ticket_id": 7},
             "shop_maintenance": True, "capacity_warn": False,
-            "payg_risk": {"suspended": [{"label": "A", "balance": -5, "user_id": 3}], "low": [], "threshold": 100, "review": 3},
             "action_center": {"has_items": False, "entries": []}, "staff": {"password": "x"},
         }
         with patch("app.services.panel_inbox.build_inbox_context", AsyncMock(return_value=context)):
@@ -358,8 +356,7 @@ class InboxEndpointTests(ApiHarness):
         self.assertEqual(body["update"], {"version": "1.0", "remote_version": "1.1"})
         self.assertEqual(body["ticket_alert"]["entity_id"], "7")
         self.assertEqual(body["ticket_alert"]["title"], "<b>t</b>")
-        self.assertEqual(body["payg"]["suspended"], [{"label": "A", "balance": -5}])
-        self.assertEqual(body["payg"]["review"], 3)
+        self.assertNotIn("payg", body)
         self.assertTrue(body["shop_maintenance"])
         self.assertFalse(body["capacity_warn"])
 
@@ -431,8 +428,7 @@ class PayloadTests(unittest.TestCase):
     def test_empty_inbox_context_is_safe(self) -> None:
         body = inbox_payload({})
         self.assertFalse(body["has_items"])
-        self.assertEqual(body["payg"]["suspended"], [])
-        self.assertEqual(body["payg"]["review"], 0)
+        self.assertEqual(body["action_center"]["entries"], [])
 
 
 if __name__ == "__main__":

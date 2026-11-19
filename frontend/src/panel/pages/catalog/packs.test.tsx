@@ -26,11 +26,10 @@ const USER_CONFIG: UserPackConfig = { max_per_kind: 20, batch: { max_rows: 3, ma
 
 type ResellerPlan = ResellerPlanEdit["plan"];
 const RESELLER_PLAN: ResellerPlan = {
-  id: 9, name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription", billing_mode: "fixed", price_per_gb: 0, sort_order: 0,
+  id: 9, name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription", sort_order: 0,
   category_id: null, duration_days: 30, included_gb: 10, included_users: 5, addon_gb: 0, addon_users: 0, renew_price: 0, renew_pricing_mode: "from_capacity",
   allow_buy_extra: true, extra_gb_price: 1000, extra_user_price: 5000, create_pg_admin: true, share_pg_panel_url: false, pg_role_id: 4, pg_group_ids: ["2"],
   button_style: "inherit", is_active: true, is_system: false, carry_remaining_period: false, keep_extras_on_renew: true, allow_pg_panel_access: false,
-  payg_basis: "traffic", payg_charge_upfront: false, payg_user_price: 0, payg_user_price_per_30d: false, payg_unlimited_price: null,
 };
 
 function renderReseller(plan: Partial<ResellerPlan> | null, props: Partial<React.ComponentProps<typeof ResellerPlanForm>> = {}) {
@@ -140,10 +139,7 @@ describe("reseller extra packs", () => {
     expect(fields).not.toHaveProperty("extra_user_style");
   });
 
-  it("never offers stairs on a PAYG plan or an add-on pack", async () => {
-    renderReseller({ billing_mode: "payg", price_per_gb: 700, allow_buy_extra: false });
-    expect(screen.queryByRole("switch", { name: /امکان خرید/ })).toBeNull();
-    cleanup();
+  it("never offers stairs on an add-on pack", async () => {
     renderReseller(null, { initialKind: "addon_volume", packs: undefined });
     expect(screen.queryByRole("tab", { name: /حجم/ })).toBeNull();
   });
@@ -162,55 +158,13 @@ describe("reseller extra packs", () => {
   });
 });
 
-describe("reseller PAYG pricing and renewal switches", () => {
-  it("posts the PAYG fields the handler reads when the plan is PAYG", async () => {
+describe("reseller renewal switches", () => {
+  it("sends no billing-mode or per-use pricing fields for a package", async () => {
     const user = userEvent.setup();
-    renderReseller(null, { initialKind: "payg", packs: undefined });
-    await user.type(screen.getByRole("textbox", { name: /^نام/ }), "پی‌اج");
-    await user.type(screen.getByRole("textbox", { name: /^نرخ هر گیگ/ }), "700");
-    await user.click(screen.getByRole("button", { name: "ذخیره پلن" }));
-    const { path, fields } = await posted();
-    expect(path).toBe("/resellers/plans");
-    expect(fields).toMatchObject({
-      billing_mode: "payg",
-      price_per_gb: "700",
-      payg_fields_shown: true,
-      payg_basis: "traffic",
-      payg_charge_upfront: true,
-      payg_user_price: "0",
-      payg_user_price_per_30d: false,
-      payg_unlimited_price: "",
-    });
-  });
-
-  it("shows each PAYG field only for the basis that prices it, and keeps what was typed", async () => {
-    const user = userEvent.setup();
-    renderReseller({
-      billing_mode: "payg", price_per_gb: 700, allow_buy_extra: false, payg_basis: "user_traffic", payg_charge_upfront: true,
-      payg_user_price: 1500, payg_user_price_per_30d: true, payg_unlimited_price: 9000,
-    });
-    expect(screen.getByRole("textbox", { name: /^قیمت هر کاربر/ })).toBeTruthy();
-    expect(screen.getByRole("switch", { name: /هر ۳۰ روز/ })).toBeTruthy();
-    expect(screen.getByRole("switch", { name: /کسر هزینهٔ حجم/ })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { path, fields } = await posted();
-    expect(path).toBe("/resellers/plans/9/edit");
-    expect(fields).toMatchObject({
-      payg_fields_shown: true, payg_basis: "user_traffic", payg_charge_upfront: true, payg_user_price: "1500", payg_user_price_per_30d: true, payg_unlimited_price: "9000",
-    });
-    // A PAYG package has no fixed-renewal switches on screen.
-    expect(screen.queryByRole("switch", { name: /انتقال زمان باقی‌مانده/ })).toBeNull();
-  });
-
-  it("hides the per-user price for a volume-only basis and sends no PAYG fields for a fixed plan", async () => {
-    const user = userEvent.setup();
-    renderReseller({ billing_mode: "payg", price_per_gb: 700, allow_buy_extra: false, payg_basis: "traffic" });
-    expect(screen.queryByRole("textbox", { name: /^قیمت هر کاربر/ })).toBeNull();
-    cleanup();
     renderReseller({});
     await user.click(screen.getByRole("button", { name: "ذخیره" }));
     const { fields } = await posted();
-    expect(Object.keys(fields).filter((k) => k.startsWith("payg_"))).toEqual([]);
+    expect(Object.keys(fields).filter((k) => k.startsWith("payg_") || k === "billing_mode" || k === "price_per_gb")).toEqual([]);
   });
 
   it("posts the renewal and panel-access switches an edit changed", async () => {

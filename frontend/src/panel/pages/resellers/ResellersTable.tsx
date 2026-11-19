@@ -5,7 +5,7 @@ import { Checkbox, Chip, Table, type Selection } from "@heroui/react";
 import { fa } from "../../core/format";
 import { Ltr, RowMenu, StatusChip, type MenuAction } from "../../ui/Data";
 import { UserNameLink } from "../../ui/UserNameLink";
-import { roleLabel, SETUP_LABELS, STATUS_LABELS, isPayg } from "./labels";
+import { roleLabel, SETUP_LABELS, STATUS_LABELS } from "./labels";
 import { RiskTagChip } from "../users/RiskTagChip";
 import type { ResellerRow } from "./types";
 import { CheckboxMark } from "@/components/ui/Glyphs";
@@ -90,7 +90,6 @@ export function ResellersTable({
             <Table.Column isRowHeader>کاربر</Table.Column>
             <Table.Column className="hidden md:table-cell">تلگرام</Table.Column>
             <Table.Column className="hidden md:table-cell">نقش</Table.Column>
-            <Table.Column>نوع پلن</Table.Column>
             <Table.Column>وضعیت</Table.Column>
             <Table.Column>کاربران</Table.Column>
             <Table.Column>حجم</Table.Column>
@@ -122,9 +121,6 @@ export function ResellersTable({
                     <Chip size="sm" variant="soft" color={row.role === "admin" ? "accent" : row.role === "reseller" ? "success" : "default"}>
                       <Chip.Label>{roleLabel(row.role)}</Chip.Label>
                     </Chip>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <StatusChip color={isPayg(row.billing_mode) ? "accent" : "default"}>{isPayg(row.billing_mode) ? "PAYG" : "ثابت"}</StatusChip>
                   </Table.Cell>
                   <Table.Cell>
                     <StatusChip color={status.color}>{status.label}</StatusChip>

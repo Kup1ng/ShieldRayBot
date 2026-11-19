@@ -26,11 +26,9 @@ from app.db.models import (
     OrgPrincipal,
     PgAdminSubscription,
     ResellerApplication,
-    ResellerBillingTransaction,
     ResellerPlan,
     ResellerProfile,
     UserService,
-    WalletTransaction,
 )
 from app.services.org_principals import attach_org_principal_fields, create_principal, ensure_owner_principal
 from app.services.platform_identity import is_explicit_owner_staff
@@ -145,18 +143,18 @@ class PanelResellersApiCase(unittest.IsolatedAsyncioTestCase):
             BotUser(id=4, telegram_id=404, referral_code="s4", role="reseller", full_name="Shop B owner", username="shopb"),
             BotUser(id=5, telegram_id=505, referral_code="s5", role="user", full_name="Applicant", username="applicant"),
             ResellerPlan(id=1, name="Fixed pack", price=100_000, included_users=10, included_gb=100, duration_days=30,
-                         plan_kind="subscription", billing_mode="fixed", is_active=True, sort_order=1,
+                         plan_kind="subscription", is_active=True, sort_order=1,
                          allow_buy_extra=True, extra_gb_price=1000, extra_user_price=5000),
-            ResellerPlan(id=2, name="Pay as you go", price=0, plan_kind="subscription", billing_mode="payg",
-                         price_per_gb=900, is_active=True, sort_order=2),
+            ResellerPlan(id=2, name="Other role pack", price=0, plan_kind="subscription", pg_role_id=7,
+                         is_active=True, sort_order=2),
         ])
         await session.flush()
         session.add_all([
             ResellerProfile(id=1, user_id=3, pg_admin_username="shop_a_admin", plan_id=1, web_permissions=PERMS,
                             bot_permissions=PERMS, is_active=True, web_username="shop_a_web", bot_username="shop_a_bot",
-                            bot_admin_ids="111,222", billing_mode="fixed", **SECRETS),
+                            bot_admin_ids="111,222", **SECRETS),
             ResellerProfile(id=2, user_id=4, pg_admin_username="shop_b_admin", plan_id=2, web_permissions=PERMS,
-                            bot_permissions=PERMS, is_active=True, billing_mode="payg", payg_wallet_linked=True),
+                            bot_permissions=PERMS, is_active=True),
             ResellerApplication(id=1, user_id=5, plan_id=1, status="awaiting_approval"),
             ResellerApplication(id=2, user_id=5, plan_id=1, status="pending_payment"),
             ResellerApplication(id=3, user_id=5, plan_id=1, status="approved"),
@@ -171,9 +169,6 @@ class PanelResellersApiCase(unittest.IsolatedAsyncioTestCase):
                                            pg_password_enc=encrypt_secret("L1PASSWORD-b1"))
         await create_principal(session, parent_id=int(self.l1_a.id), depth=2, pg_username="child_a", reseller_profile_id=1)
         await create_principal(session, parent_id=int(self.l1_b.id), depth=2, pg_username="child_b", reseller_profile_id=2)
-        session.add(ResellerBillingTransaction(reseller_user_id=4, kind="topup", amount=50_000, balance_after=50_000,
-                                               idempotency_key="k1", note="first"))
-        session.add(WalletTransaction(user_id=4, amount=50_000, balance_after=50_000, reason="manual", reseller_id=None))
         await session.commit()
 
     async def get_json(self, url: str, status: int = 200) -> dict[str, Any]:
@@ -250,7 +245,7 @@ class ResellerListTests(PanelResellersApiCase):
                 user = BotUser(id=100 + offset, telegram_id=9000 + offset, referral_code=f"x{offset}", role="reseller")
                 session.add(user)
                 await session.flush()
-                session.add(ResellerProfile(user_id=user.id, is_active=True, payg_wallet_linked=True))
+                session.add(ResellerProfile(user_id=user.id, is_active=True))
             await session.commit()
         first = await self.get_json("/api/panel/resellers")
         self.assertEqual(len(first["rows"]), 50)
@@ -267,23 +262,13 @@ class ResellerListTests(PanelResellersApiCase):
         self.assertEqual(len(body["rows"]), 2)
         self.assertEqual(body["rows"][0]["usage"]["users_text"], "—")
 
-    async def test_a_payg_shop_is_linked_to_its_wallet_on_first_sight(self) -> None:
-        async with self.Session() as session:
-            profile = await session.get(ResellerProfile, 2)
-            profile.payg_wallet_linked = False
-            await session.commit()
-        await self.get_json("/api/panel/resellers")
-        async with self.Session() as session:
-            self.assertTrue((await session.get(ResellerProfile, 2)).payg_wallet_linked)
-
-
 class CreateOptionsTests(PanelResellersApiCase):
     async def test_the_owner_gets_roles_packages_and_switches(self) -> None:
         body = await self.get_json("/api/panel/resellers/create-options")
         self.assertEqual(body["mode"], "owner")
         self.assertEqual([role["id"] for role in body["roles"]], [10, 1])
         self.assertEqual([plan["id"] for plan in body["plans"]], [1, 2])
-        self.assertEqual(body["plans"][1]["price_per_gb"], 900)
+        self.assertEqual(body["plans"][1], {"id": 2, "name": "Other role pack"})
         self.assertIn("orders", [perm["key"] for perm in body["feature_perms"]])
         self.assert_no_secrets(body)
 
@@ -332,21 +317,13 @@ class ResellerEditTests(PanelResellersApiCase):
         self.assertEqual(body["profile"]["bot_admin_ids"], "111,222")
         self.assertTrue(body["pg_api_key_stored"])
         self.assertTrue({"orders", "payments"} <= set(body["selected_perms"]))
-        self.assertFalse(body["is_payg"])
-        self.assertIsNone(body["payg"])
+        self.assertFalse({"is_payg", "payg", "credit"} & set(body))
+        self.assertFalse({"billing_mode", "billing_suspended", "watermark_text"} & set(body["profile"]))
         self.assertEqual(len(body["topup_nonce"]), 16)
         self.assertEqual(body["pg_subscription"]["total_gb_text"], "100 گیگ")
         self.assertTrue(body["pg_subscription"]["expires_at"])
         self.assert_no_secrets(body)
         self.assertNotIn("password", json.dumps(body).lower().replace("pg_password", ""))
-
-    async def test_a_payg_shop_shows_its_wallet_and_ledgers(self) -> None:
-        body = await self.get_json("/api/panel/resellers/4/edit")
-        self.assertTrue(body["is_payg"])
-        self.assertEqual(body["payg"]["rate_per_gb"] >= 0, True)
-        self.assertEqual(body["payg"]["billing_txs"][0]["amount"], 50_000)
-        self.assertEqual(body["payg"]["billing_txs"][0]["label"], "topup")
-        self.assertEqual(body["payg"]["wallet_txs"][0]["label"], "manual")
 
     async def test_limits_and_capacity_come_from_the_panel_overview_when_it_is_ready(self) -> None:
         self.overview.return_value = {
@@ -399,15 +376,9 @@ class MySubscriptionTests(PanelResellersApiCase):
         self.assertEqual(body["overview"]["choices"][0]["price"], 100_000)
         self.assertEqual(body["extras"]["gb_price"], 1000)
         self.assertEqual(body["extras"]["gb_options"], [1, 5, 10, 50])
-        payg = next(choice for choice in body["overview"]["choices"] if choice["plan_id"] == 2)
-        self.assertTrue(payg["blocked"], "a package the owner cannot switch to is listed with the reason")
+        other_role = next(choice for choice in body["overview"]["choices"] if choice["plan_id"] == 2)
+        self.assertTrue(other_role["blocked"], "a package the owner cannot switch to is listed with the reason")
         self.assert_no_secrets(body)
-
-    async def test_a_payg_shop_is_told_there_is_nothing_to_renew(self) -> None:
-        self.staff = shop_staff(4)
-        body = await self.get_json("/api/panel/my-subscription")
-        self.assertIsNone(body["overview"])
-        self.assertIn("PAYG", body["unavailable"])
 
     async def test_only_the_shop_owner_reaches_it(self) -> None:
         for staff in (owner_staff(self.owner), l1_staff(self.l1_a), {"role": "reseller"}, {"role": "principal", "bot_user_id": 3}):

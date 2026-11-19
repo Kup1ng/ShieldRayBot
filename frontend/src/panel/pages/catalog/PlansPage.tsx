@@ -19,7 +19,7 @@ import { ResellerPlansSection } from "./ResellerPlansSection";
 import type { PlansOverview } from "./types";
 import { UserPlansSection, type SpecialKind } from "./UserPlansSection";
 
-const RESELLER_HASHES: Record<string, string> = { "#reseller-plans": "fixed", "#reseller-plans-fixed": "fixed", "#reseller-plans-payg": "payg", "#reseller-plans-addons": "addon_volume" };
+const RESELLER_HASHES: Record<string, string> = { "#reseller-plans": "fixed", "#reseller-plans-fixed": "fixed", "#reseller-plans-addons": "addon_volume" };
 
 type Tab = "users" | "resellers";
 

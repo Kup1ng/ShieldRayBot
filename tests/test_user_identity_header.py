@@ -30,13 +30,12 @@ def render_user_edit(user: SimpleNamespace) -> str:
 
 def render_reseller_edit(user: SimpleNamespace) -> str:
     profile = SimpleNamespace(
-        id=1, user_id=user.id, wallet_balance=0, max_users=10, max_traffic_gb=100, billing_suspended=False,
-        billing_suspended_at=None, billing_watermark_bytes=0, is_active=True, pg_admin_username="shop",
-        billing_mode="fixed",
+        id=1, user_id=user.id, wallet_balance=0, max_users=10, max_traffic_gb=100, is_active=True,
+        pg_admin_username="shop",
     )
     return render(
-        "_reseller_edit_body.html", user=user, profile=profile, is_payg=False, topup_nonce="n" * 16,
-        wallet_balance=0, billing_rate=1500, min_unsuspend=40_000, staff={"role": "admin"}, pg_limits=None,
+        "_reseller_edit_body.html", user=user, profile=profile, topup_nonce="n" * 16,
+        wallet_balance=0, staff={"role": "admin"}, pg_limits=None,
     )
 
 

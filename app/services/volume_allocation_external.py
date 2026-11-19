@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import ResellerProfile, UserService
 from app.py_compat import timeout as asyncio_timeout
-from app.services.billing import BILLING_MODE_PAYG
 from app.services.db_safe import rollback_quiet
 from app.services.list_query import extract_list_total
 from app.services.pasarguard import get_pg_for_reseller
@@ -167,7 +166,6 @@ async def due_shop_ids(session: AsyncSession, *, period_minutes: int, limit: int
         .where(
             ResellerProfile.is_active.is_(True),
             ResellerProfile.allow_volume_oversell.is_(False),
-            func.lower(ResellerProfile.billing_mode) != BILLING_MODE_PAYG,
             ResellerProfile.pg_admin_username.is_not(None),
             or_(synced.is_(None), synced <= cutoff),
         )

@@ -15,7 +15,7 @@ import { AutomationTab } from "./AutomationTab";
 import { CancellationsTab } from "./CancellationsTab";
 import { DeliveryTab } from "./DeliveryTab";
 import { ReceiptDialog } from "./Dialogs";
-import { FinanceTabStrip, PAYG_TAB, tabHref, stripTabs, type StripTab } from "./FinanceTabStrip";
+import { FinanceTabStrip } from "./FinanceTabStrip";
 import { OrdersTab } from "./OrdersTab";
 import { PaymentsTab } from "./PaymentsTab";
 import { ReportsTab } from "./ReportsTab";
@@ -23,7 +23,7 @@ import { pickTab } from "./pickTab";
 import { SettingsDialog } from "./SettingsDialog";
 import type { FinanceOverview, FinanceTab } from "./types";
 
-const SETTINGS_TABS = new Set(["payment", "billing", "cleanup", "purge"]);
+const SETTINGS_TABS = new Set(["payment", "cleanup", "purge"]);
 // Query keys that belong to one tab; they are dropped when the tab changes.
 const TAB_KEYS = ["q", "page", "before", "after", "period"] as const;
 // Messages the server's redirects leave in the address; shown once as a toast, then removed.
@@ -55,8 +55,6 @@ function Content({ overview }: { overview: FinanceOverview }) {
   useAddressFlash(true);
 
   const goTab = (next: FinanceTab) => query.set({ tab: next, ...Object.fromEntries(TAB_KEYS.map((key) => [key, null])) });
-  // The PAYG report is a page of its own, so its tab navigates instead of switching content.
-  const selectTab = (next: StripTab) => (next === PAYG_TAB ? window.location.assign(tabHref(next)) : goTab(next));
 
   return (
     <>
@@ -74,7 +72,7 @@ function Content({ overview }: { overview: FinanceOverview }) {
           ) : null
         }
       />
-      <FinanceTabStrip tabs={stripTabs(overview)} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={selectTab} />
+      <FinanceTabStrip tabs={overview.tabs} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={goTab} />
       {tab === "reports" ? <ReportsTab goTab={goTab} /> : null}
       {tab === "orders" ? <OrdersTab onReceipt={setReceiptId} /> : null}
       {tab === "payments" ? <PaymentsTab onReceipt={setReceiptId} /> : null}

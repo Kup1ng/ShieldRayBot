@@ -81,7 +81,7 @@ async def allocation_view_for_shop(
     snap = await build_allocation_snapshot(session, int(shop_id))
     if snap is None:
         return {}
-    gated = not snap.is_payg and not snap.allow_oversell and snap.ceiling_bytes is not None
+    gated = not snap.allow_oversell and snap.ceiling_bytes is not None
     period = await get_external_sync_minutes(session)
     ceiling_text = (
         format_bytes(snap.ceiling_bytes) if snap.ceiling_bytes is not None else "نامشخص"
@@ -94,7 +94,6 @@ async def allocation_view_for_shop(
         "alloc_unlimited": snap.unlimited_services,
         "alloc_is_oversold": snap.is_oversold,
         "alloc_allow_oversell": snap.allow_oversell,
-        "alloc_is_payg": snap.is_payg,
         "alloc_external_text": format_bytes(snap.external_allocated_bytes),
         "alloc_external_stale": gated and external_sync_is_stale(snap.external_synced_at, period_minutes=period),
         "alloc_children_text": format_bytes(await sum_child_ceiling_bytes(session, int(shop_id))),
