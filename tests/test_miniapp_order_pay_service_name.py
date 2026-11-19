@@ -45,9 +45,15 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
         [order] = await self.rows(Order)
         self.assertEqual(order.requested_username, "first_name")
 
-    async def test_a_name_is_ignored_where_the_shop_does_not_require_one(self) -> None:
+    async def test_a_buyer_may_name_the_service_where_the_shop_does_not_require_one(self) -> None:
         await self.require_name(False)
-        self.assertEqual((await self.pay(service_name="ignored")).status_code, 200)
+        self.assertEqual((await self.pay(service_name="own_name")).status_code, 200)
+        [order] = await self.rows(Order)
+        self.assertEqual(order.requested_username, "own_name")
+
+    async def test_without_a_name_the_order_keeps_the_shop_pattern_where_none_is_required(self) -> None:
+        await self.require_name(False)
+        self.assertEqual((await self.pay()).status_code, 200)
         [order] = await self.rows(Order)
         self.assertIsNone(order.requested_username)
 

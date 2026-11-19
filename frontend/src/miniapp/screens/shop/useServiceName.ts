@@ -6,8 +6,9 @@ import type { CustomerSummary } from "../../types";
 import { cleanServiceName, serviceNameProblem } from "./serviceName";
 
 /**
- * The required service name of a purchase: what the customer typed, whether the field may still
- * change, and the value to send. `check()` is called when the customer tries to pay.
+ * The service name of a purchase: what the customer typed, whether the field may still change, and
+ * the value to send. Every buyer may name the service; where the shop requires a name it cannot be
+ * left blank. `check()` is called when the customer tries to pay.
  */
 export function useServiceName(options: CustomerSummary["checkout"], notify: (text: string, tone: "err") => void) {
   const required = Boolean(options?.service_name_required);
@@ -18,7 +19,7 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
 
   /** True when the name may be sent; otherwise says why not and returns false. */
   const check = (): boolean => {
-    if (!required) return true;
+    if (!required && !value.trim()) return true;
     const problem = serviceNameProblem(value);
     if (!problem) return true;
     setTried(true);
@@ -35,8 +36,8 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
     pin: () => setPinned(true),
     unpin: () => setPinned(false),
     check,
-    /** The body field(s) to add to a purchase request: only where the shop requires a name. */
-    field: (): { service_name?: string } => (required ? { service_name: cleanServiceName(value) } : {}),
+    /** The body field to add to a purchase request: the typed name, or nothing for the shop's own pattern. */
+    field: (): { service_name?: string } => (required || value.trim() ? { service_name: cleanServiceName(value) } : {}),
     /** A purchase finished: the next one starts with an empty field. */
     clear: () => {
       setValue("");

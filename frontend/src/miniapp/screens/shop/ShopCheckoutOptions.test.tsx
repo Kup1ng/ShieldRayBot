@@ -57,16 +57,37 @@ const nameInput = () => screen.getByRole("textbox", { name: /نام سرویس/ 
 const buys = (api: ReturnType<typeof fakeApi>) => api.callsTo("POST", "/api/mini/buy");
 
 describe("the checkout of a shop that has no extras", () => {
-  it("shows no name field and no free button, and sends no name", async () => {
+  it("offers an optional name field and no free button; a blank name sends no name", async () => {
     const user = userEvent.setup();
     stubBrowserConfirm(true);
     const api = shop(withCheckout({}));
     await toCheckout(user);
-    expect(screen.queryByRole("textbox", { name: /نام سرویس/ })).toBeNull();
+    expect(nameInput().required).toBe(false);
     expect(screen.queryByRole("button", { name: /دریافت رایگان/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findByRole("status", { name: "پرداخت موفقیت‌آمیز" });
     expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000 });
+  });
+
+  it("sends the name the buyer chose even though the shop does not require one", async () => {
+    const user = userEvent.setup();
+    stubBrowserConfirm(true);
+    const api = shop(withCheckout({}));
+    await toCheckout(user);
+    await user.type(nameInput(), " Own_Svc ");
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByRole("status", { name: "پرداخت موفقیت‌آمیز" });
+    expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "own_svc" });
+  });
+
+  it("refuses an invalid optional name before sending anything", async () => {
+    const user = userEvent.setup();
+    const api = shop(withCheckout({}));
+    await toCheckout(user);
+    await user.type(nameInput(), "has space");
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    expect((await screen.findAllByText(/حروف انگلیسی کوچک/)).length).toBeGreaterThan(0);
+    expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 });
 
@@ -100,11 +121,11 @@ describe("the required service name", () => {
     expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "my_svc" });
   });
 
-  it("fills a valid random name on «تصادفی»", async () => {
+  it("fills a valid random name from the button inside the field", async () => {
     const user = userEvent.setup();
     shop(required());
     await toCheckout(user);
-    await user.click(screen.getByRole("button", { name: "تصادفی" }));
+    await user.click(screen.getByRole("button", { name: "نام تصادفی" }));
     expect(nameInput().value).toMatch(/^[a-z][a-z0-9]{7}$/);
   });
 

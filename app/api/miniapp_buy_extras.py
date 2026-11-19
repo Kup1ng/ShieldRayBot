@@ -1,8 +1,9 @@
-"""Mini App purchase extras: the required service name and staff free checkout.
+"""Mini App purchase extras: the service name and staff free checkout.
 
-The same rules as the bot's payment screen, through the same services: a shop with
-``custom_service_name`` (or the platform with its switch on) requires a name before
-paying, and the shop owner with ``free_checkout`` may take their own order free.
+The same rules as the bot's payment screen, through the same services: the buyer may
+name the service, a shop with ``custom_service_name`` (or the platform with its switch
+on) requires that name before paying, and the shop owner with ``free_checkout`` may take
+their own order free.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ DELIVERY_FAILED = "ساخت سرویس ناموفق بود؛ سفارش لغو �
 
 
 async def checkout_options(session: AsyncSession, user: BotUser, scope: MiniScope) -> dict[str, bool]:
-    """What the checkout card shows: a required name field, and the staff free button."""
+    """What the checkout card shows: whether the name field is required, and the staff free button."""
     return {
         "service_name_required": await name_step_enabled(session, scope.shop_id),
         # The platform Mini App has no commerce for its owner, so only a shop owner gets it.
@@ -57,15 +58,15 @@ def is_staff_free_request(body: dict) -> bool:
 async def check_buy_extras(
     session: AsyncSession, user: BotUser, scope: MiniScope, *, staff_free: bool, service_name: str | None
 ) -> None:
-    """Refuse before an order exists: a missing or invalid required name, or free checkout without the right."""
+    """Refuse before an order exists: an invalid name, a missing required one, or free checkout without the right."""
     if staff_free and not (
         scope.is_shop and await may_use_staff_free(session, user, shop_owner_id=scope.shop_id)
     ):
         raise HTTPException(403, "دریافت رایگان برای شما فعال نیست")
-    if not await name_step_enabled(session, scope.shop_id):
-        return
     if not (service_name or "").strip():
-        raise HTTPException(400, NAME_REQUIRED)
+        if await name_step_enabled(session, scope.shop_id):
+            raise HTTPException(400, NAME_REQUIRED)
+        return
     try:
         normalize_service_name(service_name)
     except ValueError as exc:

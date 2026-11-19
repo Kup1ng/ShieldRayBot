@@ -2,8 +2,9 @@
 
 When the platform grants a shop ``custom_service_name`` (or turns on
 ``custom_service_name_enabled`` for its own bot), choosing a plan leads to a
-required name step (a typed name or «🎲 اسم تصادفی») before the payment screen. The
-name is stored on the order and takes the place of the naming pattern's ``{random}``
+required name step (a typed name or «🎲 اسم تصادفی») before the payment screen. In
+the Mini App every buyer may name the service; there the name is required only where
+the step above is on. The name is stored on the order and takes the place of the naming pattern's ``{random}``
 part at delivery, so the shop's prefix and suffix stay. A name already in use gets a
 short random ending without asking the buyer, here and again at delivery if the
 panel still holds it (see ``orders.create_with_name_fallback``).
@@ -184,13 +185,17 @@ async def set_service_name(session: AsyncSession, order: Order, *, buyer_id: int
 
 
 async def name_order_at_checkout(session: AsyncSession, order: Order, *, buyer_id: int, raw: str | None) -> None:
-    """Checkout outside the bot (Mini App): store the name when this order requires one.
+    """Checkout outside the bot (Mini App): store the name the buyer chose.
 
-    Fails before payment when the name is required and missing or invalid; an order
-    that is already named, or needs no name, is left as it is.
+    Any buyer may name the service there; a blank field keeps the shop's naming
+    pattern unless the shop requires a name, which fails before payment. An invalid
+    name fails too. An order that is already named, or cannot carry a name, is left
+    as it is.
     """
-    if not await needs_service_name(session, order):
+    if not _is_nameable(order) or order.requested_username:
         return
     if not (raw or "").strip():
-        raise ValueError(NAME_REQUIRED)
+        if await offers_custom_name(session, order):
+            raise ValueError(NAME_REQUIRED)
+        return
     await set_service_name(session, order, buyer_id=buyer_id, raw=raw)

@@ -82,12 +82,26 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         self.assertEqual(await self.orders(), [])
         self.assertEqual(await self.purses(), (50_000, 7_000))
 
-    async def test_a_name_is_ignored_where_it_is_not_required(self) -> None:
+    async def test_a_buyer_may_name_the_service_where_a_name_is_not_required(self) -> None:
         await self.grant("")
         response = await self.post("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "ali"})
         self.assertEqual(response.status_code, 200, response.text)
         [order] = await self.orders()
+        self.assertEqual(order.requested_username, "ali")
+
+    async def test_a_blank_name_keeps_the_shop_pattern_where_a_name_is_not_required(self) -> None:
+        await self.grant("")
+        response = await self.post("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "  "})
+        self.assertEqual(response.status_code, 200, response.text)
+        [order] = await self.orders()
         self.assertIsNone(order.requested_username)
+
+    async def test_an_invalid_optional_name_is_refused_before_any_order_exists(self) -> None:
+        await self.grant("")
+        body = {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "has space"}
+        self.assertEqual((await self.post("/api/mini/buy", body)).status_code, 400)
+        self.assertEqual(await self.orders(), [])
+        self.assertEqual(await self.purses(), (50_000, 7_000))
 
     async def test_a_customer_cannot_take_an_order_free(self) -> None:
         await self.grant("free_checkout")
