@@ -31,8 +31,9 @@ from app.services.pg_access import (
     role_access_limits,
     role_user_actions,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
 
+# Staff role of a principal acting through the bot (level-1 / level-2 representative).
+ROLE_PRINCIPAL = "principal"
 
 # Application-local Owner-only / platform-secret surfaces (not granted by PG role names).
 LEVEL1_BLOCKED_PG_PAGES = frozenset(PG_OWNER_ONLY_FEATURES) | frozenset(
@@ -260,10 +261,6 @@ def authorize_pg_user_action(
         pg_permission_ok=pg_ok,
         local_safety_ok=True,
     )
-
-
-def staff_may_pg_page(staff: Mapping[str, Any] | None, page_key: str) -> bool:
-    return authorize_pg_page(staff, page_key).allowed
 
 
 def staff_may_pg_action(

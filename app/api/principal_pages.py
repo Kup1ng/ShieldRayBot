@@ -3,7 +3,7 @@
 GET / enable / disable use ``require_staff``; the service layer enforces
 Owner vs Level-1 vs deny. L1 create stays on the existing Owner dependency.
 L2 create wraps ``provision_level2_child`` only — no second provision path.
-Web identity wraps attach helpers only — username is the Principal's PG username.
+
 L2 Telegram bind/unbind wraps ``bind_l2_bot_telegram`` / ``unbind_l2_bot_telegram``.
 """
 
@@ -31,7 +31,6 @@ from app.services.principal_l2_lifecycle import (
     actor_is_owner,
     disable_level2_principal,
     enable_level2_principal,
-    get_level2_principal_detail,
     list_level2_principals,
     load_management_actor,
 )
@@ -39,7 +38,6 @@ from app.services.principal_lifecycle import (
     PrincipalLifecycleError,
     disable_level1_principal,
     enable_level1_principal,
-    get_level1_principal_detail,
     list_level1_principals,
     public_views_contain_secret,
 )
@@ -54,11 +52,6 @@ from app.services.principal_provisioning import (
     PrincipalProvisionError,
     owner_has_pg_admin_create_capability,
     provision_level1_principal,
-)
-from app.services.principal_web_identity import (
-    PrincipalWebIdentityError,
-    attach_level1_web_identity,
-    attach_level2_web_identity,
 )
 from app.services.bot_l2_bind import (
     L2BotBindError,
@@ -159,57 +152,6 @@ def _raise_if_l2_create_denied(exc: ChildProvisionError) -> None:
         "cannot_become_owner",
     }:
         raise HTTPException(status_code=403, detail="forbidden") from exc
-
-
-def _raise_if_web_attach_lifecycle_denied(exc: PrincipalLifecycleError) -> None:
-    if exc.code in {
-        "forbidden",
-        "unauthenticated",
-        "not_found",
-        "inactive_or_missing_principal",
-        "out_of_scope",
-        "not_owner",
-        "not_level1",
-        "not_level2",
-        "inactive_owner",
-        "cannot_manage_owner",
-        "cannot_manage_self",
-        "parent_missing",
-        "parent_disabled",
-        "invalid_id",
-        "hierarchy_invalid",
-    }:
-        raise HTTPException(status_code=403, detail="forbidden") from exc
-
-
-def _raise_if_web_attach_denied(exc: PrincipalWebIdentityError) -> None:
-    if exc.code in {
-        "forbidden",
-        "unauthenticated",
-        "principal_missing",
-        "principal_disabled",
-        "parent_disabled",
-        "parent_missing",
-        "parent_invalid",
-        "not_level1",
-        "not_level2",
-        "cannot_be_owner",
-        "depth_invalid",
-        "pg_username_missing",
-    }:
-        raise HTTPException(status_code=403, detail="forbidden") from exc
-
-
-def _can_attach_web(detail: dict | None) -> bool:
-    if not detail:
-        return False
-    depth = _detail_depth(detail)
-    return (
-        depth in (DEPTH_ONE, DEPTH_TWO)
-        and str(detail.get("web_identity_status") or "") == "none"
-        and bool(detail.get("can_manage"))
-        and str(detail.get("status") or "") == "active"
-    )
 
 
 def _can_attach_l2_telegram(detail: dict | None) -> bool:
@@ -575,101 +517,6 @@ def register_principal_pages(app, *, render, require_admin, get_db, require_staf
         return RedirectResponse(
             f"/resellers?detail={int(result.principal.id)}"
             f"&ok={_q(f'نماینده {created}')}",
-            status_code=303,
-        )
-
-    @app.post("/principals/{principal_id}/web-identity")
-    async def principal_attach_l2_web(
-        principal_id: int,
-        request: Request,
-        staff: dict = Depends(staff_dep),
-        session: AsyncSession = Depends(get_db),
-    ):
-        form = await request.form()
-        # Client username / hierarchy fields are ignored. Web login is the
-        # Principal's stored PG username after Product 2 scope checks.
-        _ = form.get("principal_id")
-        _ = form.get("parent_id")
-        _ = form.get("depth")
-        _ = form.get("org_principal_id")
-        _ = form.get("role")
-        _ = form.get("pg_username")
-        _ = form.get("pg_password")
-        _ = form.get("username")
-        _ = form.get("web_username")
-        password = str(form.get("password") or form.get("web_password") or "")
-        try:
-            target = await get_principal(session, int(principal_id))
-            if target is None:
-                raise PrincipalLifecycleError("نماینده یافت نشد", code="not_found")
-            depth = int(target.depth)
-            pg_username = (target.pg_username or "").strip()
-            if depth == DEPTH_TWO:
-                view = await get_level2_principal_detail(
-                    session, staff, int(principal_id)
-                )
-                if not bool(view.can_manage):
-                    raise PrincipalLifecycleError(
-                        "والد غیرفعال است — مدیریت فرزند مجاز نیست",
-                        code="parent_disabled",
-                    )
-                if str(view.status) != "active":
-                    raise PrincipalWebIdentityError(
-                        "نماینده غیرفعال است",
-                        code="principal_disabled",
-                    )
-                await attach_level2_web_identity(
-                    session,
-                    principal_id=int(principal_id),
-                    web_username=pg_username,
-                    password=password,
-                )
-            elif depth == DEPTH_ONE:
-                view = await get_level1_principal_detail(
-                    session, staff, int(principal_id)
-                )
-                if str(view.status) != "active":
-                    raise PrincipalWebIdentityError(
-                        "نماینده غیرفعال است",
-                        code="principal_disabled",
-                    )
-                await attach_level1_web_identity(
-                    session,
-                    principal_id=int(principal_id),
-                    web_username=pg_username,
-                    password=password,
-                )
-            else:
-                raise PrincipalLifecycleError(
-                    "جزئیات نماینده قابل نمایش نیست",
-                    code="out_of_scope",
-                )
-            await session.commit()
-        except PrincipalLifecycleError as exc:
-            _raise_if_web_attach_lifecycle_denied(exc)
-            return RedirectResponse(
-                f"/resellers?detail={int(principal_id)}&err={_q(exc.message)}",
-                status_code=303,
-            )
-        except PrincipalWebIdentityError as exc:
-            _raise_if_web_attach_denied(exc)
-            return RedirectResponse(
-                f"/resellers?detail={int(principal_id)}&err={_q(exc.message)}",
-                status_code=303,
-            )
-        except Exception:
-            log.exception("l2 web identity attach failed")
-            try:
-                await session.rollback()
-            except Exception:
-                log.debug("principal_attach_l2_web: ignored failure", exc_info=True)
-            return RedirectResponse(
-                f"/resellers?detail={int(principal_id)}&err={_q('فعال‌سازی ورود وب ناموفق بود')}",
-                status_code=303,
-            )
-        return RedirectResponse(
-            f"/resellers?detail={int(principal_id)}"
-            f"&ok={_q('ورود وب فعال شد')}",
             status_code=303,
         )
 

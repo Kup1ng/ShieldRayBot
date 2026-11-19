@@ -75,7 +75,7 @@ class FinanceApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_finance_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
         register_finance_pages(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://panel.test", follow_redirects=False)

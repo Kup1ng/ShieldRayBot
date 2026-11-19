@@ -154,20 +154,6 @@ def hierarchy_identity(staff: Mapping[str, Any] | None) -> dict[str, Any]:
     return empty
 
 
-def principal_web_uses_pg_home(staff: Mapping[str, Any] | None) -> bool:
-    """True when a Principal-web L1/L2 (not a shop reseller) should land on /pg."""
-    if not staff:
-        return False
-    if str(staff.get("role") or "").strip() != "principal":
-        return False
-    depth = _depth_int(staff)
-    if depth not in (1, 2):
-        return False
-    from app.services.shop_scope import shop_owner_id
-
-    return shop_owner_id(staff) is None
-
-
 def resolve_staff_home(staff: Mapping[str, Any] | None) -> tuple[str, str]:
     """Presentation router for /home. Returns (\"template\"|\"redirect\", value)."""
     from app.services.shop_scope import is_platform_admin, shop_owner_id
@@ -176,11 +162,6 @@ def resolve_staff_home(staff: Mapping[str, Any] | None) -> tuple[str, str]:
         return ("redirect", "/login")
     if is_platform_admin(staff):
         return ("template", "home.html")
-    if principal_web_uses_pg_home(staff):
-        return ("redirect", "/pg")
-    rid = shop_owner_id(staff)
-    if rid:
+    if shop_owner_id(staff):
         return ("template", "reseller_home.html")
-    if staff.get("pg_permissions"):
-        return ("redirect", "/pg")
     return ("redirect", "/security")

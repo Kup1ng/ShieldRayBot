@@ -28,7 +28,7 @@ def render_home(*, nodes: dict | None = None) -> str:
 
 
 def node_tile_state(html: str) -> str:
-    return re.search(r'data-state="([a-z]+)" href="/pg/nodes"', html).group(1)
+    return re.search(r'data-state="([a-z]+)" href="[^"]*" id="home-pg-nodes"', html).group(1)
 
 
 class HomeShellBannerTests(unittest.TestCase):

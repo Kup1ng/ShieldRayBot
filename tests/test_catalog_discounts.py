@@ -291,7 +291,7 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
             raise AssertionError("the discounts page is the React shell now")
         register_catalog_discounts(app, render=render, require_staff=auth, get_db=db)
         register_panel_catalog_api(
-            app, require_staff=auth, require_admin=auth, require_perm=lambda _p: auth, require_pg_perm=lambda _p: auth, get_db=db,
+            app, require_staff=auth, require_admin=auth, require_perm=lambda _p: auth, get_db=db,
         )
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/api/panel/catalog-discounts")

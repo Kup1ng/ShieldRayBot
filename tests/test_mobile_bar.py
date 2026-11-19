@@ -31,13 +31,9 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import get_setting
 from tests.pgtest import pg_engine
 
-ALL_PG = frozenset({"pg_overview", "pg_users", "pg_admins", "pg_nodes", "pg_groups", "pg_hosts", "pg_templates", "pg_inbounds"})
-OWNER_VIEW = NavViewer(role="admin", perms=frozenset(), pg_perms=ALL_PG, is_owner=True,
+OWNER_VIEW = NavViewer(role="admin", perms=frozenset(), is_owner=True,
                        can_add_representative=False, can_manage_representatives=True)
-SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "plans", "tickets"}), pg_perms=frozenset(),
-                      is_owner=False, can_add_representative=True, can_manage_representatives=False)
-PG_STAFF_VIEW = NavViewer(role="pg_staff", perms=frozenset(), pg_perms=frozenset({"pg_users"}), is_owner=False,
-                          can_add_representative=False, can_manage_representatives=False)
+SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "plans", "tickets"}), is_owner=False, can_add_representative=True, can_manage_representatives=False)
 
 OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
          "org_status": "active"}
@@ -53,14 +49,14 @@ class BarOrderTests(unittest.TestCase):
         self.assertEqual(bar(OWNER_VIEW, ()), ["home", "inbox", "finance", "users"])
 
     def test_chosen_pages_come_first_in_the_chosen_order(self) -> None:
-        self.assertEqual(bar(OWNER_VIEW, ("plans", "pg_nodes", "home", "tickets")), ["plans", "pg_nodes", "home", "tickets"])
+        self.assertEqual(bar(OWNER_VIEW, ("plans", "resellers", "home", "tickets")), ["plans", "resellers", "home", "tickets"])
 
     def test_empty_places_are_filled_with_the_default_order(self) -> None:
         self.assertEqual(bar(OWNER_VIEW, ("plans",)), ["plans", "home", "inbox", "finance"])
 
     def test_a_page_the_viewer_may_not_open_is_skipped_and_filled(self) -> None:
-        self.assertEqual(bar(SHOP_VIEW, ("pg_nodes", "plans")), ["plans", "home", "inbox", "finance"])
-        for viewer in (OWNER_VIEW, SHOP_VIEW, PG_STAFF_VIEW):
+        self.assertEqual(bar(SHOP_VIEW, ("system_settings", "plans")), ["plans", "home", "inbox", "finance"])
+        for viewer in (OWNER_VIEW, SHOP_VIEW):
             sidebar_keys = {i.key for s in build_sidebar(viewer, path="/home") for i in s.items}
             keys = bar(viewer, ("system_settings", "pg_admins", "service_cleanup", "plans"))
             self.assertLessEqual(len(keys), DOCK_SLOTS)
@@ -68,7 +64,6 @@ class BarOrderTests(unittest.TestCase):
 
     def test_one_choice_covers_the_same_page_for_every_role(self) -> None:
         self.assertEqual(bar(SHOP_VIEW, ("users",))[0], "customers")
-        self.assertEqual(bar(PG_STAFF_VIEW, ("tickets",))[0], "pg_tickets")
 
     def test_the_active_page_and_menu_state_follow_the_custom_order(self) -> None:
         dock = build_dock(build_sidebar(OWNER_VIEW, path="/plans"), ("plans",))
@@ -81,7 +76,7 @@ class SlotValidationTests(unittest.TestCase):
         keys = [c.key for c in dock_choices()]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIn("plans", keys)
-        self.assertIn("pg_nodes", keys)
+        self.assertIn("connection_test", keys)
         self.assertNotIn("customers", keys, "folded into the users choice")
         self.assertEqual([c.section for c in dock_choices()][0], "سیستم")
         labels = [c.label for c in dock_choices()]
@@ -134,9 +129,9 @@ class StoreTests(StoreTestCase):
 
     async def test_the_form_shows_saved_slots_then_automatic_ones(self) -> None:
         async with self.Session() as session:
-            await save_bar_order(session, ["pg_users"])
+            await save_bar_order(session, ["connection_test"])
             form = await load_bar_form(session)
-        self.assertEqual(form.slots, ("pg_users", "", "", ""))
+        self.assertEqual(form.slots, ("connection_test", "", "", ""))
         self.assertEqual([section for section, _ in form.groups], ["سیستم", "فروشگاه", "پاسارگارد"])
 
     async def test_a_read_failure_shows_the_default_order_instead_of_breaking_the_page(self) -> None:
@@ -189,15 +184,15 @@ class RouteTests(StoreTestCase):
         return await self.client.post("/settings/mobile-bar", data=form, follow_redirects=False)
 
     async def test_the_owner_saves_the_order_and_lands_back_on_the_box(self) -> None:
-        response = await self.post(OWNER, bar_slot_1="plans", bar_slot_2="", bar_slot_3="pg_users", bar_slot_4="home")
+        response = await self.post(OWNER, bar_slot_1="plans", bar_slot_2="", bar_slot_3="connection_test", bar_slot_4="home")
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.headers["location"].startswith("/settings?tab=pwa&saved=1"))
         self.assertTrue(response.headers["location"].endswith("#mobile-bar"))
-        self.assertEqual(await self.stored(), "plans,pg_users,home")
+        self.assertEqual(await self.stored(), "plans,connection_test,home")
 
     async def test_the_bar_on_every_page_follows_the_saved_order(self) -> None:
-        # This probe's owner has no PasarGuard login, so pg_nodes is skipped and the default order fills in.
-        await self.post(OWNER, bar_slot_1="plans", bar_slot_2="pg_nodes", bar_slot_3="tickets")
+        # The owner has no «اشتراک من» page, so it is skipped and the default order fills in.
+        await self.post(OWNER, bar_slot_1="plans", bar_slot_2="my_subscription", bar_slot_3="tickets")
         page = (await self.client.get("/probe")).text
         bar_html = page.split("data-bottom-dock>")[1].split("</nav>")[0]
         self.assertEqual(re.findall(r'<a href="([^"]+)" class="bottom-dock-item', bar_html),
@@ -229,7 +224,7 @@ class SettingsTabTests(unittest.TestCase):
         from app.services.mobile_bar import MobileBarForm, _grouped
         from app.services.panel_brand import DEFAULT_BRAND
 
-        form = MobileBarForm(slots=("plans", "pg_users", "", ""), groups=_grouped(dock_choices()))
+        form = MobileBarForm(slots=("plans", "connection_test", "", ""), groups=_grouped(dock_choices()))
         html = templates.get_template("_settings_pwa.html").render(
             pwa={"name_raw": "", "short_name_raw": "", "description_raw": "", "icon_preview": "/pwa/icon/192",
                  "has_custom_icon": False},

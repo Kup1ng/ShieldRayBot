@@ -21,6 +21,7 @@ from app.services.bot_appearance import load_appearance_context
 from app.services.chat_cleanup_config import KEY_ENABLED, KEY_PERSISTENT_MENU, KEY_RESTART_BUTTON
 from app.services.main_app_payload import main_app_payload
 from app.services.miniapp_branding import ACCENT_PRESETS, ACCENT_SETTING, NOTICE_MAX, NOTICE_SETTING
+from app.services.miniapp_support_link import support_extra
 from app.services.miniapp_main_app import platform_main_app_guide
 from app.services.miniapp_shop import PLATFORM_SWITCH
 from app.services.settings_panel import TRUE_VALUES, resolve_tab, tab_payload
@@ -103,6 +104,7 @@ async def miniapp_extra(session: AsyncSession) -> dict[str, Any]:
         "presets": presets,
         "notice": values.get(NOTICE_SETTING, "") or "",
         "notice_max": NOTICE_MAX,
+        **support_extra(values),
         "shops_enabled": str(values.get(PLATFORM_SWITCH, "0")).lower() in TRUE_VALUES,
         "miniapp_url": get_settings().miniapp_url or "",
         "main_app": main_app_payload(await platform_main_app_guide()),
@@ -132,7 +134,6 @@ def register_panel_settings_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""

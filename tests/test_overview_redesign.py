@@ -1,4 +1,4 @@
-"""Bot and PasarGuard overviews: period KPIs, role-scoped views, bot status cache, rendered cards."""
+"""Bot overview: period KPIs, role-scoped views, bot status cache, rendered cards."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from app.services import bot_overview
 from app.services.bot_overview import (
     PeriodFigures, PeriodKpis, Viewer, change_pct, parse_period, period_kpis, viewer_of,
 )
-from app.services.pg_overview_view import overview_view, owned_user_counts, owner_user_counts, segments
 from tests.pgtest import pg_engine
 
 NOW = datetime(2026, 10, 17, 9, 0, tzinfo=timezone.utc)
@@ -150,76 +149,15 @@ class BotStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(bot_overview._bot_status_cache), 0)
 
 
-class PgOverviewViewTests(unittest.TestCase):
-    STATS = {"total_user": 10, "online_users": 3, "active_users": 6, "expired_users": 2,
-             "limited_users": True, "disabled_users": 2, "version": "1.2.0"}
-    NODES = [{"status_kind": "ok"}, {"status_kind": "err"}]
-
-    def test_owner_sees_panel_counts_version_and_nodes(self):
-        view = overview_view(owner=True, system_stats=self.STATS, user_stats=None, nodes=self.NODES)
-        self.assertEqual(view["counts"].total, 10)
-        self.assertEqual(view["counts"].limited, 0, "a bool is not a count")
-        self.assertEqual(view["version"], "1.2.0")
-        self.assertEqual((view["nodes_connected"], view["nodes_total"], view["nodes_state"]), (1, 2, "warn"))
-
-    def test_reseller_never_gets_panel_wide_figures(self):
-        own = {"total": 4, "online": 1, "active": 3, "expired": 1}
-        view = overview_view(owner=False, system_stats=self.STATS, user_stats=own, nodes=self.NODES)
-        self.assertEqual(view["counts"].total, 4)
-        self.assertIsNone(view["version"])
-        self.assertEqual(view["nodes_total"], 0)
-
-    def test_counts_read_older_key_names_and_reject_negatives(self):
-        counts = owner_user_counts({"users_total": 7, "users_online": -1})
-        self.assertEqual((counts.total, counts.online), (7, 0))
-        self.assertEqual(owned_user_counts(None).total, 0)
-
-    def test_segments_split_users_by_status(self):
-        parts = segments(owned_user_counts({"active": 3, "expired": 1}))
-        self.assertEqual([(s.key, s.pct) for s in parts], [("active", 75.0), ("expired", 25.0)])
-        self.assertEqual(segments(owned_user_counts({})), [])
-
-
 def _render(template: str, **context) -> str:
     from app.api.app import templates
 
     base = {
-        "request": SimpleNamespace(url=SimpleNamespace(path="/pg/body"), state=SimpleNamespace(), query_params={}),
-        "pg_perms": [], "counts": {"admins": 1, "groups": 2, "hosts": 3, "nodes": 1}, "flash_err": None,
+        "request": SimpleNamespace(url=SimpleNamespace(path="/dashboard"), state=SimpleNamespace(), query_params={}),
+        "flash_err": None,
     }
     base.update(context)
     return templates.env.get_template(template).render(base)
-
-
-HOST = {"cpu_percent": 41.0, "memory_percent": 63.0, "cpu_cores": 4, "cpu_tone": "ok", "mem_tone": "warn"}
-NODE = {"id": 7, "name": "<img src=x onerror=alert(1)>", "status": "connected", "status_kind": "ok",
-        "cpu_percent": 10, "mem_percent": 20, "cpu_text": "10%", "mem_text": "20%"}
-
-
-class PgBodyRenderTests(unittest.TestCase):
-    def test_owner_body_shows_server_traffic_users_then_nodes(self):
-        view = overview_view(owner=True, system_stats={"total_user": 9}, user_stats=None, nodes=[NODE])
-        html = _render(
-            "_pg_dash_body.html", staff={"pg_is_owner": True}, view=view, host_gauges=HOST,
-            nodes_overview={"nodes": [NODE], "live": {"rate_up_num": "1.2", "rate_up_unit": "MB/s"}},
-            reseller_overview=None,
-        )
-        order_of = [html.index(mark) for mark in ("سرور پاسارگارد", "ترافیک زنده", "کل کاربران", "کاربران و اجزای پنل", 'data-node-id="7"')]
-        self.assertEqual(order_of, sorted(order_of))
-        self.assertNotIn("<img src=x", html)
-        self.assertIn("&lt;img src=x", html)
-
-    def test_reseller_body_has_no_server_nodes_or_panel_counts(self):
-        own = {"total": 4, "online": 1, "active": 3}
-        view = overview_view(owner=False, system_stats=None, user_stats=own, nodes=None)
-        html = _render(
-            "_pg_dash_body.html", staff={"pg_is_owner": False}, view=view, host_gauges=HOST,
-            nodes_overview={"nodes": [NODE], "live": {}},
-            reseller_overview={"ready": True, "user_stats": own},
-        )
-        self.assertIn("کاربران من", html)
-        for leak in ("سرور پاسارگارد", "ترافیک زنده", "data-node-id", "/pg/metrics", "اجزای پنل"):
-            self.assertNotIn(leak, html)
 
 
 class DashboardRenderTests(unittest.TestCase):

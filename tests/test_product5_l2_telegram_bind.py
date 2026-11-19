@@ -25,13 +25,10 @@ from app.services.org_principals import (
 from app.services.org_scope import visible_principal_ids
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.principal_lifecycle import disable_level1_principal
-from app.services.principal_web_identity import (
-    ROLE_PRINCIPAL,
-    attach_level1_web_identity,
-    attach_level2_web_identity,
-)
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.pgtest import pg_engine
+from tests.principal_identity_rows import legacy_web_identity
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,10 +153,10 @@ class Product5L2TelegramBindHttpTests(unittest.IsolatedAsyncioTestCase):
                 pg_username="child_b1",
                 pg_password_enc=encrypt_secret(_PG_PLAIN),
             )
-            ident_a = await attach_level1_web_identity(
+            ident_a = await legacy_web_identity(
                 session, principal_id=int(a.id), web_username="prin_a", password=_WEB_PLAIN
             )
-            ident_a1 = await attach_level2_web_identity(
+            ident_a1 = await legacy_web_identity(
                 session,
                 principal_id=int(a1.id),
                 web_username="child_a1",

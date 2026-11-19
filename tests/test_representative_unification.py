@@ -26,7 +26,7 @@ from app.services.principal_child_provisioning import (
     child_uses_parent_or_owner_pg_credentials,
     provision_level2_child,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.representative_unification import (
     descendant_shop_profile_ids,
     staff_can_manage_representatives,
@@ -225,7 +225,6 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
             require_staff=require_staff,
             require_admin=require_admin,
             require_perm=lambda _perm: require_staff,
-            require_pg_perm=lambda _perm: require_staff,
             get_db=get_db,
         )
         return app

@@ -37,14 +37,7 @@ from app.services.principal_provisioning import (
     PrincipalProvisionError,
     provision_level1_principal,
 )
-from app.services.principal_web_identity import (
-    ROLE_PRINCIPAL,
-    PrincipalWebIdentityError,
-    attach_level1_web_identity,
-    authenticate_level1_web,
-    build_principal_session_payload,
-    resolve_principal_web_session,
-)
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.pg_access import enrich_staff_pg_from_role, map_pg_role_to_features
 from app.services.secret_box import encrypt_secret
 from tests.pgtest import pg_engine
@@ -187,48 +180,6 @@ class Phase2DLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await session.refresh(a)
             self.assertEqual(a.status, STATUS_DISABLED)
 
-    async def test_f_disabled_principal_login_deny(self) -> None:
-        async with self.Session() as session:
-            owner, a, _, _ = await self._seed_abc(session)
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(a.id),
-                web_username="prin_a",
-                password=_WEB_PASSWORD,
-            )
-            await disable_level1_principal(session, _owner_staff(owner), int(a.id))
-            await session.commit()
-            with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                await authenticate_level1_web(
-                    session, username="prin_a", password=_WEB_PASSWORD
-                )
-            self.assertEqual(ctx.exception.code, "principal_disabled")
-
-    async def test_g_disabled_session_deny_on_resolve(self) -> None:
-        async with self.Session() as session:
-            owner, a, _, _ = await self._seed_abc(session)
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(a.id),
-                web_username="prin_a",
-                password=_WEB_PASSWORD,
-            )
-            await session.commit()
-            auth = await authenticate_level1_web(
-                session, username="prin_a", password=_WEB_PASSWORD
-            )
-            assert auth is not None
-            payload = build_principal_session_payload(auth)
-            # Disable after cookie issued
-            await disable_level1_principal(session, _owner_staff(owner), int(a.id))
-            await session.commit()
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                    await resolve_principal_web_session(session, payload)
-            self.assertEqual(ctx.exception.code, "principal_disabled")
 
     async def test_h_disabled_cannot_use_pg(self) -> None:
         from app.services import pasarguard as pg_mod
@@ -272,34 +223,6 @@ class Phase2DLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             self.assertEqual(view.status, STATUS_ACTIVE)
 
-    async def test_j_reenabled_retains_identity(self) -> None:
-        async with self.Session() as session:
-            owner, a, _, _ = await self._seed_abc(session)
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(a.id),
-                web_username="prin_a",
-                password=_WEB_PASSWORD,
-            )
-            pid = int(a.id)
-            parent = int(a.parent_id) if a.parent_id is not None else None
-            depth = int(a.depth)
-            uname = a.pg_username
-            await disable_level1_principal(session, _owner_staff(owner), pid)
-            await session.commit()
-            await enable_level1_principal(session, _owner_staff(owner), pid)
-            await session.commit()
-            await session.refresh(a)
-            self.assertEqual(int(a.id), pid)
-            self.assertEqual(a.parent_id, parent)
-            self.assertEqual(int(a.depth), depth)
-            self.assertEqual(a.pg_username, uname)
-            auth = await authenticate_level1_web(
-                session, username="prin_a", password=_WEB_PASSWORD
-            )
-            self.assertIsNotNone(auth)
-            assert auth is not None
-            self.assertEqual(int(auth.principal.id), pid)
 
     async def test_k_cannot_create_second_owner(self) -> None:
         async with self.Session() as session:

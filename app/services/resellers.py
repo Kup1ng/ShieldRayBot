@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -1924,14 +1924,10 @@ async def provision_existing_pg_admin(
     """Grant web + shop access to an existing PG admin using a reseller plan.
 
     Creates/updates a ResellerProfile linked to ``pg_username`` (no new PG admin).
-    Refuses when a PgStaffAccess row exists (Phase D2 — no automatic conversion).
     Optional ``web_permissions`` overrides the plan defaults (same keys as create-reseller).
     Returns ``(profile, setup_hint, error)``.
     """
-    from app.services.pg_staff_access import (
-        access_by_pg_username,
-        conflict_message_for_reseller_link,
-    )
+    from app.services.pg_staff_access import conflict_message_for_reseller_link
     from app.services.pg_staff_access import resolve_pg_role_id_for_admin
     from app.services.web_auth import (
         hash_password,
@@ -1978,18 +1974,6 @@ async def provision_existing_pg_admin(
     owner_u = (load_web_admin().get("username") or "").strip().lower()
     if cleaned == owner_u:
         return None, None, "این نام کاربری برای ادمین اصلی پنل رزرو است"
-
-    # Phase D2: never silently convert pg_staff → reseller
-    staff_row = await access_by_pg_username(session, pg_u)
-    if staff_row is not None:
-        return (
-            None,
-            None,
-            "این ادمین دسترسی ادمین فرعی دارد — ابتدا آن را حذف کنید؛ "
-            "تبدیل خودکار به نماینده مجاز نیست. "
-            "علت: هر ادمین فقط یکی از مسیرهای ادمین فرعی یا نماینده را می‌تواند داشته باشد. "
-            "راه حل: از «ادمین‌ها» دسترسی ادمین فرعی را لغو کنید، سپس اعطای نماینده را انجام دهید.",
-        )
 
     # Allow updating the reseller already linked to THIS pg admin; block other links.
     linked = (
@@ -2068,11 +2052,15 @@ async def provision_existing_pg_admin(
     ).scalar_one_or_none()
     if taken_res and (current is None or int(taken_res.id) != int(current.id)):
         return None, None, "این نام کاربری قبلاً برای یک نماینده گرفته شده"
+    # The admin's own leftover staff-access row cannot sign in any more, so it does not hold the name.
     taken_staff = (
         await session.execute(
-            select(PgStaffAccess).where(PgStaffAccess.web_username == cleaned)
+            select(PgStaffAccess.id).where(
+                PgStaffAccess.web_username == cleaned,
+                func.lower(PgStaffAccess.pg_username) != pg_u,
+            )
         )
-    ).scalar_one_or_none()
+    ).scalars().first()
     if taken_staff:
         return None, None, "این نام کاربری قبلاً برای دسترسی وب ادمین پاسارگارد گرفته شده"
 
@@ -2164,75 +2152,6 @@ async def provision_existing_pg_admin(
     if not (profile.bot_token or "").strip():
         setup_hint = "shop-settings?tab=bot"
     return profile, setup_hint, None
-
-
-async def convert_staff_to_reseller(
-    session: AsyncSession,
-    *,
-    pg_username: str,
-    plan_id: int,
-    password: str = "",
-    note: str = "",
-) -> tuple[ResellerProfile | None, str | None, str | None]:
-    """Owner-approved explicit migration: pg_staff → reseller (one web path).
-
-    Removes the staff row first, then provisions reseller with the same PG admin.
-    Does not create a second grant; keeps fail-closed credential/quota isolation.
-    """
-    from app.services.pg_staff_access import access_by_pg_username, revoke_web_access
-    from app.services.secret_box import decrypt_secret
-
-    pg_u = (pg_username or "").strip().lower()
-    if not pg_u:
-        return None, None, "نام ادمین پاسارگارد الزامی است"
-
-    staff = await access_by_pg_username(session, pg_u)
-    if staff is None:
-        return None, None, "دسترسی ادمین فرعی برای این ادمین وجود ندارد"
-
-    # Preserve API key ciphertext across revoke → provision (password still required
-    # for web login; API key alone cannot seed a reseller web password).
-    staff_api_key_enc = getattr(staff, "pg_api_key_enc", None)
-
-    pwd = (password or "").strip()
-    if not pwd:
-        pwd = (decrypt_secret(staff.pg_admin_password_enc) or "").strip()
-    if not pwd:
-        return (
-            None,
-            None,
-            "رمز عبور الزامی است. "
-            "علت: رمز پاسارگارد برای ادمین فرعی ذخیره نشده "
-            "(کلید API به‌تنهایی برای ورود وب کافی نیست). "
-            "راه حل: رمز مشترک را در فرم وارد کنید.",
-        )
-
-    web_u = (staff.web_username or pg_u).strip().lower() or pg_u
-    # Drop staff row without committing so a failed provision can roll back.
-    await revoke_web_access(session, pg_u, commit=False)
-
-    profile, hint, err = await provision_existing_pg_admin(
-        session,
-        pg_username=pg_u,
-        web_username=web_u,
-        password=pwd,
-        plan_id=plan_id,
-        note=note or "converted from pg_staff",
-    )
-    if err and profile is None:
-        # Staff delete was flushed but not committed; restore prior state.
-        await session.rollback()
-        return None, None, f"تبدیل به نماینده ناموفق بود: {err}"
-    if profile is not None and (staff_api_key_enc or "").strip():
-        profile.pg_api_key_enc = staff_api_key_enc
-        try:
-            from app.services.pasarguard import invalidate_pg_reseller_cache
-
-            invalidate_pg_reseller_cache(int(profile.user_id))
-        except Exception:
-            logger.debug("convert_staff_to_reseller: ignored failure", exc_info=True)
-        await session.commit()
-    return profile, hint, err
 
 
 def bot_needs_setup(profile: ResellerProfile | None) -> bool:

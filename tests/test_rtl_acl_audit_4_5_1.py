@@ -41,15 +41,6 @@ class RtlLtrHotspotsTests(unittest.TestCase):
         self.assertIn("text-align: right;", block)
         self.assertIn(".auth-form .pw-field input", block)
 
-    def test_hosts_users_nodes_ltr(self):
-        hosts = (ROOT / "app/web/templates/pg_hosts.html").read_text(encoding="utf-8")
-        users = (ROOT / "app/web/templates/pg_users.html").read_text(encoding="utf-8")
-        nodes = (ROOT / "app/web/templates/pg_nodes.html").read_text(encoding="utf-8")
-        self.assertIn('dir="ltr"', hosts)
-        # Usernames and node ids read left to right inside a right-to-left cell, so they line up on the right.
-        self.assertIn("<bdi dir=\"ltr\">{{ u.get('username') or '—' }}</bdi>", users)
-        self.assertIn("<bdi dir=\"ltr\">{{ n.get('id') }}</bdi>", nodes)
-        self.assertNotRegex(users + nodes, r'<td[^>]*\sdir=')
 
     def test_resellers_table_has_no_commission_column(self):
         src = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
@@ -87,13 +78,6 @@ class PlansTemplateCreateAclTests(unittest.TestCase):
 
 class PgMutationServerAclTests(unittest.TestCase):
     """Sensitive /pg write routes must gate on staff_pg_action / user actions."""
-
-    def test_hosts_templates_edit_check_update(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn('staff_pg_action(staff, "hosts", "update")', src)
-        self.assertIn('staff_pg_action(staff, "templates", "update")', src)
-        self.assertIn('@app.post("/pg/hosts/{host_id}/edit")', src)
-        self.assertIn('@app.post("/pg/templates/{template_id}/edit")', src)
 
     def test_no_owner_token_in_staff_template_create_on_plans(self):
         src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")

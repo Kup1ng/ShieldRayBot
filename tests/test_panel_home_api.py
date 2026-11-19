@@ -74,7 +74,7 @@ class ApiHarness(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_panel_home_api(
             app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=lambda _perm: require_staff, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -108,16 +108,16 @@ class GuardTests(ApiHarness):
 
 class HomeShellTests(ApiHarness):
     async def test_staff_without_a_shop_are_sent_to_their_own_home(self) -> None:
-        self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": ["pg_overview"], "permissions": []}
-        for path in ("/api/panel/home", "/api/panel/home/widgets"):
-            self.assertEqual((await self.client.get(path)).json(), {"redirect": "/pg"})
-        self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": [], "permissions": []}
-        self.assertEqual((await self.client.get("/api/panel/home")).json(), {"redirect": "/security"})
+        # PasarGuard rights alone no longer lead anywhere: the PasarGuard pages are gone.
+        for pg_permissions in (["pg_overview"], []):
+            self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": pg_permissions, "permissions": []}
+            for path in ("/api/panel/home", "/api/panel/home/widgets"):
+                self.assertEqual((await self.client.get(path)).json(), {"redirect": "/security"})
 
     async def test_owner_shell_lists_the_shortcuts_and_the_kpi_links(self) -> None:
         body = (await self.client.get("/api/panel/home")).json()
         self.assertEqual(body["variant"], "owner")
-        self.assertEqual(body["portals"], {"bot": True, "pg": True})
+        self.assertEqual(body["portals"], {"bot": True})
         self.assertTrue(body["show_pg_nodes"])
         self.assertEqual(body["kpi_links"], {"payments": True, "tickets": True})
 
@@ -180,6 +180,7 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual(body["tiles"][0]["detail"], "@mybot")
         self.assertEqual(body["tiles"][1]["detail"], "نسخه 1.2.3")
         self.assertEqual(body["tiles"][2]["detail"], "1/2 متصل")
+        self.assertEqual([tile["href"] for tile in body["tiles"][1:]], ["/settings?tab=bot", "/settings?tab=bot"])
         self.assertEqual(body["update"], {"remote_version": "9.9.9"})
         self.assertEqual(body["kpi"]["sales_today"], 5000)
         self.assertEqual(body["kpi"]["pending"], 2)
@@ -240,7 +241,8 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual(body["kpi"]["sales_today"], 0)
         self.assertFalse(body["kpi"]["sales_compare"])
         self.assertEqual(body["kpi"]["links"], {"payments": True, "tickets": False})
-        self.assertEqual(body["portals"], {"bot": True, "pg": True})
+        self.assertEqual(body["portals"], {"bot": True})
+        self.assertEqual(body["tiles"][1]["href"], "/my-subscription")
 
 
 async def seed_two_shops(session) -> None:
@@ -419,10 +421,11 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual(action_center_payload(None), {"has_items": False, "entries": [], "pending": 0, "tickets": 0})
 
     def test_shop_portals_follow_permissions(self) -> None:
-        self.assertEqual(home_portals({"role": "pg_staff", "permissions": ["dashboard"]}, owner=False), {"bot": True, "pg": False})
+        self.assertEqual(home_portals({"role": "reseller", "permissions": []}, owner=False), {"bot": True})
+        self.assertEqual(home_portals({"role": "staff", "permissions": ["dashboard"]}, owner=False), {"bot": True})
         self.assertEqual(
-            home_portals({"role": "pg_staff", "permissions": [], "pg_permissions": ["pg_overview"]}, owner=False),
-            {"bot": False, "pg": True},
+            home_portals({"role": "staff", "permissions": [], "pg_permissions": ["pg_overview"]}, owner=False),
+            {"bot": False},
         )
 
     def test_empty_inbox_context_is_safe(self) -> None:

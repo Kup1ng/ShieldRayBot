@@ -7,7 +7,7 @@
   },
   "roles": {
     "title": "نقش‌ها و دسترسی‌ها",
-    "summary": "مالک، نماینده، ادمین پاسارگارد و نمایندهٔ زیرمجموعه چه چیزی می‌بینند.",
+    "summary": "مالک، نماینده و نمایندهٔ زیرمجموعه چه چیزی می‌بینند.",
     "slug": "roles",
     "panel": "/home"
   },
@@ -136,54 +136,6 @@
     "summary": "اعلان نسخهٔ جدید، پر شدن ظرفیت و تحویل ناموفق؛ هر کدام جدا قابل خاموش‌کردن است.",
     "slug": "telegram-alerts",
     "panel": "/settings"
-  },
-  "pg-overview": {
-    "title": "نمای کلی پاسارگارد",
-    "summary": "وضعیت اتصال به پنل پاسارگارد و میانبر بخش‌های زیرمجموعه.",
-    "slug": "pg-overview",
-    "panel": "/pg"
-  },
-  "pg-users": {
-    "title": "کاربران پاسارگارد",
-    "summary": "مدیریت یوزرهای VPN روی پاسارگارد از داخل وب‌پنل ربات.",
-    "slug": "pg-users",
-    "panel": "/pg/users"
-  },
-  "pg-admins": {
-    "title": "ادمین پاسارگارد",
-    "summary": "ساخت ادمین فرعی، اعطای وب‌پنل و تبدیل به نماینده فروشگاه.",
-    "slug": "pg-admins",
-    "panel": "/pg/admins"
-  },
-  "pg-nodes": {
-    "title": "نودها",
-    "summary": "مشاهده و مدیریت نودهای پاسارگارد و وضعیت سلامت آن‌ها.",
-    "slug": "pg-nodes",
-    "panel": "/pg/nodes"
-  },
-  "pg-groups": {
-    "title": "گروه‌ها",
-    "summary": "گروه‌های اینباند پاسارگارد برای اتصال پلن‌ها و محدودیت دسترسی.",
-    "slug": "pg-groups",
-    "panel": "/pg/groups"
-  },
-  "pg-inbounds": {
-    "title": "اینباندها",
-    "summary": "فهرست اینباندها و ارتباطشان با گروه‌ها و تمپلیت‌ها.",
-    "slug": "pg-inbounds",
-    "panel": "/pg/inbounds"
-  },
-  "pg-hosts": {
-    "title": "هاست‌ها",
-    "summary": "هاست‌های نمایشی اشتراک و تنظیمات مرتبط در پاسارگارد.",
-    "slug": "pg-hosts",
-    "panel": "/pg/hosts"
-  },
-  "pg-templates": {
-    "title": "تمپلیت‌های کاربر",
-    "summary": "تمپلیت‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.",
-    "slug": "pg-templates",
-    "panel": "/pg/templates"
   },
   "troubleshooting": {
     "title": "عیب‌یابی سریع",

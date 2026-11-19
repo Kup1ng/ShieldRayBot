@@ -87,7 +87,6 @@ class PanelSearchTests(CustomServiceNameHarness):
         return NavViewer(
             role="admin" if is_owner else "reseller",
             perms=frozenset() if is_owner else frozenset({"shop_settings", "dashboard"}),
-            pg_perms=frozenset(),
             is_owner=is_owner,
             can_add_representative=False,
             can_manage_representatives=is_owner,

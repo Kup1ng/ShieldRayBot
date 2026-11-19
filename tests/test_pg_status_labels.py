@@ -6,7 +6,6 @@ import unittest
 
 
 from app.services.formatting import node_status_fa, pg_user_status_fa
-from app.services.node_traffic import build_nodes_overview
 
 
 class PgStatusLabelTests(unittest.TestCase):
@@ -29,12 +28,6 @@ class PgStatusLabelTests(unittest.TestCase):
     def test_a_disconnected_node_reads_in_persian(self) -> None:
         self.assertEqual(node_status_fa("disconnected"), "قطع")
         self.assertEqual(node_status_fa("Connected"), "متصل")
-
-    def test_the_dashboard_node_card_carries_the_persian_status(self) -> None:
-        overview = build_nodes_overview([{"id": 1, "name": "de-1", "status": "connected"}], None)
-        card = overview["nodes"][0]
-        self.assertEqual(card["status"], "متصل")
-        self.assertEqual(card["status_kind"], "ok")
 
 
 if __name__ == "__main__":

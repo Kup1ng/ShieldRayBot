@@ -213,7 +213,7 @@ class IdentityChromeTests(unittest.TestCase):
         )
         self.assertEqual(dest, ("template", "home.html"))
 
-    def test_principal_web_l1_home_goes_to_pg(self) -> None:
+    def test_principal_web_l1_without_a_shop_goes_to_security(self) -> None:
         dest = resolve_staff_home(
             {
                 "role": "principal",
@@ -223,9 +223,9 @@ class IdentityChromeTests(unittest.TestCase):
                 "org_principal_id": 2,
             }
         )
-        self.assertEqual(dest, ("redirect", "/pg"))
+        self.assertEqual(dest, ("redirect", "/security"))
 
-    def test_principal_web_l2_home_goes_to_pg(self) -> None:
+    def test_principal_web_l2_without_a_shop_goes_to_security(self) -> None:
         dest = resolve_staff_home(
             {
                 "role": "principal",
@@ -235,7 +235,7 @@ class IdentityChromeTests(unittest.TestCase):
                 "org_principal_id": 3,
             }
         )
-        self.assertEqual(dest, ("redirect", "/pg"))
+        self.assertEqual(dest, ("redirect", "/security"))
 
     def test_shop_l1_still_goes_to_reseller_home(self) -> None:
         dest = resolve_staff_home(_shop_reseller_staff())
@@ -247,7 +247,6 @@ class PrincipalPageSourceContracts(unittest.TestCase):
         pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
         self.assertIn("Depends(require_admin)", pages)
         self.assertIn("list_level1_principals", pages)
-        self.assertIn("get_level1_principal_detail", pages)
         self.assertIn("disable_level1_principal", pages)
         self.assertIn("enable_level1_principal", pages)
         self.assertIn("provision_level1_principal", pages)
@@ -497,7 +496,7 @@ class HomeRoutingHttpTests(unittest.IsolatedAsyncioTestCase):
             resp = await client.get("/home", follow_redirects=False)
         return resp, captured
 
-    async def test_principal_l1_home_redirects_pg(self) -> None:
+    async def test_principal_l1_home_redirects_to_security(self) -> None:
         resp, _ = await self._hit_home(
             {
                 "role": "principal",
@@ -509,9 +508,9 @@ class HomeRoutingHttpTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         self.assertEqual(resp.status_code, 303)
-        self.assertEqual(resp.headers.get("location"), "/pg")
+        self.assertEqual(resp.headers.get("location"), "/security")
 
-    async def test_principal_l2_home_redirects_pg(self) -> None:
+    async def test_principal_l2_home_redirects_to_security(self) -> None:
         resp, _ = await self._hit_home(
             {
                 "role": "principal",
@@ -523,7 +522,7 @@ class HomeRoutingHttpTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         self.assertEqual(resp.status_code, 303)
-        self.assertEqual(resp.headers.get("location"), "/pg")
+        self.assertEqual(resp.headers.get("location"), "/security")
 
 
 if __name__ == "__main__":

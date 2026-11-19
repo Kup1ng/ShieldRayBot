@@ -1356,28 +1356,6 @@ def invalidate_pg_reseller_cache(reseller_user_id: int | None) -> None:
         _retire_client(_pg_reseller_cache.pop(stale_key, None))
 
 
-def invalidate_pg_staff_cache(
-    *,
-    staff_id: int | None = None,
-    pg_username: str | None = None,
-) -> None:
-    """Drop cached PG clients for one pg_staff row (e.g. after API key rotate)."""
-    if staff_id is not None:
-        try:
-            sid = int(staff_id)
-        except (TypeError, ValueError):
-            sid = 0
-        if sid > 0:
-            for stale_key in [k for k in _pg_staff_cache if k[0] == sid]:
-                _retire_client(_pg_staff_cache.pop(stale_key, None))
-            return
-    uname = (pg_username or "").strip().lower()
-    if not uname:
-        return
-    for stale_key in [k for k in _pg_staff_cache if k[1] == uname]:
-        _retire_client(_pg_staff_cache.pop(stale_key, None))
-
-
 async def _authenticate_and_cache(
     cache: dict[tuple[int, str], PasarGuardClient],
     cache_key: tuple[int, str],
@@ -1506,7 +1484,7 @@ async def get_pg_for_staff(
         raise PasarGuardError(
             "دسترسی ادمین پاسارگارد فعال نیست. "
             "علت محتمل: حساب غیرفعال شده یا ردیف دسترسی حذف شده. "
-            "راه حل: ادمین اصلی از «ادمین‌ها» وضعیت را بررسی و در صورت نیاز دوباره اعطا کند."
+            "راه حل: با ادمین اصلی تماس بگیرید."
         )
     uname = (row.pg_username or "").strip().lower()
     sid = int(row.id)
@@ -1524,7 +1502,7 @@ async def get_pg_for_staff(
         raise PasarGuardError(
             "اعتبارنامه پاسارگارد برای این حساب ذخیره نشده (کلید API یا رمز). "
             "علت محتمل: اعطای ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی از «ادمین‌ها» کلید API یا رمز ادمین فرعی را ثبت کند."
+            "راه حل: با ادمین اصلی تماس بگیرید."
         )
     client = PasarGuardClient(username=row.pg_username, password=password)
     password = ""

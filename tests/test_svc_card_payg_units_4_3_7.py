@@ -105,7 +105,6 @@ class VolumeUnitFaTests(unittest.TestCase):
             "app/bot/handlers/admin_pg_users.py",
             "app/services/resellers.py",
             "app/web/templates/plans.html",
-            "app/web/templates/pg_admins.html",
         ]
         paths += sorted(
             str(f.relative_to(ROOT)).replace("\\", "/")

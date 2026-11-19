@@ -106,11 +106,6 @@ class BulkUiContractTests(unittest.TestCase):
             "resellers.html": "/resellers/bulk-action",
             "plans.html": "/plans/bulk-action",
             "broadcast.html": "/broadcast/history/bulk-action",
-            "pg_users.html": "/pg/users/bulk-action",
-            "pg_hosts.html": "/pg/hosts/bulk-action",
-            "pg_templates.html": "/pg/templates/bulk-action",
-            "pg_groups.html": "/pg/groups/bulk-action",
-            "pg_nodes.html": "/pg/nodes/bulk-action",
         }
         for name, endpoint in files.items():
             src = (ROOT / "app/web/templates" / name).read_text(encoding="utf-8")
@@ -136,14 +131,11 @@ class BulkUiContractTests(unittest.TestCase):
         self.assertIn("async def bulk_retry_delivery", src)
         ext = (ROOT / "app/services/table_bulk_ext.py").read_text(encoding="utf-8")
         self.assertIn("async def bulk_reseller_app_action", ext)
-        self.assertIn("async def bulk_pg_user_action", ext)
         self.assertIn("async def bulk_shop_plan_action", ext)
         pages = (ROOT / "app/api/bulk_pages.py").read_text(encoding="utf-8")
         self.assertIn("/finance/delivery/bulk-action", pages)
-        self.assertIn("/pg/users/bulk-action", pages)
         self.assertIn("/resellers/applications/bulk-action", pages)
         self.assertIn("sanitize_return_to", pages)
-        self.assertIn("require_pg_perm", pages)
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("findBulkBar", js)
 

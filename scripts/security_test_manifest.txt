@@ -95,6 +95,7 @@ tests/test_miniapp_loyalty.py
 tests/test_loyalty_redeem_race.py
 tests/test_miniapp_review.py
 tests/test_miniapp_branding.py
+tests/test_miniapp_support_link.py
 tests/test_miniapp_badges.py
 tests/test_bot_profile_photo.py
 tests/test_bot_appearance_menu_button.py
@@ -109,7 +110,6 @@ tests/test_order_delivery_scope.py
 tests/test_pg_admin_exact_lookup.py
 tests/test_pg_admin_web_gate.py
 tests/test_pg_gate_outage_grace.py
-tests/test_pg_groups_inbound_tag_allowlist.py
 tests/test_pg_outage_access_revoke.py
 tests/test_pg_access_safe_probe_error.py
 tests/test_pg_quota.py
@@ -125,7 +125,6 @@ tests/test_phase5d_l2_bot_routing.py
 tests/test_phase5e_final_hierarchy_redteam.py
 tests/test_phase_c0_authz.py
 tests/test_phase_c1_read_isolation.py
-tests/test_phase_c2_write_authz.py
 tests/test_phase_c3_limits_quotas.py
 tests/test_phase_c4_bot_web_alignment.py
 tests/test_phase_c5_credential_sync.py
@@ -420,7 +419,6 @@ tests/test_panel_catalog_api.py
 # React finance hub: orders, payments, delivery, cancellation, automation, report and settings data keep permission, shop scope and hide receipts and secrets.
 tests/test_panel_finance_api.py
 # React PasarGuard pages: users, templates, groups and hosts data keep permission and shop scope, hide subscription links and secrets, and degrade when the panel is down.
-tests/test_panel_pg_users_api.py
 # React panel-system settings tabs (general, backup, PWA, SSL, update): Owner only, no secrets or server paths in the JSON.
 tests/test_panel_system_api.py
 # React reseller pages: shop list, edit, applications, my subscription and shop review data keep owner and representative scope, guards and hide credentials.
@@ -428,7 +426,6 @@ tests/test_panel_resellers_api.py
 # React bot-settings screens: Owner-only data endpoint, no secrets or media ids, shop settings never mixed in.
 tests/test_panel_settings_api.py
 # React PasarGuard overview, nodes, inbounds and admins: per-page permission, read-client scope, no node keys or password hashes, bounded and degraded reads.
-tests/test_panel_pg_infra_api.py
 
 # React shop settings, support and setup pages: permission, shop isolation, no bot token or setup secret, bounded ticket lists, panel status page.
 tests/test_panel_ops_api.py
@@ -589,7 +586,6 @@ tests/test_plan_template_only_role.py
 tests/test_panel_menu.py
 tests/test_miniapp_order_pay_service_name.py
 tests/test_panel_home_link_health.py
-tests/test_panel_pg_users_payg_rates.py
 tests/test_panel_shop_settings_extras.py
 tests/test_panel_tickets_who.py
 tests/test_panel_users_points.py
@@ -610,3 +606,4 @@ tests/test_user_edit_payload.py
 tests/test_panel_name_link_payloads.py
 tests/test_miniapp_onboarding_gates.py
 tests/test_miniapp_shell_page.py
+tests/test_pasarguard_pages_removed.py

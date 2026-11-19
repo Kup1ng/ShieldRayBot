@@ -77,7 +77,7 @@ class DomainModalTemplateTests(unittest.TestCase):
         self.assertIn("_modal_loyalty_settings.html", html)
 
     def test_search_bars_have_no_title_label(self):
-        for name in ("users.html", "finance.html", "resellers.html", "pg_users.html"):
+        for name in ("users.html", "finance.html", "resellers.html"):
             html = (TEMPLATES / name).read_text(encoding="utf-8")
             self.assertNotIn("search-bar-label", html)
 

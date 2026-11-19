@@ -108,15 +108,15 @@ class Phase2AProvisionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["role_id"], 10)
             self.assertNotIn("is_sudo", payload)
 
+            # Principals have no web login any more: provisioning creates none.
             ident = (
                 await session.execute(
                     select(OrgPrincipalWebIdentity).where(
                         OrgPrincipalWebIdentity.principal_id == int(result.principal.id)
                     )
                 )
-            ).scalar_one()
-            self.assertEqual(ident.web_username, "principal_a")
-            self.assertTrue(ident.is_active)
+            ).scalar_one_or_none()
+            self.assertIsNone(ident)
 
     async def test_b_owner_without_pg_capability_denied(self) -> None:
         async with self.Session() as session:

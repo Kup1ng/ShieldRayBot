@@ -29,31 +29,6 @@ class ListQueryTests(unittest.TestCase):
         self.assertEqual(ilike_pattern("a%b_c"), r"%a\%b\_c%")
 
 
-class NodeTrafficTests(unittest.TestCase):
-    def test_enrich_merges_realtime_and_formats(self):
-        from app.services.node_traffic import enrich_nodes_with_traffic
-
-        nodes = [{"id": 1, "name": "n1"}, {"id": 2, "name": "n2", "upload": 100}]
-        rt = {"1": {"uplink": 1024, "downlink": 2048}, "nodes": []}
-        # id-keyed map path
-        out = enrich_nodes_with_traffic(nodes, {"1": {"uplink": 1024, "downlink": 2048}})
-        self.assertEqual(len(out), 2)
-        self.assertEqual(out[0]["_traffic_up"], 1024)
-        self.assertEqual(out[0]["_traffic_down"], 2048)
-        self.assertEqual(out[0]["_traffic_total"], 3072)
-        self.assertNotEqual(out[0]["_traffic_total_text"], "—")
-        self.assertEqual(out[1]["_traffic_up"], 100)
-
-    def test_list_payload_shape(self):
-        from app.services.node_traffic import enrich_nodes_with_traffic
-
-        out = enrich_nodes_with_traffic(
-            [{"id": 7, "name": "x"}],
-            {"nodes": [{"node_id": 7, "upload": 10, "download": 20}]},
-        )
-        self.assertEqual(out[0]["_traffic_total"], 30)
-
-
 class OrdersCancelServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_order_rejects_pending_payment(self):
         from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -301,13 +276,6 @@ class PanelTemplateContractTests(unittest.TestCase):
         self.assertIn("/payments/{{ p.id }}/approve", html)
         self.assertIn("payers", html)
 
-    def test_nodes_traffic_columns(self):
-        html = (ROOT / "app/web/templates/pg_nodes.html").read_text(encoding="utf-8")
-        self.assertIn("_traffic_total_text", html)
-        self.assertIn("_traffic_up_text", html)
-        self.assertIn("_traffic_down_text", html)
-        self.assertIn("مجموع ترافیک", html)
-        self.assertIn("data-sortable", html)
 
     def test_users_resellers_search(self):
         users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
@@ -359,11 +327,6 @@ class PanelTemplateContractTests(unittest.TestCase):
         users_list = (ROOT / "app/services/users_list_view.py").read_text(encoding="utf-8")
         self.assertIn("filter_by_search", users_list)
         self.assertIn("normalize_search_q", users_list)
-        # The node list merges the live traffic figures (the React /pg/nodes page); the behavior is
-        # covered by tests/test_panel_pg_infra_api.py::NodesTests.
-        nodes = (ROOT / "app/services/pg_nodes_panel.py").read_text(encoding="utf-8")
-        self.assertIn("enrich_nodes_with_traffic", nodes)
-        self.assertIn("get_nodes_realtime", nodes)
 
     def test_cancel_keeps_shop_isolation(self):
         app = (ROOT / "app/api/app.py").read_text(encoding="utf-8")

@@ -8,9 +8,7 @@ from tests.pgtest import pg_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 RESELLERS_HTML = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-PG_ADMINS_HTML = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
 RESELLER_API = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-PG_API = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
 RESELLERS_SVC = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
 CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
 
@@ -82,58 +80,17 @@ class ResellerCreatePlanApiTests(unittest.TestCase):
 
 
 class PgAdminCreateResellerGateTests(unittest.TestCase):
-    def _create_modal(self) -> str:
-        start = PG_ADMINS_HTML.find('id="modal-pg-admin-create"')
-        end = PG_ADMINS_HTML.find("function syncCreateAdminMode")
-        return PG_ADMINS_HTML[start:end]
-
-    def test_as_reseller_default_off_and_fields_hidden(self):
-        modal = self._create_modal()
-        self.assertIn("create-as-reseller", modal)
-        self.assertNotIn("checked=true, help='ادمین پاسارگارد", modal)
-        self.assertIn("checked=false", modal)
-        self.assertIn('id="create-reseller-fields"', modal)
-        self.assertIn("hidden", modal.split('id="create-reseller-fields"', 1)[1][:80])
-        # staff web wrap visible by default (no hidden on the wrap itself)
-        staff = modal.split('id="create-staff-web-wrap"', 1)[1][:40]
-        self.assertNotIn("hidden", staff)
-
-    def test_reseller_fields_include_plan_and_panel_perms(self):
-        modal = self._create_modal()
-        block = modal.split('id="create-reseller-fields"', 1)[1]
-        self.assertIn('name="plan_id"', block)
-        self.assertIn("سطح دسترسی پنل ربات", block)
-        self.assertIn("feature_perms", block)
-        self.assertIn("perm_", block)
-        self.assertIn("share_pg_panel_url", block)
 
     def test_css_hides_gated_reseller_fields(self):
         self.assertIn("#create-reseller-fields[hidden]", CSS)
         self.assertIn("create-reseller-fields[hidden]", CSS)
         self.assertIn("display: none !important", CSS)
 
-    def test_page_passes_feature_perms(self):
-        from app.services.pg_admins_panel import feature_perm_options
-        from app.services.resellers import FEATURE_PERMS
-
-        # The create form (React /pg/admins) is offered every reseller permission, in the same order.
-        self.assertEqual([(p["key"], p["label"]) for p in feature_perm_options()], list(FEATURE_PERMS))
-
-    def test_create_admin_applies_perm_overrides(self):
-        fn = PG_API[
-            PG_API.find("async def pg_admins_create") : PG_API.find(
-                "async def pg_admins_web_access_legacy"
-            )
-        ]
-        self.assertIn("reseller_perms", fn)
-        self.assertIn("web_permissions=reseller_perms", fn)
-        self.assertIn("share_pg_panel_url=share_pg", fn)
-        self.assertIn("default UI is OFF", fn)
 
     def test_provision_accepts_permission_override(self):
         fn = RESELLERS_SVC[
             RESELLERS_SVC.find("async def provision_existing_pg_admin") : RESELLERS_SVC.find(
-                "async def convert_staff_to_reseller"
+                "\nasync def ", RESELLERS_SVC.find("async def provision_existing_pg_admin") + 1
             )
         ]
         self.assertIn("web_permissions: str | None = None", fn)

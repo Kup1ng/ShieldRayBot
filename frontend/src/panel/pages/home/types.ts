@@ -66,7 +66,7 @@ export type Redirect = { redirect: string };
 
 export type HomeShell = {
   variant: "owner" | "shop";
-  portals: { bot: boolean; pg: boolean };
+  portals: { bot: boolean };
   show_pg_nodes: boolean;
   bot_setup_needed: boolean;
   kpi_links: { payments: boolean; tickets: boolean };
@@ -92,7 +92,7 @@ export type HomeWidgets = {
   tiles: StatusTile[];
   link_health: LinkHealth | null;
   pg_limits: PgLimits | null;
-  portals: { bot: boolean; pg: boolean };
+  portals: { bot: boolean };
   trend: SalesTrend | null;
   queue: ActionCenter;
   periods: Periods;

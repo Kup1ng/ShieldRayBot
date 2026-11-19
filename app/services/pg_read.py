@@ -116,11 +116,6 @@ async def staff_pg_read_client(
     raise PgReadDenied(PG_READ_ISOLATION_MSG)
 
 
-def staff_has_own_pg_read(staff: dict | None) -> bool:
-    """True when principal can obtain a non-owner read client."""
-    return staff_pg_credentials_ready(staff)
-
-
 def trust_pg_list_scope(staff: dict | None) -> bool:
     """When True, allow-list None means keep client-scoped results.
 
@@ -129,23 +124,6 @@ def trust_pg_list_scope(staff: dict | None) -> bool:
     if not staff or is_platform_admin(staff):
         return True
     return staff_pg_credentials_ready(staff)
-
-
-def effective_pg_menu_keys(staff: dict | None) -> list[str]:
-    """Menu keys that match what can safely show as data.
-
-    - Admin: full set from staff (caller may expand)
-    - Reseller / credentialed pg_staff: mapped pg_permissions
-    - pg_staff without credentials: overview only
-    """
-    if not staff:
-        return []
-    raw = list(staff.get("pg_permissions") or [])
-    if is_platform_admin(staff):
-        return raw
-    if staff_has_own_pg_read(staff):
-        return raw
-    return [k for k in raw if k == "pg_overview"]
 
 
 def empty_pg_read_payload() -> dict[str, Any]:

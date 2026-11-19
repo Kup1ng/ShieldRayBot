@@ -31,10 +31,6 @@ PAYG_BASES = frozenset({BASIS_TRAFFIC, BASIS_USER, BASIS_USER_TRAFFIC})
 UNLIMITED_FORBIDDEN_MESSAGE = (
     "ساخت کاربر نامحدود در این پکیج مجاز نیست؛ حجم و مدت مشخص وارد کنید"
 )
-RESET_EXPLANATION = (
-    "ریست ترافیک یعنی کل حجم این کاربر دوباره قابل مصرف می‌شود؛ "
-    "به همین دلیل هزینهٔ کل حجم کسر می‌شود"
-)
 
 
 class ChargeEvent(StrEnum):

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
 from app.services.bot_user_admin import may_manage_customer_services
-from app.services.customer_action_notices import NoticeTarget, notify_customers, pg_users_targets_for_shop
+from app.services.customer_action_notices import NoticeTarget, notify_customers
 from app.services.shop_scope import resolve_shop_scope_id
 from app.services.miniapp_shop import PERMISSION as MINIAPP_PERMISSION
 from app.services.reseller_bots import schedule_shop_menu_sync
@@ -19,13 +19,6 @@ USERS_BULK_ACTIONS = {
     "unblock": "customer_unblock",
     "renew": "service_renew",
     "delete": "customer_delete",
-}
-PG_BULK_ACTIONS = {
-    "disable": "pg_user_disable",
-    "enable": "pg_user_enable",
-    "reset": "pg_user_reset_usage",
-    "revoke": "pg_user_revoke_sub",
-    "delete": "pg_user_delete",
 }
 
 
@@ -58,7 +51,6 @@ def register_bulk_pages(
     require_admin,
     require_perm,
     get_db,
-    require_pg_perm=None,
     require_staff=None,
 ):
     # ---- users / finance / bot tickets (existing) ----
@@ -506,159 +498,4 @@ def register_bulk_pages(
         ok, fail = await bulk_broadcast_delete(session, ids)
         return _bulk_result(
             return_to, ok, fail, done="رکورد حذف شد", none="هیچ رکوردی حذف نشد"
-        )
-
-    # ---- PasarGuard ----
-    if require_pg_perm is None:
-        return
-
-    @app.post("/pg/users/bulk-action")
-    async def pg_users_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_pg_perm("pg_users")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_pg_user_action
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/pg/users"), default="/pg/users"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ کاربری انتخاب نشده")
-        if action not in {"disable", "enable", "reset", "revoke", "delete"}:
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        try:
-            reason = reason_from_form(form)
-        except ReasonRequired as exc:
-            return redirect_bulk(return_to, err=str(exc))
-        targets = await pg_users_targets_for_shop(session, resolve_shop_scope_id(staff), pg_user_ids=ids)
-        done: list[int] = []
-        ok, fail = await bulk_pg_user_action(session, staff, ids, action, done_ids=done)
-        if ok:
-            await log_reasoned_action(
-                session, staff, action=PG_BULK_ACTIONS[action], target_type="pg_user", target_id=None,
-                reason=reason, amount=int(ok),
-            )
-            await notify_customers(
-                session,
-                [t for pg_id in done for t in targets.get(pg_id, [])],
-                action=PG_BULK_ACTIONS[action],
-                reason=reason,
-            )
-        labels = {
-            "disable": "کاربر غیرفعال شد",
-            "enable": "کاربر فعال شد",
-            "reset": "مصرف ریست شد",
-            "revoke": "ساب ابطال شد",
-            "delete": "کاربر حذف شد",
-        }
-        return _bulk_result(
-            return_to, ok, fail, done=labels[action], none="هیچ موردی انجام نشد"
-        )
-
-    @app.post("/pg/templates/bulk-action")
-    async def pg_templates_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_pg_perm("pg_templates")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_pg_template_delete
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/pg/templates"), default="/pg/templates"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ تمپلیتی انتخاب نشده")
-        if action != "delete":
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        ok, fail = await bulk_pg_template_delete(session, staff, ids)
-        return _bulk_result(
-            return_to, ok, fail, done="تمپلیت حذف شد", none="هیچ تمپلیتی حذف نشد"
-        )
-
-    @app.post("/pg/groups/bulk-action")
-    async def pg_groups_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_pg_perm("pg_groups")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_pg_group_delete
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/pg/groups"), default="/pg/groups"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ گروهی انتخاب نشده")
-        if action != "delete":
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        ok, fail = await bulk_pg_group_delete(session, staff, ids)
-        return _bulk_result(
-            return_to, ok, fail, done="گروه حذف شد", none="هیچ گروهی حذف نشد"
-        )
-
-    @app.post("/pg/hosts/bulk-action")
-    async def pg_hosts_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_pg_perm("pg_hosts")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_pg_host_action
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/pg/hosts"), default="/pg/hosts"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ هاستی انتخاب نشده")
-        if action not in {"toggle", "delete"}:
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        ok, fail = await bulk_pg_host_action(session, staff, ids, action)
-        labels = {"toggle": "وضعیت هاست تغییر کرد", "delete": "هاست حذف شد"}
-        none = {"toggle": "هیچ هاستی تغییر نکرد", "delete": "هیچ هاستی حذف نشد"}
-        return _bulk_result(return_to, ok, fail, done=labels[action], none=none[action])
-
-    @app.post("/pg/nodes/bulk-action")
-    async def pg_nodes_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_pg_perm("pg_nodes")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_pg_node_action
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/pg/nodes"), default="/pg/nodes"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ نودی انتخاب نشده")
-        if action not in {"reconnect", "sync", "reset", "toggle", "delete"}:
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        ok, fail = await bulk_pg_node_action(session, staff, ids, action)
-        labels = {
-            "reconnect": "اتصال مجدد ارسال شد",
-            "sync": "همگام‌سازی شد",
-            "reset": "مصرف ریست شد",
-            "toggle": "وضعیت نود تغییر کرد",
-            "delete": "نود حذف شد",
-        }
-        return _bulk_result(
-            return_to, ok, fail, done=labels[action], none="هیچ نودی انجام نشد"
         )

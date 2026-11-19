@@ -96,7 +96,7 @@ class CreditPanelCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_resellers_api(
             app, require_staff=require_staff, require_admin=require_admin,
-            require_perm=lambda _perm: require_staff, require_pg_perm=lambda _perm: require_staff, get_db=get_db,
+            require_perm=lambda _perm: require_staff, get_db=get_db,
         )
         register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
         register_pg_panel_access_pages(app, require_admin=require_admin, get_db=get_db)

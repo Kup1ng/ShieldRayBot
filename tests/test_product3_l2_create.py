@@ -30,7 +30,7 @@ from app.services.principal_child_provisioning import (
     child_uses_parent_or_owner_pg_credentials,
     provision_level2_child,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.pgtest import pg_engine
 
@@ -306,7 +306,7 @@ class Product3L2CreateHttpTests(unittest.IsolatedAsyncioTestCase):
                 .select_from(OrgPrincipalWebIdentity)
                 .where(OrgPrincipalWebIdentity.principal_id == int(child.id))
             )
-            self.assertEqual(int(webs or 0), 1)
+            self.assertEqual(int(webs or 0), 0)  # principals have no web login any more
             shops = await session.scalar(select(func.count()).select_from(ResellerProfile))
             self.assertEqual(int(shops or 0), 1)
             prov = (
@@ -535,7 +535,7 @@ class Product3L2CreateHttpTests(unittest.IsolatedAsyncioTestCase):
                 .select_from(OrgPrincipalWebIdentity)
                 .where(OrgPrincipalWebIdentity.principal_id == int(child.id))
             )
-            self.assertEqual(int(webs or 0), 1)
+            self.assertEqual(int(webs or 0), 0)  # principals have no web login any more
 
 
 class Product3SourceContracts(unittest.TestCase):

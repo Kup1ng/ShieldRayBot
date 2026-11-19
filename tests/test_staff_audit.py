@@ -251,7 +251,7 @@ class StaffAuditPageTests(AuditDbHarness):
         app = FastAPI()
         register_staff_audit_pages(app, render=None, require_staff=current_staff, get_db=get_db)
         register_panel_home_api(
-            app, require_staff=current_staff, require_admin=current_staff, require_perm=other_guard, require_pg_perm=other_guard, get_db=get_db
+            app, require_staff=current_staff, require_admin=current_staff, require_perm=other_guard, get_db=get_db
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

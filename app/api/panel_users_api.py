@@ -68,7 +68,6 @@ def register_panel_users_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""

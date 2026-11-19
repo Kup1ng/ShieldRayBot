@@ -4,16 +4,10 @@ from __future__ import annotations
 
 from app.services.panel_nav import NavViewer, build_sidebar
 
-ALL_PG = frozenset(
-    {"pg_overview", "pg_users", "pg_admins", "pg_nodes", "pg_groups", "pg_hosts", "pg_templates", "pg_inbounds"}
-)
-
-
 def sidebar(
     role: str = "admin",
     *,
     perms: tuple[str, ...] = (),
-    pg: frozenset[str] = frozenset(),
     owner: bool = False,
     add_rep: bool = False,
     manage_rep: bool = False,
@@ -25,7 +19,6 @@ def sidebar(
     viewer = NavViewer(
         role=role,
         perms=frozenset(perms),
-        pg_perms=pg,
         is_owner=owner,
         can_add_representative=add_rep,
         can_manage_representatives=manage_rep,
@@ -35,7 +28,7 @@ def sidebar(
 
 
 def owner_sidebar(**kw) -> dict[str, list[tuple[str, str]]]:
-    return sidebar(pg=ALL_PG, owner=True, manage_rep=True, marketing=("/loyalty?tab=overview",), **kw)
+    return sidebar(owner=True, manage_rep=True, marketing=("/loyalty?tab=overview",), **kw)
 
 
 def labels(section: list[tuple[str, str]]) -> list[str]:

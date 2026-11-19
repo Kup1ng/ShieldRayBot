@@ -94,16 +94,6 @@ def risk_badge_label(flags: list[str] | None) -> str | None:
     return " · ".join(labels)
 
 
-async def resolve_pg_open_url(session: AsyncSession, *, is_admin: bool) -> str:
-    """External PasarGuard dashboard URL for quick-open button."""
-    from app.config import get_settings, normalize_pg_base_url
-    from app.services.resellers import get_reseller_pg_panel_base_url
-
-    if is_admin:
-        return normalize_pg_base_url(get_settings().pg_base_url or "")
-    return await get_reseller_pg_panel_base_url(session)
-
-
 async def check_pg_connection(
     *,
     reseller_user_id: int | None = None,

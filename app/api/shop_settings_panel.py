@@ -26,6 +26,7 @@ from app.services.daily_report import ACTOR_SHOP, DEFAULT_REPORT_TEMPLATE, metri
 from app.services.entry_approval_config import GROUP_TITLE as ENTRY_APPROVAL_GROUP, PERMISSION as ENTRY_APPROVAL_PERMISSION
 from app.services.main_app_payload import main_app_payload
 from app.services.miniapp_branding import ACCENT_PRESETS, ACCENT_SETTING, NOTICE_SETTING
+from app.services.miniapp_support_link import support_extra
 from app.services.miniapp_main_app import main_app_guide
 from app.services.miniapp_shop import (
     SHOP_SWITCH,
@@ -182,6 +183,7 @@ async def _miniapp_extra(session: AsyncSession, profile: ResellerProfile | None,
         "url": "",
         "accent": saved if saved in {p["value"] for p in presets} else "",
         "notice": values.get(NOTICE_SETTING, ""),
+        **support_extra(values),
         "presets": presets,
         "main_app": None,
     }

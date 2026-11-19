@@ -32,7 +32,6 @@ from app.services.principal_pg_authz import (
     authorize_pg_page,
     is_level1_principal_staff,
     staff_may_pg_action,
-    staff_may_pg_page,
     ui_pg_action_flags,
 )
 from app.services.principal_provisioning import (
@@ -40,13 +39,17 @@ from app.services.principal_provisioning import (
     PrincipalProvisionError,
     provision_level1_principal,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.resource_principal import (
     resolve_resource_principal,
     resource_in_principal_scope,
 )
 from app.services.secret_box import encrypt_secret
 from tests.pgtest import pg_engine
+
+
+def staff_may_pg_page(staff, page_key: str) -> bool:
+    return authorize_pg_page(staff, page_key).allowed
 
 
 def _role_matrix(*, name: str, role_id: int, permissions: dict, is_owner: bool = False) -> dict:

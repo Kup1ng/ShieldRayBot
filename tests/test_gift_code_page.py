@@ -146,7 +146,6 @@ class GiftCodeHarness(unittest.IsolatedAsyncioTestCase):
             require_staff=lambda: self.staff,
             require_admin=lambda: self.staff,
             require_perm=lambda permission: _deny_unless_allowed(self.staff, permission),
-            require_pg_perm=lambda permission: _deny_unless_allowed(self.staff, permission),
             get_db=get_db,
         )
         self.client = httpx.AsyncClient(

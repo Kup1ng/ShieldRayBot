@@ -81,16 +81,6 @@ def test_bot_settings_admin_ids_render_an_editable_required_list(template_env: E
     assert "required" in control
 
 
-def test_host_create_and_edit_share_the_same_address_list_control(template_env: Environment) -> None:
-    html = template_env.get_template("pg_hosts.html").render(
-        hosts=[], inbound_tags=["vless"], can_create=True, can_update=True, can_delete=False,
-    )
-    controls = [item for item in RenderedControls(html).inputs if item.get("name") == "address"]
-    assert len(controls) == 2
-    assert {item["id"] for item in controls} == {"pg-host-create-address", "pg-host-edit-address"}
-    assert all(item["data-list-editor"] == "text" and "required" in item for item in controls)
-
-
 def test_hostile_list_values_and_labels_remain_escaped(template_env: Environment) -> None:
     macro = template_env.get_template("_list_input.html").module.list_input
     hostile = '<img src=x onerror="alert(1)">'

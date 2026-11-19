@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compactToman, digitsOnly, fa, faPercent, formatDate, formatDateTime, isNumeric, toman } from "./format";
+import { compactToman, digitsOnly, fa, formatDate, formatDateTime, isNumeric, toman } from "./format";
 
 describe("panel number formatting", () => {
   it("groups Persian digits and shows a dash for nothing", () => {
@@ -12,9 +12,7 @@ describe("panel number formatting", () => {
     expect(fa("abc")).toBe("abc");
   });
 
-  it("writes percents and toman amounts", () => {
-    expect(faPercent(12)).toBe(`${fa(12)}٪`);
-    expect(faPercent(null)).toBe("—");
+  it("writes toman amounts", () => {
     expect(toman(150000)).toBe(`${fa(150000)} تومان`);
     expect(toman(null)).toBe("—");
   });

@@ -177,40 +177,6 @@ async def assert_provision_renew(
         raise _wrap(e) from e
 
 
-async def assert_provision_modify(
-    session: AsyncSession,
-    staff: dict,
-    *,
-    data_limit: int | None = None,
-    expire_ts: int | None = None,
-    hwid_limit: int | None = None,
-    data_limit_changed: bool = False,
-    expire_changed: bool = False,
-    hwid_changed: bool = False,
-) -> None:
-    """Gate for PG user edit (volume / expire / HWID / plan-like changes)."""
-    rid = reseller_id_from_staff(staff)
-    # Only block when the mutation increases commitment (volume/time/device change)
-    if data_limit_changed or expire_changed or hwid_changed:
-        try:
-            await assert_billing_allows_provision(session, reseller_user_id=rid)
-        except BillingError as e:
-            raise _wrap(e) from e
-    try:
-        await assert_can_modify_user(
-            staff,
-            data_limit=data_limit,
-            expire_ts=expire_ts,
-            hwid_limit=hwid_limit,
-            data_limit_changed=data_limit_changed,
-            expire_changed=expire_changed,
-            hwid_changed=hwid_changed,
-            session=session,
-        )
-    except PgQuotaError as e:
-        raise _wrap(e) from e
-
-
 async def assert_provision_mutate(session: AsyncSession, staff: dict) -> None:
     """Gate for generic owned-user mutations that still commit resources (reset, etc.)."""
     rid = reseller_id_from_staff(staff)

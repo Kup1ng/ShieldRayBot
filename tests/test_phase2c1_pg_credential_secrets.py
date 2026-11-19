@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -19,13 +19,6 @@ from app.services.principal_provisioning import (
     Level1ProvisionRequest,
     PrincipalProvisionError,
     provision_level1_principal,
-)
-from app.services.principal_web_identity import (
-    attach_level1_web_identity,
-    authenticate_level1_web,
-    build_principal_session_payload,
-    resolve_principal_web_session,
-    session_contains_plaintext_secret,
 )
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.pgtest import pg_engine
@@ -97,69 +90,6 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(p.pg_password_enc, _PLAIN_A)
             self.assertEqual(decrypt_secret(p.pg_password_enc), _PLAIN_A)
 
-    async def test_b_session_cookie_no_pg_password(self) -> None:
-        async with self.Session() as session:
-            owner = await ensure_owner_principal(session)
-            p = await create_principal(
-                session,
-                parent_id=int(owner.id),
-                depth=1,
-                pg_username="sec_b",
-                pg_password_enc=encrypt_secret(_PLAIN_A),
-            )
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(p.id),
-                web_username="sec_b",
-                password=_WEB_PASSWORD,
-            )
-            await session.commit()
-            auth = await authenticate_level1_web(
-                session, username="sec_b", password=_WEB_PASSWORD
-            )
-            assert auth is not None
-            payload = build_principal_session_payload(auth)
-            self.assertFalse(session_contains_plaintext_secret(payload))
-            self.assertNotIn("pg_password", payload)
-            self.assertNotIn("pg_password_enc", payload)
-            self.assertNotIn(_PLAIN_A, str(payload))
-
-    async def test_c_http_style_response_dict_no_password(self) -> None:
-        """Staff dict after resolve must not carry PG password material."""
-        async with self.Session() as session:
-            owner = await ensure_owner_principal(session)
-            p = await create_principal(
-                session,
-                parent_id=int(owner.id),
-                depth=1,
-                pg_username="sec_c",
-                pg_password_enc=encrypt_secret(_PLAIN_A),
-            )
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(p.id),
-                web_username="sec_c",
-                password=_WEB_PASSWORD,
-            )
-            await session.commit()
-            auth = await authenticate_level1_web(
-                session, username="sec_c", password=_WEB_PASSWORD
-            )
-            assert auth is not None
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                staff = await resolve_principal_web_session(
-                    session, build_principal_session_payload(auth)
-                )
-            # Simulate JSON/API response shape
-            response_body = {k: v for k, v in staff.items() if not k.startswith("_")}
-            blob = str(response_body)
-            self.assertNotIn(_PLAIN_A, blob)
-            self.assertNotIn("pg_password_enc", response_body)
-            self.assertNotIn("pg_password", response_body)
-            self.assertTrue(response_body.get("pg_credentials_ready"))
 
     async def test_d_logs_exceptions_no_password(self) -> None:
         async with self.Session() as session:
@@ -208,7 +138,6 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_e_only_service_path_decrypts(self) -> None:
         """Decrypt is confined to secret_box + pasarguard client factory."""
-        import ast
         from pathlib import Path
 
         root = Path("app")
@@ -232,11 +161,6 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
             if rel.startswith("app/api/") or rel.startswith("app/web/"):
                 offenders.append(rel)
         self.assertEqual(offenders, [])
-
-        # principal_web_identity must not call decrypt
-        src = Path("app/services/principal_web_identity.py").read_text(encoding="utf-8")
-        self.assertNotIn("decrypt_secret", src)
-        self.assertNotIn("encrypt_secret", src)
 
     async def test_f_principal_a_cannot_get_b_credential(self) -> None:
         from app.services import pasarguard as pg_mod
@@ -297,45 +221,6 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
                 pg_mod._pg_principal_cache,
             )
 
-    async def test_g_principal_cannot_retrieve_owner_credential(self) -> None:
-        async with self.Session() as session:
-            owner = await ensure_owner_principal(session)
-            # Owner principal has no pg_password_enc (platform uses env)
-            self.assertIsNone(owner.pg_password_enc)
-            p = await create_principal(
-                session,
-                parent_id=int(owner.id),
-                depth=1,
-                pg_username="not_owner_pg",
-                pg_password_enc=encrypt_secret(_PLAIN_A),
-            )
-            await session.commit()
-            self.assertNotEqual(decrypt_secret(p.pg_password_enc), _OWNER_PLAIN)
-            # Session staff must not expose Owner env password field
-            await attach_level1_web_identity(
-                session,
-                principal_id=int(p.id),
-                web_username="not_owner_pg",
-                password=_WEB_PASSWORD,
-            )
-            await session.commit()
-            auth = await authenticate_level1_web(
-                session, username="not_owner_pg", password=_WEB_PASSWORD
-            )
-            assert auth
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ), patch(
-                "app.services.principal_web_identity.owner_env_pg_username",
-                return_value="env_owner_pg",
-            ):
-                staff = await resolve_principal_web_session(
-                    session, build_principal_session_payload(auth)
-                )
-            self.assertNotEqual(staff.get("pg_admin_username"), "env_owner_pg")
-            self.assertNotIn("pg_password", staff)
-            self.assertNotIn(_OWNER_PLAIN, str(staff))
 
     async def test_h_pg_client_cache_no_plaintext(self) -> None:
         from app.services import pasarguard as pg_mod

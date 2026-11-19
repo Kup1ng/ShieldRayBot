@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 from app.services.authz import (
     PrincipalKind,
@@ -90,7 +90,7 @@ class PlatformIdentityHelperTests(unittest.TestCase):
         self.assertEqual(deliverable_telegram_id(9), 9)
 
     def test_identity_help_covers_roles(self):
-        for role in ("admin", "pg_staff", "reseller"):
+        for role in ("admin", "reseller"):
             help_ = identity_help_fa(role)
             self.assertTrue(help_["title"])
             self.assertGreaterEqual(len(help_["lines"]), 1)
@@ -181,11 +181,6 @@ class NoBotPgContracts(unittest.TestCase):
 
 
 class NoOwnerFallbackContracts(unittest.TestCase):
-    def test_staff_pg_no_owner_fallback_for_staff(self):
-        src = _read("app/api/pg_pages.py")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn("get_pg_for_reseller", fn)
 
     def test_pg_read_staff_fail_closed(self):
         src = _read("app/services/pg_read.py")
@@ -193,33 +188,6 @@ class NoOwnerFallbackContracts(unittest.TestCase):
         self.assertIn("PgReadDenied", src)
         # Must not quietly fall back to get_pg for pg_staff
         self.assertNotIn('role == "pg_staff"\n        return get_pg()', src)
-
-
-class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
-    """Behavioral replacement for the old brittle source-string assertion:
-    pg_staff must never get ``as_owner=True`` out of ``_staff_pg``, regardless
-    of the exact wording of the admin branch (which legitimately changed for
-    Hybrid Owner support — admin's ``as_owner`` now reflects the real
-    ``pg_is_owner`` flag instead of being hardcoded ``True``).
-    """
-
-    async def test_pg_staff_never_gets_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
-
-        with patch(
-            "app.services.pasarguard.get_pg_for_staff",
-            new=AsyncMock(return_value=MagicMock()),
-        ):
-            _client, as_owner = await _staff_pg(
-                AsyncMock(),
-                {
-                    "role": "pg_staff",
-                    "pg_admin_username": "s1",
-                    "pg_staff_id": 9,
-                    "pg_is_owner": True,
-                },
-            )
-        self.assertFalse(as_owner)
 
 
 class UiAndDocsContracts(unittest.TestCase):

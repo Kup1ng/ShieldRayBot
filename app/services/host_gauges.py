@@ -116,53 +116,6 @@ def local_host_gauges(*, wait_cpu: float = 0.12) -> dict[str, Any]:
     )
 
 
-def gauges_from_pg_system_stats(stats: dict | None) -> dict[str, Any]:
-    """Map PasarGuard ``GET /api/system`` fields onto local-style gauges.
-
-    Only CPU/RAM are surfaced — never expose unrelated host keys to the panel.
-    """
-    if not isinstance(stats, dict):
-        return empty_host_gauges()
-
-    cpu = None
-    for key in ("cpu_usage", "cpu", "cpu_percent"):
-        if key in stats:
-            cpu = _as_float(stats.get(key))
-            break
-
-    cores = None
-    for key in ("cpu_cores", "cores", "cpu_count"):
-        if key in stats:
-            cores = _as_int(stats.get(key))
-            break
-
-    mem_used = None
-    mem_total = None
-    for uk, tk in (
-        ("mem_used", "mem_total"),
-        ("memory_used", "memory_total"),
-        ("ram_used", "ram_total"),
-    ):
-        if uk in stats or tk in stats:
-            mem_used = _as_int(stats.get(uk))
-            mem_total = _as_int(stats.get(tk))
-            break
-
-    mem_pct = None
-    for key in ("memory_percent", "mem_percent", "ram_percent"):
-        if key in stats:
-            mem_pct = _as_float(stats.get(key))
-            break
-
-    return build_host_gauges(
-        cpu_percent=cpu,
-        cpu_cores=cores,
-        memory_used=mem_used,
-        memory_total=mem_total,
-        memory_percent=mem_pct,
-    )
-
-
 def gauges_json(host: dict[str, Any]) -> dict[str, Any]:
     """Lean JSON for gauge polling endpoints."""
     return {

@@ -26,46 +26,6 @@ class VolumeSpacingTests(unittest.TestCase):
         self.assertFalse(text.startswith("گیگ"))
 
 
-class OwnerNoActionsTests(unittest.TestCase):
-    def test_owner_row_skips_row_actions(self):
-        src = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn("{% if src != 'owner' %}", src)
-        # Owner branch must not call row_actions
-        owner_block = src.split("{% elif src == 'owner' %}", 1)[1].split("{% elif src == 'pg_staff' %}", 1)[0]
-        self.assertNotIn("row_actions", owner_block)
-        self.assertNotIn("ویرایش", owner_block)
-
-
-class GroupEditModalTests(unittest.TestCase):
-    def test_edit_is_modal_not_page_card(self):
-        src = (ROOT / "app/web/templates/pg_groups.html").read_text(encoding="utf-8")
-        self.assertIn('id="modal-pg-group-edit"', src)
-        self.assertIn('data-modal-open="modal-pg-group-edit"', src)
-        self.assertNotIn('href="/pg/groups?edit=', src)
-        self.assertNotIn("{% if edit_group and can_write %}\n<div class=\"card\">", src)
-        edit = src.split('id="modal-pg-group-edit"', 1)[1]
-        self.assertNotIn('data-modal-close>انصراف</button>', edit)
-
-
-class HostsTemplatesEditTests(unittest.TestCase):
-    def test_hosts_edit_ui_and_route(self):
-        html = (ROOT / "app/web/templates/pg_hosts.html").read_text(encoding="utf-8")
-        py = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn('data-modal-open="modal-pg-host-edit"', html)
-        self.assertIn('id="modal-pg-host-edit"', html)
-        self.assertIn('can_update', html)
-        self.assertIn('@app.post("/pg/hosts/{host_id}/edit")', py)
-        self.assertIn("modify_host", py)
-
-    def test_templates_edit_ui_and_route(self):
-        html = (ROOT / "app/web/templates/pg_templates.html").read_text(encoding="utf-8")
-        py = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn('data-modal-open="modal-pg-template-edit"', html)
-        self.assertIn('id="modal-pg-template-edit"', html)
-        self.assertIn('@app.post("/pg/templates/{template_id}/edit")', py)
-        self.assertIn("modify_user_template", py)
-
-
 class SwitchHoverThemeTests(unittest.TestCase):
     def test_no_hardcoded_black_hover(self):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")

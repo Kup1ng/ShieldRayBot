@@ -9,7 +9,6 @@ import pathlib
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -98,7 +97,7 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
         # Cookie dict is not the reseller Principal selector.
         reseller_chunk = _STAFF_FN[
             _STAFF_FN.find('if user.get("role") == "reseller"') : _STAFF_FN.find(
-                'elif user.get("role") == "pg_staff"'
+                'elif user.get("role") == "admin"'
             )
         ]
         self.assertNotIn("resolve_org_principal_for_staff", reseller_chunk)
@@ -225,32 +224,6 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             self.assertIsNone(await bind_reseller_profile_principal(session, profile))
 
-    async def test_e_f_no_owner_pg_uses_reseller_client(self) -> None:
-        from app.api.pg_pages import _staff_pg
-
-        async with self.Session() as session:
-            await ensure_owner_principal(session)
-            _u, profile = await self._shop(
-                session, telegram_id=6501, code="re1", username="shop_e"
-            )
-            principal = await bind_reseller_profile_principal(session, profile)
-            staff = self._staff_from(
-                profile, principal, await visible_principal_ids(session, principal)
-            )
-            fake = MagicMock()
-            with (
-                patch("app.api.pg_pages.get_pg") as gp,
-                patch(
-                    "app.api.pg_pages.get_pg_for_reseller",
-                    new=AsyncMock(return_value=fake),
-                ) as gr,
-            ):
-                client, as_owner = await _staff_pg(session, staff)
-            self.assertIs(client, fake)
-            self.assertFalse(as_owner)
-            gp.assert_not_called()
-            gr.assert_awaited()
-            self.assertEqual(int(gr.await_args.args[1]), int(profile.user_id))
 
     async def test_g_shop_scope_still_reseller_id(self) -> None:
         async with self.Session() as session:

@@ -38,7 +38,7 @@ from app.services.org_principals import (
 )
 from app.services.pg_access import map_pg_role_to_features
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from tests.pgtest import pg_engine
 
 

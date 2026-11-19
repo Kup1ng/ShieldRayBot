@@ -109,10 +109,6 @@ def apply_pg_panel_access(
     return revoke_pg_panel_capabilities(staff)
 
 
-def is_pg_panel_blocked(staff: Mapping[str, Any] | None) -> bool:
-    return bool((staff or {}).get(PANEL_BLOCKED_FLAG))
-
-
 def pg_password_follows_web(profile: ResellerProfile | None) -> bool:
     """Whether a new web panel password may also become the PasarGuard password."""
     return pg_panel_allowed(profile)

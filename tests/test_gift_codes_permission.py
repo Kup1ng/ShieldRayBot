@@ -70,7 +70,7 @@ class GiftCodeRouteTests(unittest.IsolatedAsyncioTestCase):
         )
         register_bulk_pages(
             app, require_perm=lambda _perm: (lambda: self.staff),
-            require_pg_perm=lambda _perm: (lambda: self.staff), require_admin=lambda: self.staff,
+            require_admin=lambda: self.staff,
             get_db=get_db, require_staff=lambda: self.staff,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")

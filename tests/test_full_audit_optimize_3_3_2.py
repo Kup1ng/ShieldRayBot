@@ -46,9 +46,7 @@ class DeadCodeRemovedTests(unittest.TestCase):
 
     def test_require_pg_any_removed(self):
         app_src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        pg_src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
         self.assertNotIn("require_pg_any", app_src)
-        self.assertNotIn("require_pg_any", pg_src)
 
     def test_backup_status_route_removed(self):
         # Route kept intentionally — settings UI polls restore progress as JSON.
@@ -66,7 +64,6 @@ class UnreadSkipTests(unittest.TestCase):
 
         self.assertTrue(should_skip_unread_count("/home/metrics", "GET"))
         self.assertTrue(should_skip_unread_count("/tickets", "GET"))
-        self.assertTrue(should_skip_unread_count("/pg/users/12/link", "GET"))
         self.assertTrue(should_skip_unread_count("/home", "POST"))
         self.assertFalse(should_skip_unread_count("/home", "GET"))
 
@@ -91,17 +88,6 @@ class TicketLoadMessagesTests(unittest.TestCase):
         status = src[src.find("async def set_status") : src.find("async def mark_viewed")]
         self.assertIn("load_messages=False", reply)
         self.assertIn("load_messages=False", status)
-
-
-class PgPermReuseTests(unittest.TestCase):
-    def test_require_pg_perm_reuses_staff_features(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        dep = src[src.find("def require_pg_perm") : src.find("@app.middleware")]
-        # Features come from authz context (already on staff), not a fresh PG resolve
-        self.assertIn("features = list(ctx.pg_permissions)", dep)
-        self.assertNotIn("resolve_reseller_pg_features", dep)
-        self.assertIn("raise NotAdmin(redirect=_live_pg_home(features))", dep)
-        self.assertIn("authz_from_staff", dep)
 
 
 class ClientPerfTests(unittest.TestCase):

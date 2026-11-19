@@ -106,7 +106,7 @@ class SystemApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_system_api(
             app, require_staff=require_admin, require_admin=require_admin, require_perm=lambda perm: require_admin,
-            require_pg_perm=lambda perm: require_admin, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://panel.test")
         self.stack = ExitStack()

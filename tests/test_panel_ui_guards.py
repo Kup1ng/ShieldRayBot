@@ -284,7 +284,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         # Close control must use SVG, not a raw × glyph that some fonts inflate
         for rel in (
             "app/web/templates/resellers.html",
-            "app/web/templates/pg_users.html",
             "app/web/templates/_settings_backup.html",
         ):
             src = (ROOT / rel).read_text(encoding="utf-8")
@@ -352,21 +351,9 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn('id="upd-start"', upd)
         self.assertIn("btn-ok", upd)
 
-    def test_pg_admins_uses_row_actions_macro(self):
-        src = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn("row_actions", src)
-        self.assertIn("{% call row_actions() %}", src)
-        self.assertIn("btn-danger", src)
-        self.assertIn("row-actions-toggle", (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8"))
-
-    def test_pg_templates_uses_kebab(self):
-        src = (ROOT / "app/web/templates/pg_templates.html").read_text(encoding="utf-8")
-        self.assertIn("{% call row_actions() %}", src)
-        self.assertIn("btn-danger", src)
 
     def test_common_delete_buttons_are_danger(self):
         for rel in (
-            "app/web/templates/pg_users.html",
             "app/web/templates/plans.html",
             "app/web/templates/_settings_backup.html",
         ):

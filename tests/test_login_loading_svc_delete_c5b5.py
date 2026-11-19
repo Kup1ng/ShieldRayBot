@@ -56,7 +56,6 @@ class NavClockWidgetsPendingTests(unittest.TestCase):
         for rel in (
             "app/web/templates/home.html",
             "app/web/templates/reseller_home.html",
-            "app/web/templates/pg_home.html",
         ):
             src = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("_panel_widgets_defer.html", src)
@@ -90,14 +89,10 @@ class ServiceDeleteTests(unittest.TestCase):
         self.assertIn("REPLY_ACTION_SVC_DELETE", reply)
 
     def test_pg_delete_detaches_local_services(self):
-        pg = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
         bot_pg = (ROOT / "app/bot/handlers/admin_pg_users.py").read_text(
             encoding="utf-8"
         )
-        bulk = (ROOT / "app/services/table_bulk_ext.py").read_text(encoding="utf-8")
-        self.assertIn("detach_local_services_for_pg_user", pg)
         self.assertIn("detach_local_services_for_pg_user", bot_pg)
-        self.assertIn("detach_local_services_for_pg_user", bulk)
 
     def test_admin_delete_service_module(self):
         src = (ROOT / "app/services/bot_user_admin.py").read_text(encoding="utf-8")

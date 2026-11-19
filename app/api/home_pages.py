@@ -611,8 +611,6 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
 
     rid = shop_owner_id(staff)
     if not rid:
-        if staff.get("pg_permissions"):
-            return "/pg"
         return "/security"
 
     from app.db.models import ResellerProfile
@@ -662,7 +660,7 @@ async def home_dashboard_context(staff: dict, session: AsyncSession) -> tuple[st
         return await _owner_home_context(staff, session)
     rid = shop_owner_id(staff)
     if not rid:
-        return "/pg" if staff.get("pg_permissions") else "/security"
+        return "/security"
     return await _shop_home_context(staff, session, int(rid))
 
 

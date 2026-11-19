@@ -462,20 +462,6 @@ async def provision_level2_child(
             )
         )
         await session.flush()
-        from app.services.principal_web_identity import (
-            PrincipalWebIdentityError,
-            attach_level2_web_identity,
-        )
-
-        try:
-            await attach_level2_web_identity(
-                session,
-                principal_id=int(child.id),
-                web_username=uname,
-                password=request.pg_password,
-            )
-        except PrincipalWebIdentityError as exc:
-            raise ChildProvisionError(exc.message, code=exc.code) from None
         from app.services.representative_unification import (
             attach_shop_package_to_child_principal,
         )

@@ -34,7 +34,7 @@ from app.db.models import (
 )
 from app.services.org_principals import attach_org_principal_fields, create_principal, ensure_owner_principal
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.reseller_panel_list import LIST_SCAN_LIMIT
 from app.services.secret_box import encrypt_secret
 from tests.pgtest import pg_engine
@@ -124,7 +124,7 @@ class PanelResellersApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_resellers_api(
             self.app, require_staff=require_staff, require_admin=require_admin,
-            require_perm=lambda _perm: require_staff, require_pg_perm=lambda _perm: require_staff, get_db=get_db,
+            require_perm=lambda _perm: require_staff, get_db=get_db,
         )
         register_reseller_pages(self.app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
         register_reseller_subscription_pages(self.app, render=render, require_staff=require_staff, get_db=get_db)

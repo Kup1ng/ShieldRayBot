@@ -53,15 +53,3 @@ def parse_float(text: str | None, *, default: float | None = None) -> float:
     return float(raw)
 
 
-def parse_optional_int(text: str | None) -> int | None:
-    raw = normalize_number_text(text)
-    if not raw:
-        return None
-    return parse_int(raw)
-
-
-def parse_optional_float(text: str | None) -> float | None:
-    raw = normalize_number_text(text)
-    if not raw:
-        return None
-    return parse_float(raw)

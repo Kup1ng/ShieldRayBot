@@ -16,6 +16,9 @@ from app.services.pg_link_reconnect import owner_may_reconnect
 UNCHECKED_DETAIL = "بررسی نشده"
 OWNER_BOT_HREF = "/settings?tab=bot"
 SHOP_BOT_HREF = "/shop-settings?tab=bot"
+# PasarGuard tiles: the owner's panel connection settings; a shop's own PasarGuard package.
+OWNER_PG_HREF = "/settings?tab=bot"
+SHOP_PG_HREF = "/my-subscription"
 PERIOD_KEYS = ("day", "week", "month")
 PERIOD_FIELDS = ("orders", "delivered", "revenue", "new_users")
 WAITING_ORDER_STATUSES = frozenset({"pending", "awaiting_receipt", "awaiting_approval"})
@@ -171,7 +174,7 @@ def _bot_tile(bot: Any, *, href: str) -> dict[str, Any]:
     return {"id": "bot", "name": "ربات تلگرام", "detail": detail, "state": state, "href": href}
 
 
-def _pg_tile(pg_health: Any) -> dict[str, Any]:
+def _pg_tile(pg_health: Any, *, href: str) -> dict[str, Any]:
     source = _mapping(pg_health)
     if source.get("unchecked"):
         state, detail = "neutral", UNCHECKED_DETAIL
@@ -180,7 +183,7 @@ def _pg_tile(pg_health: Any) -> dict[str, Any]:
         state, detail = "ok", f"نسخه {version}" if version else "آنلاین"
     else:
         state, detail = "err", _text(source.get("error")) or "قطع"
-    return {"id": "pg", "name": "پاسارگارد", "detail": detail, "state": state, "href": "/pg"}
+    return {"id": "pg", "name": "پاسارگارد", "detail": detail, "state": state, "href": href}
 
 
 def _nodes_tile(nodes: Any) -> dict[str, Any]:
@@ -201,7 +204,7 @@ def _nodes_tile(nodes: Any) -> dict[str, Any]:
             detail = f"{_int(source.get('connected'))}/{_int(source.get('total'))} متصل"
         else:
             detail = _text(source.get("error")) or "ثبت‌نشده"
-    return {"id": "nodes", "name": "نود", "detail": detail, "state": state, "href": "/pg/nodes"}
+    return {"id": "nodes", "name": "نود", "detail": detail, "state": state, "href": OWNER_PG_HREF}
 
 
 def connection_notice(request_state: Any) -> dict[str, Any] | None:
@@ -250,16 +253,8 @@ def _account_payload(wallet_card: Any) -> dict[str, Any] | None:
 def home_portals(staff: Mapping[str, Any], *, owner: bool) -> dict[str, Any]:
     """Which overview shortcuts the dashboard offers this staff member."""
     if owner:
-        return {"bot": True, "pg": True}
-    role = staff.get("role")
-    return {
-        "bot": "dashboard" in (staff.get("permissions") or []) or role == "reseller",
-        "pg": (
-            "pg_overview" in (staff.get("pg_permissions") or [])
-            or role == "reseller"
-            or bool(staff.get("pg_admin_username"))
-        ),
-    }
+        return {"bot": True}
+    return {"bot": "dashboard" in (staff.get("permissions") or []) or staff.get("role") == "reseller"}
 
 
 def home_shell_payload(
@@ -290,7 +285,7 @@ def home_widgets_payload(
     periods = periods_payload(ctx.get("periods"))
     action_center = action_center_payload(ctx.get("action_center"))
     tiles = [_bot_tile(_mapping(ctx.get("overview")).get("bot") if owner else ctx.get("bot"), href=OWNER_BOT_HREF if owner else SHOP_BOT_HREF)]
-    tiles.append(_pg_tile(ctx.get("pg_health")))
+    tiles.append(_pg_tile(ctx.get("pg_health"), href=OWNER_PG_HREF if owner else SHOP_PG_HREF))
     if owner and ctx.get("show_pg_nodes"):
         tiles.append(_nodes_tile(_mapping(ctx.get("overview")).get("nodes")))
     billing = _mapping(ctx.get("billing_card"))

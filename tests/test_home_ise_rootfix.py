@@ -144,7 +144,7 @@ class SafeHelpersRollbackTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_panel_marketing_api(
             app, require_staff=require_owner, require_admin=require_owner, require_perm=lambda perm: require_owner,
-            require_pg_perm=lambda perm: require_owner, get_db=get_db,
+            get_db=get_db,
         )
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(client.aclose)

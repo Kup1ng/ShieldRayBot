@@ -292,11 +292,6 @@ class ProvisionRejectsCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SurfaceWiringTests(unittest.TestCase):
-    def test_pg_admins_template_defaults_current_capacity(self):
-        text = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn("current_capacity", text)
-        self.assertIn("ظرفیت فعلی", text)
-        self.assertIn("default_plan_id", text)
 
     def test_reseller_plan_table_has_is_system_column(self):
         from app.db.models import ResellerPlan

@@ -29,12 +29,10 @@ from app.services.customer_notice_queue import (
     NoticeOutcome,
     add_notice,
 )
-from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_audit import StaffActor
 
 logger = logging.getLogger(__name__)
 
-BULK_NOTICE_LIMIT = 500  # one bulk action notifies at most this many services
 NOTICE_RECIPIENT_LIMIT = 5  # one panel user is linked to a handful of local rows at most
 ACTION_NOTICE_TITLES = {
     "service_renew": "🔄 سرویس شما تمدید شد",
@@ -125,32 +123,6 @@ async def pg_user_targets_for_shop(session: AsyncSession, shop_id: int | None, *
         query = query.where(UserService.shop_id == int(shop_id))
     rows = (await session.execute(query)).all()
     return [NoticeTarget(int(uid), int(tg), (int(shop) if shop else None), str(name or "")) for uid, tg, shop, name in rows if tg]
-
-
-async def pg_users_targets_for_shop(
-    session: AsyncSession, shop_id: int | None, *, pg_user_ids: list[int]
-) -> dict[int, list[NoticeTarget]]:
-    """Notice targets of many panel users in one query, keyed by panel user id (bulk actions)."""
-    if not pg_user_ids:
-        return {}
-    query = (
-        select(UserService.pg_user_id, BotUser.id, BotUser.telegram_id, UserService.shop_id, UserService.pg_username)
-        .join(UserService, UserService.bot_user_id == BotUser.id)
-        .where(UserService.pg_user_id.in_([int(i) for i in pg_user_ids]))
-        .limit(BULK_NOTICE_LIMIT)
-    )
-    if shop_id is not None:
-        query = query.where(UserService.shop_id == int(shop_id))
-    grouped: dict[int, list[NoticeTarget]] = {}
-    for pg_id, uid, tg, shop, name in (await session.execute(query)).all():
-        if tg:
-            grouped.setdefault(int(pg_id), []).append(NoticeTarget(int(uid), int(tg), (int(shop) if shop else None), str(name or "")))
-    return grouped
-
-
-async def pg_user_targets(session: AsyncSession, staff: dict, *, pg_user_id: int) -> list[NoticeTarget]:
-    """``pg_user_targets_for_shop`` for a web staff session, limited to the acting shop."""
-    return await pg_user_targets_for_shop(session, resolve_shop_scope_id(staff), pg_user_id=pg_user_id)
 
 
 async def notify_customers(session: AsyncSession, targets: list[NoticeTarget], *, action: str, reason: str) -> int:

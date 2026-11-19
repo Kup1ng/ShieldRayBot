@@ -14,11 +14,10 @@ from app.api.panel_search_pages import register_panel_search_pages
 from app.services.panel_nav import NavViewer
 from app.services.panel_search import PANEL_SEARCH_LIMIT, panel_search, search_entries
 
-OWNER = NavViewer(role="admin", perms=frozenset(), pg_perms=frozenset({"pg_users"}), is_owner=True,
+OWNER = NavViewer(role="admin", perms=frozenset(), is_owner=True,
                   can_add_representative=False, can_manage_representatives=True, marketing_hrefs=())
-RESELLER = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "shop_settings"}), pg_perms=frozenset(),
-                     is_owner=False, can_add_representative=False, can_manage_representatives=False, marketing_hrefs=())
-NO_SETTINGS = NavViewer(role="reseller", perms=frozenset({"dashboard"}), pg_perms=frozenset(), is_owner=False,
+RESELLER = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "shop_settings"}), is_owner=False, can_add_representative=False, can_manage_representatives=False, marketing_hrefs=())
+NO_SETTINGS = NavViewer(role="reseller", perms=frozenset({"dashboard"}), is_owner=False,
                         can_add_representative=False, can_manage_representatives=False, marketing_hrefs=())
 
 

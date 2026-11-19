@@ -333,21 +333,13 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
     def test_revoke_web_access_source_calls_principal_purge(self):
 
         src = Path("app/services/pg_staff_access.py").read_text(encoding="utf-8")
-        revoke_block = src.split("async def revoke_web_access", 1)[1].split(
-            "\nasync def set_active", 1
-        )[0]
-        purge_block = src.split("async def purge_orphaned_staff_access", 1)[1].split(
-            "\n@dataclass", 1
-        )[0]
+        revoke_block = src.split("async def revoke_web_access", 1)[1].split("\nasync def ", 1)[0]
         self.assertIn("_detach_pg_staff_fk_deps", revoke_block)
-        self.assertIn("_detach_pg_staff_fk_deps", purge_block)
         self.assertLess(
             revoke_block.find("_detach_pg_staff_fk_deps"),
             revoke_block.find("await session.delete(row)"),
         )
-        helper = src.split("async def _detach_pg_staff_fk_deps", 1)[1].split(
-            "\nasync def purge_orphaned_staff_access", 1
-        )[0]
+        helper = src.split("async def _detach_pg_staff_fk_deps", 1)[1].split("\nasync def ", 1)[0]
         self.assertIn("purge_principal_for_pg_staff", helper)
         self.assertIn("opener_pg_staff_id", helper)
 

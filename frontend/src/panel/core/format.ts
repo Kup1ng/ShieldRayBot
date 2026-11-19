@@ -17,10 +17,6 @@ export function fa(value: number | string | null | undefined): string {
   return Number.isFinite(n) ? n.toLocaleString(FA) : String(value);
 }
 
-export function faPercent(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : `${fa(value)}٪`;
-}
-
 /** An amount in the shop currency (toman), grouped: «۱۵۰٬۰۰۰ تومان». */
 export function toman(value: number | string | null | undefined): string {
   const text = fa(value);

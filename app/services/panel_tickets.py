@@ -76,8 +76,6 @@ SKIP_UNREAD_PATHS = frozenset(
         "/home/metrics",
         "/home/body",
         "/dashboard/metrics",
-        "/pg/metrics",
-        "/pg/body",
         "/update/status",
         "/settings/ssl/progress",
         "/backup/status",
@@ -92,12 +90,7 @@ def should_skip_unread_count(path: str, method: str = "GET") -> bool:
     if m != "GET":
         return True
     p = path or ""
-    if p in SKIP_UNREAD_PATHS:
-        return True
-    # Dynamic JSON routes (path params) — no sidebar
-    if p.startswith("/pg/users/") and p.endswith("/link"):
-        return True
-    return False
+    return p in SKIP_UNREAD_PATHS
 
 
 def _utcnow() -> datetime:

@@ -18,7 +18,6 @@ from app.services.authz import (
     authz_from_staff,
     authorize,
     has_org_global_scope,
-    is_explicit_org_owner,
 )
 from app.bot.auth import is_bot_owner_principal, is_platform_admin as bot_is_platform_admin
 from app.services.org_principals import (
@@ -26,6 +25,7 @@ from app.services.org_principals import (
     attach_org_principal_fields,
     create_principal,
     ensure_owner_principal,
+    get_principal,
     is_owner_principal,
     resolve_org_principal_for_staff,
 )
@@ -43,29 +43,17 @@ from app.services.principal_child_provisioning import (
 )
 from app.services.principal_lifecycle import (
     PrincipalLifecycleError,
-    disable_level1_principal,
     reject_hierarchy_mutation,
 )
 from app.services.principal_pg_authz import (
     apply_principal_pg_local_safety,
     authorize_pg_action,
     authorize_pg_page,
-    staff_may_pg_page,
 )
 from app.services.principal_provisioning import (
     Level1ProvisionRequest,
     PrincipalProvisionError,
     provision_level1_principal,
-)
-from app.services.principal_web_identity import (
-    PrincipalWebIdentityError,
-    attach_level1_web_identity,
-    attach_level2_web_identity,
-    authenticate_level1_web,
-    build_principal_session_payload,
-    resolve_principal_web_session,
-    session_contains_plaintext_secret,
-    staff_uses_owner_pg_credentials,
 )
 from app.services.resource_principal import (
     resolve_resource_principal,
@@ -74,6 +62,11 @@ from app.services.resource_principal import (
 from app.services.secret_box import encrypt_secret
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from tests.pgtest import pg_engine
+from tests.principal_identity_rows import legacy_web_identity, web_identity_by_username
+
+
+def staff_may_pg_page(staff, page_key: str) -> bool:
+    return authorize_pg_page(staff, page_key).allowed
 
 
 _WEB = "WebRed12!@Ab"
@@ -162,33 +155,30 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
             pg_username="l2_b1",
             pg_password_enc=encrypt_secret(_PG_B1),
         )
-        await attach_level1_web_identity(
+        await legacy_web_identity(
             session, principal_id=int(a.id), web_username="l1_a", password=_WEB
         )
-        await attach_level2_web_identity(
+        await legacy_web_identity(
             session, principal_id=int(a1.id), web_username="l2_a1", password=_WEB
         )
-        await attach_level2_web_identity(
+        await legacy_web_identity(
             session, principal_id=int(a2.id), web_username="l2_a2", password=_WEB
         )
-        await attach_level2_web_identity(
+        await legacy_web_identity(
             session, principal_id=int(b1.id), web_username="l2_b1", password=_WEB
         )
         await session.commit()
         return owner, a, a1, a2, b, b1
 
-    async def _resolve(self, session, auth, extra_cookie: dict | None = None):
-        payload = build_principal_session_payload(auth)
-        if extra_cookie:
-            payload.update(extra_cookie)
-        with patch(
-            "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-            new=AsyncMock(return_value=None),
-        ), patch(
-            "app.services.principal_web_identity.owner_env_pg_username",
-            return_value="env_owner_pg",
-        ):
-            return await resolve_principal_web_session(session, payload)
+    async def _principal_staff(self, session, web_username: str) -> dict:
+        """The staff fields a principal's session carries: its own id, depth and visible principals."""
+        identity = await web_identity_by_username(session, web_username)
+        principal = await get_principal(session, int(identity.principal_id))
+        visible = await visible_principal_ids(session, principal)
+        return attach_org_principal_fields(
+            {"role": "principal", "permissions": []}, principal, visible_principal_ids=visible
+        )
+
 
     def _in_scope(self, staff, pid: int) -> bool:
         vis = frozenset(int(x) for x in staff.get("org_visible_principal_ids") or [])
@@ -207,84 +197,6 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
 
     # --- identity / session tampering ---
 
-    async def test_principal_id_tamper_a1_to_a2(self) -> None:
-        async with self.Session() as session:
-            _o, _a, _a1, a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                await self._resolve(
-                    session, auth, {"org_principal_id": int(a2.id)}
-                )
-            self.assertEqual(ctx.exception.code, "principal_tamper")
-
-    async def test_web_identity_id_tamper_to_sibling(self) -> None:
-        async with self.Session() as session:
-            _o, _a, a1, a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            ident_a2 = await session.get(
-                type(auth.identity), int(auth.identity.id)
-            )
-            _ = ident_a2
-            from app.services.principal_web_identity import get_web_identity_for_principal
-
-            a2_ident = await get_web_identity_for_principal(session, int(a2.id))
-            assert a2_ident is not None
-            payload = build_principal_session_payload(auth)
-            payload["web_identity_id"] = int(a2_ident.id)
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                    await resolve_principal_web_session(session, payload)
-            self.assertIn(ctx.exception.code, {"username_mismatch", "pv_mismatch"})
-            self.assertEqual(int(auth.principal.id), int(a1.id))
-
-    async def test_role_admin_tamper_does_not_become_owner(self) -> None:
-        async with self.Session() as session:
-            owner, _a, a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                await resolve_principal_web_session(
-                    session,
-                    {
-                        **build_principal_session_payload(auth),
-                        "role": "admin",
-                        "web_owner": True,
-                        "org_depth": 0,
-                        "org_principal_id": int(owner.id),
-                    },
-                )
-            self.assertEqual(ctx.exception.code, "bad_role")
-            staff = await self._resolve(session, auth)
-            self.assertFalse(is_explicit_owner_staff(staff))
-            self.assertFalse(is_explicit_org_owner(authz_from_staff(staff)))
-            self.assertNotEqual(int(staff["org_principal_id"]), int(owner.id))
-            _ = a1
-
-    async def test_depth_parent_tamper_to_owner(self) -> None:
-        async with self.Session() as session:
-            owner, _a, _a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            with self.assertRaises(PrincipalWebIdentityError):
-                await self._resolve(session, auth, {"org_depth": 0})
-            with self.assertRaises(PrincipalWebIdentityError):
-                await self._resolve(
-                    session, auth, {"org_parent_id": None}
-                )
-            _ = owner
 
     async def test_legacy_role_admin_no_hierarchy(self) -> None:
         staff = {"role": "admin", "username": "legacy"}
@@ -395,11 +307,7 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
     async def test_scope_matrix_users_orders_tickets_services(self) -> None:
         async with self.Session() as session:
             owner, a, a1, a2, b, b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            staff = await self._resolve(session, auth)
+            staff = await self._principal_staff(session, "l2_a1")
             self.assertTrue(self._in_scope(staff, int(a1.id)))
             self.assertFalse(self._in_scope(staff, int(a.id)))
             self.assertFalse(self._in_scope(staff, int(a2.id)))
@@ -433,11 +341,7 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
     async def test_pg_object_idor_by_id_only(self) -> None:
         async with self.Session() as session:
             _o, _a, _a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            staff = await self._resolve(session, auth)
+            staff = await self._principal_staff(session, "l2_a1")
             staff = apply_principal_pg_local_safety(
                 {
                     **staff,
@@ -471,11 +375,7 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
     async def test_l1_scope_self_and_children_not_foreign(self) -> None:
         async with self.Session() as session:
             owner, a, a1, a2, b, b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l1_a", password=_WEB
-            )
-            assert auth
-            staff = await self._resolve(session, auth)
+            staff = await self._principal_staff(session, "l1_a")
             self.assertTrue(self._in_scope(staff, int(a.id)))
             self.assertTrue(self._in_scope(staff, int(a1.id)))
             self.assertTrue(self._in_scope(staff, int(a2.id)))
@@ -538,16 +438,6 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             _o, a, a1, a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            staff = await self._resolve(session, auth)
-            self.assertEqual(staff.get("pg_admin_username"), "l2_a1")
-            self.assertFalse(staff_uses_owner_pg_credentials(staff))
-            payload = build_principal_session_payload(auth)
-            self.assertFalse(session_contains_plaintext_secret(payload))
-            self.assertNotIn("pg_password", payload)
             pg_mod._pg_principal_cache.clear()
             names: list[str] = []
 
@@ -596,103 +486,9 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
 
     # --- state ---
 
-    async def test_disabled_child_parent_fail_closed(self) -> None:
-        async with self.Session() as session:
-            owner, a, a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            payload = build_principal_session_payload(auth)
-            a1.status = "disabled"
-            await session.commit()
-            with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                await authenticate_level1_web(
-                    session, username="l2_a1", password=_WEB
-                )
-            self.assertEqual(ctx.exception.code, "principal_disabled")
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                with self.assertRaises(PrincipalWebIdentityError):
-                    await resolve_principal_web_session(session, payload)
-            with self.assertRaises(PasarGuardError):
-                await get_pg_for_principal(session, principal_id=int(a1.id))
-
-            a1.status = "active"
-            a.status = "disabled"
-            await session.commit()
-            with self.assertRaises(PrincipalWebIdentityError) as ctx2:
-                await authenticate_level1_web(
-                    session, username="l2_a1", password=_WEB
-                )
-            self.assertEqual(ctx2.exception.code, "parent_disabled")
-            with self.assertRaises(PasarGuardError):
-                await get_pg_for_principal(session, principal_id=int(a1.id))
-            self.assertEqual(
-                await visible_principal_ids(session, a1), frozenset()
-            )
-            _ = owner
-
-    async def test_disable_via_lifecycle_invalidates_session(self) -> None:
-        async with self.Session() as session:
-            owner, a, a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            payload = build_principal_session_payload(auth)
-            await disable_level1_principal(session, _owner_staff(owner), int(a.id))
-            await session.commit()
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                with self.assertRaises(PrincipalWebIdentityError) as ctx:
-                    await resolve_principal_web_session(session, payload)
-            self.assertEqual(ctx.exception.code, "parent_disabled")
-            _ = a1
 
     # --- cache / outage ---
 
-    async def test_cookie_pg_role_id_must_not_apply_when_live_lookup_fails(self) -> None:
-        """Fail closed on PG outage — cookie role_id + shared role cache must not escalate."""
-        from app.services import pg_access as pg_acc
-
-        async with self.Session() as session:
-            _o, _a, _a1, _a2, _b, _b1 = await self._tree(session)
-            auth = await authenticate_level1_web(
-                session, username="l2_a1", password=_WEB
-            )
-            assert auth
-            broad = _role("Operator", 99, BROAD)
-            from app.services.pg_access import map_pg_role_to_features
-            from app.services.pg_read_cache import ROLE_FEATURES_PATH, cache_put
-
-            # Poison a foreign identity; principal path must still fail closed.
-            cache_put(
-                "owner@https://pg.example:platform",
-                ROLE_FEATURES_PATH,
-                {"role_id": 99},
-                {
-                    "ok": True,
-                    "features": map_pg_role_to_features(broad),
-                    "role": broad,
-                },
-            )
-            payload = build_principal_session_payload(auth)
-            payload["pg_role_id"] = 99
-            payload["pg_permissions"] = ["pg_nodes", "pg_users", "pg_admins"]
-            payload["pg_actions"] = {"nodes": {"update": True}}
-            with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=None),
-            ):
-                staff = await resolve_principal_web_session(session, payload)
-            self.assertFalse(staff.get("pg_capabilities_ok"))
-            self.assertFalse(staff_may_pg_page(staff, "pg_nodes"))
-            self.assertFalse(staff_pg_action(staff, "nodes", "update"))
 
     async def test_missing_invalid_principal_parent_depth_deny(self) -> None:
         self.assertEqual(

@@ -95,7 +95,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         for name in (
             "home.html",
             "reseller_home.html",
-            "pg_home.html",
             "finance.html",
             "_settings_links.html",
             "inbox.html",

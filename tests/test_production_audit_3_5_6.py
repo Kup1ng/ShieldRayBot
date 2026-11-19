@@ -8,7 +8,7 @@ import secrets
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -108,13 +108,6 @@ class SecurityHardeningSourceTests(unittest.TestCase):
     def test_ensure_web_secret_uses_full_placeholder_set(self):
         src = (ROOT / "app/services/setup_wizard.py").read_text(encoding="utf-8")
         self.assertIn("PLACEHOLDER_SECRETS", src)
-
-    def test_pg_hosts_use_staff_pg(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("await _staff_pg(session, staff)", src)
-        # Host create must not call bare get_pg().create_host
-        self.assertNotIn("await get_pg().create_host(", src)
-        self.assertNotIn("await get_pg().delete_host(", src)
 
 
 class BotHardeningSourceTests(unittest.TestCase):

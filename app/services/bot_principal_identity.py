@@ -587,8 +587,7 @@ async def _staff_for_principal_l2(
     """Web-shaped staff for a resolved L2 Bot operator (same AuthzContext as Web L2)."""
     from app.services.org_principals import attach_org_principal_fields
     from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
-    from app.services.principal_pg_authz import apply_level1_pg_local_safety
-    from app.services.principal_web_identity import ROLE_PRINCIPAL
+    from app.services.principal_pg_authz import ROLE_PRINCIPAL, apply_level1_pg_local_safety
 
     visible = await visible_principal_ids(session, principal)
     try:

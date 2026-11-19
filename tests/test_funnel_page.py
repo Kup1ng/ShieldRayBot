@@ -74,7 +74,7 @@ def _marketing_app(staff: dict) -> FastAPI:
     app = FastAPI()
     register_panel_marketing_api(
         app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-        require_pg_perm=require_perm, get_db=get_db,
+        get_db=get_db,
     )
     return app
 

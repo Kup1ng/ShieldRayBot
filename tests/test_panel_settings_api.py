@@ -289,6 +289,22 @@ class SpecialTabTests(SettingsApiCase):
         clear_settings_cache()
         self.assertEqual((await self.body("miniapp"))["extra"]["accent"], "")
 
+    async def test_the_miniapp_tab_shows_the_saved_support_choice_and_hides_a_bad_row(self) -> None:
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("ticket", ""))
+        async with self.Session() as session:
+            session.add_all([Setting(key="miniapp_support_mode", value="link"), Setting(key="miniapp_support_url", value="https://t.me/some_support")])
+            await session.commit()
+        clear_settings_cache()
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("link", "https://t.me/some_support"))
+        async with self.Session() as session:
+            await session.execute(update(Setting).where(Setting.key == "miniapp_support_url").values(value="javascript:alert(1)"))
+            await session.commit()
+        clear_settings_cache()
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("ticket", ""))
+
     async def test_the_miniapp_tab_carries_the_open_button_guide_without_the_token(self) -> None:
         response = await self.tab("miniapp")
         self.assertEqual(response.status_code, 200)

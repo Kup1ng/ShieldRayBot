@@ -150,30 +150,6 @@ def format_bytes_parts(
     return _fmt_unit_amount(n / div, precision=precision), label
 
 
-def format_bytes_rate(num: int | float | None, *, precision: int | None = None) -> str:
-    """Throughput label: «۱۰ مگ/ثانیه». Missing/invalid → «—» (not «نامحدود»)."""
-    amount, unit = format_bytes_rate_parts(num, precision=precision)
-    if not unit:
-        return amount
-    return f"{amount} {unit}"
-
-
-def format_bytes_rate_parts(
-    num: int | float | None, *, precision: int | None = None
-) -> tuple[str, str]:
-    """Split rate into ``(amount, «مگ/ثانیه»)`` for display hierarchy."""
-    if num is None:
-        return "—", ""
-    try:
-        float(num)
-    except (TypeError, ValueError):
-        return "—", ""
-    amount, unit = format_bytes_parts(num, precision=precision)
-    if amount in {"نامحدود", "—"} or not unit:
-        return "—", ""
-    return amount, f"{unit}/ثانیه"
-
-
 def format_bytes_ratio(
     used: int | float | None,
     limit: int | float | None,
@@ -743,18 +719,6 @@ def pg_expire_fields(info: Mapping[str, Any] | dict | None) -> dict[str, Any]:
         "time_label": time_remaining_label(days_left=days, status=status),
         "pending_start": bool(is_on_hold_status(status)),
     }
-
-
-def data_limit_to_gb(value: Any) -> float | None:
-    if value is None or value == 0:
-        return None
-    try:
-        n = float(value)
-    except (TypeError, ValueError):
-        return None
-    if n <= 0:
-        return None
-    return round(n / (1024**3), 2)
 
 
 STATUS_FA = {

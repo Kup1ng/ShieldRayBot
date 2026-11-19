@@ -244,9 +244,6 @@ class OnHoldDisplayLabelTests(unittest.TestCase):
         svc_src = (ROOT / "app/bot/handlers/services.py").read_text(encoding="utf-8")
         self.assertIn("fetch_live_service_info", svc_src)
         self.assertIn("service_card(sub_info)", svc_src)
-        # The /pg/users list data moved from pg_pages.py to the React page's service.
-        pg_src = (ROOT / "app/services/pg_users_panel.py").read_text(encoding="utf-8")
-        self.assertIn("pg_expire_fields", pg_src)
 
 
 if __name__ == "__main__":

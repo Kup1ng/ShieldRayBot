@@ -9,7 +9,6 @@ menus/actions are clamped to the env ``PG_USERNAME`` role (fail-closed).
 """
 
 import asyncio
-from dataclasses import dataclass
 from typing import Any, Mapping
 
 from app.services.pasarguard import PasarGuardError, is_panel_outage
@@ -21,7 +20,6 @@ from app.services.pg_read_cache import (
     cache_get,
     cache_put,
 )
-from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import user_safe_error
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url
 import logging
@@ -632,46 +630,6 @@ async def enrich_platform_admin_staff(user: dict) -> dict:
     return out
 
 
-ADMINS_PAGE_HINT_TITLE = "منوی «ادمین‌ها» نمایش داده نمی‌شود"
-ADMINS_PAGE_HINT_API_KEY = (
-    "پنل با کلید API به پاسارگارد وصل است. پاسارگارد این کلید را owner حساب نمی‌کند و خواندن ادمین‌ها "
-    "را هم به آن نداده است. اگر این ادمین در پاسارگارد owner است، برای کلید «ارث‌بری دسترسی‌ها» را روشن کنید "
-    "یا کلید را حذف کنید تا با رمز وصل شود؛ وگرنه خواندن ادمین‌ها را به نقش این کلید بدهید."
-)
-ADMINS_PAGE_HINT_ROLE = (
-    "حساب پاسارگاردی که پنل با آن وصل است owner نیست و نقشش خواندن ادمین‌ها را ندارد. "
-    "منوهای پاسارگارد همیشه از نقش همین حساب پیروی می‌کنند. اعتبارنامهٔ حساب owner را وارد کنید "
-    "یا در پاسارگارد خواندن ادمین‌ها را به نقش این حساب بدهید."
-)
-ADMINS_PAGE_HINT_HREF = "/settings?tab=bot"
-
-
-@dataclass(frozen=True, slots=True)
-class AdminsPageHint:
-    """Why the web owner does not see «ادمین‌ها», and where to fix it."""
-
-    title: str
-    detail: str
-    href: str
-
-
-def admins_page_hint(staff: Mapping[str, Any] | None) -> AdminsPageHint | None:
-    """Reason for the web owner when the connected PasarGuard account cannot open «ادمین‌ها».
-
-    ``None`` when the page is shown, when the probe failed (the outage banner covers that),
-    or for anyone but the explicit owner, who alone can change the panel credentials.
-    """
-    if not staff or not is_explicit_owner_staff(dict(staff)):
-        return None
-    if not staff.get("pg_capabilities_ok") or staff.get("pg_is_owner"):
-        return None
-    if PG_ADMINS_PAGE in (staff.get("pg_permissions") or []):
-        return None
-    uses_api_key = staff.get("pg_auth_method") == "api_key"
-    detail = ADMINS_PAGE_HINT_API_KEY if uses_api_key else ADMINS_PAGE_HINT_ROLE
-    return AdminsPageHint(title=ADMINS_PAGE_HINT_TITLE, detail=detail, href=ADMINS_PAGE_HINT_HREF)
-
-
 def _action_allowed(value: Any) -> bool:
     """PasarGuard action: True | {scope: N>0} → allowed; else denied."""
     if value is True:
@@ -1116,15 +1074,6 @@ def enrich_staff_pg_from_role(user: dict, features: list[str], role: dict | None
             except (TypeError, ValueError):
                 pass
     return out
-
-
-def staff_pg_writes(staff: dict) -> dict[str, bool]:
-    """Broad write flags — Hybrid: Owner shop bypass does not imply PG writes."""
-    from app.services.authz import authz_from_staff, can_pg_write_resource
-
-    ctx = authz_from_staff(staff)
-    keys = ("users", "templates", "groups", "hosts", "nodes")
-    return {k: can_pg_write_resource(ctx, k) for k in keys}
 
 
 def staff_pg_action(staff: dict, resource: str, action: str) -> bool:

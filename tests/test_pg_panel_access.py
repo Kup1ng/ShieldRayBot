@@ -19,9 +19,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.pg_panel_access_pages import access_target_from_form, apply_access_before_save
 from app.db import Base
-from app.db.models import BotUser, OrgPrincipal, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.authz import authz_from_staff, can_pg_page, can_pg_user_action
-from app.services.panel_nav import build_sidebar, viewer_from_context
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_access import PG_FEATURE_KEYS
 from app.services.pg_panel_access import (
@@ -31,11 +30,10 @@ from app.services.pg_panel_access import (
     close_access_warning,
     apply_pg_panel_access,
     finish_pg_password_rotation,
-    is_pg_panel_blocked,
+    PANEL_BLOCKED_FLAG,
     may_share_pg_credentials,
     set_pg_panel_access,
 )
-from app.services.principal_web_identity import _attach_linked_shop_package
 from app.services.resellers import (
     apply_reseller_panel_password,
     format_credentials_message,
@@ -71,7 +69,7 @@ class SessionClampTests(unittest.TestCase):
             self.assertFalse(can_pg_user_action(ctx, action), action)
         self.assertFalse(staff["pg_writes"])
         self.assertNotIn("pg_role", staff)
-        self.assertTrue(is_pg_panel_blocked(staff))
+        self.assertTrue(staff.get(PANEL_BLOCKED_FLAG))
         # Shop permissions and quota limits are not PasarGuard panel access.
         self.assertEqual(staff["permissions"], ["dashboard", "plans"])
         self.assertEqual(staff["pg_access"], {"max_users": 10})
@@ -80,21 +78,13 @@ class SessionClampTests(unittest.TestCase):
         staff = apply_pg_panel_access(_reseller_staff(), SimpleNamespace(allow_pg_panel_access=True))
         ctx = authz_from_staff(staff)
         self.assertTrue(can_pg_page(ctx, "pg_users"))
-        self.assertFalse(is_pg_panel_blocked(staff))
+        self.assertFalse(staff.get(PANEL_BLOCKED_FLAG))
 
     def test_stale_blocked_flag_is_dropped_when_access_reopens(self) -> None:
         stale = dict(_reseller_staff(), pg_panel_blocked=True)
         staff = apply_pg_panel_access(stale, SimpleNamespace(allow_pg_panel_access=True))
-        self.assertFalse(is_pg_panel_blocked(staff))
+        self.assertFalse(staff.get(PANEL_BLOCKED_FLAG))
 
-    def test_closed_shop_sidebar_shows_no_pasarguard_item(self) -> None:
-        staff = apply_pg_panel_access(_reseller_staff(), SimpleNamespace(allow_pg_panel_access=False))
-        viewer = viewer_from_context(staff, {}, is_owner=False)
-        paths = [item.href for section in build_sidebar(viewer, path="/home") for item in section.items]
-        self.assertFalse([p for p in paths if p.startswith("/pg")], paths)
-        open_viewer = viewer_from_context(_reseller_staff(), {}, is_owner=False)
-        open_paths = [i.href for s in build_sidebar(open_viewer, path="/home") for i in s.items]
-        self.assertTrue([p for p in open_paths if p.startswith("/pg")])
 
     def test_credentials_are_shared_only_while_access_is_open(self) -> None:
         self.assertFalse(may_share_pg_credentials(allow_access=False, share_panel_url=True))
@@ -278,28 +268,6 @@ class ApiKeyWarningTests(DbCase):
 
     async def test_a_pending_rotation_is_reported_first(self) -> None:
         self.assertEqual(await self.close(2, failures=1), ROTATION_FAILED_MESSAGE)
-
-
-class PrincipalSessionTests(DbCase):
-    async def test_principal_linked_to_a_closed_shop_loses_pasarguard_capabilities(self) -> None:
-        async with self.Session() as session:
-            row = await self.profile(session)
-            row.allow_pg_panel_access = False
-            row.is_active = True
-            await session.commit()
-            principal = OrgPrincipal(id=40, depth=1, reseller_profile_id=1, status="active")
-            staff = await _attach_linked_shop_package(session, _reseller_staff(), principal)
-        self.assertEqual(staff["pg_permissions"], [])
-        self.assertTrue(is_pg_panel_blocked(staff))
-
-    async def test_principal_linked_to_an_open_shop_keeps_them(self) -> None:
-        async with self.Session() as session:
-            row = await self.profile(session)
-            row.is_active = True
-            await session.commit()
-            principal = OrgPrincipal(id=41, depth=1, reseller_profile_id=1, status="active")
-            staff = await _attach_linked_shop_package(session, _reseller_staff(), principal)
-        self.assertIn("pg_users", staff["pg_permissions"])
 
 
 class ProvisionTests(unittest.IsolatedAsyncioTestCase):

@@ -21,19 +21,15 @@ from app.services.panel_nav import (
     miniapp_shortcuts,
 )
 
-ALL_PG = frozenset({"pg_overview", "pg_users", "pg_admins", "pg_nodes", "pg_groups", "pg_hosts", "pg_templates", "pg_inbounds"})
-
-
-def viewer(role: str = "admin", *, perms: tuple[str, ...] = (), pg: frozenset[str] = frozenset(), owner: bool = False,
+def viewer(role: str = "admin", *, perms: tuple[str, ...] = (), owner: bool = False,
            add_rep: bool = False, manage_rep: bool = False, marketing: tuple[str, ...] = ()) -> NavViewer:
-    return NavViewer(role=role, perms=frozenset(perms), pg_perms=pg, is_owner=owner, can_add_representative=add_rep,
+    return NavViewer(role=role, perms=frozenset(perms), is_owner=owner, can_add_representative=add_rep,
                      can_manage_representatives=manage_rep, marketing_hrefs=marketing)
 
 
-OWNER = viewer(pg=ALL_PG, owner=True, manage_rep=True, marketing=("/loyalty?tab=overview", "/broadcast"))
+OWNER = viewer(owner=True, manage_rep=True, marketing=("/loyalty?tab=overview", "/broadcast"))
 RESELLER = viewer("reseller", perms=("dashboard", "orders", "plans", "tickets", "shop_settings"), add_rep=True,
                   marketing=("/catalog-discounts",))
-PG_STAFF = viewer("pg_staff", pg=frozenset({"pg_users", "pg_hosts"}))
 
 
 def labels(v: NavViewer, path: str = "/home", tab: str = "") -> dict[str, list[str]]:
@@ -45,13 +41,12 @@ def active(v: NavViewer, path: str, tab: str = "") -> list[str]:
 
 
 class SidebarPerRoleTests(unittest.TestCase):
-    def test_owner_sees_system_shop_and_pasarguard_sections_in_order(self) -> None:
+    def test_owner_sees_system_shop_and_pasarguard_connection_in_order(self) -> None:
         nav = labels(OWNER)
         self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "تنظیمات سیستم"])
         self.assertEqual(nav["shop"], ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی",
                                        "بازاریابی", "پاکسازی سرویس‌ها", "گزارش کارکنان", "تنظیمات ربات"])
-        self.assertEqual(nav["pg"][0], "نمای کلی پاسارگارد")
-        self.assertEqual(nav["pg"][-1], "تست اتصال سرویس")
+        self.assertEqual(nav["pg"], ["تست اتصال سرویس"])
 
     def test_reseller_gets_an_account_section_and_only_shop_items(self) -> None:
         sections = build_sidebar(RESELLER, path="/home")
@@ -68,14 +63,8 @@ class SidebarPerRoleTests(unittest.TestCase):
         for hidden in ("مالی", "پلن‌ها", "پشتیبانی", "تنظیمات فروشگاه", "نمایندگان من", "بازاریابی"):
             self.assertNotIn(hidden, nav["shop"])
 
-    def test_pasarguard_staff_sees_only_granted_pages(self) -> None:
-        nav = labels(PG_STAFF)
-        self.assertNotIn("shop", nav)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
-        self.assertEqual(nav["pg"], ["کاربران", "هاست‌ها"])
-
     def test_no_item_appears_twice_for_any_role(self) -> None:
-        for v in (OWNER, RESELLER, PG_STAFF):
+        for v in (OWNER, RESELLER):
             items = [i.label for s in build_sidebar(v, path="/home") for i in s.items]
             self.assertEqual(len(items), len(set(items)), items)
 
@@ -112,7 +101,7 @@ class RealRouteTests(unittest.TestCase):
         cls.routes = _get_routes()
 
     def test_every_sidebar_link_has_a_route(self) -> None:
-        for v in (OWNER, RESELLER, PG_STAFF):
+        for v in (OWNER, RESELLER):
             for section in build_sidebar(v, path="/home"):
                 for item in section.items:
                     self.assertIn(item.href.split("?")[0], self.routes, item.label)
@@ -177,11 +166,8 @@ class BottomBarTests(unittest.TestCase):
         self.assertEqual(dock_keys(viewer("reseller", perms=("dashboard", "tickets"))),
                          ["home", "inbox", "customers", "tickets"])
 
-    def test_pasarguard_staff_bar_has_only_their_pages(self) -> None:
-        self.assertEqual(dock_keys(PG_STAFF), ["home", "inbox", "pg_tickets", "pg_users"])
-
     def test_a_page_reached_from_two_sidebar_entries_is_in_the_bar_once(self) -> None:
-        both_supports = viewer("pg_staff", perms=("tickets",), pg=frozenset({"pg_users"}))
+        both_supports = viewer("reseller", perms=("dashboard", "tickets"))
         dock = build_dock(build_sidebar(both_supports, path="/tickets"))
         hrefs = [i.href for i in dock.items]
         self.assertEqual(hrefs.count("/tickets"), 1)
@@ -189,7 +175,7 @@ class BottomBarTests(unittest.TestCase):
         self.assertEqual(sum(i.active for i in dock.items), 1)
 
     def test_bar_never_offers_an_item_the_sidebar_hides(self) -> None:
-        for v in (OWNER, RESELLER, PG_STAFF, viewer("reseller", perms=("dashboard",)), viewer("staff")):
+        for v in (OWNER, RESELLER, viewer("reseller", perms=("dashboard",)), viewer("staff")):
             sidebar_keys = {i.key for s in build_sidebar(v, path="/home") for i in s.items}
             keys = dock_keys(v)
             self.assertLessEqual(len(keys), DOCK_SLOTS)

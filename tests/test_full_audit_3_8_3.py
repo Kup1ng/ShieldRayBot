@@ -5,8 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,95 +34,6 @@ class SafeFormatTests(unittest.TestCase):
         self.assertIn("render_message_template", src)
         self.assertNotIn('.format(order_id=order.id)', src)
         self.assertNotIn("body.format(", src)
-
-
-class PgStaffClientTests(unittest.IsolatedAsyncioTestCase):
-    async def test_staff_pg_denies_pg_staff_owner_fallback(self):
-        """C2/C5: pg_staff must never mutate via owner token."""
-        from app.api.pg_pages import _staff_pg
-        from app.services.pasarguard import PasarGuardError
-
-        staff = {"role": "pg_staff", "pg_admin_username": "staff1"}
-        with (
-            patch("app.api.pg_pages.get_pg", return_value=MagicMock(name="owner")) as gp,
-            patch(
-                "app.services.pasarguard.get_pg_for_staff",
-                new=AsyncMock(side_effect=PasarGuardError("رمز ذخیره نشده")),
-            ),
-        ):
-            with self.assertRaises(PasarGuardError):
-                await _staff_pg(AsyncMock(), staff)
-        gp.assert_not_called()
-
-    async def test_staff_pg_reseller_uses_own_credentials(self):
-        from app.api.pg_pages import _staff_pg
-
-        staff = {"role": "reseller", "bot_user_id": 42, "pg_admin_username": "res1"}
-        fake = MagicMock(name="reseller_pg")
-        with patch(
-            "app.api.pg_pages.get_pg_for_reseller",
-            new=AsyncMock(return_value=fake),
-        ) as gpr:
-            client, as_owner = await _staff_pg(AsyncMock(), staff)
-        self.assertFalse(as_owner)
-        self.assertIs(client, fake)
-        gpr.assert_awaited_once()
-
-    async def test_staff_pg_rejects_broken_staff(self):
-        from app.api.pg_pages import _staff_pg
-        from app.services.pasarguard import PasarGuardError
-
-        with patch(
-            "app.services.pasarguard.get_pg_for_staff",
-            new=AsyncMock(side_effect=PasarGuardError("دسترسی ادمین پاسارگارد فعال نیست")),
-        ):
-            with self.assertRaises(PasarGuardError):
-                await _staff_pg(AsyncMock(), {"role": "pg_staff", "pg_admin_username": ""})
-
-
-class AssertOwnedUserCredentialTests(unittest.IsolatedAsyncioTestCase):
-    async def test_reseller_does_not_probe_with_owner_token(self):
-        from app.api.pg_pages import _assert_owned_user
-
-        staff = {"role": "reseller", "bot_user_id": 9, "pg_admin_username": "res"}
-        reseller_pg = AsyncMock()
-        reseller_pg.get_user_by_id = AsyncMock(
-            return_value={"id": 1, "username": "u", "admin": {"username": "res"}}
-        )
-        owner_pg = AsyncMock()
-        owner_pg.get_user_by_id = AsyncMock(return_value={"id": 1})
-        with (
-            patch("app.api.pg_pages.get_pg", return_value=owner_pg),
-            patch(
-                "app.api.pg_pages.get_pg_for_reseller",
-                new=AsyncMock(return_value=reseller_pg),
-            ),
-        ):
-            info = await _assert_owned_user(staff, 1, session=AsyncMock())
-        self.assertEqual(info["username"], "u")
-        reseller_pg.get_user_by_id.assert_awaited_once_with(1)
-        owner_pg.get_user_by_id.assert_not_awaited()
-
-    async def test_pg_staff_no_owner_token_probe(self):
-        """C2/C5: pg_staff ownership checks must not use owner get_user_by_id."""
-        from app.api.pg_pages import _assert_owned_user
-        from app.services.pasarguard import PasarGuardError
-
-        staff = {"role": "pg_staff", "pg_admin_username": "staff1"}
-        owner_pg = AsyncMock()
-        owner_pg.get_user_by_id = AsyncMock(
-            return_value={"id": 5, "admin": {"username": "staff1"}}
-        )
-        with (
-            patch("app.api.pg_pages.get_pg", return_value=owner_pg),
-            patch(
-                "app.services.pasarguard.get_pg_for_staff",
-                new=AsyncMock(side_effect=PasarGuardError("no creds")),
-            ),
-        ):
-            info = await _assert_owned_user(staff, 5, session=AsyncMock())
-        self.assertIsNone(info)
-        owner_pg.get_user_by_id.assert_not_awaited()
 
 
 class SsrfProbeTests(unittest.TestCase):
@@ -208,19 +118,6 @@ class OwnerBypassGuardsStillHold(unittest.TestCase):
         self.assertIn("delete_user_by_id", src)
         self.assertIn("assert_provision_create", src)
         self.assertIn("get_pg_for_reseller", src)
-
-    def test_no_owner_fallback_in_staff_pg(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        # Resellers must still use their own credentials
-        self.assertIn("get_pg_for_reseller", src)
-        # C2: pg_staff no longer gets owner-token mutations
-        self.assertIn("بدون اعتبارنامه اختصاصی ممکن نیست", src)
-        self.assertNotIn(
-            'if staff.get("role") == "pg_staff":\n        if not _pg_owner(staff):\n'
-            '            raise PasarGuardError("ادمین پاسارگارد برای این حساب تنظیم نشده است")\n'
-            "        return get_pg(), True",
-            src,
-        )
 
 
 class Version383Tests(unittest.TestCase):

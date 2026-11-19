@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.services.pg_object_scope import (
     assert_owned_host,
     assert_owned_node,
-    inbound_tag_allowed,
     pg_object_in_staff_scope,
 )
 from app.services.plans_catalog import (
@@ -118,11 +117,6 @@ class PgObjectScopePureTests(unittest.TestCase):
         limited = {"role": "admin", "pg_is_owner": False, "pg_admin_username": "lim"}
         self.assertFalse(pg_object_in_staff_scope({"id": 1}, limited))
 
-    def test_inbound_tag_allowlist(self) -> None:
-        self.assertTrue(inbound_tag_allowed("vless", {"vless", "vmess"}))
-        self.assertFalse(inbound_tag_allowed("spoof", {"vless"}))
-        self.assertFalse(inbound_tag_allowed("vless", None))
-
 
 class AssertOwnedHostNodeTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_id_tamper_host_denied(self) -> None:
@@ -191,23 +185,6 @@ class CredentialIsolationTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.services.secret_box.decrypt_secret", return_value=""):
             with self.assertRaises(PasarGuardError):
                 await get_pg_for_staff(session, staff_id=1)
-
-    async def test_f_staff_pg_no_owner_fallback(self) -> None:
-        from app.api.pg_pages import _staff_pg
-        from app.services.pasarguard import PasarGuardError
-
-        staff = {"role": "pg_staff", "pg_admin_username": "s1", "pg_staff_id": 1}
-        owner = MagicMock()
-        with (
-            patch("app.api.pg_pages.get_pg", return_value=owner),
-            patch(
-                "app.services.pasarguard.get_pg_for_staff",
-                new=AsyncMock(side_effect=PasarGuardError("no creds")),
-            ),
-        ):
-            with self.assertRaises(PasarGuardError):
-                await _staff_pg(AsyncMock(), staff)
-        owner.get_user_by_id = AsyncMock()  # ensure we didn't use owner for staff path
 
 
 class StaffCacheIsolationTests(unittest.IsolatedAsyncioTestCase):

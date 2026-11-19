@@ -292,10 +292,6 @@ class ReleaseNotesTests(unittest.TestCase):
         src = Path("app/web/templates/home.html").read_text(encoding="utf-8")
         self.assertNotIn(">بروزرسانی</a>", src)
 
-    def test_pg_home_no_update_button(self):
-        src = Path("app/web/templates/pg_home.html").read_text(encoding="utf-8")
-        self.assertNotIn(">بروزرسانی</a>", src)
-        self.assertNotIn('href="/pg">بروزرسانی', src)
 
     def test_sidebar_web_panel_label(self):
         from tests.sidebar_view import sidebar

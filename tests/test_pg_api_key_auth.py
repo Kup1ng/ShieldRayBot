@@ -19,8 +19,6 @@ from app.services.pasarguard import (
     get_pg_for_reseller,
     get_pg_for_staff,
     invalidate_pg_principal_cache,
-    invalidate_pg_reseller_cache,
-    invalidate_pg_staff_cache,
     _cached_client_ready,
 )
 from app.services.pg_staff_access import (
@@ -28,12 +26,6 @@ from app.services.pg_staff_access import (
     staff_has_stored_pg_api_key,
     staff_has_stored_pg_password,
     staff_remediation_flags,
-    store_staff_pg_api_key,
-)
-from app.services.principal_web_identity import (
-    PrincipalWebIdentityError,
-    _assert_pg_identity_ready,
-    session_contains_plaintext_secret,
 )
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.pgtest import pg_engine
@@ -370,63 +362,6 @@ class StaffApiKeyHelpersTests(unittest.TestCase):
         self.assertTrue(flags["api_key_ready"])
         self.assertFalse(flags["password_ready"])
 
-    def test_store_and_clear_api_key(self) -> None:
-        row = SimpleNamespace(id=7, pg_api_key_enc=None)
-        err = store_staff_pg_api_key(row, api_key=_API_KEY)  # type: ignore[arg-type]
-        self.assertIsNone(err)
-        self.assertTrue(decrypt_secret(row.pg_api_key_enc) == _API_KEY)
-        err = store_staff_pg_api_key(row, clear=True)  # type: ignore[arg-type]
-        self.assertIsNone(err)
-        self.assertIsNone(row.pg_api_key_enc)
-
-    def test_store_rejects_short_key(self) -> None:
-        row = SimpleNamespace(id=1, pg_api_key_enc=None)
-        err = store_staff_pg_api_key(row, api_key="short")  # type: ignore[arg-type]
-        self.assertIsNotNone(err)
-        self.assertIsNone(row.pg_api_key_enc)
-
-    def test_store_empty_keeps_existing(self) -> None:
-        existing = encrypt_secret(_API_KEY)
-        row = SimpleNamespace(id=2, pg_api_key_enc=existing)
-        err = store_staff_pg_api_key(row, api_key="   ")  # type: ignore[arg-type]
-        self.assertIsNone(err)
-        self.assertEqual(row.pg_api_key_enc, existing)
-
-    def test_clear_wins_over_new_value_semantics(self) -> None:
-        row = SimpleNamespace(id=3, pg_api_key_enc=encrypt_secret(_API_KEY))
-        err = store_staff_pg_api_key(row, api_key=_API_KEY, clear=True)  # type: ignore[arg-type]
-        self.assertIsNone(err)
-        self.assertIsNone(row.pg_api_key_enc)
-
-
-class PrincipalIdentityApiKeyTests(unittest.TestCase):
-    def test_l2_ready_with_api_key_only(self) -> None:
-        row = SimpleNamespace(
-            depth=2,
-            pg_username="l2_api",
-            pg_password_enc=None,
-            pg_api_key_enc=encrypt_secret(_API_KEY),
-        )
-        _assert_pg_identity_ready(row)  # type: ignore[arg-type]
-
-    def test_l2_denies_when_neither_credential(self) -> None:
-        row = SimpleNamespace(
-            depth=2,
-            pg_username="l2_empty",
-            pg_password_enc=None,
-            pg_api_key_enc=None,
-        )
-        with self.assertRaises(PrincipalWebIdentityError) as ctx:
-            _assert_pg_identity_ready(row)  # type: ignore[arg-type]
-        self.assertEqual(ctx.exception.code, "pg_credential_missing")
-
-    def test_session_rejects_api_key_ciphertext(self) -> None:
-        self.assertTrue(
-            session_contains_plaintext_secret({"pg_api_key_enc": "cipher"})
-        )
-        self.assertTrue(session_contains_plaintext_secret({"pg_api_key": _API_KEY}))
-        self.assertFalse(session_contains_plaintext_secret({"username": "a"}))
-
 
 class SchemaApiKeyColumnTests(unittest.TestCase):
     def test_models_have_pg_api_key_enc(self) -> None:
@@ -442,24 +377,6 @@ class SchemaApiKeyColumnTests(unittest.TestCase):
         src = path.read_text()
         self.assertIn("pg_api_key_enc", src)
         self.assertIn("0041_demo_users", src)
-
-
-class InvalidateStaffCacheTests(unittest.TestCase):
-    def test_invalidate_by_staff_id(self) -> None:
-        import app.services.pasarguard as pg_mod
-
-        pg_mod._pg_staff_cache[(42, "u")] = MagicMock()
-        invalidate_pg_staff_cache(staff_id=42)
-        self.assertNotIn((42, "u"), pg_mod._pg_staff_cache)
-
-    def test_invalidate_by_username(self) -> None:
-        import app.services.pasarguard as pg_mod
-
-        pg_mod._pg_staff_cache[(1, "alice")] = MagicMock()
-        pg_mod._pg_staff_cache[(2, "bob")] = MagicMock()
-        invalidate_pg_staff_cache(pg_username="Alice")
-        self.assertNotIn((1, "alice"), pg_mod._pg_staff_cache)
-        self.assertIn((2, "bob"), pg_mod._pg_staff_cache)
 
 
 class ResellerApplyApiKeyTests(unittest.IsolatedAsyncioTestCase):

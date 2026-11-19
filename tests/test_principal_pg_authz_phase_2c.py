@@ -28,11 +28,14 @@ from app.services.principal_pg_authz import (
     authorize_pg_action,
     authorize_pg_page,
     staff_may_pg_action,
-    staff_may_pg_page,
     ui_pg_action_flags,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from tests.pgtest import pg_engine
+
+
+def staff_may_pg_page(staff, page_key: str) -> bool:
+    return authorize_pg_page(staff, page_key).allowed
 
 
 def _role_matrix(

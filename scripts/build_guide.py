@@ -217,8 +217,6 @@ ROLE_FA = {
     "owner": "مالک",
     "admin": "ادمین",
     "reseller": "نماینده",
-    "pg_staff": "ادمین پاسارگارد",
-    "principal": "سلسله‌مراتب",
 }
 
 # Stroke icons (24×24) — shared by sidebar + page titles

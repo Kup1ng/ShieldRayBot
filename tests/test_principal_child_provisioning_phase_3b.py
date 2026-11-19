@@ -28,7 +28,7 @@ from app.services.principal_child_provisioning import (
     provision_level2_child,
     scoped_idempotency_key,
 )
-from app.services.principal_web_identity import ROLE_PRINCIPAL
+from app.services.principal_pg_authz import ROLE_PRINCIPAL
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.pgtest import pg_engine
 
@@ -183,15 +183,15 @@ class Phase3BChildProvisionTests(unittest.IsolatedAsyncioTestCase):
             payload = self._parent_pg.create_admin.await_args.args[0]
             self.assertEqual(payload["username"], "child_a1")
             self.assertNotIn("password", payload)  # scrubbed
+            # Principals have no web login any more: provisioning creates none.
             ident = (
                 await session.execute(
                     select(OrgPrincipalWebIdentity).where(
                         OrgPrincipalWebIdentity.principal_id == int(result.principal.id)
                     )
                 )
-            ).scalar_one()
-            self.assertEqual(ident.web_username, "child_a1")
-            self.assertTrue(ident.is_active)
+            ).scalar_one_or_none()
+            self.assertIsNone(ident)
             _ = owner
 
     async def test_b_l1_without_permission_deny(self) -> None:

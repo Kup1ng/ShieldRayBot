@@ -159,7 +159,6 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
             require_staff=require_staff,
             require_admin=require_staff,
             require_perm=lambda _perm: require_staff,
-            require_pg_perm=lambda _perm: require_staff,
             get_db=get_db,
         )
         return app

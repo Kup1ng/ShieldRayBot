@@ -51,7 +51,7 @@ describe("StatusTiles", () => {
       <StatusTiles
         tiles={[
           { id: "bot", name: "ربات تلگرام", detail: "@mybot", state: "ok", href: "/settings?tab=bot" },
-          { id: "pg", name: "پاسارگارد", detail: "بررسی نشده", state: "neutral", href: "/pg" },
+          { id: "pg", name: "پاسارگارد", detail: "بررسی نشده", state: "neutral", href: "/settings?tab=bot" },
         ]}
       />,
     );

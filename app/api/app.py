@@ -50,7 +50,7 @@ from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.payer_notify import notify_payer
-from app.services.pg_panel_access import apply_pg_panel_access, is_pg_panel_blocked, pg_panel_allowed
+from app.services.pg_panel_access import apply_pg_panel_access, pg_panel_allowed
 from app.services.resellers import (
     setup_is_complete,
     DEFAULT_FEATURE_PERMS,
@@ -153,8 +153,6 @@ from app.api.panel_catalog_api import register_panel_catalog_api
 from app.api.panel_resellers_api import register_panel_resellers_api
 from app.api.panel_finance_api import register_panel_finance_api
 from app.api.panel_marketing_api import register_panel_marketing_api
-from app.api.panel_pg_users_api import register_panel_pg_users_api
-from app.api.panel_pg_infra_api import register_panel_pg_infra_api
 from app.api.panel_settings_api import register_panel_settings_api
 from app.api.panel_ops_api import register_panel_ops_api
 from app.api.panel_system_api import register_panel_system_api
@@ -166,7 +164,6 @@ from app.api.dashboard_trend_pages import register_dashboard_trend_pages
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.api.home_pages import register_home_pages
-from app.api.pg_pages import register_pg_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
 from app.api.service_import_pages import register_service_import_pages
 from app.api.entry_approval_pages import register_entry_approval_pages
@@ -606,12 +603,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         session: AsyncSession = Depends(get_db),
     ) -> dict:
         user = get_session_user(request)
-        if not user or user.get("role") not in {
-            "admin",
-            "reseller",
-            "pg_staff",
-            "principal",
-        }:
+        # Only the owner and shop resellers sign in to the web panel.
+        if not user or user.get("role") not in {"admin", "reseller"}:
             raise NotAuthenticated()
         if user.get("role") == "reseller":
             from sqlalchemy import select
@@ -700,83 +693,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             user = attach_org_principal_fields(
                 user, principal, visible_principal_ids=visible
             )
-        elif user.get("role") == "pg_staff":
-            from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
-            from app.services.pg_staff_access import (
-                PG_ACCESS_DENIED_MSG,
-                access_by_web_username,
-                enforce_pg_admin_web_gate,
-                staff_has_pg_auth_secret,
-            )
-
-            web_u = (user.get("username") or "").strip().lower()
-            row = await access_by_web_username(session, web_u)
-            if not row or not row.is_active:
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            pwd = (row.web_password_hash or "")[:24]
-            if pwd and user.get("pv") != pwd:
-                raise NotAuthenticated()
-            allowed, deny_msg = await enforce_pg_admin_web_gate(
-                session, row.pg_username, revoke_if_missing=True
-            )
-            if not allowed:
-                # Gate may have revoked the row — deny without a second DB round-trip
-                raise NotAuthenticated(login_error=deny_msg)
-            user = dict(user)
-            user["permissions"] = []
-            user["pg_admin_username"] = row.pg_username
-            user["pg_staff_id"] = int(row.id)
-            # Phase C5: advertise stored PG auth (API key or password)
-            user["pg_credentials_ready"] = staff_has_pg_auth_secret(row)
-            if row.pg_role_id:
-                user["pg_role_id"] = int(row.pg_role_id)
-            pg_client = None
-            try:
-                from app.services.pasarguard import get_pg_for_staff
-
-                pg_client = await get_pg_for_staff(session, staff_id=int(row.id))
-            except Exception:
-                pg_client = None
-            user.pop("pg_permissions", None)
-            features, role = [], None
-            if pg_client is not None:
-                features, role, _admin = await resolve_acl_from_client(
-                    pg_client, username=row.pg_username
-                )
-            user = enrich_staff_pg_from_role(user, features, role)
-            if isinstance(role, dict) and role.get("id") is not None:
-                try:
-                    user["pg_role_id"] = int(role["id"])
-                except (TypeError, ValueError):
-                    pass
-            if not (user.get("pg_permissions") or []):
-                # No mapped features → deny panel use
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            # Phase 1G: pg_staff without an existing OrgPrincipal → DENY (no role fallback).
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                resolve_org_principal_for_staff,
-            )
-            from app.services.org_scope import visible_principal_ids
-
-            principal = await resolve_org_principal_for_staff(session, user)
-            if principal is None:
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
-        elif user.get("role") == "principal":
-            # Phase 2B: Level-1 OrgPrincipal Web identity — resolve server-side only.
-            from app.services.principal_web_identity import (
-                PrincipalWebIdentityError,
-                resolve_principal_web_session,
-            )
-
-            try:
-                user = await resolve_principal_web_session(session, user)
-            except PrincipalWebIdentityError as exc:
-                raise NotAuthenticated(login_error=exc.message) from exc
         elif user.get("role") == "admin":
             # Hybrid Owner: shop stays full; PG menus/actions follow env PG role.
             # C2/1G: bind Web Owner session to explicit Org Owner principal (not role alone).
@@ -879,65 +795,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             user = await require_staff(request, session)
             if not can_shop(authz_from_staff(user), perm):
                 raise NotAdmin()
-            return user
-
-        return _dep
-
-    def _live_pg_home(features: list[str] | tuple[str, ...] | set[str]) -> str:
-        feats = set(features or [])
-        if "pg_overview" in feats:
-            return "/pg"
-        if "pg_users" in feats:
-            return "/pg/users"
-        if "pg_templates" in feats:
-            return "/pg/templates"
-        if "pg_groups" in feats:
-            return "/pg/groups"
-        if "pg_hosts" in feats:
-            return "/pg/hosts"
-        if "pg_nodes" in feats:
-            return "/pg/nodes"
-        if "pg_inbounds" in feats:
-            return "/pg/inbounds"
-        return "/logout"
-
-    def require_pg_perm(perm: str):
-        """Require mapped PG feature (Hybrid: Owner also clamped to env PG role).
-
-        Phase 2C: Level-1 Principals use the same PG page keys + local safety.
-        """
-
-        async def _dep(
-            request: Request,
-            session: AsyncSession = Depends(get_db),
-        ) -> dict:
-            from app.services.authz import authz_from_staff, can_pg_page, is_platform_admin
-            from app.services.pg_read import effective_pg_menu_keys
-            from app.services.principal_pg_authz import (
-                is_level1_principal_staff,
-                staff_may_pg_page,
-            )
-
-            user = await require_staff(request, session)
-            if is_pg_panel_blocked(user):
-                raise NotAdmin(redirect="/home")
-            ctx = authz_from_staff(user)
-            if is_level1_principal_staff(user):
-                if not staff_may_pg_page(user, perm):
-                    features = list(ctx.pg_permissions)
-                    raise NotAdmin(redirect=_live_pg_home(features))
-                return user
-            if not can_pg_page(ctx, perm):
-                features = list(ctx.pg_permissions)
-                # Platform admin without PG features → shop home, not logout
-                if is_platform_admin(ctx) and not features:
-                    raise NotAdmin(redirect="/home")
-                raise NotAdmin(redirect=_live_pg_home(features))
-            # C1: uncredentialed pg_staff may only open overview (menu clamp alone is insufficient)
-            if not is_platform_admin(ctx):
-                allowed = set(effective_pg_menu_keys(user))
-                if perm not in allowed:
-                    raise NotAdmin(redirect="/pg")
             return user
 
         return _dep
@@ -1270,8 +1127,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.exception_handler(NotAuthenticated)
     async def _unauth(request: Request, exc: NotAuthenticated):
         err = getattr(exc, "login_error", None) or getattr(exc, "message", None)
-        # Always clear the session cookie so stale roles (e.g. pg_staff after
-        # conversion to reseller) cannot loop /login ↔ /dashboard.
+        # Always clear the session cookie so a stale or retired role cannot loop /login ↔ /dashboard.
         target = f"/login?err={quote(str(err), safe='')}" if err else "/login"
         resp = RedirectResponse(target, status_code=303)
         resp.delete_cookie("session", path="/")
@@ -1300,17 +1156,9 @@ def create_api_app(lifespan=None) -> FastAPI:
         except Exception:
             user = None
         role = (user or {}).get("role")
-        if role in {"reseller", "pg_staff", "principal"}:
-            pg = (user or {}).get("pg_permissions") or []
-            if role in {"pg_staff", "principal"}:
-                return RedirectResponse("/pg", status_code=303)
-            for path in (
-                "/home",
-                "/pg/users" if "pg_users" in pg else None,
-                "/pg" if pg else None,
-            ):
-                if path and path != request.url.path:
-                    return RedirectResponse(path, status_code=303)
+        if role == "reseller":
+            if request.url.path != "/home":
+                return RedirectResponse("/home", status_code=303)
             perms = (user or {}).get("permissions") or []
             for path, key in (
                 ("/home", "dashboard"),
@@ -1452,7 +1300,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             "application/json" in accept
             or request.url.path.startswith("/home/metrics")
             or request.url.path.startswith("/dashboard/metrics")
-            or request.url.path.startswith("/pg/metrics")
             or request.url.path.startswith("/api")
             or request.url.path.endswith(".json")
         )
@@ -1486,12 +1333,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_bot_overview_pages(
         app, render=render, require_perm=require_perm, require_admin=require_admin, get_db=get_db
     )
-    register_pg_pages(
-        app,
-        render=render,
-        require_pg_perm=require_pg_perm,
-        get_db=get_db,
-    )
     from app.api.reseller_pages import register_reseller_pages
     from app.api.security import register_security_pages
     from app.api.shop_settings import register_shop_settings
@@ -1524,7 +1365,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         app,
         require_admin=require_admin,
         require_perm=require_perm,
-        require_pg_perm=require_pg_perm,
         require_staff=require_staff,
         get_db=get_db,
     )
@@ -1679,17 +1519,15 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_connection_status_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_session(app, require_staff=require_staff, cookie_secure=_cookie_secure)
     install_panel_fetch(app)
-    register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_resellers_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_pg_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_pg_infra_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_ops_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_system_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
+    register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_resellers_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_ops_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_system_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
 
     @app.get("/settings/ssl/progress")
     async def ssl_progress(staff: dict = Depends(require_admin)):
@@ -2065,12 +1903,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         user = get_session_user(request)
         if not user:
             return RedirectResponse("/login", status_code=303)
-        if user.get("role") == "admin":
-            return RedirectResponse("/home", status_code=303)
-        if user.get("role") in {"pg_staff", "principal"}:
-            # Legacy pg_staff / Level-1 Principal → PG home
-            return RedirectResponse("/pg", status_code=303)
-        # Reseller / sub-admin → web dashboard (bot + PG summaries)
         return RedirectResponse("/home", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)
@@ -2083,11 +1915,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         if not err:
             sess = get_session_user(request)
             if sess:
-                if sess.get("role") == "admin":
-                    return _panel_redirect(request, "/home")
-                if sess.get("role") in {"pg_staff", "principal"}:
-                    return _panel_redirect(request, "/pg")
-                # Reseller / sub-admin: web dashboard
                 return _panel_redirect(request, "/home")
             # Cookie present but invalid/expired — drop it so re-login is not CSRF-blocked.
             if request.cookies.get("session"):
@@ -2147,8 +1974,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         bot_user_id = None
         pg_role_id = None
         reseller_pv = ""
-        pg_credentials_ready = False
-        pg_staff_id = None
 
         # Bind the login to the credential version before yielding for hashing;
         # a concurrent password change must not issue a session for the old password.
@@ -2160,11 +1985,9 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Reseller web credentials (self-serve wizard only — no referral-code login)
             from app.services.pg_staff_access import (
                 PG_ACCESS_DENIED_MSG,
-                access_by_web_username,
                 enforce_pg_admin_web_gate,
                 login_denial,
                 resolve_pg_role_id_for_admin,
-                staff_has_pg_auth_secret,
             )
 
             result = await session.execute(
@@ -2269,200 +2092,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                     pg_access = role_access_limits(pg_role)
                     pg_writes = map_pg_role_writes(pg_role)
                     reseller_pv = (profile.web_password_hash or "")[:24]
-            if not role:
-                from app.services.pg_access import (
-                    map_pg_role_writes,
-                    resolve_reseller_pg_features,
-                    role_access_limits,
-                    role_user_actions,
-                )
-
-                staff_row = await access_by_web_username(session, u.strip().lower())
-                if staff_row and await asyncio.to_thread(verify_password_hash, p, staff_row.web_password_hash):
-                    if not staff_row.is_active:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
-                            status_code=403,
-                        )
-                    allowed, deny_msg = await enforce_pg_admin_web_gate(
-                        session, staff_row.pg_username, revoke_if_missing=True
-                    )
-                    if not allowed:
-                        # The password was right; an outage must not count toward lockout.
-                        status_code, counts_as_failure = login_denial(deny_msg)
-                        if counts_as_failure:
-                            for k in limit_keys:
-                                _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": deny_msg or PG_ACCESS_DENIED_MSG,
-                                "username": typed_user,
-                            },
-                            status_code=status_code,
-                        )
-                    # Re-load in case revoke removed the row
-                    staff_row = await access_by_web_username(session, u.strip().lower())
-                    if not staff_row or not staff_row.is_active:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
-                            status_code=403,
-                        )
-                    role = "pg_staff"
-                    display = staff_row.web_username
-                    permissions = []
-                    pg_admin_username = staff_row.pg_username
-                    pg_credentials_ready = staff_has_pg_auth_secret(staff_row)
-                    pg_staff_id = int(staff_row.id)
-                    # Prefer stored role; refresh live when reachable
-                    pg_role_id = (
-                        int(staff_row.pg_role_id) if staff_row.pg_role_id else None
-                    )
-                    pg_client = None
-                    try:
-                        from app.services.pasarguard import get_pg_for_staff
-
-                        pg_client = await get_pg_for_staff(
-                            session, staff_id=int(staff_row.id)
-                        )
-                    except Exception:
-                        pg_client = None
-                    if pg_client is not None:
-                        live_role = await resolve_pg_role_id_for_admin(
-                            staff_row.pg_username, client=pg_client
-                        )
-                        if live_role:
-                            pg_role_id = live_role
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                    else:
-                        pg_permissions, pg_role = [], None
-                    pg_user_actions = role_user_actions(pg_role)
-                    pg_access = role_access_limits(pg_role)
-                    pg_writes = map_pg_role_writes(pg_role)
-                    reseller_pv = (staff_row.web_password_hash or "")[:24]
-                    if not pg_permissions:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": "نقش پاسارگارد این ادمین هیچ دسترسی قابل‌نمایشی در وب‌پنل ندارد.",
-                                "username": typed_user,
-                            },
-                            status_code=400,
-                        )
-
-            if not role:
-                # Phase 2B: Level-1 OrgPrincipal independent Web identity
-                from app.services.principal_web_identity import (
-                    PrincipalWebIdentityError,
-                    authenticate_level1_web,
-                    build_principal_session_payload,
-                )
-                from app.services.pg_access import (
-                    map_pg_role_writes,
-                    resolve_reseller_pg_features,
-                    role_access_limits,
-                    role_user_actions,
-                )
-                from app.services.pg_staff_access import resolve_pg_role_id_for_admin
-
-                try:
-                    auth = await authenticate_level1_web(
-                        session, username=u, password=p
-                    )
-                except PrincipalWebIdentityError as exc:
-                    for k in limit_keys:
-                        _login_fail(k)
-                    return render(
-                        request,
-                        "login.html",
-                        {"error": exc.message, "username": typed_user},
-                        status_code=403,
-                    )
-                if auth is not None:
-                    pg_role_id = None
-                    pg_permissions = []
-                    pg_user_actions = {}
-                    pg_access = {}
-                    pg_writes = {}
-                    pg_client = None
-                    if auth.pg_username:
-                        try:
-                            from app.services.pasarguard import get_pg_for_principal
-
-                            pg_client = await get_pg_for_principal(
-                                session, principal_id=int(auth.principal.id)
-                            )
-                        except Exception:
-                            pg_client = None
-                        if pg_client is not None:
-                            live_role = await resolve_pg_role_id_for_admin(
-                                auth.pg_username, client=pg_client
-                            )
-                            if live_role:
-                                pg_role_id = int(live_role)
-                    if pg_role_id and pg_client is not None:
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                        pg_user_actions = role_user_actions(pg_role)
-                        pg_access = role_access_limits(pg_role)
-                        pg_writes = map_pg_role_writes(pg_role)
-                    for k in limit_keys:
-                        _login_success(k)
-                    payload = build_principal_session_payload(
-                        auth,
-                        permissions=[],
-                        pg_permissions=pg_permissions,
-                        pg_user_actions=pg_user_actions,
-                        pg_access=pg_access,
-                        pg_writes=pg_writes,
-                        pg_role_id=pg_role_id,
-                    )
-                    home = "/pg" if pg_permissions else "/home"
-                    resp = _panel_redirect(request, home)
-                    try:
-                        cookie_val = get_signer().dumps(payload)
-                    except Exception:
-                        logging.getLogger(__name__).exception("session cookie sign failed")
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": "خطای داخلی نشست — دوباره تلاش کنید",
-                                "username": typed_user,
-                            },
-                            status_code=500,
-                        )
-                    resp.set_cookie(
-                        "session",
-                        cookie_val,
-                        httponly=True,
-                        samesite="lax",
-                        max_age=SESSION_MAX_AGE,
-                        secure=_cookie_secure(request),
-                        path="/",
-                    )
-                    try:
-                        revoke_setup_gate()
-                    except Exception:
-                        logging.getLogger(__name__).exception("revoke_setup_gate failed")
-                    resp.delete_cookie("setup_gate", path="/")
-                    return resp
-
         if not role:
             for k in limit_keys:
                 _login_fail(k)
@@ -2491,7 +2120,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             payload["bot_user_id"] = bot_user_id
         if pg_admin_username:
             payload["pg_admin_username"] = pg_admin_username
-        if role in {"reseller", "pg_staff"}:
+        if role == "reseller":
             payload["pg_user_actions"] = pg_user_actions
             payload["pg_access"] = pg_access
             payload["pg_writes"] = pg_writes
@@ -2499,37 +2128,20 @@ def create_api_app(lifespan=None) -> FastAPI:
                 payload["pg_role_id"] = int(pg_role_id)
             if reseller_pv:
                 payload["pv"] = reseller_pv
-        if role == "pg_staff":
-            payload["pg_credentials_ready"] = bool(pg_credentials_ready)
-            if pg_staff_id is not None:
-                payload["pg_staff_id"] = int(pg_staff_id)
-        home = "/home" if role == "admin" else "/home"
-        if role == "pg_staff":
-            home = "/pg"
-        elif role == "reseller":
-            # Prefer web dashboard; fall back by shop/PG perms.
-            home = "/home"
-            if "dashboard" not in permissions and not pg_permissions:
-                home = ""
-                for path, key in (
-                    ("/plans", "plans"),
-                    ("/finance", "orders"),
-                    ("/finance", "payments"),
-                    ("/tickets", "tickets"),
-                    ("/shop-settings", "shop_settings"),
-                ):
-                    if key in permissions:
-                        home = path
-                        break
-            if not home:
-                if "pg_users" in pg_permissions:
-                    home = "/pg/users"
-                elif "pg_overview" in pg_permissions:
-                    home = "/pg"
-                elif pg_permissions:
-                    home = "/pg"
-                else:
-                    home = "/logout"
+        home = "/home"
+        if role == "reseller" and "dashboard" not in permissions:
+            # Without the dashboard, land on the first shop page the reseller may open.
+            home = "/logout"
+            for path, key in (
+                ("/plans", "plans"),
+                ("/finance", "orders"),
+                ("/finance", "payments"),
+                ("/tickets", "tickets"),
+                ("/shop-settings", "shop_settings"),
+            ):
+                if key in permissions:
+                    home = path
+                    break
         resp = _panel_redirect(request, home)
         try:
             cookie_val = get_signer().dumps(payload)

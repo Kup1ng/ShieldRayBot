@@ -12,10 +12,6 @@ from app.services.resellers import make_reseller, setup_is_complete
 
 
 class OptionalPasswordUiTests(unittest.TestCase):
-    def test_pg_admins_password_not_required_on_upgrade(self):
-        src = Path("app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn('{% if src == \'none\' %}required{% endif %}', src)
-        self.assertIn("خالی = حفظ رمز فعلی", src)
 
     def test_reseller_edit_has_optional_password(self):
         src = Path("app/web/templates/_reseller_edit_body.html").read_text(encoding="utf-8")
@@ -40,7 +36,7 @@ class OptionalPasswordUiTests(unittest.TestCase):
 
 class ProvisionPasswordKeepTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_password_reuses_staff_hash(self):
-        """Empty password reuses existing reseller hash (pg_staff auto-convert is blocked)."""
+        """Empty password reuses the existing reseller hash."""
         from app.services.resellers import provision_existing_pg_admin
 
         plan = SimpleNamespace(
@@ -69,8 +65,9 @@ class ProvisionPasswordKeepTests(unittest.IsolatedAsyncioTestCase):
         async def _exec(stmt):
             call_n["n"] += 1
             result = MagicMock()
-            # 1st execute: linked resellers (.scalars().all)
+            # 1st execute: linked resellers (.scalars().all); staff-name clash: none (.scalars().first)
             result.scalars.return_value.all.return_value = [existing]
+            result.scalars.return_value.first.return_value = None
             # later: username uniqueness — same reseller ok; staff clash none
             result.scalar_one_or_none.return_value = (
                 existing if call_n["n"] == 2 else None
@@ -126,44 +123,6 @@ class ProvisionPasswordKeepTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(profile)
         self.assertEqual(captured.get("web_password_hash"), "kept-hash")
 
-    async def test_pg_staff_cannot_auto_convert(self):
-        from app.services.resellers import provision_existing_pg_admin
-
-        plan = SimpleNamespace(
-            id=1,
-            is_active=True,
-            web_permissions="dashboard,plans",
-            bot_permissions="dashboard,plans",
-        )
-        staff = SimpleNamespace(
-            web_password_hash="kept-hash",
-            web_username="staff1",
-            pg_username="pgadmin",
-            id=9,
-        )
-        session = MagicMock()
-        session.get = AsyncMock(return_value=plan)
-
-        with (
-            patch(
-                "app.services.pg_staff_access.access_by_pg_username",
-                new=AsyncMock(return_value=staff),
-            ),
-            patch(
-                "app.services.web_auth.load_web_admin",
-                return_value={"username": "admin"},
-            ),
-        ):
-            profile, _hint, err = await provision_existing_pg_admin(
-                session,
-                pg_username="pgadmin",
-                web_username="pgadmin",
-                password="",
-                plan_id=1,
-            )
-        self.assertIsNone(profile)
-        self.assertIsNotNone(err)
-        self.assertIn("تبدیل خودکار به نماینده مجاز نیست", err)
 
     async def test_empty_password_without_prior_hash_fails(self):
         from app.services.resellers import provision_existing_pg_admin
@@ -266,21 +225,6 @@ class SetupCompleteKeepHashTests(unittest.TestCase):
     def test_make_reseller_setup_uses_existing_hash(self):
         src = inspect.getsource(make_reseller)
         self.assertIn("web_password_hash or profile.web_password_hash", src)
-
-
-class UpdateWebAccessOptionalPasswordTests(unittest.TestCase):
-    def test_empty_password_kept_on_update(self):
-        src = Path("app/services/pg_staff_access.py").read_text(encoding="utf-8")
-        # update_web_access keeps hash; grant_web_access still requires password
-        update_fn = src.split("async def update_web_access", 1)[1].split(
-            "async def upsert_web_access", 1
-        )[0]
-        self.assertIn("Keep existing password on edit", update_fn)
-        self.assertNotIn('return None, "رمز عبور الزامی است"', update_fn)
-        grant_fn = src.split("async def grant_web_access", 1)[1].split(
-            "async def update_web_access", 1
-        )[0]
-        self.assertIn('return None, "رمز عبور الزامی است"', grant_fn)
 
 
 if __name__ == "__main__":

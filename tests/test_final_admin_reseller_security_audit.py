@@ -233,23 +233,6 @@ class DeliveryPathWiringTests(unittest.TestCase):
         self.assertNotIn("get_pg_for_reseller", src)
 
 
-class DualPathInvariantTests(unittest.TestCase):
-    def test_provision_refuses_existing_staff(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def provision_existing_pg_admin") : src.find(
-                "async def convert_staff_to_reseller"
-            )
-        ]
-        self.assertIn("تبدیل خودکار به نماینده مجاز نیست", fn)
-
-    def test_convert_is_explicit_only(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        self.assertIn("async def convert_staff_to_reseller", src)
-        pages = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("convert-to-reseller", pages)
-
-
 class KnownGapDocumentationTests(unittest.TestCase):
     """Document residual risks (not regressions) — keep visible in CI."""
 

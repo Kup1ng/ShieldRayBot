@@ -9,7 +9,6 @@ import unittest
 from types import SimpleNamespace
 
 from app.services.authz import (
-    AuthzContext,
     PrincipalKind,
     authz_from_shop_perm_list,
     authz_from_staff,
@@ -25,7 +24,6 @@ from app.services.pg_access import (
     map_pg_role_actions,
     role_user_actions,
     staff_pg_action,
-    staff_pg_writes,
     staff_user_actions,
 )
 from app.services.resellers import has_bot_perm, has_perm
@@ -139,8 +137,7 @@ class LegacyParityStaffPgActionTests(unittest.TestCase):
         ctx = authz_from_staff(staff)
         self.assertTrue(staff_pg_action(staff, "nodes", "reconnect"))
         self.assertTrue(can_pg_action(ctx, "nodes", "reconnect"))
-        writes = staff_pg_writes(staff)
-        self.assertTrue(all(writes.values()))
+        self.assertTrue(all(staff["pg_writes"].values()))
 
     def test_user_actions_disable_follows_update(self):
         staff = {

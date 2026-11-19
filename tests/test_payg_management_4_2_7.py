@@ -182,21 +182,15 @@ class AdminUsageSnapshotTests(unittest.TestCase):
         self.assertIn("50", snap["users_text"])
         self.assertIsNotNone(snap["lifetime_text"])
 
-    def test_resellers_and_admins_templates_show_usage(self):
+    def test_resellers_template_shows_usage(self):
         from pathlib import Path
 
         resellers = Path("app/web/templates/resellers.html").read_text(encoding="utf-8")
-        admins = Path("app/web/templates/pg_admins.html").read_text(encoding="utf-8")
         self.assertIn("reseller_usage", resellers)
         self.assertIn("users_text", resellers)
         self.assertIn("traffic_text", resellers)
         self.assertIn("کاربران", resellers)
         self.assertIn("حجم", resellers)
-        self.assertIn("admin_usage", admins)
-        self.assertIn("users_text", admins)
-        self.assertIn("traffic_text", admins)
-        self.assertIn("کاربران", admins)
-        self.assertIn("حجم", admins)
 
 
 if __name__ == "__main__":

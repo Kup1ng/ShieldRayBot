@@ -16,16 +16,8 @@ from app.services.service_cleanup import cleanup_scope
 # Paths the panel settings tabs live under (the "web panel" settings, not the bot settings).
 PANEL_SETTINGS_TABS = ("general", "backup", "pwa", "ssl", "update")
 
-PG_ITEMS: tuple[tuple[str, str, str, str], ...] = (
-    ("pg_overview", "/pg", "نمای کلی", "solar:widget-5-linear"),
-    ("pg_users", "/pg/users", "کاربران", "solar:users-group-rounded-linear"),
-    ("pg_admins", "/pg/admins", "ادمین", "solar:shield-user-linear"),
-    ("pg_nodes", "/pg/nodes", "نود", "solar:server-square-linear"),
-    ("pg_groups", "/pg/groups", "گروه", "solar:folder-with-files-linear"),
-    ("pg_hosts", "/pg/hosts", "هاست", "solar:global-linear"),
-    ("pg_templates", "/pg/templates", "قالب", "solar:document-text-linear"),
-    ("pg_inbounds", "/pg/inbounds", "اینباند", "solar:login-3-linear"),
-)
+# The PasarGuard section keeps one entry: the owner's panel connection settings.
+PG_CONNECTION_HREF = "/settings?tab=bot"
 
 
 @dataclass(slots=True)
@@ -61,7 +53,7 @@ def _can_open_service_cleanup(staff: Mapping[str, Any]) -> bool:
     return True
 
 
-def _system_section(*, is_owner: bool, is_pg_staff: bool) -> NavSection:
+def _system_section(*, is_owner: bool) -> NavSection:
     settings = (
         NavItem("panel-settings", "/settings?tab=general", "تنظیمات وب پنل", "solar:settings-linear", ["/security"])
         if is_owner
@@ -72,8 +64,6 @@ def _system_section(*, is_owner: bool, is_pg_staff: bool) -> NavSection:
         NavItem("inbox", "/inbox", "اعلان‌ها", "solar:bell-linear", ["/inbox"], dot="inbox"),
         settings,
     ]
-    if not is_owner and is_pg_staff:
-        items.append(NavItem("tickets", "/tickets", "پشتیبانی", "solar:chat-round-dots-linear", ["/tickets"], dot="tickets"))
     return NavSection("system", "وب پنل", items)
 
 
@@ -128,12 +118,8 @@ def _shop_section(
     return NavSection("shop", "پنل ربات", items)
 
 
-def _pg_section(staff: Mapping[str, Any], *, is_owner: bool) -> NavSection:
-    pg_nav = set(_perm_list(staff, "pg_permissions"))
-    items = [NavItem(key, href, label, icon, [href] if href != "/pg" else []) for key, href, label, icon in PG_ITEMS if key in pg_nav]
-    if is_owner:
-        items.append(NavItem("pg-connection", "/settings?tab=bot", "تنظیمات اتصال", "solar:plug-circle-linear"))
-    return NavSection("pg", "پنل پاسارگارد", items)
+def _pg_section() -> NavSection:
+    return NavSection("pg", "پنل پاسارگارد", [NavItem("pg-connection", PG_CONNECTION_HREF, "اتصال پنل", "solar:plug-circle-linear")])
 
 
 def panel_nav(
@@ -147,10 +133,9 @@ def panel_nav(
     role = str(staff.get("role") or "")
     perms = _perm_list(staff, "permissions")
     has_bot = role == "admin" or bool(perms) or role == "reseller"
-    has_pg = bool(_perm_list(staff, "pg_permissions"))
-    sections = [_system_section(is_owner=is_owner, is_pg_staff=role == "pg_staff")]
+    sections = [_system_section(is_owner=is_owner)]
     if has_bot:
         sections.append(_shop_section(staff, identity=identity, is_owner=is_owner, marketing=marketing))
-    if has_pg:
-        sections.append(_pg_section(staff, is_owner=is_owner))
+    if is_owner:
+        sections.append(_pg_section())
     return [asdict(section) for section in sections if section.items]

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
@@ -26,7 +25,7 @@ from app.db.models import ResellerCharge, ResellerProfile
 from app.services.billing import SHORTFALL_MESSAGE, WalletShortfall, is_payg, payg_spendable_for_charges
 from app.services.billing_alerts import TickIssue, announce_wallet_short, clear_tick_issue, notify_credit_use
 from app.services.db_safe import rollback_quiet
-from app.services.formatting import format_toman, parse_expire
+from app.services.formatting import parse_expire
 from app.services.payg_charges import (
     ChargeRequest,
     PARENT_SHORTFALL_MESSAGE,
@@ -42,7 +41,6 @@ from app.services.payg_charges import (
 )
 from app.services.child_pricing import parent_shop_profile
 from app.services.payg_pricing import (
-    RESET_EXPLANATION,
     ChargeEvent,
     ChargeQuote,
     PaygPriceError,
@@ -61,8 +59,6 @@ REFUND_REASON = "پاسخ قطعی پنل: تغییر انجام نشد"
 TEMPLATE_UNREADABLE_MESSAGE = (
     "حجم و مدت قالب این پلن از پاسارگارد خوانده نشد؛ برای محاسبهٔ هزینه کمی بعد دوباره تلاش کنید"
 )
-# The panel's own periodic reset looks the same as a manual one, so reconciliation charges both.
-AUTO_RESET_NOTE = "کاربری که در پاسارگارد ریست خودکار دارد، هر بار ریست هزینهٔ کل حجم دارد"
 PARENT_OVERDUE_MESSAGE = "فروش موقتاً متوقف است؛ نمایندهٔ بالادست شما بدهی سررسیدگذشته دارد"
 SHORTFALL_FOR_CUSTOMER = "این سرویس فعلاً قابل تحویل نیست؛ کمی بعد دوباره تلاش کنید"
 
@@ -476,46 +472,3 @@ async def reset_with_charge(
     return result
 
 
-@dataclass(frozen=True, slots=True)
-class RateSummary:
-    """The shop's PAYG prices as staff see them before creating or changing a user."""
-
-    lines: tuple[str, ...]
-    charges_reset: bool
-
-    @property
-    def reset_note(self) -> str:
-        return RESET_EXPLANATION if self.charges_reset else ""
-
-
-async def shop_rate_summary(session: AsyncSession, shop_id: int | None) -> RateSummary | None:
-    """``None`` when the shop is not charged when users are created or changed."""
-    profile = await shop_profile(session, shop_id)
-    if profile is None or not is_payg(profile):
-        return None
-    try:
-        rates = await shop_rates(session, profile)
-    except PaygPriceError as exc:
-        return RateSummary(lines=(str(exc),), charges_reset=False)
-    if rates is None or not (rates.charges_traffic or rates.charges_users):
-        return None
-    lines: list[str] = []
-    if rates.charges_traffic:
-        lines.append(f"هر گیگ حجمی که روی کاربر زده می‌شود: {format_toman(rates.price_per_gb)}")
-    if rates.charges_users:
-        unit = "به ازای هر ۳۰ روز" if rates.user_price_per_30d else "برای هر کاربر"
-        lines.append(f"قیمت کاربر ({unit}): {format_toman(rates.user_price)}")
-    if rates.unlimited_price is None:
-        lines.append("کاربر نامحدود: مجاز نیست")
-    else:
-        lines.append(f"کاربر نامحدود: {format_toman(rates.unlimited_price)}")
-    if rates.charges_traffic:
-        lines.append(AUTO_RESET_NOTE)
-    return RateSummary(lines=tuple(lines), charges_reset=rates.charges_traffic)
-
-
-def charged_note(charges: ResellerCharge | list[ResellerCharge] | None) -> str:
-    """« — ۵۰٬۰۰۰ تومان از کیف پول کسر شد» for a success message; empty when nothing was charged."""
-    items = [charges] if isinstance(charges, ResellerCharge) else list(charges or [])
-    total = sum(int(c.amount) for c in items)
-    return f" — {format_toman(total)} از کیف پول کسر شد" if total else ""

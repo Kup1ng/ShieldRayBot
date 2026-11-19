@@ -284,9 +284,6 @@
           </form>
           {% endif %}
         {% endif %}
-        {% if can_attach_web %}
-        <button type="button" class="btn" data-modal-open="modal-principal-web-identity">فعال‌سازی ورود وب</button>
-        {% endif %}
         {% if can_attach_l2_telegram %}
         <button type="button" class="btn" data-modal-open="modal-principal-telegram-bind">اتصال تلگرام</button>
         {% endif %}
@@ -303,35 +300,6 @@
     {% endif %}
   </div>
 </div>
-
-{% if can_attach_web %}
-<div class="ui-modal ds" id="modal-principal-web-identity" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('device', 'فعال‌سازی ورود وب', tone='brand') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/principals/{{ detail.principal_id }}/web-identity" class="form-stack ds-body" autocomplete="off">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">نام کاربری پنل همان نام کاربری پاسارگارد است و تغییر نمی‌کند.</p>
-      <label class="form-field">نام کاربری
-        <input name="username" required dir="ltr" autocomplete="off" value="{{ detail.pg_username or '' }}" readonly />
-      </label>
-      <label class="form-field">رمز عبور (همان رمز پاسارگارد)
-        <input name="password" type="password" required dir="ltr" autocomplete="new-password" />
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit">فعال‌سازی</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
-{% endif %}
 
 {% if can_attach_l2_telegram %}
 <div class="ui-modal ds" id="modal-principal-telegram-bind" hidden>

@@ -83,22 +83,13 @@ class NestedRoleBeatsRoleCacheTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SurfaceContractTests(unittest.TestCase):
-    def test_sidebar_and_tabs_use_pg_permissions_only(self):
-        from tests.sidebar_view import labels, sidebar
-
-        self.assertNotIn("pg", sidebar("admin"))
-        self.assertEqual(labels(sidebar("admin", pg=frozenset({"pg_nodes"}))["pg"]), ["نودها"])
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertNotIn("admin or 'pg_nodes'", macros)
-        self.assertIn("'pg_nodes' in perms", macros)
-        self.assertNotIn("staff.role == 'admin'", macros[macros.find("macro pg_tabs") :])
 
     def test_dashboard_hides_node_conn_without_permission(self):
         home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
         self.assertIn("show_pg_nodes", home)
         tiles = home[home.find("status_tiles(tiles)") - 1500 : home.find("status_tiles(tiles)")]
         self.assertIn("show_pg_nodes", tiles)
-        self.assertIn("'/pg/nodes'", tiles)
+        self.assertIn("'home-pg-nodes'", tiles)
 
     def test_home_bundle_skips_nodes_when_disabled(self):
         src = (ROOT / "app/services/home_overview.py").read_text(encoding="utf-8")

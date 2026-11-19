@@ -8,8 +8,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.services.pg_read_cache import begin_last_good_notice
 from app.services.pg_read_resilience import finish_web_read_budget, web_read_budget
 
-# Automatic polling: honours a read pause but cannot start one for everyone.
-BACKGROUND_READ_PATHS = frozenset({"/pg/metrics"})
 # The React panel's data endpoints stand in for the server-rendered pages, so they get the same budget.
 PANEL_DATA_PREFIX = "/api/panel/"
 
@@ -30,7 +28,7 @@ class PanelConnectionMiddleware:
         if scope["type"] != "http" or is_other_api or path.startswith("/static/"):
             await self.app(scope, receive, send)
             return
-        with web_read_budget(background=path in BACKGROUND_READ_PATHS) as budget:
+        with web_read_budget() as budget:
             scope.setdefault("state", {})["pg_read_budget"] = budget
             scope["state"]["pg_last_good"] = begin_last_good_notice()
 

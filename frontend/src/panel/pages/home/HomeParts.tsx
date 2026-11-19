@@ -13,6 +13,7 @@ import { StatusChip, Ltr } from "../../ui/Data";
 import { describeChange } from "./format";
 import type { ActionCenter, HomeWidgets, LinkHealth, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 /* ---------- KPI strip ---------- */
 
@@ -252,12 +253,11 @@ function Portal({ href, icon, tone, title, caption }: { href: string; icon: stri
   );
 }
 
-export function Portals({ portals }: { portals: { bot: boolean; pg: boolean } }) {
-  if (!portals.bot && !portals.pg) return null;
+export function Portals({ portals }: { portals: { bot: boolean } }) {
+  if (!portals.bot) return null;
   return (
     <nav aria-label="نمای کلی" className="grid gap-3 sm:grid-cols-2">
-      {portals.bot ? <Portal href="/dashboard" icon="solar:bot-bold" tone="blue" title="نمای کلی ربات" caption="فروشگاه، کاربران و مالی" /> : null}
-      {portals.pg ? <Portal href="/pg" icon="solar:server-square-bold" tone="purple" title="نمای کلی پاسارگارد" caption="نود، کاربر پنل و ظرفیت" /> : null}
+      <Portal href="/dashboard" icon="solar:bot-bold" tone="blue" title="نمای کلی ربات" caption="فروشگاه، کاربران و مالی" />
     </nav>
   );
 }
@@ -389,7 +389,7 @@ export function BillingCard({ billing }: { billing: NonNullable<HomeWidgets["bil
       </p>
       {billing.suspended ? (
         <Alert status="danger">
-          <Alert.Indicator />
+          <AlertGlyph status="danger" />
           <Alert.Content>
             <Alert.Title>حساب به‌خاطر موجودی صفر مسدود است</Alert.Title>
           </Alert.Content>

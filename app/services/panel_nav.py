@@ -37,13 +37,12 @@ MARKETING_LIST_HREF = "/marketing"
 # The owner can put other pages first (app/services/mobile_bar.py); these fill whatever is left.
 DOCK_SLOTS = 4
 DOCK_PRIORITY: tuple[str, ...] = (
-    "home", "inbox", "finance", "users", "customers", "tickets", "pg_tickets", "pg_users", "plans",
+    "home", "inbox", "finance", "users", "customers", "tickets", "plans",
 )
 # Entries that open the same page for different roles are one choice in the bar settings: choosing the
-# first key also brings the others, so the setting works for the owner, shops and PasarGuard staff alike.
+# first key also brings the others, so the setting works for the owner and for shops alike.
 DOCK_ALIASES: dict[str, tuple[str, ...]] = {
     "users": ("users", "customers"),
-    "tickets": ("tickets", "pg_tickets"),
     "resellers": ("resellers", "my_resellers"),
     "bot_settings": ("bot_settings", "shop_settings"),
 }
@@ -51,7 +50,6 @@ DOCK_ALIASES: dict[str, tuple[str, ...]] = {
 _DOCK_CHOICE_LABELS: dict[str, str] = {
     "users": "کاربران ربات / مشتریان",
     "bot_settings": "تنظیمات ربات / فروشگاه",
-    "pg_users": "کاربران پاسارگارد",
 }
 
 
@@ -61,7 +59,6 @@ class NavViewer:
 
     role: str
     perms: frozenset[str]
-    pg_perms: frozenset[str]
     is_owner: bool
     can_add_representative: bool
     can_manage_representatives: bool
@@ -76,16 +73,9 @@ class NavViewer:
         return self.role == "reseller"
 
     @property
-    def is_pg_staff(self) -> bool:
-        return self.role == "pg_staff"
-
-    @property
     def has_bot(self) -> bool:
         return self.is_admin or bool(self.perms) or self.is_reseller
 
-    @property
-    def has_pg(self) -> bool:
-        return bool(self.pg_perms)
 
 
 def viewer_from_context(
@@ -100,7 +90,6 @@ def viewer_from_context(
     return NavViewer(
         role=str(staff.get("role") or ""),
         perms=frozenset(str(p) for p in (staff.get("permissions") or [])),
-        pg_perms=frozenset(str(p) for p in (staff.get("pg_permissions") or [])),
         is_owner=bool(is_owner),
         can_add_representative=bool(identity.get("can_add_representative")),
         can_manage_representatives=bool(identity.get("can_manage_representatives")),
@@ -178,10 +167,6 @@ def _perm(*keys: str) -> Rule:
     return lambda v: v.is_admin or any(k in v.perms for k in keys)
 
 
-def _pg(key: str) -> Rule:
-    return lambda v: key in v.pg_perms
-
-
 def _owner(v: NavViewer) -> bool:
     return v.is_owner
 
@@ -206,7 +191,6 @@ _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
     _DASHBOARD,
     _INBOX,
     _ItemSpec("account", "حساب و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
-    _ItemSpec("pg_tickets", "پشتیبانی", "/tickets", "ticket", lambda v: v.is_pg_staff, _starts("/tickets"), DOT_TICKETS),
 )
 
 _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
@@ -238,14 +222,6 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
 )
 
 _PG_ITEMS: tuple[_ItemSpec, ...] = (
-    _ItemSpec("pg_overview", "نمای کلی پاسارگارد", "/pg", "shield-check", _pg("pg_overview"), _exact("/pg")),
-    _ItemSpec("pg_users", "کاربران", "/pg/users", "user", _pg("pg_users"), _starts("/pg/users")),
-    _ItemSpec("pg_admins", "ادمین‌ها", "/pg/admins", "shield", _pg("pg_admins"), _starts("/pg/admins")),
-    _ItemSpec("pg_nodes", "نودها", "/pg/nodes", "nodes", _pg("pg_nodes"), _starts("/pg/nodes")),
-    _ItemSpec("pg_groups", "گروه‌ها", "/pg/groups", "group", _pg("pg_groups"), _starts("/pg/groups")),
-    _ItemSpec("pg_hosts", "هاست‌ها", "/pg/hosts", "globe", _pg("pg_hosts"), _starts("/pg/hosts")),
-    _ItemSpec("pg_templates", "تمپلیت‌ها", "/pg/templates", "template", _pg("pg_templates"), _starts("/pg/templates")),
-    _ItemSpec("pg_inbounds", "اینباندها", "/pg/inbounds", "inbound", _pg("pg_inbounds"), _starts("/pg/inbounds")),
     _ItemSpec("connection_test", "تست اتصال سرویس", "/connection-status", "pulse", _owner, _starts("/connection-status")),
 )
 
@@ -279,7 +255,7 @@ def build_sidebar(viewer: NavViewer, *, path: str, tab: str = "") -> tuple[NavSe
     if viewer.has_bot:
         sections.append(NavSection(SHOP, "فروشگاه", "bot", tuple(_items(_SHOP_ITEMS, viewer, loc))))
     pg_items = tuple(_items(_PG_ITEMS, viewer, loc))
-    if viewer.has_pg or pg_items:
+    if pg_items:
         sections.append(NavSection(PG, "پاسارگارد", "pg", pg_items))
     return tuple(sections)
 

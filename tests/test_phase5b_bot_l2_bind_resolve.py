@@ -34,9 +34,9 @@ from app.services.org_principals import (
 )
 from app.services.org_scope import visible_principal_ids
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.principal_web_identity import attach_level2_web_identity
 from app.services.shop_scope import shop_owner_id
 from tests.pgtest import pg_engine
+from tests.principal_identity_rows import legacy_web_identity
 
 
 def _owner_staff(owner: OrgPrincipal) -> dict:
@@ -511,7 +511,7 @@ class Phase5BBotL2BindResolveTests(unittest.IsolatedAsyncioTestCase):
     async def test_18_l2_cannot_perform_bind(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            ident = await attach_level2_web_identity(
+            ident = await legacy_web_identity(
                 session,
                 principal_id=int(fx.a1.id),
                 web_username="pg_a1",
@@ -532,7 +532,7 @@ class Phase5BBotL2BindResolveTests(unittest.IsolatedAsyncioTestCase):
     async def test_19_web_l2_principal_equals_bot_l2(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            ident = await attach_level2_web_identity(
+            ident = await legacy_web_identity(
                 session,
                 principal_id=int(fx.a1.id),
                 web_username="pg_a1",

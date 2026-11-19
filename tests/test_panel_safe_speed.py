@@ -24,20 +24,18 @@ def render_dashboard_shell(template: str) -> str:
         "bot": {"unchecked": True}, "stats": empty_shop_stats(),
         "funnel": dict(_EMPTY_FUNNEL), "periods": empty_period_stats(),
         "action_center": dict(_EMPTY_ACTION), "widgets_deferred": True,
-        "widgets_body_url": "/pg/body" if template == "pg_home.html" else "/home/body",
+        "widgets_body_url": "/home/body",
         "view": None, "nodes": [], "counts": {}, "reseller_overview": None,
     }
     return templates.env.get_template(template).render(context)
 
 
 class PanelTimingTests(unittest.TestCase):
-    def test_should_time_home_and_pg(self):
+    def test_should_time_home_pages(self):
         from app.services.panel_timing import should_time
 
         self.assertTrue(should_time("/home"))
         self.assertTrue(should_time("/home/body"))
-        self.assertTrue(should_time("/pg"))
-        self.assertTrue(should_time("/pg/users"))
         self.assertFalse(should_time("/static/panel.js"))
         self.assertFalse(should_time("/login"))
 
@@ -123,14 +121,6 @@ class PanelShellFirstContractTests(unittest.TestCase):
         self.assertTrue(should_skip_unread_count("/home/body", "GET"))
         self.assertFalse(should_skip_unread_count("/home", "GET"))
 
-    def test_pg_shell_first_templates(self) -> None:
-        html = render_dashboard_shell("pg_home.html")
-        self.assertEqual(html.count('id="pg-dash"'), 1)
-        self.assertNotRegex(html, r'<div[^>]*id="pg-dash"[^>]*>\s*</div>')
-        self.assertIn('id="panel-widget-status"', html)
-        self.assertIn("/pg/body", html)
-        self.assertIn("panel-widgets-ready", html)
-        self.assertIn("/static/overview-live.js", html)
 
     def test_deferred_widgets_use_nav_clock_not_veil(self):
         """Deferred /body shows #panel-nav-clock — never the deleted page-load veil."""
@@ -146,43 +136,10 @@ class PanelShellFirstContractTests(unittest.TestCase):
         for rel in (
             "app/web/templates/home.html",
             "app/web/templates/reseller_home.html",
-            "app/web/templates/pg_home.html",
         ):
             src = (ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn("_panel_widgets_loading.html", src)
 
-    def test_pg_users_paginated(self):
-        """The users list asks the panel for one bounded page and reports whether more exist."""
-        from unittest.mock import AsyncMock, patch
-
-        from app.services.list_query import DEFAULT_LIST_PAGE_SIZE
-        from app.services.pg_users_panel import users_page
-
-        pg = MagicMock()
-        pg.get_users = AsyncMock(return_value={"users": [], "total": 120})
-        pg.get_user_templates = AsyncMock(return_value=[])
-        pg.get_groups_simple = AsyncMock(return_value=[])
-        staff = {"role": "admin", "pg_is_owner": True}
-        with patch("app.services.pg_users_panel.staff_pg_read_client", AsyncMock(return_value=pg)):
-            body = asyncio.run(users_page(None, staff, q=None, page="2"))
-        params = pg.get_users.await_args.kwargs
-        self.assertEqual(params["limit"], DEFAULT_LIST_PAGE_SIZE)
-        self.assertEqual(params["offset"], DEFAULT_LIST_PAGE_SIZE)
-        self.assertLess(params["limit"], 200)
-        self.assertTrue(body["pager"]["has_prev"])
-        self.assertTrue(body["pager"]["has_next"])
-        self.assertEqual(body["pager"]["total"], 120)
-
-    def test_pg_users_endpoints_keep_require_pg_perm(self):
-        src = (ROOT / "app/api/panel_pg_users_api.py").read_text(encoding="utf-8")
-        for page in ("pg_users", "pg_templates", "pg_groups", "pg_hosts"):
-            self.assertIn(f'Depends(require_pg_perm("{page}"))', src)
-
-    def test_pg_body_skips_sidebar_unread(self):
-        from app.services.panel_tickets import should_skip_unread_count
-
-        self.assertTrue(should_skip_unread_count("/pg/body", "GET"))
-        self.assertFalse(should_skip_unread_count("/pg", "GET"))
 
     def test_middleware_registered_observation_only(self):
         src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
@@ -226,76 +183,4 @@ class PanelShellFirstContractTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-
-class PgPagesShellTests(unittest.IsolatedAsyncioTestCase):
-    """The PasarGuard overview, nodes, inbounds and admins pages are the React shell: no panel read happens in them."""
-
-    PAGES = {"/pg": ("pg_overview", "pg"), "/pg/nodes": ("pg_nodes", "pg/nodes"), "/pg/inbounds": ("pg_inbounds", "pg/inbounds"), "/pg/admins": ("pg_admins", "pg/admins")}
-
-    async def asyncSetUp(self) -> None:
-        from unittest.mock import patch
-
-        import httpx
-        from fastapi import FastAPI, HTTPException
-        from fastapi.responses import HTMLResponse
-
-        from app.api import pg_pages
-
-        self.granted: list[str] = []
-        self.served: list[str] = []
-
-        def require_pg_perm(permission: str):
-            def dependency() -> dict:
-                if permission not in self.granted:
-                    raise HTTPException(403, "forbidden")
-                return {"role": "admin", "pg_is_owner": True}
-
-            return dependency
-
-        async def get_db():
-            yield None
-
-        def shell(page: str) -> HTMLResponse:
-            self.served.append(page)
-            return HTMLResponse(f"shell:{page}")
-
-        def no_panel_read(*args, **kwargs):
-            raise AssertionError("a page shell must not read from PasarGuard")
-
-        for target, replacement in (("app.api.pg_pages.spa_response", shell), ("app.api.pg_pages.get_pg", no_panel_read)):
-            patcher = patch(target, replacement)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        app = FastAPI()
-        pg_pages.register_pg_pages(app, render=None, require_pg_perm=require_pg_perm, get_db=get_db)
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
-        self.addAsyncCleanup(self.client.aclose)
-
-    async def test_each_page_serves_its_shell_only_to_staff_holding_its_permission(self) -> None:
-        for path, (permission, page) in self.PAGES.items():
-            self.granted = []
-            self.assertEqual((await self.client.get(path)).status_code, 403, path)
-            self.granted = [permission]
-            response = await self.client.get(path)
-            self.assertEqual((response.status_code, response.text), (200, f"shell:{page}"), path)
-        self.assertEqual(self.served, [page for _perm, page in self.PAGES.values()])
-
-    async def test_the_deferred_html_body_endpoint_is_gone(self) -> None:
-        self.granted = ["pg_overview"]
-        self.assertEqual((await self.client.get("/pg/body")).status_code, 404)
-
-    async def test_the_live_metrics_poll_still_refuses_staff_who_are_not_the_panel_owner(self) -> None:
-        self.granted = ["pg_overview"]
-        from fastapi import FastAPI
-        import httpx
-
-        from app.api import pg_pages
-
-        app = FastAPI()
-        pg_pages.register_pg_pages(
-            app, render=None, require_pg_perm=lambda permission: (lambda: {"role": "reseller", "pg_is_owner": False}), get_db=lambda: None
-        )
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/pg/metrics")
-        self.assertEqual(response.status_code, 403)
 

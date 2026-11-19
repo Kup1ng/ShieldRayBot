@@ -231,8 +231,8 @@ class PrincipalAttachDenyTests(unittest.IsolatedAsyncioTestCase):
 
     def test_c_require_staff_source_denies_missing_principal(self) -> None:
         src = open("app/api/app.py", encoding="utf-8").read()
-        # Reseller + pg_staff + admin branches must fail closed when unresolved.
-        self.assertGreaterEqual(src.count("if principal is None:"), 3)
+        # Reseller and admin branches must fail closed when unresolved.
+        self.assertGreaterEqual(src.count("if principal is None:"), 2)
         fn = src[src.find("async def require_staff") : src.find("async def require_admin")]
         self.assertIn("resolve_org_principal_for_staff", fn)
         self.assertIn("attach_org_principal_fields", fn)

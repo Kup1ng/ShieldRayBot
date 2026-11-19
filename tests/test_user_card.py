@@ -84,7 +84,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
 
         register_panel_users_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
 

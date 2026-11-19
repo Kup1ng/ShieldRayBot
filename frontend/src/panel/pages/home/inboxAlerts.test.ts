@@ -36,6 +36,7 @@ describe("inboxAlerts", () => {
     expect(rows[0]).toMatchObject({ title: "نسخه 1.1 منتشر شده", detail: "نسخه فعلی شما 1.0 است." });
     expect(rows[1].entity).toBe("7");
     expect(rows.every((r) => r.entity === "" || r.key === "ticket_alert")).toBe(true);
+    expect(rows[3].action).toEqual({ label: "اشتراک من", href: "/my-subscription" });
   });
 
   it("lists at most three reseller names and marks the rest", () => {

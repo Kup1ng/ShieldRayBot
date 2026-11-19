@@ -57,7 +57,7 @@ export function inboxAlerts(data: InboxData): InboxAlert[] {
       status: "warning",
       title: "ظرفیت پاسارگارد نزدیک پر شدن است",
       detail: "قبل از قفل شدن سهمیه، ظرفیت را افزایش دهید.",
-      action: { label: "نمای کلی", href: "/pg" },
+      action: { label: "اشتراک من", href: "/my-subscription" },
     });
   }
   const { suspended, low, threshold, review, max_names: max } = data.payg;

@@ -377,7 +377,7 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await enforce_pg_admin_web_gate(AsyncMock(), "shop_a"))[0])
         self.assertEqual(gate.await_count, 2)
 
-    async def test_authenticated_owner_can_use_local_home_during_outage_and_pg_body_stays_denied(self) -> None:
+    async def test_authenticated_owner_can_use_local_home_during_outage(self) -> None:
         from app.api import app as api
         from app.services.org_principals import ensure_owner_principal
         from app.services.pg_access import clear_platform_pg_capability_cache
@@ -422,10 +422,8 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(widgets["notice"], {"kind": "unavailable", "minutes": 0})
                     self.assertIn("pg", [tile["id"] for tile in widgets["tiles"]])
                     self.assertNotIn("panel.test", home.text)
-                    for denied_path in ("/pg", "/api/panel/pg/widgets"):
-                        denied = await browser.get(denied_path)
-                        self.assertEqual(denied.status_code, 303, denied_path)
-                        self.assertEqual(denied.headers["location"], "/home", denied_path)
+                    for removed_path in ("/pg", "/api/panel/pg/widgets"):
+                        self.assertEqual((await browser.get(removed_path)).status_code, 404, removed_path)
                     browser.cookies.clear()
                     self.assertEqual((await browser.get("/api/panel/home/widgets")).status_code, 303)
                     password_threads = []
@@ -465,26 +463,6 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
             clear_platform_pg_capability_cache()
             await engine.dispose()
 
-    async def test_principal_password_check_runs_off_the_loop_and_still_denies_disabled_identity(self) -> None:
-        from app.services import principal_web_identity as identities
-
-        password_threads = []
-
-        def verify(password: str, password_hash: str) -> bool:
-            password_threads.append(threading.current_thread())
-            return True
-
-        with (
-            patch.object(identities, "get_web_identity_by_username", new=AsyncMock(
-                return_value=SimpleNamespace(web_password_hash="fake-hash", is_active=False)
-            )),
-            patch.object(identities, "verify_password_hash", side_effect=verify),
-        ):
-            with self.assertRaises(identities.PrincipalWebIdentityError) as denied:
-                await identities.authenticate_level1_web(AsyncMock(), username="shop_a", password="fake-password")
-        self.assertEqual(denied.exception.code, "identity_disabled")
-        self.assertEqual(len(password_threads), 1)
-        self.assertIsNot(password_threads[0], threading.main_thread())
 
     async def test_api_base_discovery_recovers_after_initial_outage(self) -> None:
         self.settings.pg_base_url = "https://127.0.0.1/dashboard"

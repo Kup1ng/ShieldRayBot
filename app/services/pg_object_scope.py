@@ -136,12 +136,3 @@ async def assert_owned_node(pg: Any, staff: Mapping[str, Any] | None, node_id: i
         pg, staff, node_id, get_one="get_node", list_all="get_nodes"
     )
 
-
-def inbound_tag_allowed(tag: str | None, valid_tags: set[str] | list[str] | None) -> bool:
-    """Host/group inbound tag must appear on this principal's own inbounds."""
-    t = str(tag or "").strip()
-    if not t:
-        return False
-    if valid_tags is None:
-        return False
-    return t in set(valid_tags)

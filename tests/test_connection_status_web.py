@@ -119,7 +119,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         register_connection_status_pages(self.app, render=render, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_ops_api(
             self.app, require_staff=lambda: self.staff, require_admin=lambda: self.staff,
-            require_perm=lambda _perm: (lambda: self.staff), require_pg_perm=lambda _perm: (lambda: self.staff), get_db=get_db,
+            require_perm=lambda _perm: (lambda: self.staff), get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
         clear_settings_cache()

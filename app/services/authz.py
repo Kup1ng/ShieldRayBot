@@ -155,11 +155,6 @@ def can_pg_user_action(ctx: AuthzContext, action: str) -> bool:
     return bool(raw.get(action))
 
 
-def can_pg_write_resource(ctx: AuthzContext, resource: str) -> bool:
-    """Broad write flag (any mutate) — legacy pg_writes parity."""
-    return bool(ctx.pg_writes.get(resource)) if isinstance(ctx.pg_writes, Mapping) else False
-
-
 def _positive_int(value: Any) -> int | None:
     try:
         n = int(value or 0)

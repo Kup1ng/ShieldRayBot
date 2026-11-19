@@ -107,24 +107,10 @@ class TemplateNavTests(unittest.TestCase):
         self.assertIn("panel_tickets", src)
         self.assertIn("بستن تیکت", src)
 
-    def test_pg_staff_nav_has_support(self):
-        from tests.sidebar_view import sidebar
-
-        # Support link for pg_staff in the account section
-        self.assertIn(("پشتیبانی", "/tickets"), sidebar("pg_staff", pg=frozenset({"pg_users"}))["system"])
 
     def test_dashboard_answered_banner(self):
-        # pg_home.html (PasarGuard-only dashboard) still has its own dedicated
-        # ticket_alert banner. reseller_home.html / home.html later folded the
-        # same "you have an answered ticket" nudge into the generic Action
-        # Center work-queue card (_home_ops.html) alongside receipts/expiring
-        # services/failed deliveries — same underlying open-ticket count
-        # (see ux20.build_action_center), different presentation.
-        pg = (ROOT / "app/web/templates/pg_home.html").read_text(encoding="utf-8")
-        self.assertIn("ticket_alert", pg)
-        self.assertIn("flash warn home-update-banner", pg)
-        self.assertIn(">مشاهده</a>", pg)
-
+        # The "you have an answered ticket" nudge lives in the Action Center work-queue card
+        # (_home_ops.html), from the same open-ticket count (see ux20.build_action_center).
         rh = (ROOT / "app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
         home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
         home_ops = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
