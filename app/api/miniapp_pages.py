@@ -800,7 +800,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
         svc = await _addon_service(session, user, service_id, shop_id=shop_id)
         pack = await session.get(ServiceAddonPack, pack_id)
-        if not pack_matches_shop(pack, shop_id):
+        if not pack_matches_shop(pack):
             raise HTTPException(400, "بسته یافت نشد")
         if kind is not None and pack.kind != kind:
             raise HTTPException(400, "نوع بسته با بخش انتخاب‌شده مطابقت ندارد")

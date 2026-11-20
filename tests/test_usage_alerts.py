@@ -5,13 +5,14 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import (
     Base,
     BotUser,
     Plan,
+    ResellerPlanTerm,
     ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
@@ -49,10 +50,17 @@ class AlertCase(unittest.IsolatedAsyncioTestCase):
             BotUser(id=4, telegram_id=1004, referral_code="c4", reseller_id=2, wallet_balance=9000),
             BotUser(id=5, telegram_id=1005, referral_code="c5", reseller_id=3),
             Plan(id=1, name="Platform plan", price=300, duration_days=30, data_limit_gb=10),
-            Plan(id=2, name="Shop plan", price=200, duration_days=30, data_limit_gb=10, owner_reseller_id=2),
-            Plan(id=3, name="Shop3 plan", price=200, duration_days=30, data_limit_gb=10, owner_reseller_id=3),
+            # Owner plans; each shop sells the one the Owner selected for it.
+            Plan(id=2, name="Shop plan", price=200, duration_days=30, data_limit_gb=10),
+            Plan(id=3, name="Shop3 plan", price=200, duration_days=30, data_limit_gb=10),
+            ResellerProfile(user_id=2, is_active=True, plan_scope="selected"),
+            ResellerProfile(user_id=3, is_active=True, plan_scope="selected"),
         ])
         await self.session.flush()
+        self.session.add_all([
+            ResellerPlanTerm(reseller_id=2, plan_id=2, owner_selected=True),
+            ResellerPlanTerm(reseller_id=3, plan_id=3, owner_selected=True),
+        ])
         created = self.now - timedelta(days=29)
         self.session.add_all([
             UserService(id=10, bot_user_id=1, plan_id=1, pg_user_id=500, pg_username="plat", subscription_token="tokplat", created_at=created),
@@ -80,12 +88,17 @@ class AlertCase(unittest.IsolatedAsyncioTestCase):
 
 
 class AlertExtrasTests(AlertCase):
-    async def test_a_shop_counts_only_its_own_volume_packs(self):
+    async def test_every_shop_counts_the_owner_volume_packs_never_an_old_shop_pack(self):
         self.session.add(ServiceAddonPack(name="Shop2 pack", kind="volume", amount=5, price=100, owner_reseller_id=2, is_active=True))
         await self.session.commit()
-        for shop_id, service_id, expected in ((2, 11, True), (3, 12, False), (None, 10, False)):
+        for shop_id, service_id in ((2, 11), (3, 12), (None, 10)):
             extras = await alert_extras(self.session, [await self.service(service_id)], shop_id=shop_id)
-            self.assertEqual(extras.sells_volume_packs, expected, shop_id)
+            self.assertFalse(extras.sells_volume_packs, shop_id)
+        self.session.add(ServiceAddonPack(name="Owner pack", kind="volume", amount=5, price=100, is_active=True))
+        await self.session.commit()
+        for shop_id, service_id in ((2, 11), (3, 12), (None, 10)):
+            extras = await alert_extras(self.session, [await self.service(service_id)], shop_id=shop_id)
+            self.assertTrue(extras.sells_volume_packs, shop_id)
 
     async def test_a_stale_plan_from_another_catalog_is_ignored_instead_of_breaking_the_batch(self):
         await self.session.execute(ServiceAutomation.__table__.update().where(ServiceAutomation.service_id == 11).values(renew_plan_id=3))
@@ -95,8 +108,8 @@ class AlertExtrasTests(AlertCase):
 
     async def test_inactive_and_duration_packs_do_not_count(self):
         self.session.add_all([
-            ServiceAddonPack(name="Off", kind="volume", amount=5, price=100, owner_reseller_id=2, is_active=False),
-            ServiceAddonPack(name="Days", kind="duration", amount=5, price=100, owner_reseller_id=2, is_active=True),
+            ServiceAddonPack(name="Off", kind="volume", amount=5, price=100, is_active=False),
+            ServiceAddonPack(name="Days", kind="duration", amount=5, price=100, is_active=True),
         ])
         await self.session.commit()
         self.assertFalse((await alert_extras(self.session, [await self.service(11)], shop_id=2)).sells_volume_packs)
@@ -259,10 +272,9 @@ class AlertJobTests(AlertCase):
 
     async def test_shop_alerts_use_the_shop_purse_and_the_shop_catalog(self):
         async with self.Session() as session:
-            session.add_all([
-                ResellerProfile(user_id=2, is_active=True, bot_token="token2"),
-                ServiceAddonPack(name="Shop pack", kind="volume", amount=5, price=100, owner_reseller_id=2, is_active=True),
-            ])
+            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 2))
+            profile.bot_token = "token2"
+            session.add(ServiceAddonPack(name="Owner pack", kind="volume", amount=5, price=100, is_active=True))
             await set_setting(session, "user_alert_low_enabled", "1", reseller_id=2)
             await set_setting(session, "one_tap_renew_enabled", "1", reseller_id=2)
             await session.commit()

@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot import keyboards as kb
 from app.bot.handlers import admin_plans, service_search
 from app.bot.list_pages import page_number, page_of
 from app.bot.nav_inline import services_list_keyboard
@@ -86,12 +85,6 @@ class PlanListTests(unittest.IsolatedAsyncioTestCase):
         ):
             await admin_plans.plans_kind_cb(callback, MagicMock(), MagicMock(), AsyncMock())
         self.assertEqual(opened.await_args.args[2:], ("users", "fixed", 2))
-
-    def test_shop_plans_page_too(self) -> None:
-        plans = [SimpleNamespace(id=i, name=f"P{i}", is_active=True, price=1000) for i in range(1, 13)]
-        second = _callbacks(kb.reseller_plans_list_keyboard(plans, {}, page_index=1))
-        self.assertEqual([c for c in second if c.startswith("res:plan:view:")], ["res:plan:view:11", "res:plan:view:12"])
-        self.assertIn("res:plans", second)
 
 
 class ServiceSearchTests(unittest.IsolatedAsyncioTestCase):

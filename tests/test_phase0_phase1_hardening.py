@@ -27,9 +27,9 @@ class SoftInjectAclTests(unittest.TestCase):
         from app.services.resellers import normalize_feature_perms, with_shop_settings
 
         self.assertEqual(with_shop_settings(["tickets"]), ["tickets", "dashboard"])
-        self.assertNotIn("plans", with_shop_settings(["tickets"]))
+        self.assertNotIn("orders", with_shop_settings(["tickets"]))
         raw = normalize_feature_perms("")
-        self.assertIn("plans", raw)
+        self.assertIn("orders", raw)
         self.assertIn("tickets", raw)
 
 

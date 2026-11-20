@@ -134,7 +134,9 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         )
         deliver.assert_awaited_once()
         async with self.Session() as session:
-            self.assertEqual(int((await session.get(BotUser, SHOP)).wallet_balance), 0)
+            # The checkout itself leaves the owner's platform wallet as the fixture set it.
+            self.assertEqual(int((await session.get(BotUser, SHOP)).wallet_balance), 100_000)
+        self.assertEqual(await self.purses(), (50_000, 7_000))
 
     async def test_a_failed_free_delivery_cancels_the_order_and_says_so(self) -> None:
         await self.grant("free_checkout")

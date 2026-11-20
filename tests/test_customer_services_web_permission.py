@@ -133,17 +133,16 @@ class CustomerServiceActionsTests(RoutesHarness):
     def test_platform_owner_keeps_service_actions(self) -> None:
         self.assertTrue(may_manage_customer_services(OWNER_SESSION))
 
-    def test_shop_staff_without_the_key_keeps_only_plan_assignment(self) -> None:
+    def test_shop_staff_without_the_key_get_no_action(self) -> None:
         staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard"]}
         actions = customer_service_actions(staff)
         self.assertFalse(may_manage_customer_services(staff))
-        self.assertTrue(actions["create"])
-        self.assertFalse(any(allowed for action, allowed in actions.items() if action != "create"))
+        # A shop never assigns a plan for free (only a charged order), with or without the key.
+        self.assertFalse(any(actions.values()))
 
-    def test_shop_staff_with_the_key_get_every_action_on_their_own_services(self) -> None:
+    def test_shop_staff_with_the_key_manage_but_never_add_volume_or_time(self) -> None:
         # A shop has no panel role; the service row's shop is checked at the point of change.
         staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard", "customer_services"]}
         actions = customer_service_actions(staff)
-        self.assertTrue(all(actions.values()))
-        self.assertTrue(actions["update"])
-        self.assertTrue(actions["delete"])
+        self.assertTrue(all(actions[key] for key in ("read", "disable", "enable", "revoke_sub", "delete")))
+        self.assertFalse(any(actions[key] for key in ("create", "update", "reset_usage")))

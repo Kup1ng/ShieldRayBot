@@ -47,9 +47,11 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
         self.session.add_all([
             BotUser(id=1, telegram_id=11, referral_code="buyer", role="user"),
-            BotUser(id=SHOP, telegram_id=33, referral_code="shop", role="reseller"),
+            # The shop pays the Owner's price for each delivery from this wallet.
+            BotUser(id=SHOP, telegram_id=33, referral_code="shop", role="reseller", wallet_balance=1_000),
             ResellerProfile(user_id=SHOP, is_active=True),
-            Plan(id=1, name="catalog", price=10, is_active=True, pg_template_id=1, owner_reseller_id=self.shop_id),
+            Plan(id=1, name="catalog", price=10, is_active=True, pg_template_id=1),
+            Plan(id=2, name="groups", price=10, is_active=True, pg_group_ids="4"),
             ResellerSetting(reseller_user_id=SHOP, key="custom_plan_group_ids", value="4"),
         ])
         await self.session.commit()
@@ -82,7 +84,13 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def paid_custom_order(self) -> SimpleNamespace:
-        order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
+        """A platform custom order, or (shops sell only the Owner's plans) a shop's catalog order."""
+        if self.shop_id:
+            order = Order(user_id=1, plan_id=2, reseller_id=self.shop_id, amount=10, status="pending")
+            self.session.add(order)
+            await self.session.flush()
+        else:
+            order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
         payment = Payment(user_id=1, order_id=order.id, amount=order.amount, status="pending", method="online")
         self.session.add(payment)
         await self.session.flush()

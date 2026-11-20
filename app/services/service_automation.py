@@ -26,6 +26,7 @@ from app.db.models import (
     ServiceAutomation,
     UserService,
 )
+from app.services.reseller_catalog import is_sellable_pack, is_sellable_plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
@@ -180,7 +181,10 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
         choice = await session.get(
             Plan if action == "renew" else ServiceAddonPack, choice_id
         )
-    if not choice or not choice.is_active or choice.owner_reseller_id != row.shop_id:
+    if not choice or not choice.is_active:
+        return None
+    sellable = is_sellable_plan if action == "renew" else is_sellable_pack
+    if not await sellable(session, row.shop_id, choice):
         return None
     if action == "renew":
         return choice if not choice.is_trial and choice.price >= 0 else None

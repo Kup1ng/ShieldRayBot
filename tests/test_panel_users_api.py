@@ -175,19 +175,20 @@ class UsersListTests(PanelUsersApiTestCase):
         self.assert_no_secrets(response.text)
 
     async def test_abilities_follow_the_staff_members_panel_rights(self) -> None:
-        # A shop has no panel role: every action is open on its own services, but reading or changing an
-        # existing service needs customer_services (assigning a new plan does not).
+        # A shop has no panel role; changing an existing service needs customer_services, and a shop never
+        # assigns a plan, renews or adds volume or time for free (only a charged order does).
         plain = (await self.get_json("/api/panel/users"))["can"]
-        self.assertEqual(plain, {"manage": False, "provision": True, "edit_services": True, "pg_update": False})
+        self.assertEqual(plain, {"manage": False, "provision": False, "edit_services": False, "pg_update": False})
         self.assertEqual(self.staff["permissions"], ["dashboard"])
         row = (await self.get_json("/api/panel/users"))["rows"][0]
         self.assertEqual(row["bulk_ops"], [])
         self.assertFalse(row["can_renew"])
         self.staff = shop_staff(SHOP_A, ["dashboard", "customer_services"])
         body = await self.get_json("/api/panel/users")
-        self.assertTrue(body["can"]["pg_update"])
-        self.assertEqual(body["rows"][0]["bulk_ops"], ["renew"])
-        self.assertTrue(body["rows"][0]["can_renew"])
+        self.assertTrue(body["can"]["edit_services"])
+        self.assertFalse(body["can"]["pg_update"])
+        self.assertEqual(body["rows"][0]["bulk_ops"], [])
+        self.assertFalse(body["rows"][0]["can_renew"])
 
 
 class UserCardTests(PanelUsersApiTestCase):
@@ -229,7 +230,8 @@ class UserEditTests(PanelUsersApiTestCase):
         self.assertEqual([tx["reason"] for tx in body["wallet"]["transactions"]], ["shop credit"])
         self.assertEqual([s["pg_username"] for s in body["services"]], ["shop_a_service"])
         self.assertTrue(body["services"][0]["has_link"])
-        self.assertEqual([p["id"] for p in body["plans"]], [2], "the shop's own catalog only")
+        # A shop never assigns or renews with a plan for free, so its edit screen offers no plan.
+        self.assertEqual(body["plans"], [])
         self.assertFalse(body["can"]["manage"])
         self.assertFalse(body["can"]["delete_user"])
 

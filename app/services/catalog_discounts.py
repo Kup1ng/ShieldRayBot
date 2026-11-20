@@ -14,6 +14,7 @@ from app.db.models import (
     BotUser, CampaignRecipient, CatalogDiscount, MarketingPreference, Order,
     Plan, PlanCategory, TargetedCampaign,
 )
+from app.services.reseller_catalog import sellable_plan_clause
 from app.services.authz import authz_from_staff, can_shop
 from app.services.catalog_pricing import MAX_ACTIVE_DISCOUNTS, MAX_PRICE
 from app.services.formatting import format_number, format_toman
@@ -68,14 +69,15 @@ def validate_input(data: DiscountInput) -> None:
 async def validate_target(session: AsyncSession, data: DiscountInput, shop_id: int | None) -> None:
     if data.scope == "plan":
         target = await session.scalar(select(Plan.id).where(
-            Plan.id == data.plan_id, Plan.owner_reseller_id == shop_id,
+            Plan.id == data.plan_id, await sellable_plan_clause(session, shop_id),
             Plan.is_active.is_(True), Plan.is_trial.is_(False),
         ))
         if target is None:
             raise ValueError("پلن فعال این فروشگاه یافت نشد")
     if data.scope == "category":
         target = await session.scalar(select(PlanCategory.id).where(
-            PlanCategory.id == data.category_id, PlanCategory.owner_reseller_id == shop_id,
+            # Shops group the Owner's plans by the Owner's categories.
+            PlanCategory.id == data.category_id, PlanCategory.owner_reseller_id.is_(None),
             PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
         ))
         if target is None:
@@ -227,10 +229,10 @@ async def discount_dashboard(session: AsyncSession, staff: dict, *, before: int 
     next_before = rows[49].id if len(rows) > 50 else None
     rows = rows[:50]
     plans = list((await session.scalars(select(Plan).where(
-        Plan.owner_reseller_id == shop_id, Plan.is_active.is_(True), Plan.is_trial.is_(False),
+        await sellable_plan_clause(session, shop_id), Plan.is_active.is_(True), Plan.is_trial.is_(False),
     ).order_by(Plan.sort_order, Plan.id).limit(1000))).all())
     categories = list((await session.scalars(select(PlanCategory).where(
-        PlanCategory.owner_reseller_id == shop_id, PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
+        PlanCategory.owner_reseller_id.is_(None), PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
     ).order_by(PlanCategory.sort_order, PlanCategory.id).limit(1000))).all())
     campaign_ids = [row.campaign_id for row in rows if row.campaign_id is not None]
     statuses = dict((await session.execute(select(TargetedCampaign.id, TargetedCampaign.status).where(

@@ -32,7 +32,7 @@ from app.services.users import get_setting
 from tests.pgtest import pg_engine
 
 OWNER_VIEW = NavViewer(role="admin", perms=frozenset(), is_owner=True)
-SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "plans", "tickets"}), is_owner=False)
+SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "my_prices", "tickets"}), is_owner=False)
 
 OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 SHOP_STAFF = {"role": "reseller", "permissions": ["shop_settings", "dashboard"], "bot_user_id": 10}
@@ -53,7 +53,8 @@ class BarOrderTests(unittest.TestCase):
         self.assertEqual(bar(OWNER_VIEW, ("plans",)), ["plans", "home", "inbox", "finance"])
 
     def test_a_page_the_viewer_may_not_open_is_skipped_and_filled(self) -> None:
-        self.assertEqual(bar(SHOP_VIEW, ("system_settings", "plans")), ["plans", "home", "inbox", "finance"])
+        # Plans are the Owner's page only now, so a shop skips both and fills the bar.
+        self.assertEqual(bar(SHOP_VIEW, ("system_settings", "plans")), ["home", "inbox", "finance", "customers"])
         for viewer in (OWNER_VIEW, SHOP_VIEW):
             sidebar_keys = {i.key for s in build_sidebar(viewer, path="/home") for i in s.items}
             keys = bar(viewer, ("system_settings", "pg_admins", "service_cleanup", "plans"))

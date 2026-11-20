@@ -16,7 +16,7 @@ from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 ENTRIES = [
     ("res_dash", "🏠 خانه نماینده"),
     ("res_users", "👥 مشتریان من"),
-    ("res_plans", "💎 پلن‌های فروش"),
+    ("res_loyalty", "⭐ باشگاه مشتریان"),
     ("res_payments", "🧾 رسیدها"),
 ]
 
@@ -86,7 +86,7 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         ):
             await reseller_hub.nv_res_group(callback, MagicMock(), MagicMock(), AsyncMock(), is_reseller_bot=True, reseller_owner_id=5)
         self.assertIs(present.await_args.args[0], callback.message)
-        self.assertEqual(_callbacks(present.await_args.kwargs["inline"]), ["nv:res:ra:res_plans", "nv:res:home"])
+        self.assertEqual(_callbacks(present.await_args.kwargs["inline"]), ["nv:res:ra:res_loyalty", "nv:res:home"])
 
     async def test_without_shop_access_no_group_opens(self) -> None:
         callback = self._callback("nv:res:grp:daily")

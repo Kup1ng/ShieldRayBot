@@ -236,12 +236,13 @@ class ShopBotServiceScopeTests(unittest.IsolatedAsyncioTestCase):
             )
         return callback
 
-    async def test_extend_of_an_own_service_goes_through_the_main_panel(self) -> None:
+    async def test_extend_of_an_own_service_is_refused_before_the_panel(self) -> None:
+        # A shop never gives volume or time for free; its customer buys a renewal or an add-on.
         with self.with_main_panel():
-            await self.adjust(SOLD_SERVICE_ID)
+            callback = await self.adjust(SOLD_SERVICE_ID)
 
-        self.panel.modify_user_by_id.assert_awaited_once()
-        self.assertEqual(self.panel.modify_user_by_id.await_args.args[0], 501)
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+        self.assert_panel_untouched()
 
     async def test_extend_of_a_service_sold_by_another_shop_is_refused_before_the_panel(self) -> None:
         with self.with_main_panel():

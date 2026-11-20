@@ -238,18 +238,25 @@ class GiftCodeFormDataTests(GiftCodeHarness):
         self.assertNotIn("expiry_input", rows["IN4DAYS"])
 
     async def test_a_shop_is_offered_only_its_own_sellable_plans_and_names_them_on_a_limited_code(self):
-        from app.db.models import ChargeCode, Plan
+        from app.db.models import ChargeCode, Plan, ResellerPlanTerm, ResellerProfile
 
         async with self.Session() as session:
+            # Shops sell the Owner's plans the Owner selected for them.
             session.add_all(
                 [
-                    Plan(id=71, name="پلن پنج", price=10, duration_days=30, owner_reseller_id=5),
-                    Plan(id=72, name="پلن پنج خاموش", price=10, duration_days=30, owner_reseller_id=5, is_active=False),
-                    Plan(id=73, name="تست پنج", price=0, duration_days=1, owner_reseller_id=5, is_trial=True),
-                    Plan(id=74, name="پلن شش", price=10, duration_days=30, owner_reseller_id=6),
+                    Plan(id=71, name="پلن پنج", price=10, duration_days=30),
+                    Plan(id=72, name="پلن پنج خاموش", price=10, duration_days=30, is_active=False),
+                    Plan(id=73, name="تست پنج", price=0, duration_days=1, is_trial=True),
+                    Plan(id=74, name="پلن شش", price=10, duration_days=30),
+                    ResellerProfile(user_id=5, plan_scope="selected"),
+                    ResellerProfile(user_id=6, plan_scope="selected"),
                 ]
             )
             await session.flush()
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=5, plan_id=plan_id, owner_selected=True) for plan_id in (71, 72, 73)]
+                + [ResellerPlanTerm(reseller_id=6, plan_id=74, owner_selected=True)]
+            )
             session.add(ChargeCode(code="LIMITED", kind="discount", percent=10, reseller_id=5, plan_ids="71,72", purchase_types="new"))
             await session.commit()
         body = (await self._get(_reseller(["gift_codes"], shop_id=5))).json()

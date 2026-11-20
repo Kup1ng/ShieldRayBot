@@ -7,13 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import sqlalchemy as sa
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.handlers import reseller_plans as reseller_plan_handlers
 from app.db.models import Base, BotUser, Plan, ResellerProfile
 from app.services.service_renewals import calculate_renewal, renewal_terms
 from app.services.ux20 import clone_plan
@@ -148,27 +145,6 @@ class CarryRemainingCloneAndShopIsolationTests(unittest.IsolatedAsyncioTestCase)
         copy = await clone_plan(self.session, 10, owner_reseller_id=2)
         self.assertFalse(copy.carry_remaining_quota)
         self.assertFalse(copy.is_active)
-
-    async def test_other_shop_cannot_toggle_carry_on_foreign_plan(self):
-        profile = await self.session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 3))
-        callback = MagicMock(
-            data="res:plan:carry:10",
-            answer=AsyncMock(),
-            message=MagicMock(),
-        )
-        with (
-            patch.object(reseller_plan_handlers, "_actor", AsyncMock(return_value=(3, profile))),
-            patch.object(reseller_plan_handlers, "has_bot_perm", return_value=True),
-            patch.object(reseller_plan_handlers, "safe_edit_text", AsyncMock()),
-        ):
-            await reseller_plan_handlers.res_plan_carry_toggle(
-                callback, self.session, SimpleNamespace(id=3)
-            )
-        foreign = await self.session.get(Plan, 10)
-        self.assertFalse(foreign.carry_remaining_quota)
-        callback.answer.assert_awaited()
-        alert_kwargs = callback.answer.await_args.kwargs
-        self.assertTrue(alert_kwargs.get("show_alert"))
 
 
 if __name__ == "__main__":

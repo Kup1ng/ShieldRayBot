@@ -136,13 +136,9 @@ def _services_keyboard(user_id: int, service_ids: list[int]) -> InlineKeyboardMa
 
 def _service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
     ids = f"{user_id}:{service_id}"
+    # No free renewal or volume/time change: a shop's customer gets those only by buying.
     actions = [
         InlineKeyboardButton(text="🔗 لینک سرویس", callback_data=f"{PREFIX}:svclink:{ids}"),
-        InlineKeyboardButton(
-            text="🔄 تمدید مدیریتی",
-            callback_data=f"{PREFIX}:svcrenew:{ids}",
-        ),
-        InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"{PREFIX}:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"{PREFIX}:svcdelask:{ids}"),
     ]
     rows = kb.chunk_buttons(actions, cols=2)

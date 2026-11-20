@@ -11,7 +11,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 
-from app.db.alembic_runner import alembic_config, downgrade_one, upgrade_head
+from app.db.alembic_runner import alembic_config, current_revision, downgrade_one, upgrade_head
 from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -202,9 +202,17 @@ class DropPrincipalsMigrationTests(unittest.TestCase):
         self.assertEqual(self.migration.down_revision, "0118_drop_reseller_packages")
 
 
+def _head() -> str:
+    heads = list(ScriptDirectory.from_config(alembic_config()).get_heads())
+    assert len(heads) == 1, heads
+    return heads[0]
+
+
 class DropPrincipalsHeadTests(unittest.TestCase):
-    def test_it_is_the_single_head(self) -> None:
-        self.assertEqual(list(ScriptDirectory.from_config(alembic_config()).get_heads()), [REVISION])
+    def test_it_is_in_the_single_line_of_history(self) -> None:
+        script = ScriptDirectory.from_config(alembic_config())
+        self.assertEqual(len(script.get_heads()), 1)
+        self.assertIn(REVISION, {rev.revision for rev in script.iterate_revisions(_head(), "base")})
 
     def test_a_fresh_database_upgrades_twice_steps_back_and_upgrades_again(self) -> None:
         schema = ensure_schema(new_schema())
@@ -217,6 +225,9 @@ class DropPrincipalsHeadTests(unittest.TestCase):
             self.assertFalse(DROPPED_TABLES & set(sa.inspect(conn).get_table_names()))
             for table in OWNER_COLUMN_TABLES:
                 self.assertNotIn("owner_principal_id", _columns(conn, table), table)
+        # Step back revision by revision until the principal removal itself is undone.
+        while current_revision(url) != REVISION:
+            downgrade_one(url)
         downgrade_one(url)
         with engine.connect() as conn:
             self.assertTrue(DROPPED_TABLES <= set(sa.inspect(conn).get_table_names()))
@@ -224,7 +235,7 @@ class DropPrincipalsHeadTests(unittest.TestCase):
         upgrade_head(url)
         with engine.connect() as conn:
             version = set(conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-            self.assertEqual(version, {REVISION})
+            self.assertEqual(version, {_head()})
             self.assertFalse(DROPPED_TABLES & set(sa.inspect(conn).get_table_names()))
 
 

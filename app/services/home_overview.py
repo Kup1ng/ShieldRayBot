@@ -24,6 +24,7 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.reseller_catalog import shop_plan_clause
 from app.services.demo_users import non_demo_customer
 from app.services.pg_read_cache import (
     DASHBOARD_COUNT_MAX_AGE_SEC,
@@ -599,7 +600,7 @@ async def reseller_shop_summary(
     plans_expr = (
         select(func.count())
         .select_from(Plan)
-        .where(Plan.is_active.is_(True), Plan.owner_reseller_id == rid)
+        .where(Plan.is_active.is_(True), await shop_plan_clause(session, rid))
         .scalar_subquery()
     )
     tickets_expr = (

@@ -94,7 +94,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
         profile = MagicMock()
         with patch(
             "app.bot.reply_keyboards._reseller_submenu_entries",
-            return_value=[("res_dash", "خانه"), ("res_plans", "پلن")],
+            return_value=[("res_dash", "خانه"), ("res_loyalty", "باشگاه")],
         ):
             data = [
                 b.callback_data

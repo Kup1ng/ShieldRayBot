@@ -80,7 +80,14 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
+        # The shop's platform-wallet charge has its own tests; here it only has to settle once.
+        reserve = AsyncMock(return_value=order.id)
+        settle = AsyncMock()
+        failed = AsyncMock()
         with (
+            patch("app.services.orders.reserve_for_delivery", new=reserve),
+            patch("app.services.orders.settle_for_delivery", new=settle),
+            patch("app.services.orders.finish_failed_delivery", new=failed),
             patch("app.services.orders.get_pg", return_value=pg),
             patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
             # NOTE: UserService itself must stay the real ORM class here — the
@@ -95,6 +102,10 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
         pg.set_owner_by_id.assert_not_awaited()
         pg.delete_user_by_id.assert_not_awaited()
         self.assertEqual(result.status, OrderStatus.DELIVERED.value)
+        reserve.assert_awaited_once()
+        settle.assert_awaited_once()
+        self.assertEqual(settle.await_args.args[1], order.id)
+        failed.assert_not_awaited()
         # No commission credit — delivery only touches order/claim executes
         self.assertTrue(session.execute.await_count >= 3)
 

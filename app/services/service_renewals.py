@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_pricing import quote_product
+from app.services.reseller_catalog import is_sellable_plan
 from app.db.models import Order
 from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
@@ -67,7 +68,7 @@ class RenewalChoices:
 async def load_renewal_choices(session: AsyncSession, service: Any, *, shop_id: int | None = None) -> RenewalChoices:
     """The renewal choices of ``service`` in its shop's catalog (``shop_id`` None: the bot's own shop)."""
     plans = await list_active_plans(session, include_trial=False, reseller_id=shop_id)
-    categories = await shop_categories_for_menu(session, fixed_plans=plans, reseller_id=shop_id)
+    categories = await shop_categories_for_menu(session, fixed_plans=plans)
     return renewal_choices(plans, categories, current_plan_id=getattr(service, "plan_id", None))
 
 
@@ -211,7 +212,7 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
         raise ValueError("پلن تمدید نامعتبر است")
     if plan.is_trial:
         raise ValueError("پلن تست برای تمدید مجاز نیست")
-    if plan.owner_reseller_id != shop_id:
+    if not await is_sellable_plan(session, shop_id, plan):
         raise ValueError("این پلن در این فروشگاه موجود نیست")
     if service.bot_user_id != user_id:
         raise ValueError("سرویس متعلق به شما نیست")

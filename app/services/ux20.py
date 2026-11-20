@@ -1061,13 +1061,11 @@ async def export_shop_bundle(
     values = await get_all_settings(session, reseller_id=reseller_id)
     # Keep operator-facing keys; drop secrets-ish if any sneak in
     settings = {k: v for k, v in values.items() if not _is_secret_setting(k)}
-    pq = select(Plan).order_by(Plan.sort_order.asc(), Plan.id.asc())
-    if reseller_id is None:
-        pq = pq.where(Plan.owner_reseller_id.is_(None))
-    else:
-        pq = pq.where(Plan.owner_reseller_id == int(reseller_id))
+    # A shop has no catalog of its own (it sells the Owner's plans), so its bundle has no plans.
+    pq = select(Plan).where(Plan.owner_reseller_id.is_(None)).order_by(Plan.sort_order.asc(), Plan.id.asc())
+    plan_rows = (await session.execute(pq)).scalars().all() if reseller_id is None else []
     plans = []
-    for p in (await session.execute(pq)).scalars().all():
+    for p in plan_rows:
         plans.append(
             {
                 "name": p.name,
@@ -1201,6 +1199,9 @@ async def import_shop_bundle(
     plans_in = payload.get("plans") or []
     if not isinstance(plans_in, list):
         raise ValueError("فهرست پلن‌ها نامعتبر است")
+    if reseller_id is not None:
+        # Shops sell the Owner's plans; a shop bundle never writes or retires plans.
+        plans_in, replace_plans = [], False
     # Known keys only; shop imports are further limited to shop-settings surface.
     allowed_keys = (
         shop_bundle_allowed_setting_keys()

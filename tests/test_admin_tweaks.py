@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.types import ReplyKeyboardMarkup
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.handlers import admin_plans, nav_hubs, purchase_contact, reseller_plans
+from app.bot.handlers import admin_plans, nav_hubs, purchase_contact
 from app.bot.nav_inline import (
     admin_groups_hub_keyboard,
     admin_plans_audience_keyboard,
@@ -121,20 +121,6 @@ class PlansOneScreenTests(unittest.IsolatedAsyncioTestCase):
 
 
 class NoSubmenuKeyboardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancel_in_the_new_plan_form_reopens_the_plans_screen(self) -> None:
-        message = MagicMock(text="انصراف", answer=AsyncMock())
-        state = AsyncMock()
-        with patch("app.bot.handlers.reply_nav.open_reseller_plans_hub", AsyncMock()) as plans:
-            await reseller_plans.res_plan_mode_cancel(message, state, MagicMock(), MagicMock(), is_reseller_bot=True)
-        plans.assert_awaited_once()
-        state.clear.assert_awaited_once()
-        message.answer.assert_not_awaited()
-
-    async def test_a_hint_keeps_the_current_keyboard(self) -> None:
-        message = MagicMock(text="سلام", answer=AsyncMock())
-        await reseller_plans.res_plan_category_cancel(message, AsyncMock(), MagicMock(), MagicMock())
-        self.assertNotIn("reply_markup", message.answer.await_args.kwargs)
-
     async def test_a_verified_contact_brings_back_the_main_menu(self) -> None:
         main_kb = ReplyKeyboardMarkup(keyboard=[])
         message = MagicMock(contact=SimpleNamespace(user_id=1, phone_number="+98"), answer=AsyncMock())

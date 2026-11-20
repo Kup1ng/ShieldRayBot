@@ -9,7 +9,6 @@ from aiogram.types import (
 
 from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
-from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
 from app.services.catalog_pricing import sale_price
 from app.config import get_settings
@@ -854,9 +853,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM,
     REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
     REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
-    REPLY_ACTION_RES_PLAN_CATEGORIES,
-    REPLY_ACTION_RES_PLAN_ADDONS,
-    _reseller_plans_submenu_entries,
     _reseller_settings_submenu_entries,
     _wallet_submenu_entries,
     _support_submenu_entries,
@@ -892,7 +888,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     admin_plans_add_type_reply_keyboard,
     admin_plans_reply_keyboard,
     reseller_settings_reply_keyboard,
-    reseller_plans_reply_keyboard,
     reply_action_map,
     _shop_submenu_entries,
     shop_reply_keyboard,
@@ -906,45 +901,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     cancel_reply,
     persistent_reply_keyboard,
 )
-
-RESELLER_PLANS_PAGE_SIZE = 10
-
-
-def reseller_plans_list_keyboard(
-    plans: list, ui: dict | None = None, *, page_index: int = 0
-) -> InlineKeyboardMarkup:
-    """One page of shop plan rows; they inherit the fixed-kind color (per-plan override supported)."""
-    page = page_of(plans, page_index, RESELLER_PLANS_PAGE_SIZE)
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in page.items:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        price = getattr(p, "price", 0) or 0
-        label = f"{flag} {name} · {price:,}"
-        rows.append(
-            [
-                _ikb(
-                    label,
-                    callback_data=f"res:plan:view:{p.id}",
-                    style=_plan_row_style(ui, p, kind="fixed"),
-                )
-            ]
-        )
-    kind_style = _style(ui, "shop_kind_fixed", fallback="primary")
-    if not rows:
-        rows.append(
-            [
-                _ikb(
-                    "پلنی نیست — از کیبورد «پلن جدید»",
-                    callback_data="res:plans",
-                    style=kind_style,
-                )
-            ]
-        )
-    if pager := pager_row(page, "res:plans"):
-        rows.append(pager)
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 def force_join_inline_keyboard(
     raw_channels: str | None,

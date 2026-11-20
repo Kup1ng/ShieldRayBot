@@ -546,3 +546,9 @@ tests/test_miniapp_shell_page.py
 tests/test_pasarguard_pages_removed.py
 
 tests/test_removed_roles_fail_closed.py
+#
+# Reseller discount model: shop charges (wallet, idempotency, unknown outcome), terms tenancy, no free shop changes.
+tests/test_reseller_charges.py
+tests/test_reseller_terms_api.py
+tests/test_shop_staff_no_free_changes.py
+tests/test_reseller_discounts_migration.py

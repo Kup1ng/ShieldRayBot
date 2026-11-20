@@ -30,6 +30,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
+from app.services.reseller_catalog import sellable_plan_clause
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
@@ -47,11 +48,10 @@ _ID_MAX = 2**31 - 1
 async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = None) -> dict:
     """Active plans of this Mini App's shop (its trial first) with their displayed quote.
 
-    ``shop_id`` None is the platform catalog; a shop sees only the plans it sells.
+    ``shop_id`` None is the platform catalog; a shop sees the Owner's plans in its scope.
     """
     ui = await get_all_settings(session, reseller_id=shop_id)
-    owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
-    platform = (Plan.is_active.is_(True), owner)
+    platform = (Plan.is_active.is_(True), await sellable_plan_clause(session, shop_id))
     trial = await session.scalar(
         select(Plan).where(*platform, Plan.is_trial.is_(True)).order_by(Plan.id).limit(1)
     )

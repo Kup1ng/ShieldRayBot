@@ -97,13 +97,15 @@ class CatalogIsolationTests(unittest.TestCase):
     def test_catalog_owner_id(self):
         self.assertIsNone(catalog_owner_id(self._owner()))
         self.assertIsNone(catalog_owner_id({"role": "admin"}))  # bare → no platform
-        self.assertEqual(catalog_owner_id({"role": "reseller", "bot_user_id": 3}), 3)
+        # Shops sell the Owner's plans and manage no catalog of their own.
+        self.assertIsNone(catalog_owner_id({"role": "reseller", "bot_user_id": 3}))
         self.assertIsNone(catalog_owner_id({"role": "pg_staff"}))
         self.assertIsNone(catalog_owner_id({"role": "reseller", "bot_user_id": 0}))
 
     def test_require_catalog_write(self):
         self.assertIsNone(require_catalog_owner_id(self._owner()))
-        self.assertEqual(require_catalog_owner_id({"role": "reseller", "bot_user_id": 9}), 9)
+        with self.assertRaises(ShopScopeError):
+            require_catalog_owner_id({"role": "reseller", "bot_user_id": 9})
         with self.assertRaises(ShopScopeError):
             require_catalog_owner_id({"role": "pg_staff"})
         with self.assertRaises(ShopScopeError):
@@ -121,12 +123,13 @@ class CatalogIsolationTests(unittest.TestCase):
         expr = args[0]
         self.assertIn("plans.id", str(expr).lower().replace('"', ""))
 
-    def test_filter_reseller_scoped(self):
+    def test_filter_gives_a_shop_no_plans_to_manage(self):
         q = MagicMock()
         q.where = MagicMock(return_value="ok")
         apply_catalog_owner_filter(q, {"role": "reseller", "bot_user_id": 5})
-        expr = str(q.where.call_args[0][0]).lower()
-        self.assertIn("owner_reseller_id", expr)
+        expr = str(q.where.call_args[0][0]).lower().replace('"', "")
+        self.assertIn("plans.id", expr)
+        self.assertNotIn("owner_reseller_id", expr)
 
     def test_filter_admin_platform_only(self):
         q = MagicMock()
@@ -150,7 +153,7 @@ class CatalogIsolationTests(unittest.TestCase):
         self.assertTrue(plan_belongs_to_staff(platform, self._owner()))
         self.assertFalse(plan_belongs_to_staff(shop, self._owner()))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "admin"}))
-        self.assertTrue(plan_belongs_to_staff(shop, {"role": "reseller", "bot_user_id": 5}))
+        self.assertFalse(plan_belongs_to_staff(shop, {"role": "reseller", "bot_user_id": 5}))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "reseller", "bot_user_id": 5}))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "pg_staff"}))
         self.assertFalse(plan_belongs_to_staff(shop, {"role": "pg_staff"}))

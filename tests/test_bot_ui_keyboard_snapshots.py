@@ -129,7 +129,6 @@ def _reply_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "reply.admin.plans_kind_users": lambda: rk.admin_plans_kind_reply_keyboard("users", ui),
         "reply.admin.plans_add_users": lambda: rk.admin_plans_add_type_reply_keyboard("users", ui),
         "reply.reseller.hub": lambda: rk.reseller_hub_main_keyboard(profile, ui),
-        "reply.reseller.plans": lambda: rk.reseller_plans_reply_keyboard(ui),
         "reply.reseller.settings": lambda: rk.reseller_settings_reply_keyboard(ui),
     }
 
@@ -245,7 +244,6 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.reseller.main_bot": lambda: hubs.reseller_main_bot_hub_keyboard(profile, ui),
         "hub.reseller.access_card": lambda: hubs.reseller_access_card_keyboard(profile, ui),
         "hub.reseller.settings": lambda: hubs.reseller_settings_hub_keyboard(ui),
-        "hub.reseller.plans": lambda: hubs.reseller_plans_hub_keyboard(ui),
     }
 
 

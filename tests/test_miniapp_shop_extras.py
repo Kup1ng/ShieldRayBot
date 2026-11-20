@@ -39,8 +39,8 @@ class ShopExtrasFixture(ShopFixture):
         discount_checkout._failures.clear()
         async with self.Session() as session:
             session.add_all([
-                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
+                # An Owner plan the shop sells (its scope is "all"); the shop pays its price from its wallet.
+                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10, is_active=True),
                 Plan(id=PLATFORM_PLAN, name="platform plan", price=5_000, duration_days=30, data_limit_gb=10,
                      is_active=True),
                 ChargeCode(code="SHOPOFF", kind="discount", percent=20, reseller_id=SHOP),
@@ -58,6 +58,7 @@ class ShopExtrasFixture(ShopFixture):
                 points_entry(92, 10, 900),
             ])
             (await session.get(BotUser, 10)).points_balance = 900
+            (await session.get(BotUser, SHOP)).wallet_balance = 100_000
             await session.commit()
             await set_setting(session, "pay_wallet_enabled", "1", reseller_id=SHOP)
         clear_settings_cache()

@@ -177,7 +177,6 @@ def _reseller_screens() -> list[ScreenSpec]:
         reseller(
             "r.settings", "تنظیمات فروشگاه", lambda ctx: hubs.reseller_settings_hub_keyboard(ctx.ui), "res:st:hub"
         ),
-        reseller("r.plans", "پلن‌های فروش", lambda ctx: hubs.reseller_plans_hub_keyboard(ctx.ui), "res:plans"),
         reseller(
             "r.broadcast",
             "پیام گروهی",

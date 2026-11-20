@@ -95,7 +95,7 @@ def _shop_section(
                 ["/finance", "/orders", "/payments", "/service-cancellations"], dot="cancellations",
             )
         )
-    if is_admin or "plans" in perms:
+    if is_owner:
         items.append(NavItem("plans", "/plans", "پلن‌ها", "solar:box-linear", ["/plans"]))
     if is_owner or "tickets" in perms:
         items.append(NavItem("tickets", "/tickets", "پشتیبانی", "solar:chat-round-dots-linear", ["/tickets"], dot="tickets"))

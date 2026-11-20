@@ -899,7 +899,7 @@ async def svc_addon_pay(
     if not pack or not await customer_may_use_service(session, svc, db_user.id, current_shop_reseller_id()):
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    if not pack_matches_shop(pack, current_shop_reseller_id()):
+    if not pack_matches_shop(pack):
         await callback.answer("این بسته در این فروشگاه نیست", show_alert=True)
         return
     await quote_product(session, pack, shop_id=current_shop_reseller_id())

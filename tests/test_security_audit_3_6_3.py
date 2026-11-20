@@ -107,7 +107,7 @@ class ResellerReplyAclTests(unittest.TestCase):
     def test_settings_hub_checks_perm(self):
         src = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
         hub = src.split("async def open_reseller_settings_hub")[1].split(
-            "async def open_reseller_plans_hub"
+            "async def open_admin_home"
         )[0]
         self.assertIn('has_bot_perm(profile, "shop_settings")', hub)
 
@@ -115,23 +115,6 @@ class ResellerReplyAclTests(unittest.TestCase):
         src = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
         soft = src.split("class _SoftCallback:")[1].split("class ReplyMenuTextFilter")[0]
         self.assertIn("edit_text", soft)
-
-    def test_plans_static_on_reply(self):
-        from app.bot.keyboards import reseller_plans_list_keyboard, reseller_plans_reply_keyboard
-
-        flat = [b.text for row in reseller_plans_reply_keyboard().keyboard for b in row]
-        self.assertIn("➕ پلن جدید", flat)
-        self.assertIn("⬅️ بازگشت", flat)
-
-        class P:
-            id = 1
-            name = "Demo"
-            is_active = True
-            price = 1000
-
-        texts = [b.text for row in reseller_plans_list_keyboard([P()]).inline_keyboard for b in row]
-        self.assertTrue(any("Demo" in t for t in texts))
-        self.assertFalse(any("پلن جدید" in t for t in texts))
 
     def test_map_without_profile_forges_nothing(self):
         from app.bot.keyboards import reply_action_map

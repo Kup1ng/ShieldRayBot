@@ -1,4 +1,4 @@
-"""A shop's Mini App sells only that shop's plans, from that shop's purse, as that shop's orders."""
+"""A shop's Mini App sells the Owner plans in that shop's scope, from that shop's purse, as that shop's orders."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app.db.models import BotUser, Order, Plan, ShopWallet
+from app.db.models import BotUser, Order, Plan, ResellerPlanTerm, ResellerProfile, ShopWallet
 from app.services.users import clear_settings_cache, current_shop_reseller_id, set_setting
 from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_SHOP, SHOP, ShopFixture
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
@@ -20,16 +20,25 @@ class ShopPurchaseTests(ShopFixture):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         async with self.Session() as session:
+            # All are Owner plans; each shop sells the ones the Owner selected for it.
             session.add_all([
-                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
+                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10, is_active=True),
                 Plan(id=PLATFORM_PLAN, name="platform plan", price=3_000, duration_days=30, data_limit_gb=10,
                      is_active=True),
                 Plan(id=OTHER_SHOP_PLAN, name="other shop plan", price=1_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=OTHER_SHOP, is_active=True),
+                     is_active=True),
                 Plan(id=SHOP_TRIAL, name="shop trial", price=0, duration_days=1, data_limit_gb=1,
-                     owner_reseller_id=SHOP, is_active=True, is_trial=True),
+                     is_active=True, is_trial=True),
             ])
+            await session.flush()
+            for profile in await session.scalars(select(ResellerProfile)):
+                profile.plan_scope = "selected"
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=SHOP, plan_id=p, owner_selected=True) for p in (SHOP_PLAN, SHOP_TRIAL)]
+                + [ResellerPlanTerm(reseller_id=OTHER_SHOP, plan_id=OTHER_SHOP_PLAN, owner_selected=True)]
+            )
+            # The shop pays the Owner's price from its own platform wallet.
+            (await session.get(BotUser, SHOP)).wallet_balance = 100_000
             await session.commit()
             for shop in (None, SHOP):
                 await set_setting(session, "pay_wallet_enabled", "1", reseller_id=shop)
@@ -113,7 +122,7 @@ class ShopPurchaseTests(ShopFixture):
         platform = await self.client.get(
             "/api/mini/plans", headers={"X-Telegram-Init-Data": signed(MAIN_TOKEN, CUSTOMER)}
         )
-        self.assertEqual([p["id"] for p in platform.json()["plans"]], [PLATFORM_PLAN])
+        self.assertIn(PLATFORM_PLAN, [p["id"] for p in platform.json()["plans"]])
         self.assertIsNone(current_shop_reseller_id())
 
 

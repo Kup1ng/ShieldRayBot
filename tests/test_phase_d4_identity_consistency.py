@@ -168,7 +168,6 @@ class NoBotPgContracts(unittest.TestCase):
     def test_reseller_bot_handlers_no_pg_clients(self):
         for rel in (
             "app/bot/handlers/reseller.py",
-            "app/bot/handlers/reseller_plans.py",
             "app/bot/handlers/reseller_settings.py",
         ):
             src = _read(rel)

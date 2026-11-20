@@ -426,16 +426,6 @@ REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED = "adm_plans_kind_users_fixed"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM = "adm_plans_kind_users_custom"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL = "adm_plans_kind_users_trial"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE = "adm_plans_kind_users_wholesale"
-REPLY_ACTION_RES_PLAN_CATEGORIES = "res_plan_categories"
-REPLY_ACTION_RES_PLAN_ADDONS = "res_plan_addons"
-
-
-def _reseller_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    return [
-        ("res_plan_add", _t(ui, "btn_res_plan_add")),
-        (REPLY_ACTION_RES_PLAN_CATEGORIES, _t(ui, "btn_res_plan_categories")),
-        (REPLY_ACTION_RES_PLAN_ADDONS, _t(ui, "btn_res_plan_addons")),
-    ]
 
 
 def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
@@ -515,7 +505,6 @@ def _admin_loyalty_submenu_entries(ui: dict | None = None, *, include_tiers: boo
 
 _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("stats", "res_stats", "btn_res_stats"),
-    ("plans", "res_plans", "btn_res_plans"),
     ("orders", "res_orders", "btn_res_orders"),
     ("payments", "res_payments", "btn_res_payments"),
     ("tickets", "res_tickets", "btn_res_tickets"),
@@ -964,13 +953,6 @@ def reseller_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMar
     return _reply_markup(rows, placeholder="تنظیمات فروشگاه نماینده…")
 
 
-def reseller_plans_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    """Static chrome for reseller plans (list stays inline under the message)."""
-    rows = _pack_reply_rows(
-        _reseller_plans_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="پلن‌های فروشگاه…")
-
 def reply_action_map(
     role: str,
     *,
@@ -1178,9 +1160,6 @@ def reply_action_map(
                     mapping[(text or "").strip()] = key
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
-                        mapping[(text or "").strip()] = key
-                if shop_feature_allowed(key="plans", profile=profile):
-                    for key, text in _reseller_plans_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
                 if shop_feature_allowed(key="loyalty", profile=profile):
                     # Resellers manage shop-scoped club; tiers stay platform-global

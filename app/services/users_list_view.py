@@ -60,7 +60,8 @@ def list_abilities(staff: dict, scope: int | None) -> UsersListAbilities:
     in_shop = is_explicit_owner_staff(staff) or scope is not None
     return UsersListAbilities(
         manage=is_explicit_owner_staff(staff),
-        provision=in_shop,
+        # Only the Owner assigns a plan for free; a shop's customer gets one by buying.
+        provision=is_explicit_owner_staff(staff),
         edit_services=in_shop and bool(pg_acts.get("create") or pg_acts.get("update") or pg_acts.get("delete")),
         pg_update=bool(pg_acts.get("update")),
     )

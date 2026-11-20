@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Plan, PlanCategory, ServiceAddonPack
 from app.services.plans_catalog import (
     catalog_owner_id,
+    is_catalog_manager,
     require_catalog_owner_id,
 )
-from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
+from app.services.shop_scope import ShopScopeError
 
 AUDIENCE_USERS = "users"
 VALID_AUDIENCES = frozenset({AUDIENCE_USERS})
@@ -28,37 +29,23 @@ def normalize_audience(raw: str | None, *, default: str = AUDIENCE_USERS) -> str
 
 
 def apply_category_owner_filter(query, staff: dict | None):
-    """Filter categories to the staff shop. Non-admin without scope → empty."""
-    if is_platform_admin(staff):
+    """Categories a staff member manages: the Owner's for the Owner and internal callers, else none."""
+    if not staff or is_catalog_manager(staff):
         return query.where(PlanCategory.owner_reseller_id.is_(None))
-    if not staff:
-        return query.where(PlanCategory.owner_reseller_id.is_(None))
-    rid = shop_owner_id(staff)
-    if not rid:
-        return query.where(PlanCategory.id < 0)
-    return query.where(PlanCategory.owner_reseller_id == rid)
+    return query.where(PlanCategory.id < 0)
 
 
 def category_belongs_to_staff(cat: PlanCategory | None, staff: dict | None) -> bool:
     if not cat:
         return False
-    if is_platform_admin(staff):
+    if not staff or is_catalog_manager(staff):
         return cat.owner_reseller_id is None
-    if not staff:
-        return cat.owner_reseller_id is None
-    rid = shop_owner_id(staff)
-    if not rid:
-        return False
-    return int(cat.owner_reseller_id or 0) == int(rid)
+    return False
 
 
-def category_matches_shop(cat: PlanCategory | None, shop_rid: int | None) -> bool:
-    """Bot/runtime check: category must belong to the current shop context."""
-    if not cat or not cat.is_active:
-        return False
-    if shop_rid:
-        return int(cat.owner_reseller_id or 0) == int(shop_rid)
-    return cat.owner_reseller_id is None
+def category_matches_shop(cat: PlanCategory | None) -> bool:
+    """Bot/runtime check: an active Owner category (shops group the Owner's plans by them)."""
+    return bool(cat and cat.is_active and cat.owner_reseller_id is None)
 
 
 async def list_categories(
@@ -81,19 +68,12 @@ async def list_categories(
 async def list_shop_categories(
     session: AsyncSession,
     *,
-    reseller_id: int | None = None,
     active_only: bool = True,
     audience: str | None = AUDIENCE_USERS,
 ) -> list[PlanCategory]:
-    """Bot catalog listing by shop context (not staff)."""
-    from app.services.users import current_shop_reseller_id
-
-    rid = reseller_id if reseller_id is not None else current_shop_reseller_id()
+    """Bot catalog listing: the Owner's categories, which also group the plans a shop sells."""
     q = select(PlanCategory).order_by(PlanCategory.sort_order, PlanCategory.id)
-    if rid:
-        q = q.where(PlanCategory.owner_reseller_id == int(rid))
-    else:
-        q = q.where(PlanCategory.owner_reseller_id.is_(None))
+    q = q.where(PlanCategory.owner_reseller_id.is_(None))
     if active_only:
         q = q.where(PlanCategory.is_active.is_(True))
     if audience is not None:
@@ -105,7 +85,6 @@ async def shop_categories_for_menu(
     session: AsyncSession,
     *,
     fixed_plans: list[Plan],
-    reseller_id: int | None = None,
 ) -> list[PlanCategory]:
     """Active user-audience categories that have ≥1 active fixed plan (shop menu).
 
@@ -113,7 +92,6 @@ async def shop_categories_for_menu(
     """
     cats = await list_shop_categories(
         session,
-        reseller_id=reseller_id,
         active_only=True,
         audience=AUDIENCE_USERS,
     )

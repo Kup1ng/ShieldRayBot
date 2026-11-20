@@ -134,13 +134,6 @@ SCENARIOS: tuple[NavScenario, ...] = (
         "reseller.hub", "reseller", nav.NAV_RESELLER, ("reply.reseller.hub",), is_reseller_bot=True
     ),
     NavScenario(
-        "reseller.plans",
-        "reseller",
-        nav.NAV_RESELLER_PLANS,
-        ("reply.reseller.plans",),
-        is_reseller_bot=True,
-    ),
-    NavScenario(
         "reseller.settings",
         "reseller",
         nav.NAV_RESELLER_SETTINGS,

@@ -381,7 +381,7 @@ def register_bulk_pages(
     @app.post("/plans/bulk-action")
     async def plans_bulk_action(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to

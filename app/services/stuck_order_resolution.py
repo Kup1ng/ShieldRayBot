@@ -30,6 +30,7 @@ from app.db.models import (
 from app.services.customer_notice_buttons import customer_notice_markup
 from app.services.orders import is_mutation_order_note
 from app.services.payer_notify import notify_payer
+from app.services.reseller_charges import settle_charge
 from app.services.shop_scope import assert_order_retry_in_scope
 from app.services.wallet import credit_wallet
 
@@ -151,6 +152,8 @@ async def mark_delivered_manually(session: AsyncSession, staff: dict, order_id: 
     user_id, shop_id = int(order.user_id), (int(order.reseller_id) if order.reseller_id else None)
     payments = await _approved_payments(session, order_id)
     await _claim(session, order, OrderStatus.DELIVERED.value, now)
+    # The customer has the service, so a shop charge this order left open is earned.
+    await settle_charge(session, int(order_id), commit=False)
     _note(payments[-1] if payments else None, f"delivered manually, confirmed by {actor}")
     await _close_failures(session, order_id, now)
     await session.commit()

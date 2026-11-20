@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.db.models import OrderStatus, PaymentMethod, Plan
+from app.services.catalog_pricing import displayed_quote
 
 
 class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
@@ -20,7 +21,7 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
             is_active=True,
             is_trial=False,
             price=5000,
-            owner_reseller_id=42,
+            owner_reseller_id=None,
         )
         captured: dict = {}
 
@@ -34,6 +35,9 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
             patch("app.services.orders.apply_discount", new=AsyncMock(return_value=(0, None))),
             patch("app.services.orders.apply_random_discount", new=AsyncMock(return_value=False)) as random_discount,
             patch("app.services.orders._shop_reseller_id", return_value=42),
+            # The shop's wallet precheck has its own tests; here it must see the shop context.
+            patch("app.services.orders.new_order_subject", new=AsyncMock(return_value="subject")) as subject,
+            patch("app.services.orders.precheck_shop_sale", new=AsyncMock()) as precheck,
             patch("app.services.orders.require_purchase_contact", new=AsyncMock()),
             # The shop's volume ceiling is covered elsewhere; this test is about attribution.
             patch(
@@ -52,6 +56,8 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order.reseller_id, 42)
         self.assertNotEqual(order.reseller_id, 99)
         self.assertEqual(random_discount.call_args.args[1].reseller_id, 42)
+        self.assertEqual(subject.await_args.args[1], 42)
+        self.assertEqual(precheck.await_args.args[1], 42)
 
     async def test_get_catalog_plan_hides_other_shop(self):
         from app.services.orders import get_catalog_plan
@@ -65,18 +71,38 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertIsNone(await get_catalog_plan(session, 3))
 
-    async def test_get_catalog_plan_allows_own_shop(self):
+    async def test_get_catalog_plan_hides_a_plan_the_current_shop_owns(self):
         from app.services.orders import get_catalog_plan
 
-        plan = Plan(id=3, owner_reseller_id=42, price=5000, category_id=None, is_trial=False)
+        plan = SimpleNamespace(id=3, owner_reseller_id=42)
         session = AsyncMock()
         session.get = AsyncMock(return_value=plan)
-        session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: []))
+        with patch(
+            "app.services.users.current_shop_reseller_id",
+            return_value=42,
+        ):
+            self.assertIsNone(await get_catalog_plan(session, 3))
+
+    async def test_get_catalog_plan_sells_an_owner_plan_at_the_shop_price(self):
+        from app.services.orders import get_catalog_plan
+
+        plan = Plan(id=3, owner_reseller_id=None, price=5000, category_id=None, is_trial=False)
+        session = AsyncMock()
+        session.get = AsyncMock(return_value=plan)
+        session.scalar = AsyncMock(return_value="all")  # the shop's plan scope
+        session.scalars = AsyncMock(
+            side_effect=[
+                SimpleNamespace(all=lambda: [3]),  # in-scope plan ids
+                SimpleNamespace(all=lambda: []),  # active catalog discounts
+            ]
+        )
+        session.execute = AsyncMock(return_value=SimpleNamespace(all=lambda: [(3, 4500)]))
         with patch(
             "app.services.users.current_shop_reseller_id",
             return_value=42,
         ):
             self.assertIs(await get_catalog_plan(session, 3), plan)
+        self.assertEqual(displayed_quote(plan).price, 4500)
 
 
 class WalletClaimTests(unittest.IsolatedAsyncioTestCase):

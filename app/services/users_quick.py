@@ -122,8 +122,11 @@ async def quick_renew_user(
 
     Web callers must pass ``staff`` so PasarGuard users.update/reset_usage ACL applies.
     """
-    from app.services.bot_user_admin import admin_renew_service, get_owned_service
+    from app.services.bot_user_admin import SHOP_FREE_CHANGE_REFUSED, admin_renew_service, get_owned_service
 
+    if shop_id is not None:
+        # A shop renews a customer only through a paid renewal order, which charges the shop.
+        raise ValueError(SHOP_FREE_CHANGE_REFUSED)
     by = await load_services_by_user_ids(session, [int(user.id)], shop_id=shop_id)
     services = by.get(int(user.id), [])
     if not services:

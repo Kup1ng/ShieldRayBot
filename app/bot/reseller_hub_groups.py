@@ -39,7 +39,6 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
         "shop",
         "btn_res_grp_shop",
         (
-            "res_plans",
             "res_loyalty",
             "res_broadcast",
             "res_campaigns",

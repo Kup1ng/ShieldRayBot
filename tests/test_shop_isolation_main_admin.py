@@ -243,7 +243,9 @@ class MainAdminShopFenceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_shop_staff_act_on_their_services_without_a_panel_role(self) -> None:
         actions = staff_service_actions({"role": "reseller", "bot_user_id": SHOP_A, "permissions": ["customer_services"]})
-        self.assertTrue(all(actions.values()))
+        # Without a panel role, but never a free volume, time or service change (only a charged order).
+        self.assertTrue(all(actions[key] for key in ("read", "disable", "enable", "revoke_sub", "delete")))
+        self.assertFalse(any(actions[key] for key in ("create", "update", "reset_usage")))
         self.assertFalse(any(staff_service_actions({"role": "pg_staff", "pg_user_actions": {}}).values()))
 
     async def test_rows_of_both_shops_stay_where_they_were(self) -> None:

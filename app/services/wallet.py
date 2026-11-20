@@ -227,6 +227,16 @@ async def _get_or_create_shop_wallet(
     return row
 
 
+def _check_keyed_scope(session: AsyncSession, idempotency_key: str | None, *, commit: bool) -> None:
+    """A keyed change commits itself, or runs inside the caller's savepoint.
+
+    A keyed flush conflict would otherwise ``rollback_quiet`` the caller's open unit of work;
+    inside a savepoint the conflict is raised instead, so only the savepoint rolls back.
+    """
+    if idempotency_key and not commit and not session.in_nested_transaction():
+        raise ValueError("idempotency_key requires commit=True or a savepoint")
+
+
 async def credit_wallet(
     session: AsyncSession,
     user: BotUser,
@@ -244,9 +254,7 @@ async def credit_wallet(
     """
     if amount <= 0:
         raise ValueError("amount must be positive")
-    # A keyed flush conflict would otherwise rollback_quiet the caller's open unit of work.
-    if idempotency_key and not commit:
-        raise ValueError("idempotency_key requires commit=True")
+    _check_keyed_scope(session, idempotency_key, commit=commit)
     sid = normalize_shop_id(shop_id)
     uid = int(user.id)
 
@@ -304,7 +312,7 @@ async def credit_wallet(
         else:
             await session.flush()
     except IntegrityError:
-        if not idempotency_key:
+        if not idempotency_key or not commit:
             raise
         restored = await _user_after_idempotent_conflict(
             session, user, uid=uid, sid=sid, idempotency_key=idempotency_key
@@ -328,8 +336,7 @@ async def debit_wallet(
     """Debit platform purse or the matching shop purse. Fail-closed on shortfall."""
     if amount <= 0:
         raise ValueError("amount must be positive")
-    if idempotency_key and not commit:
-        raise ValueError("idempotency_key requires commit=True")
+    _check_keyed_scope(session, idempotency_key, commit=commit)
     sid = normalize_shop_id(shop_id)
     uid = int(user.id)
 
@@ -390,7 +397,7 @@ async def debit_wallet(
         else:
             await session.flush()
     except IntegrityError:
-        if not idempotency_key:
+        if not idempotency_key or not commit:
             raise
         restored = await _user_after_idempotent_conflict(
             session, user, uid=uid, sid=sid, idempotency_key=idempotency_key

@@ -264,14 +264,7 @@ async def reopen_plan_catalog(
     await state.set_state(None)
 
     async def _panel(msg, sess, user, st, **_pkw):
-        await open_categories_manage(
-            msg,
-            sess,
-            user,
-            st,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
+        await open_categories_manage(msg, sess, user, st, is_reseller_bot=is_reseller_bot)
 
     await answer_staff_nav(
         message,
@@ -281,44 +274,6 @@ async def reopen_plan_catalog(
         state=state,
         reopen_panel=_panel,
         clear_state=False,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-
-
-async def reopen_reseller_plans(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    *,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-    **_kw,
-) -> None:
-    from app.bot import keyboards as kb
-    from app.bot.handlers.reply_nav import open_reseller_plans_hub
-    from app.bot.nav_chrome import answer_staff_nav
-
-    async def _panel(msg, sess, user, st, **_pkw):
-        await open_reseller_plans_hub(
-            msg,
-            sess,
-            user,
-            st,
-            push=False,
-            is_reseller_bot=is_reseller_bot,
-        )
-
-    await answer_staff_nav(
-        message,
-        session,
-        db_user,
-        text=feedback.CANCELLED,
-        classic=kb.reseller_plans_reply_keyboard(),
-        state=state,
-        reopen_panel=_panel,
-        clear_state=True,
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
     )
@@ -410,7 +365,6 @@ def register_staff_cancel_codes() -> None:
     register_cancel_code("adm_pg_u", CancelEntry(reopen=reopen_pg_users))
     register_cancel_code("adm_pg_n", CancelEntry(reopen=reopen_pg_nodes))
     register_cancel_code("pcm_hub", CancelEntry(reopen=reopen_plan_catalog))
-    register_cancel_code("rs_pln", CancelEntry(reopen=reopen_reseller_plans))
     register_cancel_code("rs_set", CancelEntry(reopen=reopen_reseller_settings))
     register_cancel_code("rs_msg", CancelEntry(reopen=reopen_reseller_user_msg))
     register_cancel_code("rs_svc", CancelEntry(reopen=reopen_reseller_user_msg))

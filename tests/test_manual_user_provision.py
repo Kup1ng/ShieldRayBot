@@ -315,7 +315,7 @@ class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
                 await admin_delete_service(session, svc, delete_pg=True, staff=self.PLATFORM_STAFF)
         pg.delete_user_by_id.assert_not_called()
 
-    def test_shop_staff_get_every_action_on_their_own_services(self):
+    def test_shop_staff_manage_their_services_but_never_create_one_for_free(self):
         from app.services.bot_user_admin import staff_service_actions
 
         shop_staff = {"role": "reseller", "bot_user_id": 7}
@@ -325,7 +325,7 @@ class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
         ):
             actions = staff_service_actions(shop_staff)
             platform = staff_service_actions(self.PLATFORM_STAFF)
-        self.assertTrue(actions["create"])
+        self.assertFalse(actions["create"])
         self.assertTrue(actions["delete"])
         self.assertFalse(platform["create"])
         self.assertFalse(platform["delete"])

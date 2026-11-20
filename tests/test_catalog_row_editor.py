@@ -1,4 +1,4 @@
-"""The menu editor renames and recolors the shop's own categories and plans, and nobody else's."""
+"""The menu editor renames and recolors the Owner's categories and plans; a shop has no rows to edit."""
 
 from __future__ import annotations
 
@@ -39,7 +39,8 @@ class _Catalog(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=SHOP_A, telegram_id=9000, referral_code="a", role="reseller"),
                 BotUser(id=SHOP_B, telegram_id=9001, referral_code="b", role="reseller"),
-                PlanCategory(id=1, name="Platform cat", owner_reseller_id=None, audience="users"),
+                PlanCategory(id=1, name="Platform cat", owner_reseller_id=None, audience="users",
+                             icon_custom_emoji_id="555"),
                 PlanCategory(id=2, name="Shop A cat", owner_reseller_id=SHOP_A, audience="users",
                              icon_custom_emoji_id="555"),
                 PlanCategory(id=3, name="Shop B cat", owner_reseller_id=SHOP_B, audience="users"),
@@ -54,12 +55,12 @@ class _Catalog(unittest.IsolatedAsyncioTestCase):
 
 
 class ScopeTests(_Catalog):
-    async def test_each_shop_lists_only_its_own_customer_rows(self) -> None:
+    async def test_only_the_owner_lists_catalog_rows(self) -> None:
         async with self.Session() as session:
             shop = await rows.editable_rows(session, _shop_staff(SHOP_A))
             platform = await rows.editable_rows(session, OWNER_STAFF)
-        self.assertEqual([c.id for c in shop.categories], [2])
-        self.assertEqual([p.id for p in shop.plans], [11])
+        # Shops sell the Owner's catalog and have no rows of their own to edit.
+        self.assertEqual((shop.categories, shop.plans), ([], []))
         self.assertEqual([c.id for c in platform.categories], [1])
         self.assertEqual([p.id for p in platform.plans], [10])
 
@@ -94,30 +95,30 @@ class ScopeTests(_Catalog):
 class ChangeTests(_Catalog):
     async def test_a_category_keeps_its_icon_unless_a_new_one_is_sent(self) -> None:
         async with self.Session() as session:
-            renamed = await rows.rename_category(session, _shop_staff(SHOP_A), 2, name="  VIP ", icon_custom_emoji_id=None)
+            renamed = await rows.rename_category(session, OWNER_STAFF, 1, name="  VIP ", icon_custom_emoji_id=None)
             self.assertEqual((renamed.name, renamed.icon_custom_emoji_id), ("VIP", "555"))
-            renamed = await rows.rename_category(session, _shop_staff(SHOP_A), 2, name="VIP", icon_custom_emoji_id="777")
+            renamed = await rows.rename_category(session, OWNER_STAFF, 1, name="VIP", icon_custom_emoji_id="777")
             self.assertEqual(renamed.icon_custom_emoji_id, "777")
-            cleared = await rows.clear_category_icon(session, _shop_staff(SHOP_A), 2)
+            cleared = await rows.clear_category_icon(session, OWNER_STAFF, 1)
             self.assertIsNone(cleared.icon_custom_emoji_id)
 
     async def test_colors_are_saved_and_inherit_clears_them(self) -> None:
         async with self.Session() as session:
-            self.assertEqual((await rows.set_category_color(session, _shop_staff(SHOP_A), 2, "s")).button_style, "success")
-            self.assertIsNone((await rows.set_category_color(session, _shop_staff(SHOP_A), 2, "i")).button_style)
-            self.assertEqual((await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "w")).button_style, "")
-            self.assertIsNone((await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "i")).button_style)
+            self.assertEqual((await rows.set_category_color(session, OWNER_STAFF, 1, "s")).button_style, "success")
+            self.assertIsNone((await rows.set_category_color(session, OWNER_STAFF, 1, "i")).button_style)
+            self.assertEqual((await rows.set_plan_color(session, OWNER_STAFF, 10, "w")).button_style, "")
+            self.assertIsNone((await rows.set_plan_color(session, OWNER_STAFF, 10, "i")).button_style)
 
     async def test_bad_input_is_refused(self) -> None:
         async with self.Session() as session:
             for name in ("", "   ", "x" * (rows.NAME_MAX_LENGTH + 1)):
                 with self.subTest(name=name[:5]), self.assertRaises(ValueError):
-                    await rows.rename_plan(session, _shop_staff(SHOP_A), 11, name=name)
+                    await rows.rename_plan(session, OWNER_STAFF, 10, name=name)
             with self.assertRaises(ValueError):
-                await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "z")
+                await rows.set_plan_color(session, OWNER_STAFF, 10, "z")
             with self.assertRaises(ValueError):
-                await rows.rename_category(session, _shop_staff(SHOP_A), 2, name=" ", icon_custom_emoji_id=None)
-            self.assertEqual((await session.get(Plan, 11)).name, "Shop A plan")
+                await rows.rename_category(session, OWNER_STAFF, 1, name=" ", icon_custom_emoji_id=None)
+            self.assertEqual((await session.get(Plan, 10)).name, "Platform plan")
 
 
 class RequestTests(unittest.TestCase):

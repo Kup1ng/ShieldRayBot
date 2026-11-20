@@ -39,7 +39,8 @@ def register_panel_catalog_api(
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
-    require_plans = require_perm("plans")
+    # Only the Owner manages the catalog; shops sell it at their own prices.
+    require_plans = require_admin
     require_shop_settings = require_perm("shop_settings")
 
     @app.get("/api/panel/plans")

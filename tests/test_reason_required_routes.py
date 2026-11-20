@@ -27,6 +27,7 @@ REASONED_ROUTES = (
     ("/users/bulk-action", {"action": "renew", "ids": str(CUSTOMER_ID)}),
     ("/users/bulk-action", {"action": "delete", "ids": str(CUSTOMER_ID)}),
 )
+SHOP_REFUSED_PATHS = (f"{SERVICE_BASE}/renew", f"{SERVICE_BASE}/extend", f"/users/{CUSTOMER_ID}/quick-renew")
 SERVICE_OPS = ("admin_renew_service", "admin_extend_service", "admin_delete_service", "quick_renew_user")
 
 
@@ -65,7 +66,9 @@ class ReasonRequiredRoutesTests(CustomerServicesWebPermissionTests):
                 location = unquote(response.headers.get("location", ""))
                 self.assertEqual(response.status_code, 303, path)
                 self.assertIn("err=", location, path)
-                self.assertIn("علت", location, path)
+                # A shop may never renew or extend for free: that refusal may come before the reason check.
+                refusals = ("علت", "اجازه تمدید") if path in SHOP_REFUSED_PATHS else ("علت",)
+                self.assertTrue(any(text in location for text in refusals), (path, location))
         for name, mock in mocks.items():
             mock.assert_not_awaited()
 

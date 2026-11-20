@@ -145,6 +145,7 @@ from app.api.panel_home_api import register_panel_home_api
 from app.api.panel_users_api import register_panel_users_api
 from app.api.panel_catalog_api import register_panel_catalog_api
 from app.api.panel_resellers_api import register_panel_resellers_api
+from app.api.reseller_terms_api import register_reseller_terms_api
 from app.api.panel_finance_api import register_panel_finance_api
 from app.api.panel_marketing_api import register_panel_marketing_api
 from app.api.panel_settings_api import register_panel_settings_api
@@ -1107,7 +1108,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             for path, key in (
                 ("/home", "dashboard"),
                 ("/dashboard", "dashboard"),
-                ("/plans", "plans"),
                 ("/finance", "orders"),
                 ("/finance", "payments"),
                 ("/tickets", "tickets"),
@@ -1293,7 +1293,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.bulk_pages import register_bulk_pages
     from app.api.plan_catalog_extras import register_plan_catalog_extras
 
-    register_plan_catalog_extras(app, require_perm=require_perm, get_db=get_db)
+    register_plan_catalog_extras(app, require_admin=require_admin, get_db=get_db)
     register_bulk_pages(
         app,
         require_admin=require_admin,
@@ -1445,6 +1445,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_resellers_api(app, require_admin=require_admin, get_db=get_db)
+    register_reseller_terms_api(app, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
@@ -1974,7 +1975,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Without the dashboard, land on the first shop page the reseller may open.
             home = "/logout"
             for path, key in (
-                ("/plans", "plans"),
                 ("/finance", "orders"),
                 ("/finance", "payments"),
                 ("/tickets", "tickets"),
@@ -2029,7 +2029,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.get("/plans", response_class=HTMLResponse)
     async def plans_page(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
     ):
         legacy_gifts = legacy_gift_modal_redirect(request.query_params)
         if legacy_gifts:
@@ -2047,7 +2047,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         description: str = Form(""),
         mode: str = Form("custom"),
         also_create_template: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
@@ -2201,7 +2201,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/trial")
     async def plans_trial_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
@@ -2323,7 +2323,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/custom")
     async def plans_custom_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
@@ -2430,7 +2430,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/wholesale")
     async def plans_wholesale_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
@@ -2476,7 +2476,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.get("/plans/{plan_id}/edit", response_class=HTMLResponse)
     async def plans_edit_page(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import get_owned_plan
@@ -2498,7 +2498,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         description: str = Form(""),
         mode: str = Form("custom"),
         sort_order: int = Form(0),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
@@ -2623,7 +2623,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/{plan_id}/toggle")
     async def plans_toggle(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import get_owned_plan
@@ -2637,7 +2637,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/{plan_id}/delete")
     async def plans_delete(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import (

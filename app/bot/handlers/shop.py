@@ -503,7 +503,7 @@ async def shop_category_pick(
             await callback.answer(feedback.CATEGORY_INVALID, show_alert=True)
             return
         cat = cat_map.get(cat_id)
-        if not cat or not category_matches_shop(cat, current_shop_reseller_id()):
+        if not cat or not category_matches_shop(cat):
             await callback.answer(feedback.CATEGORY_NOT_FOUND, show_alert=True)
             return
         title = kb._category_button_label(cat)

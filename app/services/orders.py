@@ -51,6 +51,18 @@ from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
 from app.services.referral_scope import is_referral_of_shop
+from app.services.reseller_charge_gate import (
+    CUSTOM_NOT_SOLD_IN_SHOPS,
+    ShopChargePending,
+    finish_failed_delivery,
+    new_order_subject,
+    precheck_shop_sale,
+    renewal_subject,
+    reserve_for_delivery,
+    settle_for_delivery,
+)
+from app.services.reseller_catalog import is_sellable_plan, sellable_plan_clause
+from app.services.reseller_charges import settle_charge
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
@@ -393,17 +405,13 @@ async def list_active_plans(
 ) -> list[Plan]:
     """Active shop catalog.
 
-    On a reseller-owned bot (or when reseller_id is passed), only that reseller's
-    plans are returned. On the platform bot, only admin/platform plans.
+    On a shop's bot (or when reseller_id is passed) the Owner's plans in that shop's scope,
+    at the shop's prices. On the platform bot, the platform's own plans.
     """
     from app.services.users import current_shop_reseller_id
 
     rid = reseller_id if reseller_id is not None else current_shop_reseller_id()
-    q = select(Plan).where(Plan.is_active.is_(True))
-    if rid:
-        q = q.where(Plan.owner_reseller_id == rid)
-    else:
-        q = q.where(Plan.owner_reseller_id.is_(None))
+    q = select(Plan).where(Plan.is_active.is_(True), await sellable_plan_clause(session, rid or None))
     q = q.order_by(Plan.sort_order, Plan.id)
     result = await session.execute(q)
     plans = list(result.scalars().all())
@@ -425,10 +433,7 @@ async def get_catalog_plan(session: AsyncSession, plan_id: int) -> Optional[Plan
     if not plan:
         return None
     shop_rid = current_shop_reseller_id()
-    if shop_rid:
-        if int(plan.owner_reseller_id or 0) != int(shop_rid):
-            return None
-    elif plan.owner_reseller_id is not None:
+    if not await is_sellable_plan(session, shop_rid or None, plan):
         return None
     await quote_product(session, plan, shop_id=shop_rid)
     return plan
@@ -618,6 +623,8 @@ async def create_order(
     shop_rid = _shop_reseller_id()
     # Ignore sticky attribution from caller — shop bot context wins.
     _ = reseller_id
+    if shop_rid:
+        await precheck_shop_sale(session, shop_rid, await new_order_subject(session, shop_rid, plan))
     if not plan.is_trial:
         await require_purchase_contact(session, user_id)
     if plan.is_trial:
@@ -702,7 +709,12 @@ async def create_custom_order(
     reseller_id: int | None = None,
     discount_code: str | None = None,
 ) -> Order:
-    """Create an order for a user-chosen GB/days combo via an inactive temp Plan."""
+    """Create an order for a user-chosen GB/days combo via an inactive temp Plan (platform only).
+
+    A shop sells only the Owner's plans, so a shop has no custom plan.
+    """
+    if _shop_reseller_id():
+        raise ValueError(CUSTOM_NOT_SOLD_IN_SHOPS)
     await require_purchase_contact(session, user_id)
     from app.services.users import get_all_settings, on
 
@@ -740,38 +752,8 @@ async def create_custom_order(
     name_prefix = (ui.get("custom_plan_username_prefix") or "").strip() or None
     name_suffix = (ui.get("custom_plan_username_suffix") or "").strip() or None
     name_pattern = (ui.get("custom_plan_username_pattern") or "").strip() or None
-    shop_rid = _shop_reseller_id()
     _ = reseller_id  # sticky user attribution must not override shop context
-    if shop_rid:
-        # Do not inherit platform PG template/groups for reseller custom plans
-        from app.db.models import ResellerSetting
-
-        own = await session.execute(
-            select(ResellerSetting).where(
-                ResellerSetting.reseller_user_id == int(shop_rid),
-                ResellerSetting.key.in_(
-                    (
-                        "custom_plan_template_id",
-                        "custom_plan_group_ids",
-                        "custom_plan_username_prefix",
-                        "custom_plan_username_suffix",
-                        "custom_plan_username_pattern",
-                    )
-                ),
-            )
-        )
-        own_map = {r.key: (r.value or "").strip() for r in own.scalars().all()}
-        tpl_raw = own_map.get("custom_plan_template_id") or ""
-        group_ids = own_map.get("custom_plan_group_ids") or None
-        tpl_id = int(tpl_raw) if tpl_raw.isdigit() else None
-        name_prefix = own_map.get("custom_plan_username_prefix") or None
-        name_suffix = own_map.get("custom_plan_username_suffix") or None
-        name_pattern = own_map.get("custom_plan_username_pattern") or None
-        if not tpl_id and not group_ids:
-            raise ValueError(
-                "برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید"
-            )
-    elif not tpl_id and not parse_group_ids(group_ids):
+    if not tpl_id and not parse_group_ids(group_ids):
         # Delivery needs a template or groups; refuse before payment, not after it.
         raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
 
@@ -786,7 +768,7 @@ async def create_custom_order(
         pg_username_prefix=name_prefix,
         pg_username_suffix=name_suffix,
         pg_username_pattern=name_pattern,
-        owner_reseller_id=shop_rid,
+        owner_reseller_id=None,
         is_active=False,
         is_trial=False,
         sort_order=9999,
@@ -794,11 +776,11 @@ async def create_custom_order(
     session.add(plan)
     await session.flush()
 
-    amount = quote_price(PriceTarget(amount, kind="custom"), await active_discounts(session, shop_id=shop_rid)).price
+    amount = quote_price(PriceTarget(amount, kind="custom"), await active_discounts(session, shop_id=None)).price
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
-        reseller_id=shop_rid,
+        reseller_id=None,
         amount=amount,
         discount_amount=0,
         status=OrderStatus.PENDING.value,
@@ -806,7 +788,7 @@ async def create_custom_order(
     )
     session.add(order)
     await session.flush()
-    await ensure_member(session, user_id, shop_rid)
+    await ensure_member(session, user_id, None)
     await _apply_new_order_discount(session, order, discount_code)
     await session.commit()
     await session.refresh(order)
@@ -930,6 +912,16 @@ def _is_custom_order(order: Order) -> bool:
     return _order_note(order) == CUSTOM_ORDER_NOTE
 
 
+async def _reserve_shop_delivery(session: AsyncSession, order: Order, plan: Plan, *, quantity: int) -> int | None:
+    """Debit a shop order's cost before its panel calls; None for a platform order."""
+    return await reserve_for_delivery(
+        session, order,
+        lambda shop_id: new_order_subject(
+            session, shop_id, plan, quantity=quantity, is_custom=_is_custom_order(order)
+        ),
+    )
+
+
 def order_quantity(order: Order) -> int:
     qty = getattr(order, "quantity", None)
     n: int | None
@@ -980,6 +972,8 @@ async def create_wholesale_order(
     )
     shop_rid = _shop_reseller_id()
     _ = reseller_id
+    if shop_rid:
+        await precheck_shop_sale(session, shop_rid, await new_order_subject(session, shop_rid, plan, quantity=qty))
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -1228,9 +1222,10 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
     attempt = DeliveryAttempt()
     try:
         return await _resume_paid_wallet_order(session, order, user, attempt=attempt)
-    except (RenewalPendingReview, AddonPendingReview):
+    except (RenewalPendingReview, AddonPendingReview, ShopChargePending):
         # A lost panel response is not evidence that the paid change failed; the retry
-        # reuses the target saved before the write.
+        # reuses the target saved before the write. A shop that cannot pay yet keeps the
+        # paid order for a retry after its top-up; nothing reached the panel.
         raise
     except Exception as exc:
         if not await _wallet_delivery_may_hold(session, order, user, payment=payment, attempt=attempt):
@@ -2192,6 +2187,8 @@ async def deliver_order(
     if order.service_id:
         if order.status != OrderStatus.DELIVERED.value:
             order.status = OrderStatus.DELIVERED.value
+            # The panel user exists: a charge an earlier attempt left open is now earned.
+            await settle_charge(session, order_id, commit=False)
             await session.commit()
             await session.refresh(order)
         return order
@@ -2209,6 +2206,7 @@ async def deliver_order(
     if prior is not None:
         order.service_id = prior.id
         order.status = OrderStatus.DELIVERED.value
+        await settle_charge(session, order_id, commit=False)
         await session.commit()
         await session.refresh(order)
         return order
@@ -2271,6 +2269,7 @@ async def deliver_order(
         await session.commit()
 
     panel = {"touched": False}
+    charged_order_id: int | None = None
     try:
         # Every shop delivers under the platform's main admin; the order row carries the shop.
         pg = get_pg()
@@ -2293,6 +2292,8 @@ async def deliver_order(
                     "هیچ گروهی برای ساخت کاربر انتخاب نشده — در وب‌پنل برای پلن، گروه پاسارگارد را انتخاب کنید"
                 )
 
+        # The shop's cost is debited and committed before the first panel call.
+        charged_order_id = await _reserve_shop_delivery(session, order, plan, quantity=qty)
         created_pg_ids: list[int] = []
         services: list[UserService] = []
 
@@ -2430,6 +2431,7 @@ async def deliver_order(
 
         order.service_id = services[0].id if services else None
         order.status = OrderStatus.DELIVERED.value
+        await settle_for_delivery(session, charged_order_id, commit=False)
         await session.commit()
         await session.refresh(order)
         try:
@@ -2456,6 +2458,7 @@ async def deliver_order(
             await _release_delivery_claim(forget_saved_names=not panel_may_hold)
         except Exception:
             logger.debug("deliver_order: ignored failure", exc_info=True)
+        await finish_failed_delivery(session, charged_order_id, panel_may_hold=panel_may_hold)
         raise
 
 
@@ -2549,6 +2552,8 @@ async def renew_service_with_plan(
 
     quote = await quote_product(session, plan, shop_id=shop_rid)
     assert_expected_price(quote, expected_price)
+    if shop_rid:
+        await precheck_shop_sale(session, shop_rid, await renewal_subject(session, shop_rid, plan))
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -2590,6 +2595,9 @@ class _RenewalRun:
     snapshot: dict | None
     had_saved_target: bool
     write_attempted: bool
+    # A renewal without a snapshot has no saved target; its write is tracked for the shop charge.
+    legacy_write_attempted: bool = False
+    legacy_written: bool = False
 
 
 async def _assert_renewal_matches_service(session: AsyncSession, order: Order, service: UserService) -> None:
@@ -2797,24 +2805,35 @@ async def apply_renewal(
 
     had_saved_target = bool(snapshot and snapshot.get("target"))
     run = _RenewalRun(snapshot=snapshot, had_saved_target=had_saved_target, write_attempted=had_saved_target)
+    charged_order_id: int | None = None
     try:
+        # The shop's cost is debited and committed before the first panel call.
+        charged_order_id = await reserve_for_delivery(
+            session, order, lambda shop_id: renewal_subject(session, shop_id, plan)
+        )
         pg = await _renewal_panel_client(session, order, service)
         payload, data_limit, expire = await _renewal_targets(pg, service, plan, snapshot)
         if snapshot is not None:
             pg_user = await _write_renewal_target(session, order, pg, service, run, payload)
         else:
+            run.legacy_write_attempted = True
             pg_user = await _write_legacy_renewal(pg, service, plan, data_limit=data_limit, expire=expire)
+            run.legacy_written = True
             if reset_traffic:
                 await pg.reset_user_by_id(service.pg_user_id)
         _record_renewed_service(service, plan, pg_user, run, data_limit=data_limit, expire=expire)
         order.status = OrderStatus.DELIVERED.value
         order.service_mutation_pending = False
+        await settle_for_delivery(session, charged_order_id, commit=False)
         await session.commit()
         await session.refresh(order)
         await _notify_renewal_delivered(session, order)
         return order
     except Exception as exc:
         pending_review = await _release_failed_renewal(session, order, run, exc)
+        # Once the legacy write succeeded, a later refusal (the traffic reset) does not undo it.
+        legacy_may_hold = run.legacy_written or (run.legacy_write_attempted and not is_hard_panel_rejection(exc))
+        await finish_failed_delivery(session, charged_order_id, panel_may_hold=pending_review or legacy_may_hold)
         if pending_review:
             raise RenewalPendingReview() from exc
         raise

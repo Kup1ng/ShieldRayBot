@@ -139,6 +139,11 @@ async def _send_reseller_notice(session: AsyncSession, reseller_user_id: int, te
             await bot.session.close()
 
 
+async def send_reseller_notice(session: AsyncSession, reseller_user_id: int, text: str) -> None:
+    """Telegram notice to a shop's owner (HTML ``text`` built by the caller with escaped values)."""
+    await _send_reseller_notice(session, reseller_user_id, text)
+
+
 async def _run_followups(change: WalletChange) -> None:
     # Own session: the request's session is closed by the time this runs.
     from app.db.session import SessionLocal

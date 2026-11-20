@@ -31,16 +31,16 @@ def _user_message() -> MagicMock:
     )
 
 
-async def _tap_plan_add(message: MagicMock) -> AsyncMock:
+async def _tap_shop_settings(message: MagicMock) -> AsyncMock:
     handler = AsyncMock()
     user = SimpleNamespace(id=5, role="reseller", telegram_id=1)
     with (
         patch("app.services.reseller_access.load_reseller_actor",
               new=AsyncMock(return_value=(5, MagicMock()))),
-        patch("app.bot.handlers.reseller_plans.res_plan_add", new=handler),
+        patch("app.bot.handlers.reseller_settings.settings_section", new=handler),
     ):
         await reply_nav._soft_reseller(
-            message, MagicMock(), user, "res_plan_add", None,
+            message, MagicMock(), user, "res_st_shop", None,
             is_reseller_bot=True, reseller_owner_id=5,
         )
     return handler
@@ -49,20 +49,20 @@ async def _tap_plan_add(message: MagicMock) -> AsyncMock:
 class HubTapTests(unittest.IsolatedAsyncioTestCase):
     async def test_inline_tap_reuses_the_hub_message(self) -> None:
         message = _panel_message()
-        handler = await _tap_plan_add(message)
+        handler = await _tap_shop_settings(message)
         message.answer.assert_not_awaited()
         handler.assert_awaited_once()
         self.assertIs(handler.await_args.args[0].message, message)
 
     async def test_reply_keyboard_tap_still_sends_one_bubble(self) -> None:
         message = _user_message()
-        handler = await _tap_plan_add(message)
+        handler = await _tap_shop_settings(message)
         message.answer.assert_awaited_once()
         self.assertIs(handler.await_args.args[0].message, message.answer.return_value)
 
     async def test_denial_keeps_a_back_button_on_the_panel(self) -> None:
         message = _panel_message()
-        cb = reply_nav._SoftCallback(message, "res:plan:add", back_callback="nv:res:home")
+        cb = reply_nav._SoftCallback(message, "res:st:sec:shop", back_callback="nv:res:home")
         await cb.answer("فقط نمایندگان", show_alert=True)
         markup = message.edit_text.await_args.kwargs["reply_markup"]
         self.assertEqual(_callbacks(markup), ["nv:res:home"])
@@ -75,7 +75,7 @@ class MainBotHubTests(unittest.IsolatedAsyncioTestCase):
         opener = AsyncMock()
         with patch.object(reply_nav, "open_reseller_creds", new=opener):
             await reply_nav._soft_reseller(
-                message, MagicMock(), user, "res_plan_add", None,
+                message, MagicMock(), user, "res_st_shop", None,
                 is_reseller_bot=False, reseller_owner_id=None,
             )
         opener.assert_awaited_once()

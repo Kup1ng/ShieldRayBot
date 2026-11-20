@@ -871,8 +871,20 @@ class BroadcastLog(Base):
     request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
 
+RESELLER_DISCOUNT_MODES = ("level", "fixed")
+RESELLER_PLAN_SCOPES = ("all", "selected")
+RESELLER_CHARGE_STATUSES = ("reserved", "settled", "refunded", "review")
+
+
 class ResellerProfile(Base):
     __tablename__ = "reseller_profiles"
+    __table_args__ = (
+        CheckConstraint("discount_mode IN ('level', 'fixed')", name="ck_reseller_profiles_discount_mode"),
+        CheckConstraint(
+            "discount_percent >= 0 AND discount_percent <= 100", name="ck_reseller_profiles_discount_percent"
+        ),
+        CheckConstraint("plan_scope IN ('all', 'selected')", name="ck_reseller_profiles_plan_scope"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), unique=True)
@@ -895,7 +907,115 @@ class ResellerProfile(Base):
     # Random public key in this shop's Mini App address; the shop bot's token still signs every request.
     miniapp_key: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # What the shop pays the Owner: a percent off the Owner's price, from the monthly levels or fixed.
+    discount_mode: Mapped[str] = mapped_column(String(8), default="level", server_default=text("'level'"))
+    discount_percent: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Which of the Owner's plans the shop sells: all of them or the ones selected in reseller_plan_terms.
+    plan_scope: Mapped[str] = mapped_column(String(8), default="all", server_default=text("'all'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ResellerPlanTerm(Base):
+    """One Owner plan as a shop sells it: whether the Owner selected it and the shop's own price."""
+
+    __tablename__ = "reseller_plan_terms"
+    __table_args__ = (
+        UniqueConstraint("reseller_id", "plan_id", name="uq_reseller_plan_terms_reseller_plan"),
+        CheckConstraint(
+            "sale_price IS NULL OR sale_price > 0", name="ck_reseller_plan_terms_sale_price"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reseller_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
+    owner_selected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # NULL = the shop sells at the Owner's price.
+    sale_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ResellerDiscountLevel(Base):
+    """An Owner-defined level: a shop whose settled purchases this month reach the minimum gets the percent."""
+
+    __tablename__ = "reseller_discount_levels"
+    __table_args__ = (
+        UniqueConstraint("min_monthly_amount", name="uq_reseller_discount_levels_min_amount"),
+        CheckConstraint("min_monthly_amount >= 0", name="ck_reseller_discount_levels_min_amount"),
+        CheckConstraint(
+            "discount_percent >= 0 AND discount_percent <= 100", name="ck_reseller_discount_levels_percent"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(64))
+    min_monthly_amount: Mapped[int] = mapped_column(BigInteger)
+    discount_percent: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ResellerOrderCharge(Base):
+    """What a shop pays the Owner for one of its orders, taken from the shop's platform wallet.
+
+    ``reserved`` (debited before the panel call) -> ``settled`` | ``refunded`` | ``review``.
+    ``attempt`` grows only when a refunded charge is taken again for a retried delivery.
+    """
+
+    __tablename__ = "reseller_order_charges"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_reseller_order_charges_order"),
+        CheckConstraint(
+            "status IN ('reserved', 'settled', 'refunded', 'review')", name="ck_reseller_order_charges_status"
+        ),
+        CheckConstraint("percent >= 0 AND percent <= 100", name="ck_reseller_order_charges_percent"),
+        CheckConstraint(
+            "list_amount >= 0 AND charged_amount >= 0", name="ck_reseller_order_charges_amounts"
+        ),
+        # This shop's settled purchases in one Jalali month (the level total).
+        Index(
+            "ix_reseller_order_charges_settled_month", "reseller_id", "month_key",
+            postgresql_where=text("status = 'settled'"),
+        ),
+        # Open charges the Owner may have to decide (review, or a reservation that never finished).
+        Index(
+            "ix_reseller_order_charges_open", "updated_at",
+            postgresql_where=text("status IN ('reserved', 'review')"),
+        ),
+        Index("ix_reseller_order_charges_reseller_created", "reseller_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Nullable so an order purge keeps the money record.
+    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    # A plain id: deleting a shop's user must not erase what it paid.
+    reseller_id: Mapped[int] = mapped_column(Integer)
+    # new | renew | addon
+    kind: Mapped[str] = mapped_column(String(8))
+    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
+    addon_pack_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("service_addon_packs.id", ondelete="SET NULL"), nullable=True
+    )
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    list_amount: Mapped[int] = mapped_column(BigInteger)
+    percent: Mapped[int] = mapped_column(Integer)
+    charged_amount: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), default="reserved", server_default=text("'reserved'"))
+    attempt: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    wallet_idempotency_key: Mapped[str] = mapped_column(String(96))
+    refund_idempotency_key: Mapped[Optional[str]] = mapped_column(String(96), nullable=True)
+    # Jalali month (Asia/Tehran) of the reservation, moved to the month of settlement when settled.
+    month_key: Mapped[str] = mapped_column(String(7))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CashbackRule(Base):

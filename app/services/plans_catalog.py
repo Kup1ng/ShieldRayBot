@@ -43,6 +43,9 @@ PLAN_DAYS_INVALID = f"مدت باید بین ۱ و {MAX_PLAN_DAYS} روز باش
 PLAN_GB_INVALID = f"حجم باید عددی تا {int(MAX_PLAN_GB):,} گیگ باشد (۰ = نامحدود)"
 
 
+CATALOG_OWNER_ONLY = "مدیریت پلن‌ها فقط با مالک است؛ فروشگاه پلن‌های مالک را با قیمت خودش می‌فروشد"
+
+
 def parse_plan_price(text: str | None) -> int:
     """A plan price in the configured currency unit, as typed by staff."""
     try:
@@ -96,61 +99,44 @@ class PlanDeleteBlocked(Exception):
         super().__init__(message)
 
 
-def catalog_owner_id(staff: dict | None) -> int | None:
-    """Reseller bot_user_id for their catalog; None = platform (admin) catalog only.
+def catalog_owner_id(staff: dict | None) -> None:
+    """The catalog a staff member manages: only the Owner's (``None``) exists.
 
-    Non-admin without a shop id returns None; callers must use
-    ``apply_catalog_owner_filter`` / ``require_catalog_owner_id`` which fail
-    closed for that case (never treat as platform).
+    Shops sell the Owner's plans at their own prices and have no catalog to manage, so callers
+    pair this with ``is_platform_admin`` and give a shop nothing.
     """
-    if not staff:
-        return None
-    if is_platform_admin(staff):
-        return None
-    return shop_owner_id(staff)
+    _ = staff
+    return None
 
 
-def require_catalog_owner_id(staff: dict | None) -> int | None:
-    """Owner id for catalog writes: admin → None (platform); reseller → positive id.
+def is_catalog_manager(staff: dict | None) -> bool:
+    """Only the Owner manages plans, categories and add-on packs."""
+    return is_platform_admin(staff)
 
-    Raises ShopScopeError for any non-admin without a shop scope so they cannot
-    create/edit platform plans or settings.
+
+def require_catalog_owner_id(staff: dict | None) -> None:
+    """Owner id for catalog writes: the Owner writes the platform catalog (``None``).
+
+    Raises ``ShopScopeError`` for anyone else, shops included.
     """
-    if is_platform_admin(staff):
-        return None
-    rid = shop_owner_id(staff)
-    if not rid:
-        raise ShopScopeError(
-            "حساب شما به فروشگاه متصل نیست — دسترسی به کاتالوگ ادمین اصلی مجاز نیست"
-        )
-    return rid
+    if not is_catalog_manager(staff):
+        raise ShopScopeError(CATALOG_OWNER_ONLY)
+    return None
 
 
 def apply_catalog_owner_filter(query, staff: dict | None):
-    """Filter plans to the staff shop. Non-admin without scope → empty result."""
-    if is_platform_admin(staff):
+    """Plans a staff member manages: the Owner's catalog for the Owner and internal callers, else none."""
+    if not staff or is_catalog_manager(staff):
         return query.where(Plan.owner_reseller_id.is_(None))
-    if not staff:
-        # Unauthenticated/internal callers: platform catalog only
-        return query.where(Plan.owner_reseller_id.is_(None))
-    rid = shop_owner_id(staff)
-    if not rid:
-        # Fail closed: never show platform catalog to secondary staff
-        return query.where(Plan.id < 0)
-    return query.where(Plan.owner_reseller_id == rid)
+    return query.where(Plan.id < 0)
 
 
 def plan_belongs_to_staff(plan: Plan | None, staff: dict | None) -> bool:
     if not plan:
         return False
-    if is_platform_admin(staff):
+    if not staff or is_catalog_manager(staff):
         return plan.owner_reseller_id is None
-    if not staff:
-        return plan.owner_reseller_id is None
-    rid = shop_owner_id(staff)
-    if not rid:
-        return False
-    return int(plan.owner_reseller_id or 0) == rid
+    return False
 
 
 def _admin_pg_unrestricted(staff: dict | None) -> bool:

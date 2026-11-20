@@ -76,7 +76,12 @@ PANEL_READ_ERRORS = (asyncio.TimeoutError, PasarGuardError, httpx.HTTPError, Val
 MAX_TELEGRAM_ID = 9_007_199_254_740_991  # signed int64 safe upper bound
 # Shop feature key for viewing and changing a customer's services (bot and web).
 CUSTOMER_SERVICES_PERMISSION = "customer_services"
-SHOP_SERVICE_ACTIONS = ("create", "read", "update", "delete", "reset_usage", "revoke_sub", "disable", "enable")
+# A shop's staff never give volume or time for free: those only come from a paid, charged order.
+SHOP_SERVICE_ACTIONS = ("read", "delete", "revoke_sub", "disable", "enable")
+SHOP_DENIED_ACTIONS = ("create", "update", "reset_usage")
+SHOP_FREE_CHANGE_REFUSED = (
+    "فروشگاه نمی‌تواند حجم، زمان یا سرویس رایگان بدهد؛ مشتری باید از فروشگاه خرید یا تمدید کند"
+)
 
 
 def may_manage_customer_services(staff: dict | None) -> bool:
@@ -88,11 +93,17 @@ def staff_service_actions(staff: dict) -> dict[str, bool]:
     """Actions ``staff`` may take on customer services in their own scope.
 
     A shop has no PasarGuard role: its staff act on the services their shop sold (checked on the
-    service row), so every action is open to them. Everyone else follows their panel role.
+    service row) with ``SHOP_SERVICE_ACTIONS`` only. Everyone else follows their panel role.
     """
     if shop_owner_id(staff) is not None:
-        return dict.fromkeys(SHOP_SERVICE_ACTIONS, True)
+        return {action: action in SHOP_SERVICE_ACTIONS for action in (*SHOP_SERVICE_ACTIONS, *SHOP_DENIED_ACTIONS)}
     return staff_user_actions(staff)
+
+
+def assert_not_shop_staff(staff: dict | None) -> None:
+    """Refuse a free volume, time or service change made by a shop's staff."""
+    if staff is not None and shop_owner_id(staff) is not None:
+        raise ValueError(SHOP_FREE_CHANGE_REFUSED)
 
 
 def customer_service_actions(staff: dict) -> dict[str, bool]:
@@ -352,14 +363,6 @@ async def list_service_snapshots(
     return out
 
 
-def _plan_matches_shop(plan: Plan, shop_id: int | None) -> bool:
-    """Plan catalog tenant must match the shop that provisions the service."""
-    plan_rid = plan.owner_reseller_id
-    if shop_id is None:
-        return plan_rid is None
-    return plan_rid is not None and int(plan_rid) == int(shop_id)
-
-
 def _normalize_telegram_username(raw: str | None) -> str | None:
     if not raw:
         return None
@@ -466,10 +469,10 @@ async def admin_provision_service(
     staff: dict | None = None,
     actor: str | None = None,
 ) -> UserService:
-    """Assign a new VPN service (PG user + UserService) without an order.
+    """Assign a new platform VPN service (PG user + UserService) without an order.
 
-    ``shop_id`` is the acting shop (None = platform): the plan, the panel admin and the
-    stored service all belong to it, whatever shop the customer is attributed to.
+    ``shop_id`` is the acting shop (None = platform). Only the platform assigns for free; a shop
+    is refused, since its customers get services only through orders that charge the shop.
     """
     import time
 
@@ -482,18 +485,21 @@ async def admin_provision_service(
     from app.services.plans_catalog import plan_belongs_to_staff
     from app.services.provision_gate import assert_provision_create
 
+    if shop_id is not None:
+        # A shop's customer gets a service only through a paid order, which charges the shop.
+        raise ValueError(SHOP_FREE_CHANGE_REFUSED)
+    assert_not_shop_staff(staff)
     if not plan.is_active:
         raise ValueError("پلن غیرفعال است")
     if plan.is_trial:
         raise ValueError("پلن تست برای اختصاص دستی مجاز نیست")
-    if not _plan_matches_shop(plan, shop_id):
+    if plan.owner_reseller_id is not None:
         raise ValueError("این پلن متعلق به فروشگاه شما نیست")
     if staff is not None and not plan_belongs_to_staff(plan, staff):
         raise ValueError("دسترسی به این پلن ندارید")
     # Shop isolation ∧ PasarGuard ACL (same axis as /pg/users create).
     assert_staff_pg_user_action(staff, "create")
 
-    shop_rid = int(shop_id) if shop_id else None
     pg = get_pg()
 
     data_limit = None
@@ -503,9 +509,8 @@ async def admin_provision_service(
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
 
-    # Platform staff with a limited panel role (Hybrid Owner too) are held to its quota;
-    # a shop has no panel role of its own.
-    if staff is not None and not shop_rid:
+    # Platform staff with a limited panel role (Hybrid Owner too) are held to its quota.
+    if staff is not None:
         try:
             await assert_provision_create(
                 session,
@@ -533,7 +538,7 @@ async def admin_provision_service(
         session,
         user_id=int(user.id),
         plan=plan,
-        reseller_id=shop_rid,
+        reseller_id=None,
     )
 
     pg_uid: int | None = None
@@ -560,9 +565,6 @@ async def admin_provision_service(
         if raw_uid:
             pg_uid = int(raw_uid)
 
-        if shop_rid and not pg_uid:
-            raise ValueError("ساخت کاربر پاسارگارد شناسه برنگرداند — اختصاص لغو شد")
-
         sub_url = user_subscription_url(pg_user if isinstance(pg_user, dict) else None)
         service = UserService(
             bot_user_id=int(user.id),
@@ -572,7 +574,7 @@ async def admin_provision_service(
             subscription_url=sub_url,
             subscription_token=extract_sub_token(sub_url),
             remark=f"manual:{actor_label}",
-            shop_id=shop_rid,
+            shop_id=None,
         )
         plan_days = int(getattr(plan, "duration_days", 0) or 0) or None
         if isinstance(pg_user, dict):
@@ -587,7 +589,7 @@ async def admin_provision_service(
                 fallback_duration_days=plan_days,
             )
         session.add(service)
-        await ensure_member(session, int(user.id), shop_rid)
+        await ensure_member(session, int(user.id), None)
         await session.commit()
         await session.refresh(service)
         return service
@@ -962,6 +964,7 @@ async def admin_set_service_quota(
     staff: dict | None = None,
 ) -> ServiceSnapshot:
     """Set absolute quota on the linked PG user and refresh local link + list cache."""
+    assert_not_shop_staff(staff)
     if not service.pg_user_id:
         raise ValueError("سرویس به پاسارگارد وصل نیست")
     assert_staff_pg_user_action(staff, "update")
@@ -1089,6 +1092,7 @@ async def admin_extend_service(
     staff: dict | None = None,
 ) -> ServiceSnapshot:
     """Adjust days/GB on current PG remaining (admin). Signed deltas allowed (±MAX)."""
+    assert_not_shop_staff(staff)
     days_n = int(extra_days or 0)
     gb_n = float(extra_gb or 0)
     if days_n == 0 and gb_n == 0:

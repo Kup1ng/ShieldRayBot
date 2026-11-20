@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, ChargeCode, Order, Plan
+from app.db.models import Base, BotUser, ChargeCode, Order, Plan, ResellerPlanTerm, ResellerProfile
 from app.services.gift_codes import MAX_CODE_PLANS, describe_code, validate_rules
 from app.services.orders import apply_discount, apply_discount_to_order
 from app.services.ux20 import create_charge_code
@@ -38,14 +38,22 @@ class PlanLimitedCodeTests(unittest.IsolatedAsyncioTestCase):
                 BotUser(id=SHOP, telegram_id=3, referral_code="shop"),
             ])
             await session.flush()
+            # The shop sells the Owner plans the Owner selected for it; the others are out of its scope.
             session.add_all([
-                Plan(id=PLAN_50, name="50 گیگ", price=100_000, owner_reseller_id=SHOP),
-                Plan(id=PLAN_100, name="100 گیگ", price=200_000, owner_reseller_id=SHOP),
-                Plan(id=PLAN_OTHER, name="10 گیگ", price=50_000, owner_reseller_id=SHOP),
-                Plan(id=TRIAL, name="تست", price=0, owner_reseller_id=SHOP, is_trial=True),
-                Plan(id=OTHER_SHOP_PLAN, name="other", price=100_000, owner_reseller_id=OTHER_SHOP),
+                Plan(id=PLAN_50, name="50 گیگ", price=100_000),
+                Plan(id=PLAN_100, name="100 گیگ", price=200_000),
+                Plan(id=PLAN_OTHER, name="10 گیگ", price=50_000),
+                Plan(id=TRIAL, name="تست", price=0, is_trial=True),
+                Plan(id=OTHER_SHOP_PLAN, name="other", price=100_000),
                 Plan(id=PLATFORM_PLAN, name="platform", price=100_000),
+                ResellerProfile(user_id=SHOP, plan_scope="selected"),
+                ResellerProfile(user_id=OTHER_SHOP, plan_scope="selected"),
             ])
+            await session.flush()
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=SHOP, plan_id=p, owner_selected=True) for p in (PLAN_50, PLAN_100, PLAN_OTHER, TRIAL)]
+                + [ResellerPlanTerm(reseller_id=OTHER_SHOP, plan_id=OTHER_SHOP_PLAN, owner_selected=True)]
+            )
             await session.commit()
 
     async def asyncTearDown(self) -> None:
@@ -145,11 +153,18 @@ class PlanLimitPageTests(GiftCodeHarness):
 
         async with self.Session() as session:
             session.add_all([
-                Plan(id=PLAN_50, name="پلن <b>پنجاه</b>", price=100_000, owner_reseller_id=5),
-                Plan(id=PLAN_100, name="پلن صد", price=200_000, owner_reseller_id=5, is_active=False),
-                Plan(id=TRIAL, name="تست پنج", price=0, owner_reseller_id=5, is_trial=True),
-                Plan(id=OTHER_SHOP_PLAN, name="پلن فروشگاه شش", price=100_000, owner_reseller_id=6),
+                Plan(id=PLAN_50, name="پلن <b>پنجاه</b>", price=100_000),
+                Plan(id=PLAN_100, name="پلن صد", price=200_000, is_active=False),
+                Plan(id=TRIAL, name="تست پنج", price=0, is_trial=True),
+                Plan(id=OTHER_SHOP_PLAN, name="پلن فروشگاه شش", price=100_000),
+                ResellerProfile(user_id=5, plan_scope="selected"),
+                ResellerProfile(user_id=6, plan_scope="selected"),
             ])
+            await session.flush()
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=5, plan_id=p, owner_selected=True) for p in (PLAN_50, PLAN_100, TRIAL)]
+                + [ResellerPlanTerm(reseller_id=6, plan_id=OTHER_SHOP_PLAN, owner_selected=True)]
+            )
             await session.commit()
 
         async def get_db():

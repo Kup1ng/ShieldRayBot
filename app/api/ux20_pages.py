@@ -65,14 +65,13 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        authz = authz_from_staff(staff)
-        if not (is_platform_admin(staff) or can_shop(authz, "plans")):
+        # Only the Owner manages plans; shops sell the Owner's plans at their own prices.
+        if not is_platform_admin(staff):
             return RedirectResponse("/home", status_code=303)
         from app.services.ux20 import clone_plan
 
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
         try:
-            copy = await clone_plan(session, plan_id, owner_reseller_id=rid)
+            copy = await clone_plan(session, plan_id, owner_reseller_id=None)
             return RedirectResponse(
                 f"/plans/{copy.id}/edit?ok={quote('کپی پلن ساخته شد — فعلاً خاموش است')}",
                 status_code=303,

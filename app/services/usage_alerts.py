@@ -20,6 +20,7 @@ from app.services.button_styles import style_kwargs
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.formatting import format_toman
 from app.services.replaceable_notices import replace_notices
+from app.services.reseller_catalog import sellable_pack_clause, sellable_plan_clause
 from app.services.service_automation import TOPUP_CALLBACK
 from app.services.users import on
 from app.services.wallet import wallet_balances_for_scope
@@ -61,11 +62,11 @@ class AlertExtras:
         return shortfall_note(price) if price is not None else ""
 
 
-async def _sells_volume_packs(session: AsyncSession, shop_id: int | None) -> bool:
-    owner = ServiceAddonPack.owner_reseller_id.is_(None) if shop_id is None else ServiceAddonPack.owner_reseller_id == int(shop_id)
+async def _sells_volume_packs(session: AsyncSession) -> bool:
+    """Every shop sells the Owner's packs, so one answer covers the platform and all shops."""
     found = await session.scalar(
         select(ServiceAddonPack.id)
-        .where(owner, ServiceAddonPack.is_active.is_(True), ServiceAddonPack.kind == "volume")
+        .where(sellable_pack_clause(), ServiceAddonPack.is_active.is_(True), ServiceAddonPack.kind == "volume")
         .limit(1)
     )
     return found is not None
@@ -86,8 +87,8 @@ async def _renew_shortfalls(session: AsyncSession, services: list[UserService], 
     ).all()
     if not rows:
         return {}
-    # Only the shop's own plans can be bought by its automation; a stale choice from another catalog is ignored.
-    owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
+    # Only plans this shop sells can be bought by its automation; a stale choice is ignored.
+    owner = await sellable_plan_clause(session, shop_id)
     plans = list(await session.scalars(select(Plan).where(Plan.id.in_({plan_id for _, plan_id in rows}), owner)))
     await annotate_prices(session, plans, shop_id=shop_id)
     prices = {int(plan.id): sale_price(plan) for plan in plans if plan.is_active and not plan.is_trial}
@@ -104,7 +105,7 @@ async def alert_extras(session: AsyncSession, services: list[UserService], *, sh
     if not services:
         return AlertExtras()
     return AlertExtras(
-        sells_volume_packs=await _sells_volume_packs(session, shop_id),
+        sells_volume_packs=await _sells_volume_packs(session),
         renew_shortfalls=await _renew_shortfalls(session, services, shop_id),
     )
 

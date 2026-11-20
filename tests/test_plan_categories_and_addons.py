@@ -53,20 +53,16 @@ class PlanCategoryScopeTests(unittest.TestCase):
         self.assertFalse(
             category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=9))
         )
-        self.assertTrue(category_matches_shop(cat, None))
-        self.assertFalse(category_matches_shop(cat, 9))
+        # Every shop groups the Owner's plans by the Owner's categories.
+        self.assertTrue(category_matches_shop(cat))
 
-    def test_reseller_category_isolated(self):
+    def test_old_shop_category_is_neither_managed_nor_shown(self):
         cat = PlanCategory(id=2, name="B", owner_reseller_id=42, is_active=True)
         self.assertFalse(category_belongs_to_staff(cat, _staff(role="admin")))
-        self.assertTrue(
+        self.assertFalse(
             category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=42))
         )
-        self.assertFalse(
-            category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=7))
-        )
-        self.assertTrue(category_matches_shop(cat, 42))
-        self.assertFalse(category_matches_shop(cat, None))
+        self.assertFalse(category_matches_shop(cat))
 
     def test_audience_normalize(self):
         from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
@@ -102,9 +98,10 @@ class ServiceAddonScopeTests(unittest.TestCase):
             owner_reseller_id=5,
             is_active=True,
         )
-        self.assertTrue(pack_matches_shop(shop, 5))
-        self.assertFalse(pack_matches_shop(shop, None))
-        self.assertFalse(pack_matches_shop(shop, 9))
+        # Shops sell the Owner's packs; an old shop-owned pack is sold nowhere.
+        self.assertTrue(pack_matches_shop(pack))
+        self.assertFalse(pack_matches_shop(shop))
+        self.assertFalse(pack_belongs_to_staff(shop, _staff(role="reseller", bot_user_id=5)))
 
     def test_pack_category_match_is_general_or_exact(self):
         self.assertTrue(category_ids_equal(None, None))
@@ -284,20 +281,17 @@ class WiringTests(unittest.TestCase):
         self.assertIn("raZ", js)
 
     def test_bot_manage_parity_wiring(self):
-        """Admin/reseller bot hubs expose category + addon manage (web parity)."""
+        """The Owner's bot hubs expose category + addon manage (web parity)."""
         from pathlib import Path
 
         from app.bot import keyboards as kb
 
         aud = dict(kb._admin_plans_audience_entries())
         listing = dict(kb._admin_plans_list_entries())
-        res = dict(kb._reseller_plans_submenu_entries())
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 برچسب دسته")
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_ADDONS), "⏱ بسته حجم و زمان")
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, listing)
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, listing)
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 برچسب دسته")
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_ADDONS), "⏱ بسته حجم/زمان")
 
         manage = Path("app/bot/handlers/plan_catalog_manage.py").read_text(
             encoding="utf-8"
@@ -319,19 +313,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("resolve_category_for_plan_write", admin)
         self.assertIn("add_plan_category", admin)
 
-        res_plans = Path("app/bot/handlers/reseller_plans.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("res:plan:newcat:", res_plans)
-        self.assertIn("res:plan:catpick:", res_plans)
-        self.assertIn("res:plan:setcat:", res_plans)
-        self.assertIn("category_id", res_plans)
-        self.assertIn("resolve_category_for_plan_write", res_plans)
-
         nav = Path("app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
         self.assertIn("REPLY_ACTION_ADM_PLANS_CATEGORIES", nav)
         self.assertIn("REPLY_ACTION_ADM_PLANS_ADDONS", nav)
-        self.assertIn("REPLY_ACTION_RES_PLAN_CATEGORIES", nav)
         self.assertIn("open_categories_manage", nav)
         self.assertIn("open_addons_manage", nav)
 

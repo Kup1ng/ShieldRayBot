@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 # Single permission set for BOTH web panel and bot (must stay identical).
 FEATURE_PERMS: list[tuple[str, str]] = [
     ("dashboard", "خانه / داشبورد"),
-    ("plans", "پلن‌های فروش"),
+    ("my_prices", "قیمت‌های من (قیمت فروش پلن‌ها)"),
     ("orders", "سفارش‌ها"),
     ("payments", "پرداخت‌ها و تأیید رسید"),
     ("payment_void", "ابطال پرداخت تأییدشده"),
@@ -61,7 +61,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("custom_service_name", "نام دلخواه سرویس هنگام خرید (اجباری)"),
 ]
 
-DEFAULT_FEATURE_PERMS = "dashboard,plans,orders,payments,tickets,stats,shop_settings,campaigns,loyalty,miniapp,customer_notes,customer_services,gift_codes"
+DEFAULT_FEATURE_PERMS = "dashboard,orders,payments,tickets,stats,shop_settings,campaigns,loyalty,miniapp,customer_notes,customer_services,gift_codes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +81,7 @@ class FeaturePermGroup:
 # Display groups for the permission switches; every FEATURE_PERMS key is in exactly one group.
 # Risky money and data actions sit in their own group and are off by default.
 FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
-    ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "stats", "custom_service_name")),
+    ("فروش و سفارش", False, ("dashboard", "my_prices", "orders", "payments", "stats", "custom_service_name")),
     ("مشتریان", False, ("tickets", "customer_notes", "customer_services", "demo_users",
                         "trial_users", "trial_users_manage", "customers_block", "customers_approve")),
     ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "catalog_discounts", "random_discounts", "gift_codes", "cashback",

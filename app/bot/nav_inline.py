@@ -1351,23 +1351,6 @@ def reseller_settings_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMark
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_settings"))
 
 
-@editable_screen("r.plans")
-def reseller_plans_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    from app.bot.reply_keyboards import _reseller_plans_submenu_entries
-
-    buttons = [
-        _ikb(
-            text,
-            callback_data=f"nv:res:ra:{key}",
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reseller_plans_submenu_entries(ui)
-    ]
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_plans"))
-
-
 def _service_button(ui: dict | None, label_key: str, fallback: str, callback_data: str, style_id: str, **kw: Any):
     return _ikb(
         _t(ui, label_key) or fallback, callback_data=callback_data, ui=ui, label_key=label_key, style_id=style_id, **kw

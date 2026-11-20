@@ -67,8 +67,6 @@ class ResellerNavFixTests(unittest.TestCase):
     def test_preserve_state_includes_res_hubs(self):
         src = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
         self.assertIn('"res_settings"', src)
-        self.assertIn('"res_plans"', src)
-        self.assertIn("NAV_RESELLER_PLANS", src)
 
     def test_submenu_entries_fail_closed(self):
         from app.bot.keyboards import _reseller_submenu_entries, reply_action_map
@@ -98,9 +96,10 @@ class ResellerNavFixTests(unittest.TestCase):
             profile=profile,
             ui={"btn_back": "⬅️ بازگشت", "btn_menu_home": "🏠 منوی اصلی"},
         )
-        self.assertEqual(mapping["💎 پلن‌های فروش"], "res_plans")
         self.assertEqual(mapping["⚙️ تنظیمات فروشگاه"], "res_settings")
-        self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
+        # Shops sell the Owner's catalog: no plan management buttons even with a stale «plans» grant.
+        self.assertNotIn("💎 پلن‌های فروش", mapping)
+        self.assertNotIn("➕ پلن جدید", mapping)
 
 
 class EntityOnlyInlineTests(unittest.TestCase):
@@ -123,11 +122,6 @@ class EntityOnlyInlineTests(unittest.TestCase):
         flat = [b.text for row in service_actions_reply_keyboard().keyboard for b in row]
         self.assertIn("♻️ رفرش وضعیت", flat)
         self.assertIn("⬅️ بازگشت", flat)
-
-    def test_plan_item_no_list_back(self):
-        src = (ROOT / "app/bot/handlers/reseller_plans.py").read_text(encoding="utf-8")
-        chunk = src.split("def _plan_item_kb")[1].split("async def _list_plans")[0]
-        self.assertNotIn("res:plans", chunk)
 
 
 if __name__ == "__main__":

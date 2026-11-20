@@ -16,6 +16,7 @@ from app.db.models import (
     BotUser,
     Order,
     Plan,
+    ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
     UserService,
@@ -618,13 +619,13 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         from app.services.wallet import credit_wallet, get_wallet_balance
 
         async with self.Session() as session:
-            owner = BotUser(telegram_id=300, referral_code="SHOP300")
+            # The shop sells the Owner's plan and pays the Owner's price from its own wallet.
+            owner = BotUser(telegram_id=300, referral_code="SHOP300", wallet_balance=100_000)
             session.add(owner)
             await session.flush()
+            session.add(ResellerProfile(user_id=owner.id))
             user = await session.get(BotUser, self.user_id)
             user.reseller_id = owner.id
-            plan = await session.get(Plan, self.plan_id)
-            plan.owner_reseller_id = owner.id
             (await session.get(UserService, self.service_id)).shop_id = owner.id
             await session.commit()
             owner_id = owner.id

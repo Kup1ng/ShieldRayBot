@@ -95,7 +95,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
         self.assertEqual(mapping["فروشگاه"], "res_st_shop")  # keyboards sent before the rename
         self.assertEqual(mapping["ربات"], "res_st_bot")
-        self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
+        self.assertNotIn("➕ پلن جدید", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
         self.assertIn("نام و متن‌ها", flat)
         self.assertIn("⬅️ بازگشت", flat)

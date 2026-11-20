@@ -196,18 +196,18 @@ class ShopAclVsPgAclTests(unittest.TestCase):
     def test_shop_feature_independent_of_pg_nodes(self):
         staff = {
             "role": "reseller",
-            "permissions": ["dashboard", "plans", "shop_settings"],
+            "permissions": ["dashboard", "my_prices", "shop_settings"],
             "pg_permissions": [],
         }
         ctx = authz_from_staff(staff)
-        self.assertTrue(can_shop(ctx, "plans"))
+        self.assertTrue(can_shop(ctx, "my_prices"))
         self.assertFalse(can_pg_page(ctx, "pg_nodes"))
         self.assertFalse(can_pg_page(ctx, "pg_users"))
         self.assertFalse(can_shop(ctx, "payments"))
         profile = type(
-            "P", (), {"web_permissions": "dashboard,plans,shop_settings", "is_active": True}
+            "P", (), {"web_permissions": "dashboard,my_prices,shop_settings", "is_active": True}
         )()
-        self.assertTrue(shop_feature_allowed(key="plans", profile=profile))
+        self.assertTrue(shop_feature_allowed(key="my_prices", profile=profile))
         self.assertTrue(shop_feature_allowed(key="dashboard", profile=profile))
 
     def test_removed_pg_staff_role_gets_no_shop_or_panel_access(self):

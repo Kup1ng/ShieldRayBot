@@ -953,26 +953,12 @@ async def dispatch_admin_inline_reply_action(
     }:
         from app.bot.handlers.plan_catalog_manage import open_categories_manage
 
-        await open_categories_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
-        )
+        await open_categories_manage(message, session, db_user, state)
         return
     if action in {kb.REPLY_ACTION_ADM_PLANS_ADDONS, "adm_plans_addons"}:
         from app.bot.handlers.plan_catalog_manage import open_addons_manage
 
-        await open_addons_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
-        )
+        await open_addons_manage(message, session, db_user, state)
         return
     kind_actions = {
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED,
@@ -1247,74 +1233,6 @@ async def open_reseller_settings_hub(
         await nav.set_nav_level(state, nav.NAV_RESELLER_SETTINGS, push=push)
     await present_nav_panel(
         message, text=body, inline=reseller_settings_hub_keyboard(ui), state=state
-    )
-    return
-
-async def open_reseller_plans_hub(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-    *,
-    is_reseller_bot: bool,
-    reseller_owner_id: int | None,
-    push: bool = True,
-    page_index: int = 0,
-) -> None:
-    from app.bot.handlers.reseller_plans import _list_plans
-    from app.bot.list_pages import page_line, page_of
-    from app.services.reseller_access import load_reseller_actor
-    from app.services.resellers import has_bot_perm
-
-    if not is_reseller_bot:
-        await open_reseller_creds(
-            message,
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    owner_id, profile = await load_reseller_actor(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    if not owner_id or not profile:
-        await message.answer(feedback.RESELLER_ACCESS_NOT_FOUND)
-        return
-    if not has_bot_perm(profile, "plans"):
-        await message.answer("دسترسی پلن ندارید.")
-        return
-    from app.bot.nav_inline import (
-        present_nav_panel,
-        reseller_plans_hub_keyboard,
-        with_inline_back,
-    )
-    from app.services.users import get_all_settings
-    from aiogram.types import InlineKeyboardMarkup
-
-    ui = await get_all_settings(session, reseller_id=owner_id)
-    plans = await _list_plans(session, owner_id)
-    page = page_of(plans, page_index, kb.RESELLER_PLANS_PAGE_SIZE)
-    list_body = "هنوز پلنی نساخته‌اید." if not plans else f"تعداد: {len(plans)}" + page_line(page)
-    hub_text = with_caption(screen_heading(ui, "r.plans"), screen_caption(ui, "r.plans"))
-    if state is not None:
-        await nav.set_nav_level(state, nav.NAV_RESELLER_PLANS, push=push)
-    hub = reseller_plans_hub_keyboard(ui)
-    hub_rows = [list(r) for r in hub.inline_keyboard[:-1]]
-    list_kb = with_inline_back(
-        kb.reseller_plans_list_keyboard(plans, ui, page_index=page.index), ui, back_callback_for("res_plans")
-    )
-    combined = InlineKeyboardMarkup(
-        inline_keyboard=hub_rows + [list(r) for r in list_kb.inline_keyboard]
-    )
-    await present_nav_panel(
-        message,
-        text=f"{hub_text}\n\n📦 <b>لیست</b>\n{list_body}",
-        inline=combined,
-        state=state,
     )
     return
 
@@ -1918,17 +1836,6 @@ async def handle_back(
             push=False,
         )
         return
-    if level == nav.NAV_RESELLER_PLANS:
-        await open_reseller_plans_hub(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-            push=False,
-        )
-        return
     if level == nav.NAV_SERVICE:
         # Restored onto service detail card (inline).
         data2 = await state.get_data()
@@ -2134,7 +2041,6 @@ async def _soft_reseller(
     reseller_owner_id: int | None,
 ) -> None:
     from app.bot.handlers import reseller as res_h
-    from app.bot.handlers import reseller_plans as res_plans_h
     from app.bot.handlers import reseller_settings as res_st_h
     from app.services.reseller_access import load_reseller_actor
 
@@ -2219,60 +2125,6 @@ async def _soft_reseller(
         from app.bot.handlers.shop_broadcast import open_shop_broadcast_hub
 
         await open_shop_broadcast_hub(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    if action == "res_plans":
-        await open_reseller_plans_hub(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    if action == "res_plan_add":
-        bubble = await _live_bubble(message)
-        cb = _SoftCallback(bubble, "res:plan:add", back_callback=back_callback_for("res_plans"))
-        try:
-            await res_plans_h.res_plan_add(
-                cb,
-                state,
-                session,
-                db_user,
-                is_reseller_bot=is_reseller_bot,
-                reseller_owner_id=reseller_owner_id,
-            )
-        except Exception as e:
-            try:
-                await bubble.edit_text(
-                    f"خطا: {user_safe_error(e)}", reply_markup=_hub_back_markup()
-                )
-            except Exception:
-                logger.debug("_soft_reseller: ignored failure", exc_info=True)
-        return
-    if action == kb.REPLY_ACTION_RES_PLAN_CATEGORIES:
-        from app.bot.handlers.plan_catalog_manage import open_categories_manage
-
-        await open_categories_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    if action == kb.REPLY_ACTION_RES_PLAN_ADDONS:
-        from app.bot.handlers.plan_catalog_manage import open_addons_manage
-
-        await open_addons_manage(
             message,
             session,
             db_user,
@@ -2402,13 +2254,9 @@ async def reply_main_nav(
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
         "adm_plan_add",
-        "res_plan_add",
-        kb.REPLY_ACTION_RES_PLAN_CATEGORIES,
-        kb.REPLY_ACTION_RES_PLAN_ADDONS,
         "backup_upload",
         # Keep nav stack when opening reseller sub-hubs / sections
         "res_settings",
-        "res_plans",
         "res_dash",
         "res_users",
         "res_reports",
@@ -2861,14 +2709,7 @@ async def reply_main_nav(
             return
         from app.bot.handlers.plan_catalog_manage import open_categories_manage
 
-        await open_categories_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
-        )
+        await open_categories_manage(message, session, db_user, state)
     elif action == kb.REPLY_ACTION_ADM_PLANS_ADDONS:
         if not await _deny_unless_owner(
             message, session, db_user, is_reseller_bot=is_reseller_bot
@@ -2876,14 +2717,7 @@ async def reply_main_nav(
             return
         from app.bot.handlers.plan_catalog_manage import open_addons_manage
 
-        await open_addons_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
-        )
+        await open_addons_manage(message, session, db_user, state)
     elif action in {
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED,
         kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM,

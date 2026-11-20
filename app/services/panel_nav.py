@@ -198,7 +198,8 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers", _owner, _starts("/resellers")),
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations"), DOT_CANCEL),
-    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans")),
+    # Only the Owner manages plans; a shop sells them at its own prices.
+    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _owner, _starts("/plans")),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
               lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets"), DOT_TICKETS),
     # Placeholder: href and visibility come from marketing_nav (see _marketing_item).

@@ -104,8 +104,8 @@ class VisibilityTests(AddonCase):
             self.assertNotIn(name, await self.names(10, "volume"))
             self.assertNotIn(name, await self.names(11, "volume"))
 
-    async def test_a_shop_sees_only_its_own_packs(self):
-        self.assertEqual(await self.names(12, "volume", shop_id=5), ["SHOP10"])
+    async def test_a_shop_sells_the_owner_packs_and_never_its_old_own_pack(self):
+        self.assertEqual(await self.names(12, "volume", shop_id=5), ["G5", "VIP10"])
         self.assertNotIn("SHOP10", await self.names(10, "volume"))
 
     async def test_a_pack_without_a_category_is_offered_everywhere_even_without_the_flag(self):

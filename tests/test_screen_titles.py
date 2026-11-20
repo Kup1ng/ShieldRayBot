@@ -55,7 +55,6 @@ OLD_HEADINGS = {
     "a.plans": "💎 <b>پلن‌ها</b>",
     "a.plans.users": "👥 <b>پلن‌های کاربران</b>",
     "r.settings": "⚙️ <b>تنظیمات سریع فروشگاه</b>",
-    "r.plans": "💎 <b>پلن‌های فروش</b>",
 }
 OLD_PLAIN_TITLES = {
     "c.wallet": "👛 کیف پول",

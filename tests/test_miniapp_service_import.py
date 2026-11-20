@@ -19,6 +19,8 @@ from app.db.models import (
     BotUser,
     BotUserShop,
     Plan,
+    ResellerPlanTerm,
+    ResellerProfile,
     ServiceImportOfferDismissal,
     ServiceImportRequest,
     TrialClaim,
@@ -176,8 +178,12 @@ class TrialOfferTests(ImportRoutesCase):
         async with self.Session() as session:
             session.add_all([
                 Plan(id=900, name="تست پلتفرم", is_trial=True, is_active=True, price=0, duration_days=1),
-                Plan(id=901, name="تست فروشگاه", is_trial=True, is_active=True, price=0, duration_days=1, owner_reseller_id=SHOP),
+                Plan(id=901, name="تست فروشگاه", is_trial=True, is_active=True, price=0, duration_days=1),
             ])
+            await session.flush()
+            # Both are Owner trials; the shop sells only the one the Owner selected for it.
+            (await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == SHOP))).plan_scope = "selected"
+            session.add(ResellerPlanTerm(reseller_id=SHOP, plan_id=901, owner_selected=True))
             await session.commit()
             for shop_id in (None, SHOP):
                 await set_setting(session, "trial_enabled", "1", reseller_id=shop_id)
@@ -204,13 +210,12 @@ class TrialOfferTests(ImportRoutesCase):
         await self.set_import_setting("service_import_enabled", "0")
         self.assertFalse(await self.offer(PLATFORM_NEWCOMER))
 
-    async def test_a_shop_offers_only_its_own_trial_plan(self) -> None:
+    async def test_a_shop_offers_only_the_trial_plan_in_its_scope(self) -> None:
         async with self.Session() as session:
-            await session.merge(Plan(id=901, name="تست فروشگاه", is_trial=True, is_active=False, price=0, duration_days=1,
-                                     owner_reseller_id=SHOP))
+            (await session.get(Plan, 901)).is_active = False
             await session.commit()
         body = await self.offer_body(SHOP_NEWCOMER, shop=True)
-        self.assertFalse(body["trial_available"], "the platform's trial plan is not this shop's")
+        self.assertFalse(body["trial_available"], "the Owner trial not selected for this shop is not offered there")
         self.assertTrue((await self.offer_body(PLATFORM_NEWCOMER))["trial_available"])
 
     async def test_a_customer_who_took_the_trial_there_is_not_offered_it_again(self) -> None:

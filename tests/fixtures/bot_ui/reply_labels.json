@@ -181,13 +181,6 @@
     "🟣🎧 پشتیبانی": "support",
     "🤝 پنل نماینده": "reseller"
   },
-  "reseller.plans": {
-    "⏱ بسته حجم/زمان": "res_plan_addons",
-    "➕ پلن جدید": "res_plan_add",
-    "⬅️ بازگشت": "back",
-    "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "res_plan_categories"
-  },
   "reseller.settings": {
     "آموزش اتصال": "res_st_guides",
     "اعلان‌ها": "res_st_notify",

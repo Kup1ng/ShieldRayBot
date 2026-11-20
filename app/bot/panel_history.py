@@ -40,7 +40,7 @@ VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:system", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
     "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
-    "res:plans", "res:st:hub", "shp:bc:hub", "svc:list",
+    "res:st:hub", "shp:bc:hub", "svc:list",
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
     "autorv:list", "payvoid:list",
     "res:dash", "res:orders", "res:tickets", "res:cancellations",

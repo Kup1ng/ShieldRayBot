@@ -1,4 +1,4 @@
-"""Mini App renewal choices: the service's own plan, then its shop's categories, never another shop's."""
+"""Mini App renewal choices: the service's own plan, then the Owner categories in the shop's scope, never a shop-owned row."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_feeds import catalog_plans_payload
 from app.api.miniapp_renewal import register_miniapp_renewal
-from app.db.models import Base, BotUser, Plan, PlanCategory, UserService
+from app.db.models import Base, BotUser, Plan, PlanCategory, ResellerPlanTerm, ResellerProfile, UserService
 from tests.pgtest import pg_engine
 
 SHOP = 900
@@ -41,15 +41,19 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
             Plan(id=2, name="ماهانه کم", price=80, data_limit_gb=20, duration_days=30, category_id=10, is_active=True),
             Plan(id=3, name="بدون دسته", price=90, data_limit_gb=40, duration_days=30, is_active=True),
             Plan(id=4, name="تست", price=0, data_limit_gb=1, duration_days=1, is_active=True, is_trial=True),
+            # A shop-owned row from before shops lost their catalog: never offered anywhere.
             Plan(id=5, name="پلن فروشگاه", price=70, data_limit_gb=40, duration_days=30, category_id=12,
                  owner_reseller_id=SHOP, is_active=True),
+            # The shop sells only the Owner plan selected for it.
+            ResellerProfile(user_id=SHOP, plan_scope="selected"),
         ])
         await self.session.flush()
         self.session.add_all([
+            ResellerPlanTerm(reseller_id=SHOP, plan_id=1, owner_selected=True),
             UserService(id=70, bot_user_id=1, plan_id=1, pg_username="me70"),
             UserService(id=71, bot_user_id=2, plan_id=1, pg_username="other71"),
             UserService(id=72, bot_user_id=1, plan_id=1, pg_username="linked72", remark="linked"),
-            UserService(id=73, bot_user_id=1, plan_id=5, pg_username="shop73", shop_id=SHOP),
+            UserService(id=73, bot_user_id=1, plan_id=1, pg_username="shop73", shop_id=SHOP),
         ])
         await self.session.commit()
         self.scope = SimpleNamespace(shop_id=None)
@@ -89,7 +93,7 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["plans"], [])
         every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
         self.assertNotIn(4, every_id, "a trial plan is never offered for renewal")
-        self.assertNotIn(5, every_id, "another shop's plan is never offered")
+        self.assertNotIn(5, every_id, "a shop-owned plan is never offered")
 
     async def test_without_categories_every_plan_is_listed_current_first(self) -> None:
         for plan in (1, 2):
@@ -100,11 +104,15 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([p["id"] for p in data["plans"]], [1, 2, 3])
         self.assertEqual((data["categories"], data["other"]), ([], []))
 
-    async def test_a_shop_sees_only_its_own_plans_and_categories(self) -> None:
+    async def test_a_shop_sees_only_the_owner_plans_in_its_scope_and_owner_categories(self) -> None:
         self.scope = SimpleNamespace(shop_id=SHOP)
-        data = (await self.options(73)).json()
-        self.assertEqual(data["current"]["id"], 5)
-        self.assertEqual([c["id"] for c in data["categories"]], [12])
+        response = await self.options(73)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["current"]["id"], 1)
+        self.assertEqual([c["id"] for c in data["categories"]], [10], "the shop-owned category 12 is not offered")
+        every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
+        self.assertEqual(every_id, {1}, "Owner plans outside the shop's scope and shop-owned plans are not offered")
 
     async def test_another_customers_or_another_shops_service_is_not_found(self) -> None:
         self.assertEqual((await self.options(71)).status_code, 404)

@@ -197,15 +197,13 @@ _CHANGES = frozenset({"ci", "cc", "pc"})
 
 
 async def _editing_staff(
-    session: AsyncSession, db_user: BotUser, actor: EditorActor, *, is_reseller_bot: bool, reseller_owner_id: int | None
+    session: AsyncSession, db_user: BotUser, actor: EditorActor, *, is_reseller_bot: bool
 ) -> dict:
     if not await is_editor_enabled(session):
         raise ValueError(TEXT_FEATURE_OFF)
     if not edit_mode_store.is_active(actor):
         raise ValueError(TEXT_EDIT_MODE_EXPIRED)
-    staff = await resolve_catalog_staff(
-        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
+    staff = await resolve_catalog_staff(session, db_user, is_reseller_bot=is_reseller_bot)
     if staff is None:
         raise ShopScopeError(feedback.NO_ACCESS)
     return staff
@@ -213,16 +211,14 @@ async def _editing_staff(
 
 async def _handle(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, actor: EditorActor,
-    *, is_reseller_bot: bool, reseller_owner_id: int | None,
+    *, is_reseller_bot: bool,
 ) -> None:
     request = parse_request(callback.data)
     if request is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     try:
-        staff = await _editing_staff(
-            session, db_user, actor, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-        )
+        staff = await _editing_staff(session, db_user, actor, is_reseller_bot=is_reseller_bot)
         if request.view not in {"cn", "pn"}:
             await state.set_state(None)
         text, markup = await _VIEWS[request.view](_Turn(session, actor, staff, state), request)
@@ -238,7 +234,7 @@ async def _handle(
 
 async def _save_name(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser, actor: EditorActor,
-    *, is_reseller_bot: bool, reseller_owner_id: int | None,
+    *, is_reseller_bot: bool,
 ) -> None:
     data = await state.get_data()
     kind, row_id = data.get("edr_kind"), int(data.get("edr_id") or 0)
@@ -248,9 +244,7 @@ async def _save_name(
         raise SkipHandler()
     cancelled = kb.is_cancel_text((message.text or "").strip())
     try:
-        staff = await _editing_staff(
-            session, db_user, actor, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-        )
+        staff = await _editing_staff(session, db_user, actor, is_reseller_bot=is_reseller_bot)
         turn = _Turn(session, actor, staff, state)
         if not cancelled:
             await _rename(turn, kind, row_id, message)
@@ -281,13 +275,13 @@ async def _rename(turn: _Turn, kind: str | None, row_id: int, message: Message) 
 async def owner_rows(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:
     # The owner middleware on this router already admitted the actor.
     actor = EditorActor(user_id=int(db_user.id), shop_id=None)
-    await _handle(callback, session, db_user, state, actor, is_reseller_bot=False, reseller_owner_id=None)
+    await _handle(callback, session, db_user, state, actor, is_reseller_bot=False)
 
 
 @owner_router.message(CatalogRowStates.owner_name)
 async def owner_row_name(message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser) -> None:
     actor = EditorActor(user_id=int(db_user.id), shop_id=None)
-    await _save_name(message, state, session, db_user, actor, is_reseller_bot=False, reseller_owner_id=None)
+    await _save_name(message, state, session, db_user, actor, is_reseller_bot=False)
 
 
 @shop_router.callback_query(F.data.startswith("edr:r:"))
@@ -303,9 +297,7 @@ async def shop_rows(
     if actor is None:
         await callback.answer(feedback.NO_SHOP_SETTINGS_ACCESS, show_alert=True)
         return
-    await _handle(
-        callback, session, db_user, state, actor, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
+    await _handle(callback, session, db_user, state, actor, is_reseller_bot=is_reseller_bot)
 
 
 @shop_router.message(CatalogRowStates.shop_name)
@@ -322,6 +314,4 @@ async def shop_row_name(
         await state.set_state(None)
         await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
         return
-    await _save_name(
-        message, state, session, db_user, actor, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
+    await _save_name(message, state, session, db_user, actor, is_reseller_bot=is_reseller_bot)

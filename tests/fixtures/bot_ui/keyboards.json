@@ -899,35 +899,6 @@
     ],
     "kind": "inline"
   },
-  "hub.reseller.plans": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "nv:res:ra:res_plan_add",
-          "style": "primary",
-          "text": "➕ پلن جدید"
-        },
-        {
-          "callback_data": "nv:res:ra:res_plan_categories",
-          "text": "🏷 برچسب دسته"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:res:ra:res_plan_addons",
-          "style": "primary",
-          "text": "⏱ بسته حجم/زمان"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:res:grp:shop",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "hub.reseller.settings": {
     "inline_keyboard": [
       [
@@ -3969,38 +3940,6 @@
       [
         {
           "text": "🔄 شروع مجدد"
-        }
-      ]
-    ],
-    "kind": "reply",
-    "one_time_keyboard": false,
-    "resize_keyboard": true
-  },
-  "reply.reseller.plans": {
-    "input_field_placeholder": "پلن‌های فروشگاه…",
-    "is_persistent": false,
-    "keyboard": [
-      [
-        {
-          "style": "primary",
-          "text": "➕ پلن جدید"
-        },
-        {
-          "text": "🏷 برچسب دسته"
-        }
-      ],
-      [
-        {
-          "style": "primary",
-          "text": "⏱ بسته حجم/زمان"
-        }
-      ],
-      [
-        {
-          "text": "⬅️ بازگشت"
-        },
-        {
-          "text": "🏠 منوی اصلی"
         }
       ]
     ],
