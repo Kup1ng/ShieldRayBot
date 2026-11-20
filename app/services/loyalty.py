@@ -179,6 +179,8 @@ SETTING_POINTS_TO_WALLET_RATE = "points_to_wallet_rate"  # toman per 1 point whe
 # Idempotency prefixes of the points a referrer earns from their invites (see on_user_referred
 # and on_order_delivered); "_" is escaped so the pattern matches the literal prefix.
 REFERRAL_POINTS_KEY_PATTERN = "ref\\_%"
+# A second tap on the same reward this soon after a redemption is the same request.
+REPEAT_TAP_SECONDS = 10
 
 
 def _settings_scope(reseller_id: int | None) -> int:
@@ -1129,16 +1131,28 @@ async def next_redemption_key(
 
     Derived from the redemptions already recorded (not from the request), so a double
     tap or a retried request shares the key and the unique index keeps it to one spend.
+    A tap that only arrives after the first one committed would count one more
+    redemption, so a redemption of the same reward and service made in the last
+    ``REPEAT_TAP_SECONDS`` lends its key and the repeat is answered with it instead.
+    Both are read in one statement, so the repeat sees either the first redemption
+    or none of it, never a count that moved on without it.
     """
-    used = int(
-        await session.scalar(
-            select(func.count()).select_from(RewardRedemption).where(
-                RewardRedemption.user_id == int(user_id), RewardRedemption.reward_id == int(reward_id),
-            )
+    prefix = f"tg:redeem:{int(user_id)}:{int(reward_id)}:{int(service_id or 0)}:"
+    mine = (RewardRedemption.user_id == int(user_id)) & (RewardRedemption.reward_id == int(reward_id))
+    used = select(func.count()).select_from(RewardRedemption).where(mine).scalar_subquery()
+    recent = (
+        select(RewardRedemption.idempotency_key)
+        .where(
+            mine,
+            RewardRedemption.idempotency_key.startswith(prefix, autoescape=True),
+            RewardRedemption.created_at >= func.now() - timedelta(seconds=REPEAT_TAP_SECONDS),
         )
-        or 0
+        .order_by(RewardRedemption.id.desc())
+        .limit(1)
+        .scalar_subquery()
     )
-    return f"tg:redeem:{int(user_id)}:{int(reward_id)}:{int(service_id or 0)}:{used}"
+    count, recent_key = (await session.execute(select(used, recent))).one()
+    return recent_key or f"{prefix}{int(count or 0)}"
 
 
 async def redeem_reward(
