@@ -2056,11 +2056,11 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             parse_user_plan_duration_days,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
             staff_can_create_pg_template,
         )
         from app.services.shop_scope import ShopScopeError
@@ -2084,7 +2084,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         tpl = None
         group_csv = None
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
 
@@ -2171,7 +2171,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             pg_username_pattern=uname_pattern,
             button_style=button_style,
             category_id=category_id,
-            owner_reseller_id=owner_id,
             description=description or None,
             carry_remaining_quota=bool(form.get("carry_remaining_quota")),
             is_active=True,
@@ -2210,20 +2209,20 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
         )
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
         enabled = str(form.get("trial_enabled") or "") in {"1", "on", "true", "yes"}
-        await set_setting(session, "trial_enabled", "1" if enabled else "0", reseller_id=owner_id)
+        await set_setting(session, "trial_enabled", "1" if enabled else "0")
         name = str(form.get("name") or "تست رایگان").strip() or "تست رایگان"
         try:
             days = max(1, int(str(form.get("duration_days") or "1")))
@@ -2279,11 +2278,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         uname_prefix, uname_suffix, uname_pattern = parse_naming_form(form)
         button_style = parse_plan_button_style_form(form)
 
-        q = select(Plan).where(Plan.is_trial.is_(True))
-        if owner_id:
-            q = q.where(Plan.owner_reseller_id == owner_id)
-        else:
-            q = q.where(Plan.owner_reseller_id.is_(None))
+        q = select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
         result = await session.execute(q)
         trial = result.scalar_one_or_none()
         if not trial:
@@ -2298,7 +2293,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 pg_username_suffix=uname_suffix,
                 pg_username_pattern=uname_pattern,
                 button_style=button_style,
-                owner_reseller_id=owner_id,
                 is_trial=True,
                 is_active=enabled,
                 description="پلن تست رایگان",
@@ -2332,16 +2326,16 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         from app.services.pg_quota import PgQuotaError, assert_custom_plan_range_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
         )
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
         enabled = str(form.get("custom_plan_enabled") or "") in {"1", "on", "true", "yes"}
@@ -2359,9 +2353,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 f"/plans?err={quote(getattr(e, 'message', str(e)))}",
                 status_code=303,
             )
-        await set_setting(
-            session, "custom_plan_enabled", "1" if enabled else "0", reseller_id=owner_id
-        )
+        await set_setting(session, "custom_plan_enabled", "1" if enabled else "0")
         for key in (
             "custom_plan_price_per_gb",
             "custom_plan_price_per_day",
@@ -2372,7 +2364,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         ):
             raw = str(form.get(key) or "").strip()
             if raw:
-                await set_setting(session, key, raw, reseller_id=owner_id)
+                await set_setting(session, key, raw)
         mode = str(form.get("mode") or "custom")
         if mode == "template":
             tpl = str(form.get("custom_plan_template_id") or "").strip()
@@ -2382,8 +2374,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/plans?err={quote(template_denial)}",
                     status_code=303,
                 )
-            await set_setting(session, "custom_plan_template_id", tpl, reseller_id=owner_id)
-            await set_setting(session, "custom_plan_group_ids", "", reseller_id=owner_id)
+            await set_setting(session, "custom_plan_template_id", tpl)
+            await set_setting(session, "custom_plan_group_ids", "")
         else:
             ids = parse_group_ids_from_form(form)
             groups_denial = plan_groups_denial(staff, ids) if ids else None
@@ -2392,13 +2384,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/plans?err={quote(groups_denial)}",
                     status_code=303,
                 )
-            await set_setting(
-                session,
-                "custom_plan_group_ids",
-                ",".join(str(i) for i in ids),
-                reseller_id=owner_id,
-            )
-            await set_setting(session, "custom_plan_template_id", "", reseller_id=owner_id)
+            await set_setting(session, "custom_plan_group_ids", ",".join(str(i) for i in ids))
+            await set_setting(session, "custom_plan_template_id", "")
         from app.services.orders import parse_naming_form
         from app.services.button_styles import parse_custom_plan_button_style_form
 
@@ -2410,20 +2397,11 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
         custom_btn_style = parse_custom_plan_button_style_form(form)
         await set_setting(
-            session,
-            "custom_plan_button_style",
-            "" if custom_btn_style is None else custom_btn_style,
-            reseller_id=owner_id,
+            session, "custom_plan_button_style", "" if custom_btn_style is None else custom_btn_style
         )
-        await set_setting(
-            session, "custom_plan_username_prefix", c_prefix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_suffix", c_suffix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_pattern", c_pattern or "", reseller_id=owner_id
-        )
+        await set_setting(session, "custom_plan_username_prefix", c_prefix or "")
+        await set_setting(session, "custom_plan_username_suffix", c_suffix or "")
+        await set_setting(session, "custom_plan_username_pattern", c_pattern or "")
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات پلن دلخواه ذخیره شد')}",
             status_code=303,
@@ -2438,18 +2416,16 @@ def create_api_app(lifespan=None) -> FastAPI:
         from urllib.parse import quote
 
         from app.services.orders import parse_wholesale_tiers
-        from app.services.plans_catalog import require_catalog_owner_id
+        from app.services.plans_catalog import assert_catalog_manager
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
         enabled = str(form.get("wholesale_enabled") or "") in {"1", "on", "true", "yes"}
-        await set_setting(
-            session, "wholesale_enabled", "1" if enabled else "0", reseller_id=owner_id
-        )
+        await set_setting(session, "wholesale_enabled", "1" if enabled else "0")
         try:
             mn = max(1, int(float(str(form.get("wholesale_min_qty") or "5"))))
         except (TypeError, ValueError):
@@ -2458,18 +2434,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             mx = max(mn, int(float(str(form.get("wholesale_max_qty") or "20"))))
         except (TypeError, ValueError):
             mx = max(mn, 20)
-        await set_setting(session, "wholesale_min_qty", str(mn), reseller_id=owner_id)
-        await set_setting(session, "wholesale_max_qty", str(mx), reseller_id=owner_id)
+        await set_setting(session, "wholesale_min_qty", str(mn))
+        await set_setting(session, "wholesale_max_qty", str(mx))
         btn = str(form.get("btn_wholesale") or "").strip() or "📦 فروش عمده"
-        await set_setting(session, "btn_wholesale", btn, reseller_id=owner_id)
+        await set_setting(session, "btn_wholesale", btn)
         tiers = parse_wholesale_tiers(str(form.get("wholesale_tiers") or ""))
 
-        await set_setting(
-            session,
-            "wholesale_tiers",
-            json.dumps(tiers, ensure_ascii=False),
-            reseller_id=owner_id,
-        )
+        await set_setting(session, "wholesale_tiers", json.dumps(tiers, ensure_ascii=False))
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات فروش عمده ذخیره شد')}",
             status_code=303,

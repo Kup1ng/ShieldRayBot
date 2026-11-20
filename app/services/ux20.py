@@ -605,18 +605,15 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
         raise
 
 
-async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: int | None) -> Plan:
+async def clone_plan(session: AsyncSession, plan_id: int) -> Plan:
+    """An inactive copy of one of the Owner's plans."""
     src = (
         await session.execute(select(Plan).where(Plan.id == int(plan_id)))
     ).scalar_one_or_none()
     if not src:
         raise ValueError("پلن پیدا نشد")
-    if owner_reseller_id is None:
-        if src.owner_reseller_id is not None:
-            raise ValueError(feedback.NO_ACCESS)
-    else:
-        if int(src.owner_reseller_id or 0) != int(owner_reseller_id):
-            raise ValueError(feedback.NO_ACCESS)
+    if src.owner_reseller_id is not None:
+        raise ValueError(feedback.NO_ACCESS)
     copy = Plan(
         name=f"{src.name} (کپی)",
         description=src.description,
@@ -628,7 +625,6 @@ async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: 
         pg_username_prefix=src.pg_username_prefix,
         pg_username_suffix=src.pg_username_suffix,
         pg_username_pattern=src.pg_username_pattern,
-        owner_reseller_id=src.owner_reseller_id,
         is_active=False,
         is_trial=bool(src.is_trial),
         carry_remaining_quota=bool(getattr(src, "carry_remaining_quota", True)),
@@ -1218,7 +1214,7 @@ async def import_shop_bundle(
         if not isinstance(raw, dict) or not str(raw.get("name") or "").strip():
             continue
         await _validate_import_plan(session, raw, staff=staff)
-        new_plans.append(_plan_from_import(raw, reseller_id=reseller_id))
+        new_plans.append(_plan_from_import(raw))
     if "connection_guides" in clean:
         # Media files live on the exporting server; an import keeps only this shop's own media.
         clean["connection_guides"] = await serialize_submitted_guides(
@@ -1226,7 +1222,7 @@ async def import_shop_bundle(
         )
     deleted = deactivated = 0
     if replace_plans:
-        deleted, deactivated = await _retire_catalog_plans(session, reseller_id=reseller_id)
+        deleted, deactivated = await _retire_catalog_plans(session)
     session.add_all(new_plans)
     if clean:
         # Commits the plan changes above in the same transaction.
@@ -1276,7 +1272,7 @@ def _import_flag(raw: Any, *, default: bool) -> bool:
     return str(raw).strip().lower() not in {"0", "false", "no", "off", ""}
 
 
-def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
+def _plan_from_import(raw: dict[str, Any]) -> Plan:
     gids = _parse_import_group_ids(raw.get("pg_group_ids"))
     tpl_raw = raw.get("pg_template_id")
     tpl_id = None if tpl_raw is None or str(tpl_raw).strip() == "" else _import_int(tpl_raw, "تمپلیت", default=0)
@@ -1296,17 +1292,19 @@ def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
         pg_username_prefix=text("pg_username_prefix", 64),
         pg_username_suffix=text("pg_username_suffix", 64),
         pg_username_pattern=text("pg_username_pattern", 255),
-        owner_reseller_id=int(reseller_id) if reseller_id else None,
         is_active=_import_flag(raw.get("is_active"), default=True),
         is_trial=False,
         sort_order=_import_int(raw.get("sort_order"), "ترتیب", default=0),
     )
 
 
-async def _retire_catalog_plans(session: AsyncSession, *, reseller_id: int | None) -> tuple[int, int]:
-    """Delete unused catalog plans and deactivate referenced ones; returns (deleted, deactivated)."""
-    scope = Plan.owner_reseller_id.is_(None) if reseller_id is None else Plan.owner_reseller_id == int(reseller_id)
-    plans = (await session.execute(select(Plan).where(scope, Plan.is_trial.is_(False)))).scalars().all()
+async def _retire_catalog_plans(session: AsyncSession) -> tuple[int, int]:
+    """Delete the Owner's unused catalog plans and deactivate referenced ones; returns (deleted, deactivated)."""
+    plans = (
+        (await session.execute(select(Plan).where(Plan.owner_reseller_id.is_(None), Plan.is_trial.is_(False))))
+        .scalars()
+        .all()
+    )
     if not plans:
         return 0, 0
     referenced = await _referenced_plan_ids(session, [plan.id for plan in plans])

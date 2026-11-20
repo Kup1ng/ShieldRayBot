@@ -26,7 +26,6 @@ from app.services.panel_plan_packs import user_pack_config, user_plan_packs
 from app.services.plan_category_board import DEFAULT_TONE, category_tones
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
 from app.services.plans_catalog import (
-    catalog_owner_id,
     custom_range_limit_issue,
     list_catalog_plans,
     load_pg_plan_options,
@@ -258,11 +257,10 @@ def _custom_limit_message(values: dict[str, str], snapshot: dict[str, Any]) -> s
 
 
 async def _shop_settings(session: AsyncSession, staff: dict) -> dict[str, str]:
-    """Settings of the staff's own catalog; a non-Owner without a shop never reads platform settings."""
-    owner_id = catalog_owner_id(staff)
-    if not is_platform_admin(staff) and not owner_id:
+    """The Owner's catalog settings; a shop never reads them here."""
+    if not is_platform_admin(staff):
         return {}
-    return await get_all_settings(session, reseller_id=owner_id)
+    return await get_all_settings(session)
 
 
 async def _label_data(
@@ -270,7 +268,7 @@ async def _label_data(
 ) -> dict[str, Any]:
     """Categories, the grouped plan board, add-on packs and the maps that label plans with them."""
     out: dict[str, Any] = {"categories": [], "board": empty_board(), "packs": [], "plan_map": {}}
-    if not (is_platform_admin(staff) or catalog_owner_id(staff)):
+    if not is_platform_admin(staff):
         return out
     try:
         from app.services.plan_categories import category_map_for_plans, category_plans_map, list_categories
@@ -356,7 +354,7 @@ async def plan_edit_data(session: AsyncSession, staff: dict, plan: Plan) -> dict
     """The edit form of one sales plan the caller already proved belongs to their shop."""
     values = await _shop_settings(session, staff)
     categories: list[PlanCategory] = []
-    if is_platform_admin(staff) or catalog_owner_id(staff):
+    if is_platform_admin(staff):
         from app.services.plan_categories import list_categories
 
         categories = await list_categories(session, staff, active_only=False)

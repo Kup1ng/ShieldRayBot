@@ -114,11 +114,10 @@ class CarryRemainingCloneAndShopIsolationTests(unittest.IsolatedAsyncioTestCase)
                 ResellerProfile(id=2, user_id=3, is_active=True, bot_permissions="plans"),
                 Plan(
                     id=10,
-                    name="فروشگاه ۲",
+                    name="پلن مالک",
                     price=100_000,
                     duration_days=30,
                     data_limit_gb=40,
-                    owner_reseller_id=2,
                     carry_remaining_quota=False,
                     is_active=True,
                 ),
@@ -142,9 +141,14 @@ class CarryRemainingCloneAndShopIsolationTests(unittest.IsolatedAsyncioTestCase)
         self.tmp.cleanup()
 
     async def test_clone_copies_carry_flag(self):
-        copy = await clone_plan(self.session, 10, owner_reseller_id=2)
+        copy = await clone_plan(self.session, 10)
         self.assertFalse(copy.carry_remaining_quota)
         self.assertFalse(copy.is_active)
+        self.assertIsNone(copy.owner_reseller_id)
+
+    async def test_clone_refuses_a_plan_left_over_from_a_shop(self):
+        with self.assertRaises(ValueError):
+            await clone_plan(self.session, 11)
 
 
 if __name__ == "__main__":

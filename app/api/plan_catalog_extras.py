@@ -142,7 +142,7 @@ def register_plan_catalog_extras(app, *, require_admin, get_db):
             )
         except (ShopScopeError, ValueError) as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
-        ui = await get_all_settings(session, reseller_id=category.owner_reseller_id)
+        ui = await get_all_settings(session)
         return JSONResponse({
             "ok": True, "id": int(category.id), "name": category.name, "created": created,
             "tone": category_tone(ui, category),

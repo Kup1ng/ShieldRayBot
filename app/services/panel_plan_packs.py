@@ -49,13 +49,11 @@ def user_pack_config() -> dict[str, Any]:
 
 
 async def user_plan_packs(session: AsyncSession, plan: Plan) -> dict[str, list[dict[str, Any]]]:
-    """Volume (GB) and duration (months) stairs of one sales plan, scoped to the plan's own shop."""
-    owner_id = plan.owner_reseller_id
-    owner_clause = ServiceAddonPack.owner_reseller_id.is_(None) if owner_id is None else ServiceAddonPack.owner_reseller_id == int(owner_id)
+    """Volume (GB) and duration (months) stairs of one of the Owner's sales plans."""
     rows = list(
         await session.scalars(
             select(ServiceAddonPack)
-            .where(ServiceAddonPack.plan_id == int(plan.id), owner_clause)
+            .where(ServiceAddonPack.plan_id == int(plan.id), ServiceAddonPack.owner_reseller_id.is_(None))
             .order_by(ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id)
             .limit(_PLAN_ROW_LIMIT)
         )

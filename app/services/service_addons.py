@@ -33,7 +33,7 @@ from app.services.formatting import (
 )
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import is_hard_panel_rejection
-from app.services.plans_catalog import is_catalog_manager, require_catalog_owner_id
+from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
 from app.services.cashback import grant_after_delivery
 from app.services.random_discounts import apply_random_discount
 from app.services.reseller_catalog import in_scope_plan_ids, is_sellable_pack, sellable_pack_clause
@@ -573,22 +573,18 @@ def _pack_style(button_style: str | None | object) -> str | None:
 async def _resolve_pack_scope(
     session: AsyncSession,
     staff: dict | None,
-    owner_id: int | None,
     *,
     plan_id: int | None,
     category_id: int | None | object,
 ) -> tuple[int | None, int | None]:
-    """(plan id, category id) a new pack is tied to, checked against the caller's shop."""
+    """(plan id, category id) a new pack is tied to; the plan must be one of the Owner's."""
     from app.services.plan_categories import AUDIENCE_USERS, resolve_category_for_plan_write
 
     if plan_id is not None:
         plan = await session.get(Plan, int(plan_id))
         if plan is None:
             raise ValueError("پلن یافت نشد")
-        plan_owner = getattr(plan, "owner_reseller_id", None)
-        if owner_id is None and plan_owner is not None:
-            raise ValueError("پلن متعلق به این فروشگاه نیست")
-        if owner_id is not None and int(plan_owner or 0) != int(owner_id):
+        if plan.owner_reseller_id is not None:
             raise ValueError("پلن متعلق به این فروشگاه نیست")
         return int(plan.id), None
     if category_id is ...:
@@ -622,7 +618,7 @@ async def create_packs(
     typed_name = (name or "").strip()
     if typed_name and len(rows) > 1:
         raise ValueError("برای چند بسته نام را خالی بگذارید؛ نام هر بسته از مقدارش ساخته می‌شود")
-    owner_id = require_catalog_owner_id(staff)
+    assert_catalog_manager(staff)
     validated = [
         _validate_pack_fields(
             name=typed_name or default_pack_name((kind or "").strip().lower(), row.amount),
@@ -634,7 +630,7 @@ async def create_packs(
         for row in rows
     ]
     resolved_plan, resolved_cat = await _resolve_pack_scope(
-        session, staff, owner_id, plan_id=plan_id, category_id=category_id
+        session, staff, plan_id=plan_id, category_id=category_id
     )
     packs = [
         ServiceAddonPack(
@@ -643,7 +639,6 @@ async def create_packs(
             amount=amt,
             price=price_i,
             description=desc,
-            owner_reseller_id=owner_id,
             category_id=resolved_cat,
             plan_id=resolved_plan,
             button_style=_pack_style(row.button_style),
@@ -829,22 +824,14 @@ async def replace_plan_scoped_packs_from_form(
     entered as months and stored as days (months × 30) for delivery. When
     ``allow_buy_extra`` is off, all plan-scoped packs are cleared. Does not commit.
     """
-    from app.services.users import current_shop_reseller_id
-
-    owner_id = require_catalog_owner_id(staff)
+    assert_catalog_manager(staff)
     plan = await session.get(Plan, int(plan_id))
     if plan is None:
         raise ValueError("پلن یافت نشد")
-    plan_owner = getattr(plan, "owner_reseller_id", None)
-    if owner_id is None and plan_owner is not None:
-        raise ValueError("پلن متعلق به این فروشگاه نیست")
-    if owner_id is not None and int(plan_owner or 0) != int(owner_id):
+    if plan.owner_reseller_id is not None:
         raise ValueError("پلن متعلق به این فروشگاه نیست")
 
-    rid = owner_id if owner_id is not None else current_shop_reseller_id()
-    existing = await list_packs_for_plan(
-        session, plan_id=int(plan_id), reseller_id=rid, active_only=False
-    )
+    existing = await list_packs_for_plan(session, plan_id=int(plan_id), active_only=False)
     for pack in existing:
         await session.delete(pack)
 
@@ -885,7 +872,6 @@ async def replace_plan_scoped_packs_from_form(
                 amount=amt,
                 price=price_i,
                 description=None,
-                owner_reseller_id=owner_id,
                 category_id=None,
                 plan_id=int(plan_id),
                 button_style=style,
@@ -927,7 +913,6 @@ async def replace_plan_scoped_packs_from_form(
                 amount=amt,
                 price=price_ok,
                 description=None,
-                owner_reseller_id=owner_id,
                 category_id=None,
                 plan_id=int(plan_id),
                 button_style=style,

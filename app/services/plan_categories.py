@@ -1,4 +1,4 @@
-"""Shop-scoped plan categories — fail-closed like the sales-plan catalog.
+"""Plan categories: the Owner manages them, shops group the Owner's plans by them (fail-closed).
 
 Categories are additive labels (not replacements for plan kinds like
 fixed/trial/custom). Every category labels sales ``Plan`` rows (audience ``users``).
@@ -6,15 +6,11 @@ fixed/trial/custom). Every category labels sales ``Plan`` rows (audience ``users
 
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, PlanCategory, ServiceAddonPack
-from app.services.plans_catalog import (
-    catalog_owner_id,
-    is_catalog_manager,
-    require_catalog_owner_id,
-)
+from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
 from app.services.shop_scope import ShopScopeError
 
 AUDIENCE_USERS = "users"
@@ -162,18 +158,11 @@ async def get_owned_category(
     return cat
 
 
-def _same_owner(owner_id: int | None) -> ColumnElement[bool]:
-    """Categories of one catalog: the platform's (NULL owner) or one shop's."""
-    if owner_id is None:
-        return PlanCategory.owner_reseller_id.is_(None)
-    return PlanCategory.owner_reseller_id == int(owner_id)
-
-
-async def _next_sort_order(session: AsyncSession, owner_id: int | None, audience: str) -> int:
-    """One past the last category of this catalog and audience."""
+async def _next_sort_order(session: AsyncSession, audience: str) -> int:
+    """One past the last category of this audience."""
     last = await session.scalar(
         select(func.max(PlanCategory.sort_order)).where(
-            _same_owner(owner_id), PlanCategory.audience == normalize_audience(audience)
+            PlanCategory.owner_reseller_id.is_(None), PlanCategory.audience == normalize_audience(audience)
         )
     )
     return int(last) + 1 if last is not None else 0
@@ -190,8 +179,8 @@ async def create_category(
     button_style: str | None = None,
     icon_custom_emoji_id: str | None | object = ...,
 ) -> PlanCategory:
-    """A new category of the staff shop; without ``sort_order`` it goes last, so it is the last bot button."""
-    owner_id = require_catalog_owner_id(staff)
+    """A new category; without ``sort_order`` it goes last, so it is the last bot button."""
+    assert_catalog_manager(staff)
     cleaned = (name or "").strip()
     if not cleaned:
         raise ValueError("نام دسته‌بندی الزامی است")
@@ -222,10 +211,7 @@ async def create_category(
         name=cleaned,
         description=desc,
         audience=aud,
-        owner_reseller_id=owner_id,
-        sort_order=(
-            int(sort_order) if sort_order is not None else await _next_sort_order(session, owner_id, aud)
-        ),
+        sort_order=int(sort_order) if sort_order is not None else await _next_sort_order(session, aud),
         button_style=style_val,
         icon_custom_emoji_id=icon_val,
         is_active=True,
@@ -305,20 +291,20 @@ async def update_category(
 async def find_or_create_user_category(
     session: AsyncSession, staff: dict | None, *, name: str, button_style: str | None = None
 ) -> tuple[PlanCategory, bool]:
-    """A user-audience category of the staff shop with this name, created when there is none.
+    """A user-audience category with this name, created when there is none.
 
     The plan form adds categories in place; a second tap or a retried request with the same name returns the
     category already made (with its own colour) instead of a duplicate. ``button_style`` is the bot button colour
     of a new one, None to inherit the «ثابت» colour. Returns (category, created).
     """
-    owner_id = require_catalog_owner_id(staff)
+    assert_catalog_manager(staff)
     cleaned = (name or "").strip()
     if not cleaned:
         raise ValueError("نام دسته‌بندی الزامی است")
     existing = await session.scalar(
         select(PlanCategory)
         .where(
-            _same_owner(owner_id),
+            PlanCategory.owner_reseller_id.is_(None),
             PlanCategory.audience == AUDIENCE_USERS,
             func.lower(PlanCategory.name) == cleaned.lower(),
         )
@@ -358,7 +344,7 @@ async def move_category(
             await session.execute(
                 select(PlanCategory)
                 .where(
-                    _same_owner(cat.owner_reseller_id),
+                    PlanCategory.owner_reseller_id.is_(None),
                     PlanCategory.audience == normalize_audience(cat.audience),
                 )
                 .order_by(PlanCategory.sort_order, PlanCategory.id)
@@ -378,14 +364,12 @@ async def move_category(
 
 
 async def _category_pack_count(session: AsyncSession, cat: PlanCategory) -> int:
-    """Add-on packs of the same shop that are tied to this category."""
-    query = select(func.count()).select_from(ServiceAddonPack).where(
-        ServiceAddonPack.category_id == int(cat.id)
+    """Add-on packs tied to this category."""
+    query = (
+        select(func.count())
+        .select_from(ServiceAddonPack)
+        .where(ServiceAddonPack.category_id == int(cat.id), ServiceAddonPack.owner_reseller_id.is_(None))
     )
-    if cat.owner_reseller_id is None:
-        query = query.where(ServiceAddonPack.owner_reseller_id.is_(None))
-    else:
-        query = query.where(ServiceAddonPack.owner_reseller_id == int(cat.owner_reseller_id))
     return int(await session.scalar(query) or 0)
 
 
@@ -400,17 +384,12 @@ async def delete_category(
         raise ValueError(
             f"این برچسب {pack_count} بسته حجم/زمان دارد؛ ابتدا آن‌ها را به «عمومی» منتقل یا حذف کنید"
         )
-    # Detach plans in this shop only (defense-in-depth on owner_reseller_id).
     detach = (
         update(Plan)
-        .where(Plan.category_id == int(category_id))
+        .where(Plan.category_id == int(category_id), Plan.owner_reseller_id.is_(None))
         .values(category_id=None)
         .execution_options(synchronize_session=False)
     )
-    if cat.owner_reseller_id is None:
-        detach = detach.where(Plan.owner_reseller_id.is_(None))
-    else:
-        detach = detach.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
     await session.execute(detach)
     await session.delete(cat)
     await session.commit()
@@ -467,12 +446,12 @@ async def category_map_for_plans(
 async def _linked_plan_names(
     session: AsyncSession, cat: PlanCategory, *, limit: int = 12
 ) -> list[str]:
-    q = select(Plan.name).where(Plan.category_id == int(cat.id))
-    if cat.owner_reseller_id is None:
-        q = q.where(Plan.owner_reseller_id.is_(None))
-    else:
-        q = q.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
-    q = q.order_by(Plan.sort_order, Plan.id).limit(limit)
+    q = (
+        select(Plan.name)
+        .where(Plan.category_id == int(cat.id), Plan.owner_reseller_id.is_(None))
+        .order_by(Plan.sort_order, Plan.id)
+        .limit(limit)
+    )
     return [str(n) for n in (await session.execute(q)).scalars().all()]
 
 
@@ -492,9 +471,3 @@ async def category_plans_map(
             session, cat, limit=limit_per
         )
     return out
-
-
-def staff_shop_key(staff: dict | None) -> str:
-    """Stable key for tests / logging."""
-    rid = catalog_owner_id(staff)
-    return "platform" if rid is None else f"shop:{rid}"

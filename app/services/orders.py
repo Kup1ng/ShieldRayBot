@@ -768,7 +768,6 @@ async def create_custom_order(
         pg_username_prefix=name_prefix,
         pg_username_suffix=name_suffix,
         pg_username_pattern=name_pattern,
-        owner_reseller_id=None,
         is_active=False,
         is_trial=False,
         sort_order=9999,

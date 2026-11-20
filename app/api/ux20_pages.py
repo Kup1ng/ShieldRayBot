@@ -71,7 +71,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         from app.services.ux20 import clone_plan
 
         try:
-            copy = await clone_plan(session, plan_id, owner_reseller_id=None)
+            copy = await clone_plan(session, plan_id)
             return RedirectResponse(
                 f"/plans/{copy.id}/edit?ok={quote('کپی پلن ساخته شد — فعلاً خاموش است')}",
                 status_code=303,

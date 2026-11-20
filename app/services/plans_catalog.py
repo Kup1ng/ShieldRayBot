@@ -99,29 +99,15 @@ class PlanDeleteBlocked(Exception):
         super().__init__(message)
 
 
-def catalog_owner_id(staff: dict | None) -> None:
-    """The catalog a staff member manages: only the Owner's (``None``) exists.
-
-    Shops sell the Owner's plans at their own prices and have no catalog to manage, so callers
-    pair this with ``is_platform_admin`` and give a shop nothing.
-    """
-    _ = staff
-    return None
-
-
 def is_catalog_manager(staff: dict | None) -> bool:
     """Only the Owner manages plans, categories and add-on packs."""
     return is_platform_admin(staff)
 
 
-def require_catalog_owner_id(staff: dict | None) -> None:
-    """Owner id for catalog writes: the Owner writes the platform catalog (``None``).
-
-    Raises ``ShopScopeError`` for anyone else, shops included.
-    """
+def assert_catalog_manager(staff: dict | None) -> None:
+    """Guard for catalog writes: raises ``ShopScopeError`` for anyone but the Owner, shops included."""
     if not is_catalog_manager(staff):
         raise ShopScopeError(CATALOG_OWNER_ONLY)
-    return None
 
 
 def apply_catalog_owner_filter(query, staff: dict | None):

@@ -290,7 +290,7 @@ class Ux20AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         result.scalar_one_or_none.return_value = None
         session.execute = AsyncMock(return_value=result)
         with self.assertRaises(ValueError):
-            await clone_plan(session, 1, owner_reseller_id=None)
+            await clone_plan(session, 1)
 
     async def test_action_center_shape(self):
         from app.services.ux20 import build_action_center

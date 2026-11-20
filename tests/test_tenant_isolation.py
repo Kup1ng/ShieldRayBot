@@ -8,9 +8,8 @@ from unittest.mock import MagicMock
 
 from app.services.plans_catalog import (
     apply_catalog_owner_filter,
-    catalog_owner_id,
+    assert_catalog_manager,
     plan_belongs_to_staff,
-    require_catalog_owner_id,
 )
 from app.services.shop_scope import (
     ShopScopeError,
@@ -94,24 +93,18 @@ class CatalogIsolationTests(unittest.TestCase):
             "web_owner": True,
         }
 
-    def test_catalog_owner_id(self):
-        self.assertIsNone(catalog_owner_id(self._owner()))
-        self.assertIsNone(catalog_owner_id({"role": "admin"}))  # bare → no platform
-        # Shops sell the Owner's plans and manage no catalog of their own.
-        self.assertIsNone(catalog_owner_id({"role": "reseller", "bot_user_id": 3}))
-        self.assertIsNone(catalog_owner_id({"role": "pg_staff"}))
-        self.assertIsNone(catalog_owner_id({"role": "reseller", "bot_user_id": 0}))
-
     def test_require_catalog_write(self):
-        self.assertIsNone(require_catalog_owner_id(self._owner()))
+        assert_catalog_manager(self._owner())  # raises nothing for the Owner
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "reseller", "bot_user_id": 9})
+            assert_catalog_manager({"role": "reseller", "bot_user_id": 9})
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "pg_staff"})
+            assert_catalog_manager({"role": "reseller", "bot_user_id": 3})
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "reseller"})
+            assert_catalog_manager({"role": "pg_staff"})
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "admin"})
+            assert_catalog_manager({"role": "reseller"})
+        with self.assertRaises(ShopScopeError):
+            assert_catalog_manager({"role": "admin"})
 
     def test_filter_fails_closed_for_pg_staff(self):
         q = MagicMock()
