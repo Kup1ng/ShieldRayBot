@@ -22,7 +22,6 @@ from app.services import panel_alert_notifications as svc
 from app.services.notifications import PLATFORM_NOTIFY_PREFS, SHOP_NOTIFY_PERM_MAP, shop_notify_catalog
 from tests.pgtest import pg_engine, pg_sync_engine
 
-GB = 1024**3
 T0 = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
 
 
@@ -76,7 +75,7 @@ class StateMachineTests(DbCase):
         self.assertTrue(await self.claim(sig(1, shop=None), T0))
         self.assertTrue(await self.claim(sig(1, shop=5), T0))
         self.assertTrue(await self.claim(sig(1, shop=6), T0))
-        self.assertTrue(await self.claim(sig(1, shop=5, alert=svc.ALERT_CAPACITY, key=svc.KEY_CAPACITY), T0))
+        self.assertTrue(await self.claim(sig(1, shop=5, alert=svc.ALERT_PANEL_MISSING, key=svc.KEY_PANEL_MISSING), T0))
         self.assertFalse(await self.claim(sig(1, shop=5), T0))
 
     async def test_simultaneous_workers_announce_once(self):
@@ -123,14 +122,6 @@ class SignalSourceTests(DbCase):
             signals = {s.shop_id: s.count for s in await svc.failure_signals(session)}
         self.assertEqual(signals[5], 0)
 
-    async def test_capacity_checks_are_spread_out(self):
-        async with self.Session() as session:
-            self.assertEqual(await svc.capacity_due(session, [5, 6, 7], now=T0), [5, 6, 7])
-            await svc.mark_capacity_checked(session, 5, now=T0)
-            self.assertEqual(await svc.capacity_due(session, [5, 6, 7], now=T0 + timedelta(minutes=10)), [6, 7])
-            self.assertEqual(await svc.capacity_due(session, [5, 6, 7], now=T0 + svc.CAPACITY_RECHECK), [6, 7, 5])
-            self.assertEqual(await svc.capacity_due(session, [5, 6, 7], now=T0, limit=1), [6])
-
 
 class PureTests(unittest.TestCase):
     def test_update_signal_escapes_and_follows_availability(self):
@@ -140,30 +131,16 @@ class PureTests(unittest.TestCase):
         self.assertEqual(svc.update_signal({"update_available": False, "remote_version": "1", "version": "1"}).count, 0)
         self.assertIsNone(svc.update_signal(None))
 
-    def test_capacity_percent_reads_every_limit_key_and_ignores_unlimited(self):
-        self.assertEqual(svc.capacity_percent({"max_users": 50, "total_users": 40}), 80.0)
-        self.assertEqual(svc.capacity_percent({"data_limit": 100 * GB, "used_traffic": 90 * GB, "max_users": 10, "total_users": 1}), 90.0)
-        self.assertEqual(svc.capacity_percent({"role": {"limits": {"max_traffic": 10 * GB}}, "traffic_used": 5 * GB}), 50.0)
-        self.assertIsNone(svc.capacity_percent({"total_users": 500}))
-        self.assertIsNone(svc.capacity_percent(None))
-
-    def test_capacity_signal_has_a_hysteresis_band(self):
-        self.assertEqual(svc.capacity_signal(5, 85.0, 80.0).count, 1)
-        self.assertEqual(svc.capacity_signal(5, 50.0, 80.0).count, 0)
-        self.assertEqual(svc.capacity_signal(5, None, 80.0).count, 0)
-        self.assertIsNone(svc.capacity_signal(5, 77.0, 80.0))
-
     def test_switches_are_default_on_and_in_the_right_lists(self):
         from app.services.notifications import NOTIFY_PREFS
         from app.services.users import DEFAULT_SETTINGS
 
-        for key in (svc.KEY_UPDATE, svc.KEY_CAPACITY, svc.KEY_FAILURES):
+        for key in (svc.KEY_UPDATE, svc.KEY_FAILURES):
             self.assertEqual(DEFAULT_SETTINGS.get(key), "1", key)
             self.assertIn(key, {k for k, *_ in NOTIFY_PREFS})
         shop_keys = {k for k, *_ in shop_notify_catalog(["dashboard", "orders"])}
         self.assertNotIn(svc.KEY_UPDATE, shop_keys)
-        self.assertEqual({svc.KEY_CAPACITY, svc.KEY_FAILURES} - shop_keys, set())
-        self.assertNotIn(svc.KEY_CAPACITY, {k for k, *_ in PLATFORM_NOTIFY_PREFS})
+        self.assertIn(svc.KEY_FAILURES, shop_keys)
         self.assertIn(svc.KEY_UPDATE, {k for k, *_ in PLATFORM_NOTIFY_PREFS})
         self.assertNotIn(svc.KEY_UPDATE, SHOP_NOTIFY_PERM_MAP)
 
@@ -198,55 +175,6 @@ class AnnounceTests(DbCase):
         await self.announce(sig(2), side_effect=TelegramAPIError(MagicMock(), "down"))
         retry = await self.announce(sig(2))
         retry.assert_awaited_once()
-
-
-class CapacityJobTests(DbCase):
-    async def asyncSetUp(self):
-        await super().asyncSetUp()
-        from app.db.models import ResellerProfile, ResellerSetting
-
-        async with self.Session() as session:
-            session.add_all([
-                BotUser(id=5, telegram_id=105, referral_code="s5", role="reseller"),
-                BotUser(id=6, telegram_id=106, referral_code="s6", role="reseller"),
-                BotUser(id=7, telegram_id=107, referral_code="s7", role="reseller"),
-            ])
-            await session.flush()
-            session.add_all([
-                ResellerProfile(user_id=5, is_active=True, pg_admin_username="shop-five"),
-                ResellerProfile(user_id=6, is_active=True, pg_admin_username="shop-six"),
-                ResellerProfile(user_id=7, is_active=False, pg_admin_username="shop-seven"),
-                ResellerSetting(reseller_user_id=6, key=svc.KEY_CAPACITY, value="0"),
-            ])
-            await session.commit()
-
-    async def test_only_active_shops_with_the_switch_on_are_checked(self):
-        async with self.Session() as session:
-            self.assertEqual(await job._capacity_shops(session), {5: "shop-five"})
-
-    async def check(self, admin):
-        pg = MagicMock(get_admin=AsyncMock(side_effect=admin if isinstance(admin, Exception) else None, return_value=None if isinstance(admin, Exception) else admin))
-        announce = AsyncMock()
-        async with self.Session() as session:
-            with patch("app.services.pasarguard.get_pg", lambda: pg), patch.object(job, "announce", announce):
-                await job._check_capacity(session, MagicMock(), 5, "shop-five", asyncio.Semaphore(1))
-            due = await svc.capacity_due(session, [5], now=datetime.now(timezone.utc))
-        return announce, due
-
-    async def test_a_shop_over_the_threshold_is_announced_and_not_checked_again_for_a_while(self):
-        announce, due = await self.check({"max_users": 10, "total_users": 9})
-        self.assertEqual(announce.await_args.args[2].count, 1)
-        self.assertEqual(announce.await_args.args[2].shop_id, 5)
-        self.assertEqual(due, [])
-
-    async def test_a_shop_under_the_threshold_clears_its_state_through_a_zero_signal(self):
-        announce, _due = await self.check({"max_users": 10, "total_users": 1})
-        self.assertEqual(announce.await_args.args[2].count, 0)
-
-    async def test_an_unreadable_admin_announces_nothing_but_is_still_spaced_out(self):
-        announce, due = await self.check(RuntimeError("down"))
-        announce.assert_not_awaited()
-        self.assertEqual(due, [])
 
 
 class RecipientIsolationTests(DbCase):

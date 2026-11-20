@@ -169,7 +169,7 @@ class ShopPointsTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             await self.credit(session, 11, None)
             await self.credit(session, 22, SHOP_ID)
-            await delete_bot_user(session, SHOP_ID, delete_pg_services=False, delete_pg_admin=False)
+            await delete_bot_user(session, SHOP_ID, delete_pg_services=False)
         async with self.Session() as session:
             rows = await session.scalar(select(func.count()).select_from(ShopPoints))
             ledger = {t.amount for t in await session.scalars(select(PointsTransaction))}

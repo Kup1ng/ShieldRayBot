@@ -23,7 +23,6 @@ ALLOWED_ALERT_KEYS = frozenset(
         "update",
         "ticket_alert",
         "shop_maintenance",
-        "capacity_warn",
         "ac:pending",
         "ac:delivery",
         "ac:tickets",
@@ -231,7 +230,6 @@ def _alert_active_map(ctx: dict[str, Any]) -> dict[str, bool]:
     active: dict[str, bool] = {
         "update": bool((ctx.get("update") or {}).get("update_available")),
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
-        "capacity_warn": bool(ctx.get("capacity_warn")),
     }
     ta = ctx.get("ticket_alert")
     if ta:
@@ -256,7 +254,6 @@ def alert_counts(ctx: dict[str, Any]) -> dict[str, int]:
         "update": 1 if (ctx.get("update") or {}).get("update_available") else 0,
         "ticket_alert": 1 if ctx.get("ticket_alert") else 0,
         "shop_maintenance": 1 if ctx.get("shop_maintenance") else 0,
-        "capacity_warn": 1 if ctx.get("capacity_warn") else 0,
     }
     ac = ctx.get("action_center") or {}
     for alert_key, field in _AC_COUNT_FIELDS.items():
@@ -399,9 +396,6 @@ def filter_inbox_context(
 
     if out.get("shop_maintenance") and hidden("shop_maintenance", True):
         out["shop_maintenance"] = False
-
-    if out.get("capacity_warn") and hidden("capacity_warn", True):
-        out["capacity_warn"] = False
 
     ac = dict(out.get("action_center") or {})
     entries = []

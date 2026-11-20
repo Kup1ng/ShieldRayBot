@@ -616,8 +616,9 @@ class GiftCodeValidationTests(unittest.TestCase):
         schema = ensure_schema(new_schema())
         url = sync_url(schema)
         engine = pg_sync_engine(schema=schema)
-        Base.metadata.create_all(engine)
         cfg = alembic_config(url)
+        # The baseline adds the retired reseller package tables that revisions before 0118 still touch.
+        command.upgrade(cfg, "0001_baseline")
         command.stamp(cfg, "0037_gift_code_rules")
         command.downgrade(cfg, "0036_limits_guides_receipts")
         with engine.begin() as conn:

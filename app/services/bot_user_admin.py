@@ -51,15 +51,9 @@ from app.services.pg_access import staff_user_actions
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
 from app.services.service_scope import assert_service_in_shop, service_shop_id, shop_services_clause
+from app.services.shop_scope import shop_owner_id
 from app.services.shop_membership import ensure_member
-from app.services.provision_gate import (
-    ProvisionError,
-    hold_limit_change,
-    hold_plan_create,
-    new_hold_key,
-    settle_failed_hold,
-)
-from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
+from app.services.provision_gate import ProvisionError
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +76,7 @@ PANEL_READ_ERRORS = (asyncio.TimeoutError, PasarGuardError, httpx.HTTPError, Val
 MAX_TELEGRAM_ID = 9_007_199_254_740_991  # signed int64 safe upper bound
 # Shop feature key for viewing and changing a customer's services (bot and web).
 CUSTOMER_SERVICES_PERMISSION = "customer_services"
+SHOP_SERVICE_ACTIONS = ("create", "read", "update", "delete", "reset_usage", "revoke_sub", "disable", "enable")
 
 
 def may_manage_customer_services(staff: dict | None) -> bool:
@@ -89,13 +84,24 @@ def may_manage_customer_services(staff: dict | None) -> bool:
     return can_shop(authz_from_staff(staff), CUSTOMER_SERVICES_PERMISSION)
 
 
+def staff_service_actions(staff: dict) -> dict[str, bool]:
+    """Actions ``staff`` may take on customer services in their own scope.
+
+    A shop has no PasarGuard role: its staff act on the services their shop sold (checked on the
+    service row), so every action is open to them. Everyone else follows their panel role.
+    """
+    if shop_owner_id(staff) is not None:
+        return dict.fromkeys(SHOP_SERVICE_ACTIONS, True)
+    return staff_user_actions(staff)
+
+
 def customer_service_actions(staff: dict) -> dict[str, bool]:
     """PasarGuard users.* actions offered on the customer screens.
 
-    The panel role decides which actions exist. Reading or changing an existing
-    service also needs ``customer_services``; assigning a new plan does not.
+    Reading or changing an existing service also needs ``customer_services``; assigning a new
+    plan does not.
     """
-    actions = staff_user_actions(staff)
+    actions = staff_service_actions(staff)
     if may_manage_customer_services(staff):
         return actions
     limited = dict.fromkeys(actions, False)
@@ -175,9 +181,7 @@ def assert_staff_pg_user_action(staff: dict | None, action: str) -> None:
     """
     if staff is None:
         return
-    from app.services.pg_access import staff_user_actions
-
-    acts = staff_user_actions(staff)
+    acts = staff_service_actions(staff)
     if acts.get(action):
         return
     labels = {
@@ -195,15 +199,12 @@ def assert_staff_pg_user_action(staff: dict | None, action: str) -> None:
 async def _pg_client_for_bot_service(
     session: AsyncSession, service: UserService
 ):
-    """PG client for a shop service — reseller shop uses that shop's PG admin.
+    """The main panel client for a service whose shop is known.
 
-    Never fall through to the Owner env token for tenant services (isolation).
+    Callers check the acting shop owns the service; a service waiting for an owner decision
+    has no known shop and is refused here before any panel call.
     """
-    rid = await service_shop_id(session, service)
-    if rid:
-        from app.services.pasarguard import get_pg_for_reseller
-
-        return await get_pg_for_reseller(session, rid)
+    await service_shop_id(session, service)
     return get_pg()
 
 
@@ -472,7 +473,7 @@ async def admin_provision_service(
     """
     import time
 
-    from app.services.orders import _reseller_pg_link, generate_pg_username
+    from app.services.orders import generate_pg_username
     from app.services.pasarguard import (
         build_user_create_payload,
         extract_sub_token,
@@ -493,16 +494,8 @@ async def admin_provision_service(
     assert_staff_pg_user_action(staff, "create")
 
     shop_rid = int(shop_id) if shop_id else None
-    if shop_rid:
-        from app.services.pasarguard import get_pg_for_reseller
+    pg = get_pg()
 
-        pg = await get_pg_for_reseller(session, shop_rid)
-    else:
-        from app.services.pasarguard import get_pg
-
-        pg = get_pg()
-
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
     data_limit = None
     expire = None
     if plan.data_limit_gb is not None:
@@ -510,16 +503,13 @@ async def admin_provision_service(
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
 
-    # Always run provision gate when staff is present (Owner Hybrid limited role too).
-    # Reseller shop also passes username/role for quota ownership checks.
-    if staff is not None or shop_rid:
+    # Platform staff with a limited panel role (Hybrid Owner too) are held to its quota;
+    # a shop has no panel role of its own.
+    if staff is not None and not shop_rid:
         try:
             await assert_provision_create(
                 session,
                 staff=staff,
-                reseller_user_id=shop_rid,
-                pg_admin_username=pg_owner,
-                pg_role_id=pg_role_id,
                 data_limit=data_limit,
                 expire_ts=expire,
                 from_template=bool(plan.pg_template_id),
@@ -546,7 +536,6 @@ async def admin_provision_service(
         reseller_id=shop_rid,
     )
 
-    hold = await _hold_assign_volume(session, shop_rid, pg, plan, data_limit)
     pg_uid: int | None = None
     try:
         if plan.pg_template_id:
@@ -571,14 +560,7 @@ async def admin_provision_service(
         if raw_uid:
             pg_uid = int(raw_uid)
 
-        if shop_rid and getattr(pg, "_login_username", None) is None:
-            owner_name = (pg_owner or "").strip()
-            if not owner_name or not pg_uid:
-                raise ValueError(
-                    "کاربر ساخته شد ولی مالکیت قابل تنظیم نیست — اختصاص لغو شد"
-                )
-            await pg.set_owner_by_id(int(pg_uid), owner_name)
-        elif shop_rid and not pg_uid:
+        if shop_rid and not pg_uid:
             raise ValueError("ساخت کاربر پاسارگارد شناسه برنگرداند — اختصاص لغو شد")
 
         sub_url = user_subscription_url(pg_user if isinstance(pg_user, dict) else None)
@@ -606,7 +588,6 @@ async def admin_provision_service(
             )
         session.add(service)
         await ensure_member(session, int(user.id), shop_rid)
-        await release_volume_hold(session, hold)
         await session.commit()
         await session.refresh(service)
         return service
@@ -619,7 +600,6 @@ async def admin_provision_service(
                     "rollback PG user failed uid=%s", pg_uid, exc_info=True
                 )
         await session.rollback()
-        await settle_failed_hold(session, hold, exc, panel_touched=True)
         from app.services.pasarguard import PasarGuardError
 
         if isinstance(exc, PasarGuardError):
@@ -971,47 +951,6 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
         service.cleanup_warn_stage = 0
 
 
-async def _hold_assign_volume(
-    session: AsyncSession, shop_rid: int | None, pg: Any, plan: Plan, data_limit: int | None
-) -> HeldVolume | None:
-    """Hold a manual assignment's volume in the shop's ceiling before the panel create."""
-    try:
-        return await hold_plan_create(
-            session, shop_id=shop_rid, pg=pg, template_id=plan.pg_template_id,
-            data_limit=data_limit, key=new_hold_key("assign"),
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _hold_quota_change(
-    session: AsyncSession, service: UserService, data_limit_bytes: int | None
-) -> HeldVolume | None:
-    """Hold a staff quota increase in the shop's volume ceiling before the panel write."""
-    if data_limit_bytes is None or service.shop_id is None:
-        return None
-    try:
-        return await hold_limit_change(
-            session, shop_id=int(service.shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(data_limit_bytes), key=new_hold_key("svc-quota"),
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _modify_with_hold(
-    session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any], hold: HeldVolume | None
-) -> Any:
-    try:
-        return await pg.modify_user_by_id(int(service.pg_user_id), payload)
-    except Exception as exc:
-        # A refused write granted nothing; an unknown outcome keeps the hold until it expires.
-        if is_hard_panel_rejection(exc):
-            await release_volume_hold(session, hold)
-            await session.commit()
-        raise
-
-
 async def admin_set_service_quota(
     session: AsyncSession,
     service: UserService,
@@ -1027,14 +966,11 @@ async def admin_set_service_quota(
         raise ValueError("سرویس به پاسارگارد وصل نیست")
     assert_staff_pg_user_action(staff, "update")
     pg = await _pg_client_for_bot_service(session, service)
-    hold = await _hold_quota_change(session, service, data_limit_bytes)
     # Reset is a separate PG ACL (users.reset_usage). Without it, still allow
     # quota update — never use Owner token to bypass a missing reset right.
     do_reset = bool(reset_traffic)
     if do_reset and staff is not None:
-        from app.services.pg_access import staff_user_actions
-
-        if not staff_user_actions(staff).get("reset_usage"):
+        if not staff_service_actions(staff).get("reset_usage"):
             do_reset = False
     if do_reset:
         try:
@@ -1050,7 +986,7 @@ async def admin_set_service_quota(
         raise ValueError("تغییری برای اعمال نیست")
     info: dict | None = None
     if payload:
-        info = await _modify_with_hold(session, pg, service, payload, hold)
+        info = await pg.modify_user_by_id(int(service.pg_user_id), payload)
         if isinstance(info, dict):
             live = user_subscription_url(info)
             if live:
@@ -1078,7 +1014,6 @@ async def admin_set_service_quota(
             logger.debug("quota cache refresh failed uid=%s", service.pg_user_id, exc_info=True)
     service.notified_expire = False
     service.notified_traffic = False
-    await release_volume_hold(session, hold)
     await session.commit()
     snap = await service_snapshot(session, service)
     # Persist any cache refresh from the live snapshot read
@@ -1127,9 +1062,8 @@ async def admin_renew_service(
     else:
         data_limit_bytes = None
 
-    # Apply plan_id only after the panel write succeeds. ``_modify_with_hold`` may
-    # commit on a hard rejection; mutating beforehand could persist a plan change
-    # without the renew.
+    # Apply plan_id only after the panel write succeeds, so a refused renew never
+    # persists a plan change.
     snap = await admin_set_service_quota(
         session,
         service,
@@ -1235,7 +1169,7 @@ async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
 
 
 async def panel_client_for_service(session: AsyncSession, service: UserService) -> Any | None:
-    """The shop's own panel client for ``service``; ``None`` when it has no panel user or none can be built."""
+    """The panel client for ``service``; ``None`` when it has no panel user or its shop is unknown."""
     if not service.pg_user_id:
         return None
     try:

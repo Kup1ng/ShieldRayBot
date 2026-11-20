@@ -39,17 +39,6 @@ def _seed_sqlite(db_path: Path) -> str:
         )
         conn.execute(
             text(
-                "INSERT INTO reseller_plans (id, name, price, "
-                "can_approve_receipts, create_pg_admin, create_web_access, share_pg_panel_url, "
-                "is_active, sort_order, plan_kind, duration_days, included_gb, "
-                "included_users, addon_gb, addon_users, renew_pricing_mode, "
-                "allow_buy_extra, extra_gb_price, extra_user_price, renew_price, is_system) "
-                "VALUES (1, 'Starter', 0, 0, 1, 1, 0, 1, 0, 'subscription', "
-                "0, 0, 0, 0, 0, 'fixed', 0, 0, 0, 0, 0)"
-            )
-        )
-        conn.execute(
-            text(
                 "INSERT INTO plans (id, name, price, duration_days, is_active, is_trial, sort_order) "
                 "VALUES (1, 'Demo', 10000, 30, 1, 0, 0)"
             )
@@ -57,8 +46,8 @@ def _seed_sqlite(db_path: Path) -> str:
         conn.execute(
             text(
                 "INSERT INTO reseller_profiles "
-                "(id, user_id, can_approve_receipts, is_active, share_pg_panel_url) "
-                "VALUES (1, 2, 0, 1, 0)"
+                "(id, user_id, can_approve_receipts, is_active) "
+                "VALUES (1, 2, 0, 1)"
             )
         )
         conn.execute(text("INSERT INTO settings (key, value) VALUES ('currency', 'Toman')"))

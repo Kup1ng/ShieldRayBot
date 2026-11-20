@@ -11,7 +11,6 @@ function inbox(overrides: Partial<InboxData> = {}): InboxData {
     update: null,
     ticket_alert: null,
     shop_maintenance: false,
-    capacity_warn: false,
     action_center: { has_items: false, entries: [], pending: 0, tickets: 0 },
     ...overrides,
   };
@@ -28,14 +27,13 @@ describe("inboxAlerts", () => {
         update: { version: "1.0", remote_version: "1.1" },
         ticket_alert: { title: "تیکت", detail: "d", href: "/tickets", entity_id: "7" },
         shop_maintenance: true,
-        capacity_warn: true,
       }),
     );
-    expect(rows.map((r) => r.key)).toEqual(["update", "ticket_alert", "shop_maintenance", "capacity_warn"]);
+    expect(rows.map((r) => r.key)).toEqual(["update", "ticket_alert", "shop_maintenance"]);
     expect(rows[0]).toMatchObject({ title: "نسخه 1.1 منتشر شده", detail: "نسخه فعلی شما 1.0 است." });
     expect(rows[1].entity).toBe("7");
     expect(rows.every((r) => r.entity === "" || r.key === "ticket_alert")).toBe(true);
-    expect(rows[3].action).toEqual({ label: "اشتراک من", href: "/my-subscription" });
+    expect(rows[2].action).toEqual({ label: "تنظیمات", href: "/finance?tab=orders&settings=payment" });
   });
 
   it("explains the hidden-alerts card by what the inbox holds", () => {

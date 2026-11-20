@@ -8,12 +8,13 @@ from urllib.parse import unquote
 
 from tests.test_customer_services_web_permission import (
     CUSTOMER_ID,
-    FULL_PG_ROLE,
     SERVICE_ID,
     CustomerServicesWebPermissionTests,
 )
 from tests.test_update_owner_only import OWNER_SESSION
 
+# The owner session carries no panel role of its own; bulk renew asks for the «update» action.
+FULL_USER_ACTIONS = {"create": True, "read": True, "update": True, "delete": True, "reset_usage": True}
 SERVICE_BASE = f"/users/{CUSTOMER_ID}/services/{SERVICE_ID}"
 # (path, extra form fields): every route that must carry a reason. Add new reasoned routes here.
 REASONED_ROUTES = (
@@ -53,8 +54,7 @@ class ReasonRequiredRoutesTests(CustomerServicesWebPermissionTests):
             patch("app.services.table_bulk.bulk_toggle_block", mocks["bulk_toggle_block"]),
             patch("app.services.table_bulk.bulk_renew_users", mocks["bulk_renew_users"]),
             patch("app.services.table_bulk.bulk_delete_users", mocks["bulk_delete_users"]),
-            patch("app.services.pg_access.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"]),
-            patch("app.api.user_pages.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"]),
+            patch("app.services.bot_user_admin.staff_user_actions", return_value=FULL_USER_ACTIONS),
         ]
         for patcher in patchers:
             patcher.start()

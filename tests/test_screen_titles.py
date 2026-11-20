@@ -54,7 +54,6 @@ OLD_HEADINGS = {
     "a.broadcast": "📢 <b>پیام گروهی</b>",
     "a.plans": "💎 <b>پلن‌ها</b>",
     "a.plans.users": "👥 <b>پلن‌های کاربران</b>",
-    "a.plans.resellers": "🤝 <b>پلن‌های نمایندگان</b>",
     "r.settings": "⚙️ <b>تنظیمات سریع فروشگاه</b>",
     "r.plans": "💎 <b>پلن‌های فروش</b>",
 }

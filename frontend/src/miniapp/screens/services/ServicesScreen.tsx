@@ -9,7 +9,6 @@ import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
-import { SubscriptionLink } from "../subscription/SubscriptionLink";
 import { ServiceListRow } from "./ServiceListRow";
 import { useServiceList } from "./useServiceList";
 
@@ -75,7 +74,6 @@ export function ServicesScreen() {
   return (
     <>
       <ScreenTitle title="سرویس‌ها" />
-      <SubscriptionLink />
       <section className="inset-tile flex flex-col gap-3 rounded-xl p-4" aria-label="سرویس‌های من">
         <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
           <SearchField.Group>

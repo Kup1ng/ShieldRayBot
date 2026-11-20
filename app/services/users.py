@@ -877,7 +877,6 @@ DEFAULT_SETTINGS = {
     "notify_new_ticket": "1",
     "notify_service_cancellation": "1",
     "notify_panel_update": "1",
-    "notify_panel_capacity": "1",
     "notify_panel_delivery_failures": "1",
     "notify_service_panel_missing": "1",
     "notify_service_import_request": "1",
@@ -899,7 +898,6 @@ DEFAULT_SETTINGS = {
     "volume_cleanup_enabled_at": "",
     # Reseller panel URLs (setup links + messages). Empty = system defaults
     "reseller_panel_base_url": "",
-    "reseller_pg_panel_base_url": "",
     # Cached Telegram bot profile (synced via appearance tab → Bot API)
     "bot_tg_name": "",
     "bot_tg_description": "",
@@ -977,13 +975,9 @@ DEFAULT_SETTINGS = {
     "btn_bc_aud_resellers": "🤝 فقط نمایندگان",
     "btn_bc_aud_admins": "🛠 ادمین‌ها",
     "btn_adm_plans_aud_users": "📦 پلن‌های کاربران",
-    "btn_adm_plans_aud_resellers": "🤝 پلن‌های نمایندگان",
     "btn_adm_plans_categories": "🏷 برچسب دسته",
     "btn_adm_plans_addons": "⏱ بسته حجم و زمان",
     "btn_adm_plans_add": "➕ افزودن پلن",
-    "btn_adm_plans_kind_res_fixed": "اشتراک ثابت",
-    "btn_adm_plans_kind_res_addon_vol": "بسته حجم",
-    "btn_adm_plans_kind_res_addon_users": "بسته کاربر",
     "btn_res_plan_add": "➕ پلن جدید",
     "btn_res_plan_categories": "🏷 برچسب دسته",
     "btn_res_plan_addons": "⏱ بسته حجم/زمان",
@@ -1033,8 +1027,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_loy_tiers": "🏅 سطوح",
     "btn_adm_loy_settings": "⚙️ تنظیمات باشگاه",
     "btn_adm_loy_ref_text": "📝 متن دعوت",
-    "btn_res_addon_packs": "📦 بسته‌های حجم/کاربر",
-    "btn_res_renew": "🔄 تمدید سرویس",
     "btn_res_dash": "🏠 خانه نماینده",
     "btn_res_users": "👥 مشتریان من",
     "btn_res_add_rep": "➕ افزودن نماینده",
@@ -1175,7 +1167,6 @@ DEFAULT_SETTINGS = {
     "stars_toman_per_star": "500",
     "stars_title": "خرید سرویس",
     "stars_description": "پرداخت سفارش با استارز تلگرام",
-    "volume_external_sync_minutes": "15",
     # UX20 ops
     "shop_maintenance_enabled": "0",
     "shop_maintenance_text": (
@@ -1204,7 +1195,6 @@ DEFAULT_SETTINGS = {
     "backup_telegram_chat_ids": "",
     "backup_telegram_last_status": "",
     "backup_telegram_last_at": "",
-    "capacity_warn_pct": "80",
     "receipt_auto_match_enabled": "1",
     "receipt_match_window_minutes": "120",
     "action_center_expire_days": "3",
@@ -1300,7 +1290,9 @@ SETTING_VISIBILITY: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # Main-bot switch only: a shop gets the name step from its package permission instead.
 CUSTOM_SERVICE_NAME_GROUP = "نام دلخواه سرویس"
-PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset({CUSTOM_SERVICE_NAME_GROUP})
+# Adding a previous service is platform-only: a shop has no panel admin that could prove a panel user is its.
+SERVICE_IMPORT_GROUPS = ("افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز")
+PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset({CUSTOM_SERVICE_NAME_GROUP, *SERVICE_IMPORT_GROUPS})
 
 SETTING_GROUPS = {
     "خوش‌آمد و هویت": [
@@ -1571,12 +1563,6 @@ SETTING_GROUPS = {
             "دکمه تمدید یک‌ضرب در هشدار انقضا",
             "toggle",
             "در پیام هشدار انقضا دکمه تمدید سریع نمایش داده شود",
-        ),
-        (
-            "capacity_warn_pct",
-            "آستانه هشدار ظرفیت نماینده (٪)",
-            "number",
-            "مثلاً ۸۰ — قبل از پر شدن سهمیه هشدار داده می‌شود",
         ),
         (
             "funnel_tracking_enabled",
@@ -1861,7 +1847,7 @@ SETTING_GROUPS = {
             "نام دلخواه سرویس هنگام خرید",
             "toggle",
             "روشن باشد، خریدار ربات اصلی و مینی‌اپ بعد از انتخاب پلن نام سرویس را خودش می‌نویسد یا «اسم تصادفی» را می‌زند. "
-            "فروشگاه‌ها این امکان را از دسترسی «نام دلخواه سرویس» در پلن نمایندگی می‌گیرند.",
+            "فروشگاه‌ها این امکان را از دسترسی «نام دلخواه سرویس» نماینده می‌گیرند.",
         ),
     ],
     "کانال اجباری": [
@@ -2213,7 +2199,6 @@ async def delete_bot_user(
     user_id: int,
     *,
     delete_pg_services: bool = True,
-    delete_pg_admin: bool = True,
     actor_user_id: int | None = None,
 ) -> dict:
     """Hard-delete a bot user and related rows. Refuses protected admins."""
@@ -2247,16 +2232,11 @@ async def delete_bot_user(
     telegram_id = user.telegram_id
     name = user.full_name or user.username or str(telegram_id)
 
-    # Revoke reseller first (profile + PG admin + unlink customers)
+    # Revoke reseller first (profile + unlink customers)
     from app.services.resellers import get_reseller_profile, revoke_reseller
 
     if await get_reseller_profile(session, user_id):
-        await revoke_reseller(
-            session,
-            user_id,
-            delete_pg_admin=delete_pg_admin,
-            commit=False,
-        )
+        await revoke_reseller(session, user_id, commit=False)
 
     # Clear self-references pointing at this user
     await session.execute(

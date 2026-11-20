@@ -31,23 +31,17 @@ class PlansDashboardRebuildTests(unittest.TestCase):
     def test_type_picker_after_add(self):
         self.assertIn("def admin_plans_add_type_keyboard", KEYBOARDS)
         self.assertIn("adm:plans:add:users:fixed", KEYBOARDS)
-        self.assertIn("adm:plans:add:resellers:fixed", KEYBOARDS)
+        self.assertNotIn("adm:plans:add:resellers:", KEYBOARDS)
         self.assertIn("open_add_kind_action", ADMIN_PLANS)
 
     def test_overview_lists_plans_inline(self):
         ov_block = KEYBOARDS[
             KEYBOARDS.find("def admin_users_plans_overview_keyboard")
-            : KEYBOARDS.find("def admin_resellers_plans_overview_keyboard")
+            : KEYBOARDS.find("def admin_plans_add_type_keyboard")
         ]
         self.assertIn("adm:plan:view:", ov_block)
         self.assertIn("adm:plans:kind:users:trial", ov_block)
         self.assertNotIn("adm:plan:add", ov_block)
-        res_block = KEYBOARDS[
-            KEYBOARDS.find("def admin_resellers_plans_overview_keyboard")
-            : KEYBOARDS.find("def admin_plans_add_type_keyboard")
-        ]
-        self.assertIn("adm:resplan:view:", res_block)
-        self.assertNotIn("adm:resplan:add:", res_block)
 
 
 class PlansAddFlowNavTests(unittest.IsolatedAsyncioTestCase):
@@ -57,7 +51,7 @@ class PlansAddFlowNavTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers import reply_nav
 
         state = AsyncMock()
-        state.get_data = AsyncMock(return_value={"_adm_plans_aud": "resellers"})
+        state.get_data = AsyncMock(return_value={"_adm_plans_aud": "users"})
         with (
             patch.object(reply_nav, "_deny_unless_owner", AsyncMock(return_value=True)),
             patch.object(reply_nav, "get_all_settings", AsyncMock(return_value={})),
@@ -90,7 +84,7 @@ class PlansAddFlowNavTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers import reply_nav
 
         state = AsyncMock()
-        state.get_data = AsyncMock(return_value={"_adm_plans_aud": "resellers"})
+        state.get_data = AsyncMock(return_value={"_adm_plans_aud": "users"})
         with (
             patch.object(nav, "get_nav_level", AsyncMock(return_value=nav.NAV_ADMIN_PLANS_ADD_TYPE)),
             patch.object(nav, "pop_nav_level", AsyncMock(return_value=nav.NAV_ADMIN_PLANS_ADD_TYPE)),
@@ -100,7 +94,7 @@ class PlansAddFlowNavTests(unittest.IsolatedAsyncioTestCase):
             await reply_nav.handle_back(AsyncMock(), AsyncMock(), MagicMock(), state)
 
         panel.assert_awaited_once()
-        self.assertEqual(panel.await_args.kwargs["audience"], "resellers")
+        self.assertEqual(panel.await_args.kwargs["audience"], "users")
 
 class VersionTests(unittest.TestCase):
     def test_version(self):

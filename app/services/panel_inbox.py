@@ -42,8 +42,6 @@ def inbox_alert_count(ctx: dict[str, Any]) -> int:
         n += 1
     if ctx.get("shop_maintenance"):
         n += 1
-    if ctx.get("capacity_warn"):
-        n += 1
     ac = ctx.get("action_center") or {}
     if ac.get("has_items"):
         n += len(ac.get("entries") or [])
@@ -137,26 +135,6 @@ async def build_inbox_context(
             action_center_ok = False
 
     shop_maintenance = on(ui.get("shop_maintenance_enabled"))
-    capacity_warn = False
-
-    if not admin_scope and rid and staff.get("pg_admin_username"):
-        try:
-            from app.services.pg_overview import build_reseller_pg_overview
-            from app.services.ux20 import capacity_should_warn
-
-            ov = await build_reseller_pg_overview(staff, session=session)
-            if ov.get("ready"):
-                try:
-                    thr = float(ui.get("capacity_warn_pct") or 80)
-                except Exception:
-                    thr = 80.0
-                capacity_warn = capacity_should_warn(
-                    [ov.get("users"), ov.get("traffic")], thr
-                )
-        except Exception:
-            logger.exception("inbox capacity_warn failed rid=%s", rid)
-            await rollback_quiet(session)
-            capacity_warn = False
 
     ctx = {
         "staff": staff,
@@ -164,7 +142,6 @@ async def build_inbox_context(
         "ticket_alert": ticket_alert,
         "action_center": action_center or dict(_EMPTY_ACTION),
         "shop_maintenance": shop_maintenance,
-        "capacity_warn": capacity_warn,
         "inbox_count": 0,
         "inbox_has": False,
         "action_center_ok": action_center_ok,

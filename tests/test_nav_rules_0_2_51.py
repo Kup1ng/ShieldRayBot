@@ -41,12 +41,23 @@ def _collect_handler_prefixes() -> set[str]:
     pat_in = re.compile(
         r'F\.data\.in_\(\s*\{([^}]+)\}'
     )
+    # Filters may name a module-level constant (``APPLY_HOME = "resapply:home"``).
+    pat_const = re.compile(r'^([A-Z][A-Z0-9_]*)\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
+    pat_eq_name = re.compile(r'F\.data\s*==\s*([A-Z][A-Z0-9_]*)\b')
+    pat_start_name = re.compile(r'F\.data\.startswith\(\s*([A-Z][A-Z0-9_]*)\s*\)')
     for path in (BOT / "handlers").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
+        constants = dict(pat_const.findall(text))
         for m in pat_eq.finditer(text):
             exact.add(m.group(1))
         for m in pat_start.finditer(text):
             prefixes.add(m.group(1))
+        for m in pat_eq_name.finditer(text):
+            if m.group(1) in constants:
+                exact.add(constants[m.group(1)])
+        for m in pat_start_name.finditer(text):
+            if m.group(1) in constants:
+                prefixes.add(constants[m.group(1)])
         for m in pat_in.finditer(text):
             for part in re.findall(r'["\']([^"\']+)["\']', m.group(1)):
                 exact.add(part)

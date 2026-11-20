@@ -438,9 +438,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
         svc = (ROOT / "app/bot/handlers/services.py").read_text(encoding="utf-8")
         self.assertIn("delete_pg = not is_external_service(svc)", svc)
         self.assertIn("سرویس متصل‌شده فقط مشاهده است", svc)
-        # Shop bots resolve a subscription link through the shop's own panel credentials.
-        service_import = (ROOT / "app/services/service_import.py").read_text(encoding="utf-8")
-        self.assertIn("get_pg_for_reseller", service_import)
         mini = (ROOT / "app/api/miniapp_pages.py").read_text(encoding="utf-8")
         renew = mini.split("async def mini_renew", 1)[1].split("return _no_store", 1)[0]
         self.assertIn('== "linked"', renew)

@@ -1,5 +1,5 @@
 import { toast } from "@heroui/react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,10 +23,8 @@ vi.mock("../../core/confirm", () => ({ confirm: (message: string, options: unkno
 vi.mock("../../layout/PanelShell", () => ({ PanelShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 import { PanelError } from "../../core/api";
-import { MySubscriptionPage, extrasKeepText, renewAsk } from "./MySubscriptionPage";
 import { MyWalletPage, amountError, receiptError } from "./MyWalletPage";
 import type { WalletData } from "./myFinanceTypes";
-import type { PackageChoice, SubscriptionData } from "./types";
 
 const KEY = "a".repeat(32);
 const CARD = { key: "card", label: "کارت به کارت", needs_receipt: true, choices: [] };
@@ -65,14 +63,12 @@ function mount(page: React.ReactNode) {
   );
 }
 
-describe("the tab strip", () => {
-  it("links the two pages of «اشتراک من» and marks the current one", async () => {
+describe("page header", () => {
+  it("names the page «کیف پول من» with no package tab strip", async () => {
     get.mockResolvedValue(wallet());
     mount(<MyWalletPage />);
-    const nav = await screen.findByRole("navigation", { name: "اشتراک من" });
-    const hrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/my-subscription", "/my-subscription/wallet"]);
-    expect(within(nav).getByRole("link", { name: "کیف پول" }).getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByRole("heading", { name: "کیف پول من" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "اشتراک من" })).toBeNull();
   });
 });
 
@@ -208,53 +204,5 @@ describe("wallet page", () => {
     await user.click(screen.getByRole("button", { name: "ادامهٔ پرداخت" }));
     await screen.findByText("شارژ شمارهٔ ۹");
     expect(screen.queryByRole("link", { name: /پرداخت در/ })).toBeNull();
-  });
-});
-
-describe("subscription page", () => {
-  const choice = (patch: Partial<PackageChoice> = {}): PackageChoice => ({
-    plan_id: 2, name: "طلایی", users: 10, gb: 100, duration_days: 30, price: 200000, relation: "upgrade", label: "ارتقا", blocked: null, warnings: [], ...patch,
-  });
-  const subscription = (patch: Partial<SubscriptionData> = {}): SubscriptionData => ({
-    wallet: 500000,
-    bot_username: "",
-    unavailable: "",
-    overview: { current_name: "نقره‌ای", expires_at: null, users_total: 10, gb_total: 100, users_used: 1, traffic_used_text: "1 GB", generation: 4, choices: [choice()] },
-    extras: { gb_price: 1000, user_price: 0, gb_options: [10, 25], user_options: [], keep_on_renew: true },
-    ...patch,
-  });
-
-  it("adds what the renewal drops to the confirmation", () => {
-    const ask = renewAsk(choice({ warnings: ["توجه: حجم/کاربر اضافه پاک می‌شود."] }));
-    expect(ask.text).toContain("ظرفیت بستهٔ جدید همین حالا اعمال می‌شود");
-    expect(ask.text).toContain("توجه: حجم/کاربر اضافه پاک می‌شود.");
-  });
-
-  it("says whether bought capacity survives the next renewal", () => {
-    expect(extrasKeepText({ keep_on_renew: true })).toContain("در تمدید بعدی هم حساب می‌شود");
-    expect(extrasKeepText({ keep_on_renew: false })).toContain("آن را حفظ نمی‌کند");
-  });
-
-  it("buys extra volume from the plan's amounts, with the page's generation", async () => {
-    const user = userEvent.setup();
-    get.mockResolvedValue(subscription());
-    mount(<MySubscriptionPage />);
-    await user.click(await screen.findByRole("button", { name: "خرید حجم" }));
-    await waitFor(() => expect(action).toHaveBeenCalledWith("/my-subscription/extra", { kind: "gb", amount: "10", generation: 4 }));
-    expect(screen.queryByRole("button", { name: "خرید کاربر" })).toBeNull();
-  });
-
-  it("offers no extras when the plan has no amount to sell", async () => {
-    get.mockResolvedValue(subscription({ extras: { gb_price: 1000, user_price: 5000, gb_options: [], user_options: [], keep_on_renew: true } }));
-    mount(<MySubscriptionPage />);
-    await screen.findByText("تمدید یا تغییر بسته");
-    expect(screen.queryByText("خرید ظرفیت اضافه")).toBeNull();
-  });
-
-  it("shows the account tabs above the package", async () => {
-    get.mockResolvedValue(subscription());
-    mount(<MySubscriptionPage />);
-    const nav = await screen.findByRole("navigation", { name: "اشتراک من" });
-    expect(within(nav).getByRole("link", { name: "اشتراک" }).getAttribute("aria-current")).toBe("page");
   });
 });

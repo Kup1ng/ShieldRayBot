@@ -215,7 +215,7 @@ describe("categories dialog", () => {
   const request = (over: Partial<CategoriesRequest> = {}): CategoriesRequest => ({ key: 1, back: "list", editId: null, ...over });
 
   function renderDialog(req: CategoriesRequest, onSaved = vi.fn()) {
-    render(<CategoriesDialog isOpen onOpenChange={() => undefined} request={req} categories={[row(3, "ویژه")]} isAdmin={false} styleOptions={STYLES} reload={() => undefined} onSaved={onSaved} />);
+    render(<CategoriesDialog isOpen onOpenChange={() => undefined} request={req} categories={[row(3, "ویژه")]} styleOptions={STYLES} reload={() => undefined} onSaved={onSaved} />);
     return onSaved;
   }
 

@@ -101,8 +101,6 @@ export type UserEdit = {
   wallet: { balance: number; nonce: string; transactions: WalletTx[] };
   services: EditService[];
   plans: { id: number; label: string }[];
-  /** The packages a new reseller can be given; empty unless the platform Owner is looking. */
-  reseller_plans: { id: number; label: string }[];
   can: { manage: boolean; demo: boolean; private_marks: boolean; view_services: boolean; pg_create: boolean; pg_update: boolean; pg_delete: boolean; assign_existing_service: boolean; delete_user: boolean };
   shop_wallet: { nonce: string; max: number; daily: number } | null;
   shop_block: { blocked: boolean; reason: string } | null;

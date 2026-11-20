@@ -50,7 +50,6 @@ from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.payer_notify import notify_payer
-from app.services.pg_panel_access import apply_pg_panel_access, pg_panel_allowed
 from app.services.resellers import (
     setup_is_complete,
     DEFAULT_FEATURE_PERMS,
@@ -134,7 +133,6 @@ from app.api.cleanup_settings_pages import register_cleanup_settings_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
-from app.api.pg_panel_access_pages import register_pg_panel_access_pages
 from app.api.cashback_pages import register_cashback_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.shop_points_pages import register_shop_points_pages
@@ -436,6 +434,21 @@ def _redirect_msg(path: str, *, ok: str | None = None, err: str | None = None) -
 
 
 SESSION_MAX_AGE = 60 * 60 * 24 * 7
+# PasarGuard identity and capability fields a shop session must never carry (old cookies included).
+SHOP_SESSION_DROPPED_PG_KEYS = (
+    "pg_admin_username",
+    "pg_role_id",
+    "pg_role",
+    "pg_permissions",
+    "pg_actions",
+    "pg_user_actions",
+    "pg_writes",
+    "pg_access",
+    "pg_is_owner",
+    "pg_capabilities_ok",
+    "pg_credentials_ready",
+    "pg_panel_blocked",
+)
 
 
 
@@ -623,15 +636,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             pwd = (profile.web_password_hash or "")[:24]
             if pwd and user.get("pv") != pwd:
                 raise NotAuthenticated()
-            # Live PasarGuard gate when linked to a PG admin
-            if profile.pg_admin_username:
-                from app.services.pg_staff_access import enforce_pg_admin_web_gate
-
-                allowed, deny_msg = await enforce_pg_admin_web_gate(
-                    session, profile.pg_admin_username, revoke_if_missing=True
-                )
-                if not allowed:
-                    raise NotAuthenticated(login_error=deny_msg)
             # Always re-read ACL from DB — never trust stale cookie permissions.
             # Must match Bot has_bot_perm / authz.resolve_shop_permissions_from_profile
             # (empty string = intentional deny; None = DEFAULT).
@@ -641,33 +645,9 @@ def create_api_app(lifespan=None) -> FastAPI:
             resolved = resolve_shop_permissions_from_profile(profile)
             user["permissions"] = list(resolved or [])
             user["bot_user_id"] = int(bot_user_id)
-            if profile.pg_admin_username:
-                user["pg_admin_username"] = profile.pg_admin_username
-            # Live GET /api/admin nested role — same source as quota boxes.
-            from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
-
-            pg_client = None
-            if profile.pg_admin_username:
-                try:
-                    from app.services.pasarguard import get_pg_for_reseller
-
-                    pg_client = await get_pg_for_reseller(session, int(profile.user_id))
-                except Exception:
-                    pg_client = None
-            user.pop("pg_permissions", None)
-            if pg_client is not None:
-                features, role, _admin = await resolve_acl_from_client(
-                    pg_client, username=profile.pg_admin_username
-                )
-                user = enrich_staff_pg_from_role(user, features, role)
-                if isinstance(role, dict) and role.get("id") is not None:
-                    try:
-                        user["pg_role_id"] = int(role["id"])
-                    except (TypeError, ValueError):
-                        pass
-            elif profile.pg_role_id:
-                user["pg_role_id"] = int(profile.pg_role_id)
-            user = apply_pg_panel_access(user, profile)
+            # A shop has no panel admin: its session never carries PasarGuard capabilities.
+            for key in SHOP_SESSION_DROPPED_PG_KEYS:
+                user.pop(key, None)
             # Principal from the server-loaded ResellerProfile only.
             # Cookie org_principal_id / parent / depth / scope are not selectors.
             from app.services.org_principals import (
@@ -1371,8 +1351,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         require_staff=require_staff,
         get_db=get_db,
     )
-    from app.api.reseller_subscription_pages import register_reseller_subscription_pages
-    register_reseller_subscription_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     from app.api.settlement_pages import register_settlement_pages
 
     register_settlement_pages(app, get_db=get_db)
@@ -1390,8 +1368,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
-    from app.api.reseller_capacity_repair_pages import register_reseller_capacity_repair_pages
-    register_reseller_capacity_repair_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_settings(
         app,
         render=render,
@@ -1452,7 +1428,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_pages import register_miniapp_pages
     from app.api.miniapp_renewal import register_miniapp_renewal
-    from app.api.miniapp_reseller import register_miniapp_reseller
     from app.api.miniapp_review import register_miniapp_review
     from app.api.miniapp_service_import import register_miniapp_service_import
     from app.api.miniapp_service_usage import register_miniapp_service_usage
@@ -1467,7 +1442,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_codes(app, get_db=get_db)
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
-    register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
     register_miniapp_service_usage(app, get_db=get_db)
     register_miniapp_service_import(app, get_db=get_db)
@@ -1497,7 +1471,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_staff_audit_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_service_cleanup_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_wallet_pages(app, require_staff=require_staff, get_db=get_db)
-    register_pg_panel_access_pages(app, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
@@ -1958,13 +1931,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 status_code=400,
             )
         permissions: list[str] = []
-        pg_permissions: list[str] = []
-        pg_user_actions: dict = {}
-        pg_access: dict = {}
-        pg_writes: dict = {}
-        pg_admin_username = None
         bot_user_id = None
-        pg_role_id = None
         reseller_pv = ""
 
         # Bind the login to the credential version before yielding for hashing;
@@ -1975,12 +1942,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             display = load_web_admin()["username"]
         else:
             # Reseller web credentials (self-serve wizard only — no referral-code login)
-            from app.services.pg_staff_access import (
-                PG_ACCESS_DENIED_MSG,
-                enforce_pg_admin_web_gate,
-                login_denial,
-                resolve_pg_role_id_for_admin,
-            )
+            from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
 
             result = await session.execute(
                 select(BotUser, ResellerProfile)
@@ -2015,32 +1977,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                             },
                             status_code=400,
                         )
-                    if profile.pg_admin_username:
-                        allowed, deny_msg = await enforce_pg_admin_web_gate(
-                            session, profile.pg_admin_username, revoke_if_missing=True
-                        )
-                        if not allowed:
-                            # The password was right; an outage must not count toward lockout.
-                            status_code, counts_as_failure = login_denial(deny_msg)
-                            if counts_as_failure:
-                                for k in limit_keys:
-                                    _login_fail(k)
-                            return render(
-                                request,
-                                "login.html",
-                                {
-                                    "error": deny_msg or PG_ACCESS_DENIED_MSG,
-                                    "username": typed_user,
-                                },
-                                status_code=status_code,
-                            )
-                    from app.services.pg_access import (
-                        map_pg_role_writes,
-                        resolve_reseller_pg_features,
-                        role_access_limits,
-                        role_user_actions,
-                    )
-
                     role = "reseller"
                     display = profile.web_username or ru.full_name or str(ru.telegram_id)
                     # Same ACL resolution as Bot (empty = deny; None = DEFAULT)
@@ -2048,41 +1984,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
                     permissions = list(resolve_shop_permissions_from_profile(profile) or [])
                     bot_user_id = ru.id
-                    pg_admin_username = profile.pg_admin_username
-                    pg_role_id = int(profile.pg_role_id) if profile.pg_role_id else None
-                    pg_client = None
-                    if profile.pg_admin_username:
-                        try:
-                            from app.services.pasarguard import get_pg_for_reseller
-
-                            pg_client = await get_pg_for_reseller(
-                                session, int(profile.user_id)
-                            )
-                        except Exception:
-                            pg_client = None
-                        if pg_client is not None:
-                            live_role = await resolve_pg_role_id_for_admin(
-                                profile.pg_admin_username, client=pg_client
-                            )
-                            if live_role:
-                                pg_role_id = int(live_role)
-                                if profile.pg_role_id != pg_role_id:
-                                    profile.pg_role_id = pg_role_id
-                                    try:
-                                        await session.commit()
-                                    except Exception:
-                                        await session.rollback()
-                    if pg_client is not None:
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                    else:
-                        pg_permissions, pg_role = [], None
-                    if not pg_panel_allowed(profile):
-                        pg_permissions, pg_role = [], None
-                    pg_user_actions = role_user_actions(pg_role)
-                    pg_access = role_access_limits(pg_role)
-                    pg_writes = map_pg_role_writes(pg_role)
                     reseller_pv = (profile.web_password_hash or "")[:24]
         if not role:
             for k in limit_keys:
@@ -2103,23 +2004,14 @@ def create_api_app(lifespan=None) -> FastAPI:
             "role": role,
             "username": display,
             "permissions": permissions,
-            "pg_permissions": pg_permissions,
         }
         if role == "admin":
             payload["sv"] = owner_session_version
             payload["web_owner"] = True
         if bot_user_id is not None:
             payload["bot_user_id"] = bot_user_id
-        if pg_admin_username:
-            payload["pg_admin_username"] = pg_admin_username
-        if role == "reseller":
-            payload["pg_user_actions"] = pg_user_actions
-            payload["pg_access"] = pg_access
-            payload["pg_writes"] = pg_writes
-            if pg_role_id:
-                payload["pg_role_id"] = int(pg_role_id)
-            if reseller_pv:
-                payload["pv"] = reseller_pv
+        if role == "reseller" and reseller_pv:
+            payload["pv"] = reseller_pv
         home = "/home"
         if role == "reseller" and "dashboard" not in permissions:
             # Without the dashboard, land on the first shop page the reseller may open.
@@ -3181,20 +3073,14 @@ def create_api_app(lifespan=None) -> FastAPI:
                 format_credentials_message,
                 get_reseller_panel_base_url,
                 provision_reseller,
-                reseller_plan_from_form,
             )
 
             try:
-                # A package brings its own PasarGuard role, limits and permissions.
-                plan = await reseller_plan_from_form(session, staff, form.get("reseller_plan_id"))
-                perms = None if plan is not None else DEFAULT_FEATURE_PERMS
                 creds = await provision_reseller(
                     session,
                     user=user,
-                    plan=plan,
-                    web_permissions=perms,
-                    bot_permissions=perms,
-                    create_pg_admin=True,
+                    web_permissions=DEFAULT_FEATURE_PERMS,
+                    bot_permissions=DEFAULT_FEATURE_PERMS,
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:
@@ -3225,24 +3111,12 @@ def create_api_app(lifespan=None) -> FastAPI:
                 notify_subject=False,
             )
         else:
-            # Demoting a reseller must tear down profile / PG admin / shop bot
+            # Demoting a reseller must tear down profile / shop bot
             if user.role == Role.RESELLER.value and role != Role.RESELLER.value:
-                from app.services.resellers import (
-                    PanelAdminNotRemoved,
-                    notify_reseller_revoked,
-                    revoke_reseller,
-                )
+                from app.services.resellers import notify_reseller_revoked, revoke_reseller
 
                 try:
-                    info = await revoke_reseller(
-                        session,
-                        user.id,
-                        delete_pg_admin=True,
-                        reason=reason,
-                    )
-                except PanelAdminNotRemoved as e:
-                    # The shop and its role stay as they are while its admin is still in PasarGuard.
-                    return _redirect_msg("/users", err=str(e))
+                    info = await revoke_reseller(session, user.id, reason=reason)
                 except ValueError:
                     user.role = role
                     await session.commit()

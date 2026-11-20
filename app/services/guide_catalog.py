@@ -160,7 +160,7 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "resellers": {
         "title": "نمایندگان",
-        "summary": "ساخت نماینده، پلن نمایندگی، دسترسی وب و ربات شخصی نماینده.",
+        "summary": "ساخت نماینده، دسترسی وب، کیف پول و ربات شخصی نماینده.",
         "slug": "resellers",
         "panel": "/resellers",
         "roles": ["owner", "admin", "reseller"],
@@ -230,13 +230,13 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "telegram-alerts": {
         "title": "هشدارهای پنل در تلگرام",
-        "summary": "اعلان نسخهٔ جدید، پر شدن ظرفیت و تحویل ناموفق؛ هر کدام جدا قابل خاموش‌کردن است.",
+        "summary": "اعلان نسخهٔ جدید و تحویل ناموفق؛ هر کدام جدا قابل خاموش‌کردن است.",
         "slug": "telegram-alerts",
         "panel": "/settings",
         "roles": ["owner", "admin", "reseller"],
         "nav_group": "سیستم",
         "icon": "bell",
-        "aliases": ["هشدار", "اعلان تلگرام", "آپدیت", "ظرفیت", "تحویل ناموفق"],
+        "aliases": ["هشدار", "اعلان تلگرام", "آپدیت", "تحویل ناموفق"],
     },
     "funnel": {
         "title": "رفتار کاربر",

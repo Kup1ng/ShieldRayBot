@@ -452,9 +452,10 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 "پرداخت کیف پول فروشگاه غیرفعال است؛ اجرای خودکار متوقف شده است.",
             )
         return
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
 
-    pg = await get_pg_for_reseller(session, row.shop_id) if row.shop_id else get_pg()
+    # process_service_automation already matched the service's shop to this row.
+    pg = get_pg()
     info = await pg.get_user_by_id(service.pg_user_id)
     if not isinstance(info, dict):
         return

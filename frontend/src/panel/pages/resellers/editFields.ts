@@ -3,41 +3,22 @@
 import { formatIdList } from "./idList";
 
 export type EditFormState = {
-  pgAdminUsername: string;
-  pgRoleId: string;
   perms: string[];
   webPassword: string;
-  pgApiKey: string;
-  clearPgApiKey: boolean;
   botAdminIds: string[];
   isActive: boolean;
-  sharePgPanelUrl: boolean;
-  allowVolumeOversell: boolean;
 };
-
-/** Which optional parts of the form the screen showed (a hidden field is never posted). */
-export type EditFormShown = { oversellSwitch: boolean };
 
 export type EditFields = Record<string, string | boolean>;
 
-export function buildEditFields(form: EditFormState, shown: EditFormShown): EditFields {
+export function buildEditFields(form: EditFormState): EditFields {
   const fields: EditFields = {
-    pg_admin_username: form.pgAdminUsername.trim(),
-    pg_role_id: form.pgRoleId,
     bot_admin_ids: formatIdList(form.botAdminIds),
     is_active: form.isActive,
-    share_pg_panel_url: form.sharePgPanelUrl,
   };
   for (const key of form.perms) fields[`perm_${key}`] = true;
-  // An empty password keeps the current one; an empty key is not posted at all.
+  // An empty password keeps the current one.
   if (form.webPassword.trim()) fields.web_password = form.webPassword.trim();
-  if (form.pgApiKey.trim()) fields.pg_api_key = form.pgApiKey.trim();
-  if (form.clearPgApiKey) fields.clear_pg_api_key = true;
-  // An unchecked switch is not posted; the marker tells the server the switch was on the form.
-  if (shown.oversellSwitch) {
-    fields.volume_oversell_shown = true;
-    fields.allow_volume_oversell = form.allowVolumeOversell;
-  }
   return fields;
 }
 

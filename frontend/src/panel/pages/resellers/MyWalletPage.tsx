@@ -15,7 +15,6 @@ import { FormGrid, MoneyInput, SelectInput, SubmitButton } from "../../ui/Fields
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { Loadable, Notice } from "../../ui/States";
 import { SelectableTable, type Column } from "../catalog/Tables";
-import { MyAccountTabs } from "./MyAccountTabs";
 import { safeWebLink, TOPUP_STATUS_COLOR } from "./myFinanceLabels";
 import type { RecentTopup, TopupInstructions, TopupMethod, TopupOptions, TopupReply, WalletData } from "./myFinanceTypes";
 
@@ -228,7 +227,7 @@ function WalletBody({ data, reload }: { data: WalletData; reload: () => void }) 
         <StatTile icon="solar:wallet-money-bold" tone="green" label="موجودی کیف پول" value={<Ltr>{toman(data.balance)}</Ltr>} />
       </div>
       {topup ? <Instructions topup={topup} onClose={() => setTopup(null)} reload={reload} /> : null}
-      <GlassSection title="شارژ کیف پول" description="شارژ به کیف پول فروشگاه شما می‌رود و هزینهٔ تمدید و خریدها از آن کسر می‌شود.">
+      <GlassSection title="شارژ کیف پول" description="شارژ به کیف پول فروشگاه شما می‌رود و هزینه‌های فروشگاه از آن کسر می‌شود.">
         <TopupForm data={data} reload={reload} onStarted={setTopup} />
       </GlassSection>
       <GlassSection title="شارژهای اخیر" description={`${fa(data.recent.length)} شارژ`}>
@@ -243,8 +242,7 @@ function Body() {
   const state = useJson<WalletData>(DATA_PATH);
   return (
     <>
-      <PageHeader icon="solar:card-bold" tone="green" title="اشتراک من" description="بستهٔ فروشگاه شما و کیف پول" />
-      <MyAccountTabs active="wallet" />
+      <PageHeader icon="solar:card-bold" tone="green" title="کیف پول من" description="موجودی و شارژ کیف پول فروشگاه شما" />
       <Loadable state={state} rows={4}>
         {(data) => <WalletBody data={data} reload={state.reload} />}
       </Loadable>
@@ -254,7 +252,7 @@ function Body() {
 
 export function MyWalletPage() {
   return (
-    <PanelShell title="اشتراک من">
+    <PanelShell title="کیف پول من">
       <Body />
     </PanelShell>
   );

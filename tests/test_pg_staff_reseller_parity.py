@@ -54,19 +54,16 @@ class ConstraintBoxesTests(unittest.TestCase):
 class WiringTests(unittest.TestCase):
 
     def test_dashboard_bot_banner(self):
-        # Web dashboard for reseller: portals + periods + optional PG quota
+        # Web dashboard for reseller: portals + periods
         home = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
         self.assertIn("_home_ops.html", home)
-        self.assertIn("pg_limits", home)
-        self.assertIn("pg_overview_limit_board", home)
-        self.assertNotIn("pg_limits.time", home)
+        self.assertNotIn("pg_limits", home)
         self.assertNotIn('class="meter"', home)
 
 
     def test_dashboard_status_is_badge_not_box(self):
         # Status badge lives on reseller web home / PG overview, not bot نمای کلی
         src = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
-        self.assertIn("pg_overview_limit_board", src)
         cards = Path("app/web/templates/_pg_limit_cards.html").read_text(encoding="utf-8")
         self.assertIn("ov.status_label", cards)
         self.assertIn("ov.status_badge", cards)
@@ -112,13 +109,6 @@ class WiringTests(unittest.TestCase):
         joined = join_perms(perms)
         self.assertIn("dashboard", joined)
         self.assertIn("shop_settings", joined)
-
-
-class ProvisionImportTests(unittest.TestCase):
-    def test_import(self):
-        from app.services.resellers import provision_existing_pg_admin
-
-        self.assertTrue(callable(provision_existing_pg_admin))
 
 
 if __name__ == "__main__":

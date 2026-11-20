@@ -105,16 +105,6 @@ class PgShopCredentialsTests(unittest.TestCase):
         self.assertTrue(enc)
         self.assertEqual(decrypt_secret(enc), "SecretPass!23")
 
-    def test_get_pg_for_reseller_exists(self):
-        from app.services import pasarguard
-
-        self.assertTrue(hasattr(pasarguard, "get_pg_for_reseller"))
-        self.assertIn("pg_admin_password_enc", (ROOT / "app/db/models.py").read_text())
-
-    def test_deliver_order_uses_reseller_client(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("get_pg_for_reseller", src)
-
 
 class VersionBumpTests(unittest.TestCase):
     def test_version_is_at_least_3_5_4(self):

@@ -105,13 +105,13 @@ class PlansOneScreenTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("صفحه ۲ از ۲", text)
 
     async def test_a_page_callback_keeps_the_audience(self) -> None:
-        callback = MagicMock(data="nv:adm:plans:aud:resellers:p:3", answer=AsyncMock(), message=MagicMock())
+        callback = MagicMock(data="nv:adm:plans:aud:users:p:3", answer=AsyncMock(), message=MagicMock())
         with (
             patch("app.bot.handlers.reply_nav._deny_unless_owner", AsyncMock(return_value=True)),
             patch("app.bot.handlers.reply_nav.present_admin_plans_audience", AsyncMock()) as shown,
         ):
             await nav_hubs.nv_adm_plans_aud(callback, MagicMock(), MagicMock(), AsyncMock())
-        self.assertEqual((shown.await_args.kwargs["audience"], shown.await_args.kwargs["page_index"]), ("resellers", 3))
+        self.assertEqual((shown.await_args.kwargs["audience"], shown.await_args.kwargs["page_index"]), ("users", 3))
 
     async def test_a_forged_audience_is_refused(self) -> None:
         callback = MagicMock(data="nv:adm:plans:aud:admins", answer=AsyncMock(), message=MagicMock())

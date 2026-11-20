@@ -32,18 +32,12 @@ from app.services.formatting import (
     parse_expire,
 )
 from app.services.numbers import to_fa_digits
+from app.services.pasarguard import is_hard_panel_rejection
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
-from app.services.provision_gate import ProvisionError, hold_limit_change, new_hold_key
 from app.services.random_discounts import apply_random_discount
 from app.services.service_live_info import validate_service_info
-from app.services.volume_allocation import (
-    HeldVolume,
-    VolumeAllocationError,
-    assert_volume_delta_allowed,
-    is_hard_panel_rejection,
-    release_volume_hold,
-)
+from app.services.service_scope import assert_service_in_shop
 from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
 
 log = logging.getLogger(__name__)
@@ -1113,8 +1107,6 @@ async def validate_addon_selection(
             raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
         if pack.kind == KIND_DURATION and service.quota_expire_at is None:
             raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
-    if pack.kind == KIND_VOLUME:
-        await _assert_pack_volume_available(session, shop_id, pack)
     return addon_terms(pack)
 
 
@@ -1127,13 +1119,14 @@ async def preview_addon(
 ) -> dict[str, Any]:
     """Live before/after preview for Mini App confirmation — no financial writes."""
     from app.services.orders import _shop_reseller_id
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
 
     shop_id = _shop_reseller_id()
+    # Checks the service is this buyer's and this shop's before the panel is read.
     terms = await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_id,
     )
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    pg = get_pg()
     result = calculate_addon_preview(
         await pg.get_user_by_id(service.pg_user_id),
         kind=pack.kind,
@@ -1149,18 +1142,6 @@ async def preview_addon(
         "amount_label": amount_label(pack),
         "request_key": secrets.token_hex(16),
     }
-
-
-async def _assert_pack_volume_available(
-    session: AsyncSession, shop_rid: int | None, pack: ServiceAddonPack
-) -> None:
-    """Refuse a volume pack the shop cannot apply within its ceiling; delivery holds it again."""
-    try:
-        await assert_volume_delta_allowed(
-            session, shop_id=shop_rid, delta_bytes=pack_volume_bytes(pack.amount), audience="customer",
-        )
-    except VolumeAllocationError as e:
-        raise ValueError(e.user_message()) from e
 
 
 def _parse_addon_request_key(request_key: str | None) -> str | None:
@@ -1324,7 +1305,6 @@ async def apply_service_addon(
             kind=apply_kind,
             amount=apply_amount,
             order_reseller_id=order.reseller_id,
-            order_id=order_id,
             order=order,
             run=run,
         )
@@ -1410,35 +1390,6 @@ async def _on_hold_activation_expire_ts(
     return now + plan_days * 86400
 
 
-async def _hold_pack_volume(
-    session: AsyncSession, service: UserService, *, shop_id: int | None, new_limit: int | None, key: str
-) -> HeldVolume | None:
-    """Hold a volume pack's increase in the shop's ceiling before the panel write."""
-    if new_limit is None or not shop_id:
-        return None
-    try:
-        return await hold_limit_change(
-            session, shop_id=int(shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(new_limit), key=key, audience="customer",
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _write_pack(
-    session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any], hold: HeldVolume | None
-) -> None:
-    """Write the pack to the panel; the hold is dropped in the caller's commit of the new limit."""
-    try:
-        await pg.modify_user_by_id(int(service.pg_user_id), payload)
-    except Exception as exc:
-        # Refused by the panel: nothing was granted. Any other failure keeps the hold until it expires.
-        if is_hard_panel_rejection(exc):
-            await release_volume_hold(session, hold)
-        raise
-    await release_volume_hold(session, hold)
-
-
 async def _release_failed_addon(
     session: AsyncSession, order_id: int, run: _AddonRun, exc: Exception
 ) -> bool:
@@ -1466,20 +1417,6 @@ async def _release_failed_addon(
     except Exception:
         log.exception("addon claim release failed order=%s", order_id)
     return pending
-
-
-async def _addon_panel_client(session: AsyncSession, order_reseller_id: int | None) -> Any:
-    """The shop's own panel credentials; never falls back across shops."""
-    # Local import: pasarguard pulls in the order services that import this module.
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
-
-    if order_reseller_id:
-        return await get_pg_for_reseller(session, int(order_reseller_id))
-    from app.services.users import current_shop_reseller_id
-
-    if current_shop_reseller_id():
-        raise ValueError("فروشگاه بدون اعتبار پاسارگارد معتبر است")
-    return get_pg()
 
 
 async def _pack_target(
@@ -1549,7 +1486,6 @@ async def _apply_pack_to_service(
     kind: str,
     amount: float,
     order_reseller_id: int | None,
-    order_id: int | None = None,
     order: Order | None = None,
     run: _AddonRun | None = None,
 ) -> None:
@@ -1563,21 +1499,20 @@ async def _apply_pack_to_service(
     run = run or _AddonRun(saved_target=None)
     if not service.pg_user_id:
         raise ValueError("سرویس به پنل متصل نیست")
-    pg = await _addon_panel_client(session, order_reseller_id)
+    await assert_service_in_shop(session, service, int(order_reseller_id) if order_reseller_id else None)
+    # Looked up at call time so the panel client can be swapped (tests, credential reload).
+    from app.services.pasarguard import get_pg
+
+    pg = get_pg()
     target = run.saved_target or await _pack_target(session, pg, service, kind=kind, amount=amount)
     payload = target.payload
     data_limit_bytes = payload.get("data_limit")
     expire_ts = payload.get("expire")
-    hold = await _hold_pack_volume(
-        session, service, shop_id=order_reseller_id,
-        new_limit=data_limit_bytes if kind == KIND_VOLUME else None,
-        key=f"addon:{int(order_id)}" if order_id else new_hold_key("addon"),
-    )
     if order is not None and run.saved_target is None:
         order.renewal_snapshot = target.snapshot()
         await session.commit()
     run.write_attempted = True
-    await _write_pack(session, pg, service, payload, hold)
+    await pg.modify_user_by_id(int(service.pg_user_id), payload)
     # Cache sync is best-effort — PG already mutated. Never fail the delivery
     # claim here or a retry would double-apply the same addon.
     try:

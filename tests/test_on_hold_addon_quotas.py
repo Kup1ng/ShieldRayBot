@@ -26,12 +26,14 @@ class UnloadedPlanService(SimpleNamespace):
 
 
 class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
-    def service(self, *, plan_days=30, unloaded=False):
+    def service(self, *, plan_days=30, unloaded=False, shop_id=None):
         cls = UnloadedPlanService if unloaded else SimpleNamespace
         svc = cls(
             id=1,
             pg_user_id=9,
             plan_id=7,
+            shop_id=shop_id,
+            shop_needs_review=False,
             quota_expire_at=None,
             quota_data_limit_bytes=None,
             quota_synced_at=None,
@@ -41,7 +43,7 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
         return svc
 
     async def apply(self, info, *, kind, amount=5, service=None, reseller_id=None):
-        svc = service if service is not None else self.service()
+        svc = service if service is not None else self.service(shop_id=reseller_id)
         state = dict(info)
         pg = MagicMock()
         pg.get_user_by_id = AsyncMock(return_value=dict(info))
@@ -57,10 +59,6 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
         session.get.return_value = Plan(id=7, name="base", price=1, duration_days=30)
         with (
             patch("app.services.pasarguard.get_pg", return_value=pg),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                AsyncMock(return_value=pg),
-            ) as get_reseller,
             patch("app.services.users.current_shop_reseller_id", return_value=None),
             patch("time.time", return_value=NOW),
         ):
@@ -68,10 +66,6 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
                 session, svc, kind=kind, amount=amount, order_reseller_id=reseller_id
             )
         pg.modify_user_by_id.assert_awaited_once()
-        if reseller_id:
-            get_reseller.assert_awaited_once_with(session, reseller_id)
-        else:
-            get_reseller.assert_not_awaited()
         return pg.modify_user_by_id.await_args.args[1], state, svc, session
 
     async def test_volume_starts_existing_hold_duration_and_updates_both_caches(self):
@@ -218,7 +212,7 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state["expire"], expire)
                 self.assertEqual(state["data_limit"], 10 * GB)
 
-    async def test_reseller_hold_volume_uses_shop_client(self):
+    async def test_shop_hold_volume_uses_the_main_client_for_the_shops_own_service(self):
         _, state, _, _ = await self.apply(
             {
                 "status": "on_hold",
@@ -231,6 +225,25 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(state["expire"], NOW + 10 * DAY)
         self.assertEqual(state["data_limit"], 10 * GB)
+
+    async def test_a_service_of_another_shop_is_refused_before_any_panel_call(self):
+        for service_shop, order_shop in ((7, 42), (None, 42), (42, None)):
+            with self.subTest(service_shop=service_shop, order_shop=order_shop):
+                pg = MagicMock()
+                pg.get_user_by_id = AsyncMock()
+                pg.modify_user_by_id = AsyncMock()
+                with patch("app.services.pasarguard.get_pg", return_value=pg) as get_pg:
+                    with self.assertRaisesRegex(ValueError, "فروشگاه"):
+                        await _apply_pack_to_service(
+                            AsyncMock(),
+                            self.service(shop_id=service_shop),
+                            kind="volume",
+                            amount=5,
+                            order_reseller_id=order_shop,
+                        )
+                get_pg.assert_not_called()
+                pg.get_user_by_id.assert_not_awaited()
+                pg.modify_user_by_id.assert_not_awaited()
 
     async def test_truly_unlimited_target_quota_still_rejects(self):
         for kind, info in (

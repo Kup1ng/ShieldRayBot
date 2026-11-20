@@ -31,8 +31,6 @@ SERVER_LOCAL_KEYS = (
 )
 # Columns encrypted with WEB_SECRET (fixed allow-list: the names go into SQL).
 ENCRYPTED_COLUMNS = (
-    ("reseller_profiles", "pg_admin_password_enc"),
-    ("reseller_profiles", "pg_api_key_enc"),
     ("pg_staff_access", "pg_admin_password_enc"),
     ("pg_staff_access", "pg_api_key_enc"),
     ("org_principals", "pg_password_enc"),
@@ -42,7 +40,7 @@ SAMPLE_PER_COLUMN = 5
 UNREADABLE_SECRETS_WARNING = (
     "رمزها و کلیدهای پاسارگارد ذخیره‌شده با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
     "اگر بکاپ از سرور دیگری است، همان بکاپ را با گزینهٔ «بازیابی .env» دوباره ریستور کنید؛ "
-    "وگرنه رمز یا کلید API نماینده‌ها را دوباره ثبت کنید."
+    "وگرنه رمز یا کلید API ادمین‌های پاسارگارد را دوباره ثبت کنید."
 )
 
 _ASSIGNMENT = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")

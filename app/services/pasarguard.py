@@ -183,6 +183,15 @@ def is_pg_not_found(exc: BaseException) -> bool:
     return isinstance(exc, PasarGuardError) and exc.status_code == 404
 
 
+# Answers that mean the panel definitely did not apply a mutation.
+_HARD_REJECTION_STATUSES = frozenset({400, 401, 403, 404, 409, 422})
+
+
+def is_hard_panel_rejection(exc: BaseException) -> bool:
+    """True when the panel definitely refused the mutation (nothing was applied)."""
+    return isinstance(exc, PasarGuardError) and exc.status_code in _HARD_REJECTION_STATUSES
+
+
 def is_panel_outage(exc: BaseException) -> bool:
     """Unreachable panel or gateway error, as opposed to a definite answer."""
     if isinstance(exc, PasarGuardError):
@@ -381,7 +390,7 @@ class PasarGuardClient:
                 # Keep empty so ensure_token fails closed instead of dialing SSRF targets
                 logger.error("Refusing unsafe PasarGuard base URL")
                 self.base_url = ""
-        # Optional per-admin credentials (reseller shop) — never fall back to owner silently
+        # Optional per-admin credentials (staff or principal) — never fall back to owner silently
         self._login_username = (username or "").strip() or None
         self._login_password = (password or "").replace("\r", "").strip() or None
         # Admin API key (X-Api-Key). Mutually exclusive with Bearer/password on this client.
@@ -1275,7 +1284,6 @@ def as_list(data: Any, *keys: str) -> list[dict]:
 
 
 _pg: Optional[PasarGuardClient] = None
-_pg_reseller_cache: dict[tuple[int, str], PasarGuardClient] = {}
 # staff cache: (staff_row_id, pg_username) — never username alone (sibling isolation)
 _pg_staff_cache: dict[tuple[int, str], PasarGuardClient] = {}
 # Level-1 OrgPrincipal cache: (principal_id, pg_username) — never share with Owner
@@ -1304,13 +1312,12 @@ def get_pg() -> PasarGuardClient:
 
 def reset_pg() -> None:
     """Drop cached clients (after PG_BASE_URL / credentials change)."""
-    global _pg, _pg_reseller_cache, _pg_staff_cache, _pg_principal_cache
-    for client in (_pg, *_pg_reseller_cache.values(), *_pg_staff_cache.values(), *_pg_principal_cache.values()):
+    global _pg, _pg_staff_cache, _pg_principal_cache
+    for client in (_pg, *_pg_staff_cache.values(), *_pg_principal_cache.values()):
         _retire_client(client)
     _validated_targets.clear()
     _discovered_api_bases.clear()
     _pg = None
-    _pg_reseller_cache = {}
     _pg_staff_cache = {}
     _pg_principal_cache = {}
     reset_read_circuits()
@@ -1339,23 +1346,6 @@ def invalidate_pg_principal_cache(principal_id: int | None) -> None:
         _retire_client(_pg_principal_cache.pop(stale_key, None))
 
 
-def invalidate_pg_reseller_cache(reseller_user_id: int | None) -> None:
-    """Drop cached PG clients for one shop (e.g. after password rotate).
-
-    Does not touch Owner env client or other shops.
-    """
-    if reseller_user_id is None:
-        return
-    try:
-        rid = int(reseller_user_id)
-    except (TypeError, ValueError):
-        return
-    if rid <= 0:
-        return
-    for stale_key in [k for k in _pg_reseller_cache if k[0] == rid]:
-        _retire_client(_pg_reseller_cache.pop(stale_key, None))
-
-
 async def _authenticate_and_cache(
     cache: dict[tuple[int, str], PasarGuardClient],
     cache_key: tuple[int, str],
@@ -1379,76 +1369,6 @@ async def _authenticate_and_cache(
         _retire_client(previous)
     cache[cache_key] = client
     return client
-
-
-async def get_pg_for_reseller(session, reseller_user_id: int) -> PasarGuardClient:
-    """PasarGuard client authenticated as the shop's PG admin — never owner token.
-
-    Requires ``pg_admin_username`` plus a stored encrypted API key or password.
-    Priority: API key (X-Api-Key) → password (Bearer via /api/admin/token).
-    """
-    from sqlalchemy import select
-
-    from app.db.models import ResellerProfile
-    from app.services.secret_box import decrypt_secret
-
-    rid = int(reseller_user_id)
-
-    profile = (
-        await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == rid))
-    ).scalar_one_or_none()
-    if not profile or not profile.pg_admin_username:
-        raise PasarGuardError(
-            "ادمین پاسارگارد برای این نماینده تعریف نشده — عملیات فروشگاه ممکن نیست"
-        )
-
-    # Cache key includes the PG admin username: if an operator re-links this
-    # reseller to a different PasarGuard admin, the old cached client (still
-    # authenticated as the previous admin) must never be reused — it would
-    # silently keep acting under the wrong PasarGuard identity/permissions.
-    uname = str(profile.pg_admin_username).strip().lower()
-    cache_key = (rid, uname)
-    cached = _pg_reseller_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-
-    from app.services.org_principals import get_principal_by_reseller_profile
-
-    linked = await get_principal_by_reseller_profile(session, int(profile.id))
-    if (
-        linked is not None
-        and str(linked.status) == "active"
-        and int(getattr(linked, "depth", -1) or -1) in (1, 2)
-        and (
-            (getattr(linked, "pg_api_key_enc", None) or "").strip()
-            or (linked.pg_password_enc or "").strip()
-        )
-        and (linked.pg_username or "").strip()
-    ):
-        return await get_pg_for_principal(session, principal_id=int(linked.id))
-
-    api_key = decrypt_secret(getattr(profile, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(
-            username=profile.pg_admin_username,
-            api_key=api_key,
-        )
-        api_key = ""
-        return await _authenticate_and_cache(_pg_reseller_cache, cache_key, client)
-
-    password = decrypt_secret(profile.pg_admin_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد نماینده ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: راه‌اندازی ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی از بخش نمایندگان کلید API یا رمز را ثبت/بازنشانی کند."
-        )
-    client = PasarGuardClient(
-        username=profile.pg_admin_username,
-        password=password,
-    )
-    password = ""
-    return await _authenticate_and_cache(_pg_reseller_cache, cache_key, client)
 
 
 async def get_pg_for_staff(

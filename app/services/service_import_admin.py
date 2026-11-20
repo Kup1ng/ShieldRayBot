@@ -1,7 +1,7 @@
 """Operator side of «افزودن سرویس قبلی»: connection status, a link test and the recent tries.
 
-Everything here is scoped to one shop (``None`` = the platform). A shop owner never sees the panel
-admins or the owner admin of a service; only the platform Owner does.
+Everything here is scoped to a shop id (``None`` = the platform); only the platform Owner reaches it
+from the web panel, because a shop cannot add previous services.
 """
 
 from __future__ import annotations
@@ -15,8 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ServiceImportAttempt
-from app.services.authz import authz_from_staff, can_shop
-from app.services.pasarguard import PasarGuardError
+from app.services.pasarguard import PasarGuardError, get_pg
 from app.services.shop_membership import shop_member_clause
 from app.services.service_import import (
     Reason,
@@ -25,11 +24,10 @@ from app.services.service_import import (
     clear_identity_cache,
     existing_rows,
     own_admin_identity,
-    panel_client,
     verify_link,
 )
 from app.services.service_import_config import allowed_paths, read_settings
-from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.shop_scope import is_platform_admin
 from app.services.users import get_all_settings
 
 RECENT_LIMIT = 20
@@ -48,21 +46,19 @@ REASON_LABELS: dict[str, str] = {
     Reason.RATE_LIMITED.value: "تلاش ناموفق زیاد در یک ساعت",
     Reason.PANEL_ERROR.value: "پنل پاسخ نداد یا خطا داد",
     Reason.IDENTITY_UNKNOWN.value: "ادمین ربات در پنل مشخص نشد",
+    Reason.SHOP_CLOSED.value: "ربات فروشگاه سرویس قبلی را اضافه نمی‌کند",
 }
 
 _test_calls: dict[str, list[float]] = {}
 
 
-def import_scope(staff: Mapping[str, Any], perm: str = "shop_settings") -> int | None:
-    """Shop whose import settings ``staff`` may see (``None`` = platform). Raises ``PermissionError``."""
-    if is_platform_admin(dict(staff)):
-        return None
-    if not can_shop(authz_from_staff(staff), perm):
-        raise PermissionError("دسترسی تنظیمات فروشگاه ندارید")
-    shop_id = shop_owner_id(dict(staff))
-    if shop_id is None:
-        raise PermissionError("حساب شما به فروشگاه متصل نیست")
-    return shop_id
+def import_scope(staff: Mapping[str, Any]) -> None:
+    """The platform scope (``None``) for the Owner; every other account gets ``PermissionError``.
+
+    A shop has no panel admin of its own, so only the platform Owner may add previous services.
+    """
+    if not is_platform_admin(dict(staff)):
+        raise PermissionError("فقط مالک پلتفرم به این بخش دسترسی دارد")
 
 
 def lookup_budget_left(scope: int | None) -> bool:
@@ -79,23 +75,23 @@ def lookup_budget_left(scope: int | None) -> bool:
 
 
 async def status_snapshot(session: AsyncSession, scope: int | None, *, refresh: bool = False) -> dict[str, Any]:
-    """How the bot signs in to the panel and what a link may use; a shop sees only its own admin."""
+    """How the bot signs in to the panel and what a link may use; a shop never reaches the panel."""
     config = read_settings(await get_all_settings(session, reseller_id=scope))
     out: dict[str, Any] = {"ok": True, "enabled": config.enabled, "paths": list(allowed_paths(config)), "platform": scope is None}
+    if scope is not None:
+        out.update(ok=False, identity_ok=False, admins=[], error=REASON_LABELS[Reason.SHOP_CLOSED.value])
+        return out
     try:
-        pg = await panel_client(session, scope)
+        pg = get_pg()
         if refresh:
             clear_identity_cache()
-        admins = await allowed_admins(session, pg, scope, config, refresh=refresh)
+        admins = await allowed_admins(pg, config, refresh=refresh)
         out["login"] = "api_key" if getattr(pg, "uses_api_key", False) else "password"
-        if scope is None:
-            out["signed_in_as"] = await own_admin_identity(pg)
-            out["admins"] = sorted(admins)
-        else:
-            out["admins"] = sorted(admins)
+        out["signed_in_as"] = await own_admin_identity(pg)
+        out["admins"] = sorted(admins)
         out["identity_ok"] = bool(admins)
     except (PasarGuardError, httpx.HTTPError, TimeoutError):
-        out.update(ok=False, identity_ok=False, error="اتصال به پنل برقرار نشد یا ادمین این فروشگاه تعریف نشده است.")
+        out.update(ok=False, identity_ok=False, error="اتصال به پنل برقرار نشد.")
     return out
 
 

@@ -127,7 +127,7 @@ class SelectionTests(ApprovalTestCase):
             await self._receipt(session, topup=True)
             await self._receipt(session, method="crypto")
             await self._receipt(session, method="wallet")
-            for note in ("renew:3", "svc_addon:1:2:volume:5", "reseller_app:9"):
+            for note in ("renew:3", "svc_addon:1:2:volume:5"):
                 await self._receipt(session, note=note)
             await self._receipt(session, order_status="pending")
             await self._receipt(session, order_status="delivered")

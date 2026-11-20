@@ -72,18 +72,6 @@
 </div>
 {% endif %}
 
-{% if capacity_warn %}
-<div class="flash warn home-update-banner inbox-alert-row">
-  <div class="home-update-copy">
-    <strong>ظرفیت پاسارگارد نزدیک پر شدن است</strong>
-    <span class="muted">قبل از قفل شدن سهمیه، ظرفیت را افزایش دهید.</span>
-  </div>
-  <div class="inbox-alert-actions">
-    <a class="btn btn-sm btn-ghost" href="/my-subscription">اشتراک من</a>
-    {{ inbox_dismiss_btn('capacity_warn') }}
-  </div>
-</div>
-{% endif %}
 
 {% if ac.has_items %}
 <div class="card home-action-card">

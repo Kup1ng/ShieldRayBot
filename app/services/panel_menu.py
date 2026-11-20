@@ -82,7 +82,7 @@ def _shop_section(
     if is_admin or "dashboard" in perms:
         items.append(NavItem("dashboard", "/dashboard", "نمای کلی", "solar:chart-2-linear"))
     if is_reseller and not is_owner:
-        items.append(NavItem("my-subscription", "/my-subscription", "اشتراک من", "solar:crown-linear", ["/my-subscription"]))
+        items.append(NavItem("my-subscription", "/my-subscription/wallet", "کیف پول من", "solar:wallet-linear", ["/my-subscription"]))
     if is_owner:
         items.append(NavItem("users", "/users", "کاربران", "solar:users-group-rounded-linear", ["/users"]))
     elif "dashboard" in perms:

@@ -123,9 +123,6 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc=encrypt_secret(f"Pw_{uname}_12!@"),
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -202,8 +199,6 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
                 web_username=f"shop_{child.pg_username}",
                 web_password_hash="x" * 24,
                 setup_completed_at=datetime.now(timezone.utc),
-                pg_admin_username=child.pg_username,
-                pg_role_id=10,
             )
             session.add(shop)
             await session.flush()
@@ -271,9 +266,6 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
         with live, feats, self._admin_ids(OWNER_TID), patch(
             "app.services.pasarguard.get_pg",
             side_effect=AssertionError("must not use Owner get_pg()"),
-        ), patch(
-            "app.services.pasarguard.get_pg_for_reseller",
-            new=AsyncMock(return_value=pg),
         ), patch(
             "app.services.pasarguard.get_pg_for_principal",
             new=AsyncMock(return_value=pg),
@@ -344,9 +336,6 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
             with live, feats, self._admin_ids(OWNER_TID), patch(
                 "app.services.pasarguard.get_pg",
                 side_effect=AssertionError("L2 must not use Owner get_pg()"),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_pg),
@@ -440,9 +429,6 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
                 side_effect=AssertionError("must not use Owner get_pg()"),
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
                 new=AsyncMock(),
             ):
                 msg, _ = _fake_msg()

@@ -10,7 +10,6 @@ import { Loadable } from "../../ui/States";
 import { ShopSettingsForm } from "./settings/ShopSettingsForm";
 import { AppearanceTab, DailyReportTab, NotificationsTab } from "./tabs/AlertTabs";
 import { BotTab, BrandTab, LinksTab, type TabProps } from "./tabs/ConnectTabs";
-import { ServiceImportPanel } from "./tabs/ServiceImportPanel";
 import { ColorsTab, MenuTab, MiniappTab } from "./tabs/ShopTabs";
 import type { GuidesExtra, NavGroup, ShopSettings } from "./types";
 
@@ -78,7 +77,7 @@ function GenericTab({ data, reload }: TabProps) {
       guides={data.tab === "guides" ? (data.extra as GuidesExtra) : undefined}
       reset={data.reset}
       chatPreview={data.preview}
-      before={data.tab === "service_import" ? <ServiceImportPanel /> : data.tab === "limits" ? <EntryApprovalRequests /> : undefined}
+      before={data.tab === "limits" ? <EntryApprovalRequests /> : undefined}
     />
   );
 }

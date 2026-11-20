@@ -35,14 +35,13 @@ class FormPagesDesignTests(unittest.TestCase):
     def test_list_pages_for_resellers_and_services(self) -> None:
         for name, path in (
             ("reseller_applications.html", "/resellers/applications"),
-            ("reseller_plans.html", "/resellers/plans"),
             ("service_shop_review.html", "/services/shop-review"),
         ):
             with self.subTest(name):
                 self.assert_scoped(_page(name, path, OWNER))
 
     def test_edit_pages(self) -> None:
-        for name in ("user_edit.html", "reseller_edit.html", "plan_edit.html", "reseller_plan_edit.html"):
+        for name in ("user_edit.html", "reseller_edit.html", "plan_edit.html"):
             with self.subTest(name):
                 self.assert_scoped(render_loose(name))
 

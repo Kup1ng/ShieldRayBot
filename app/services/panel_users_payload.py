@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.db.models import Plan, ResellerPlan
+from app.db.models import Plan
 from app.services.bot_user_admin import ServiceSnapshot
 from app.services.color_tags import ColorTag, color_tag_meta, color_tags_for_ui
 from app.services.formatting import format_gb
@@ -145,10 +145,6 @@ def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: 
     }
 
 
-def reseller_plan_option(plan: ResellerPlan) -> dict[str, Any]:
-    return {"id": int(plan.id), "label": str(plan.name or "")}
-
-
 def plan_option(plan: Plan) -> dict[str, Any]:
     return {"id": int(plan.id), "label": f"{plan.name} · {plan.duration_days or '∞'}روز · {format_gb(plan.data_limit_gb)}"}
 
@@ -191,7 +187,6 @@ def user_edit_payload(view: UserEditView) -> dict[str, Any]:
         },
         "services": [_edit_service_payload(s) for s in view.services],
         "plans": [plan_option(p) for p in view.plans],
-        "reseller_plans": [reseller_plan_option(p) for p in view.reseller_plans],
         "can": {
             "manage": view.can_manage_users,
             "demo": view.can_manage_demo_users,

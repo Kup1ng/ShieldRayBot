@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tests.reason_support import ReasonedState
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, ResellerProfile, Role
+from app.db.models import BotUser, ResellerProfile, Role, UserService
 from app.services.bot_pg_user_pilot import (
     authorize_bot_pg_user_op,
     list_scoped_pg_users,
@@ -26,6 +26,7 @@ from app.services.org_principals import (
     ensure_owner_principal,
 )
 from app.services.pg_access import map_pg_role_to_features
+from app.services.pg_user_scope import pg_user_in_staff_scope
 from app.services.platform_identity import is_explicit_owner_staff
 from tests.pgtest import pg_engine
 
@@ -118,9 +119,9 @@ def _fake_pg(users: dict[int, dict]):
     pg.reset_user_by_id = AsyncMock(side_effect=lambda uid: dict(users[int(uid)]))
     pg.revoke_sub_by_id = AsyncMock(side_effect=lambda uid: dict(users[int(uid)]))
     pg.delete_user_by_id = AsyncMock(return_value=None)
-    pg.create_user = AsyncMock(return_value={"id": 501, "admin": {"username": "pg_shopa"}})
+    pg.create_user = AsyncMock(return_value={"id": 501, "admin": {"username": "env_owner"}})
     pg.create_user_from_template = AsyncMock(
-        return_value={"id": 502, "admin": {"username": "pg_shopa"}}
+        return_value={"id": 502, "admin": {"username": "env_owner"}}
     )
     pg.modify_user_by_id = AsyncMock(side_effect=lambda uid, _p: dict(users[int(uid)]))
     return pg
@@ -150,9 +151,6 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -175,10 +173,28 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=99099, role=Role.ADMIN.value, referral_code="adm4c"
         )
         session.add(stray)
+        await session.flush()
+        for shop_user, pg_user_id in ((ua, 101), (ub, 102)):
+            customer = BotUser(
+                telegram_id=700000 + pg_user_id,
+                role=Role.USER.value,
+                referral_code=f"c4c{pg_user_id}",
+                reseller_id=shop_user.id,
+            )
+            session.add(customer)
+            await session.flush()
+            session.add(
+                UserService(
+                    bot_user_id=customer.id,
+                    pg_user_id=pg_user_id,
+                    pg_username=f"vpn_{pg_user_id}",
+                    shop_id=shop_user.id,
+                )
+            )
         await session.commit()
         users = {
-            101: _pg_user(101, "pg_shopa"),
-            102: _pg_user(102, "pg_shopb"),
+            101: _pg_user(101, "env_owner"),
+            102: _pg_user(102, "env_owner"),
             109: _pg_user(109, None),
             1: _pg_user(1, "env_owner"),
         }
@@ -235,10 +251,6 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=self._owner_caps()),
             ),
             patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
-            patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_pg),
             ),
@@ -289,25 +301,25 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(listed.allowed, listed.reason)
             self.assertEqual(int(listed.resolution.principal.id), int(fx.owner_p.id))
             rows, _ = await list_scoped_pg_users(listed)
-            self.assertGreaterEqual(len(rows), 2)
+            self.assertEqual({int(u["id"]) for u in rows}, {109, 1})
             reset = await self._auth(
                 session,
                 db_user=fx.owner_user,
                 action="reset",
                 permissions=USERS_FULL,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:reset:101",
+                callback_data="adm:pg:reset:109",
             )
             self.assertTrue(reset.allowed, reset.reason)
             self.assertTrue(is_explicit_owner_staff(reset.staff))
 
-    async def test_b_l1_own_list_search(self) -> None:
+    async def test_b_owner_list_hides_panel_users_held_by_shops(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
             listed = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="list",
                 permissions=USERS_VIEW_ONLY,
                 fake_pg=fake_pg,
@@ -316,14 +328,15 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(listed.allowed, listed.reason)
             rows, _ = await list_scoped_pg_users(listed)
             ids = {int(u["id"]) for u in rows}
-            self.assertIn(101, ids)
+            self.assertIn(109, ids)
+            self.assertNotIn(101, ids)
             self.assertNotIn(102, ids)
-            hit = await lookup_scoped_pg_user_by_username(listed, "vpn_101")
+            hit = await lookup_scoped_pg_user_by_username(listed, "vpn_109")
             self.assertIsNotNone(hit)
-            miss = await lookup_scoped_pg_user_by_username(listed, "vpn_102")
-            self.assertIsNone(miss)
+            for held in ("vpn_101", "vpn_102"):
+                self.assertIsNone(await lookup_scoped_pg_user_by_username(listed, held))
 
-    async def test_c_l1_list_does_not_leak_b(self) -> None:
+    async def test_c_shop_owner_gets_no_panel_user_list(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
@@ -335,86 +348,59 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
                 fake_pg=fake_pg,
                 callback_data="adm:pg:users",
             )
-            rows, _ = await list_scoped_pg_users(listed)
-            self.assertFalse(any(int(u["id"]) == 102 for u in rows))
+            self.assertFalse(listed.allowed)
+            self.assertEqual(listed.reason, "pg_permission_denied")
+            self.assertIsNone(listed.pg_client)
+            fake_pg.get_users.assert_not_called()
 
-    async def test_d_l1_create_requires_capability(self) -> None:
+    async def test_d_shop_owner_cannot_create_panel_users(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
-            denied = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="create",
-                permissions=USERS_VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:create",
-            )
-            allowed = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="create",
-                permissions=USERS_CREATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:create",
-            )
-            self.assertFalse(denied.allowed)
-            self.assertTrue(allowed.allowed, allowed.reason)
-            self.assertFalse(is_explicit_owner_staff(allowed.staff))
+            for permissions in (USERS_VIEW_ONLY, USERS_CREATE):
+                gate = await self._auth(
+                    session,
+                    db_user=fx.ua,
+                    action="create",
+                    permissions=permissions,
+                    fake_pg=fake_pg,
+                    callback_data="adm:pg:create",
+                )
+                self.assertFalse(gate.allowed)
+                self.assertEqual(gate.reason, "pg_permission_denied")
+                self.assertIsNone(gate.pg_client)
+                self.assertFalse(bool(gate.staff.get("pg_is_owner")))
+            fake_pg.create_user.assert_not_called()
 
-    async def test_e_l1_create_not_owner_staff(self) -> None:
+    async def test_f_g_owner_edit_unheld_vs_shop_held(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
-            gate = await self._auth(
+            unheld = await self._auth(
                 session,
-                db_user=fx.ua,
-                action="create",
-                permissions=USERS_CREATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:create",
-            )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_pg)
-            self.assertFalse(bool(gate.staff.get("pg_is_owner")))
-
-    async def test_f_g_l1_edit_own_vs_foreign(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = _fake_pg(fx.users)
-            own = await self._auth(
-                session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="update",
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:u:101:edit",
+                callback_data="adm:pg:u:109:edit",
             )
-            foreign = await self._auth(
+            held = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="update",
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
                 callback_data="adm:pg:u:102:edit",
             )
-            self.assertTrue(own.allowed, own.reason)
-            self.assertFalse(foreign.allowed)
-            self.assertEqual(foreign.reason, "resource_out_of_scope")
+            self.assertTrue(unheld.allowed, unheld.reason)
+            self.assertFalse(held.allowed)
+            self.assertEqual(held.reason, "resource_out_of_scope")
 
-    async def test_h_reset_capability_allow_deny(self) -> None:
+    async def test_h_reset_owner_allow_shop_held_and_shop_owner_deny(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
-            deny = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="reset",
-                permissions=USERS_VIEW_UPDATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:reset:101",
-            )
-            allow = await self._auth(
+            shop_owner = await self._auth(
                 session,
                 db_user=fx.ua,
                 action="reset",
@@ -422,7 +408,26 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
                 fake_pg=fake_pg,
                 callback_data="adm:pg:reset:101",
             )
-            self.assertFalse(deny.allowed)
+            held = await self._auth(
+                session,
+                db_user=fx.owner_user,
+                action="reset",
+                permissions=USERS_FULL,
+                fake_pg=fake_pg,
+                callback_data="adm:pg:reset:101",
+            )
+            allow = await self._auth(
+                session,
+                db_user=fx.owner_user,
+                action="reset",
+                permissions=USERS_FULL,
+                fake_pg=fake_pg,
+                callback_data="adm:pg:reset:109",
+            )
+            self.assertFalse(shop_owner.allowed)
+            self.assertEqual(shop_owner.reason, "pg_permission_denied")
+            self.assertFalse(held.allowed)
+            self.assertEqual(held.reason, "resource_out_of_scope")
             self.assertTrue(allow.allowed, allow.reason)
 
     async def test_i_enable_revoke_delete(self) -> None:
@@ -431,31 +436,23 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = _fake_pg(fx.users)
             en = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="enable",
-                permissions=USERS_VIEW_UPDATE,
+                permissions=USERS_FULL,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:en:101",
-            )
-            rev_deny = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="revoke",
-                permissions=USERS_VIEW_UPDATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:rev:101",
+                callback_data="adm:pg:en:109",
             )
             rev_ok = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="revoke",
                 permissions=USERS_FULL,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:rev:101",
+                callback_data="adm:pg:rev:109",
             )
-            foreign_del = await self._auth(
+            held_del = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="delete",
                 permissions=USERS_FULL,
                 fake_pg=fake_pg,
@@ -463,16 +460,16 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             )
             own_del = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="delete",
                 permissions=USERS_FULL,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:u:101:del",
+                callback_data="adm:pg:u:109:del",
             )
             self.assertTrue(en.allowed, en.reason)
-            self.assertFalse(rev_deny.allowed)
             self.assertTrue(rev_ok.allowed, rev_ok.reason)
-            self.assertFalse(foreign_del.allowed)
+            self.assertFalse(held_del.allowed)
+            self.assertEqual(held_del.reason, "resource_out_of_scope")
             self.assertTrue(own_del.allowed, own_del.reason)
 
     async def test_j_missing_capability_denies(self) -> None:
@@ -496,39 +493,26 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_user_by_id = AsyncMock(side_effect=RuntimeError("down"))
             gate = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="enable",
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:en:101",
+                callback_data="adm:pg:en:109",
             )
             self.assertFalse(gate.allowed)
             self.assertEqual(gate.reason, "pg_outage")
 
-    async def test_l_unknown_ownership_denies(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = _fake_pg(fx.users)
-            gate = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="update",
-                permissions=USERS_VIEW_UPDATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:u:109:edit",
-            )
-            self.assertFalse(gate.allowed)
-            self.assertEqual(gate.reason, "resource_out_of_scope")
-            listed = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="list",
-                permissions=USERS_VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:users",
-            )
-            rows, _ = await list_scoped_pg_users(listed)
-            self.assertFalse(any(int(u["id"]) == 109 for u in rows))
+    async def test_l_unknown_ownership_denies_scoped_principal(self) -> None:
+        # A scoped (non-owner) principal never reaches a panel user whose admin is unknown.
+        staff_scoped = {
+            "pg_admin_username": "pg_a1",
+            "pg_is_owner": False,
+            "org_depth": 2,
+            "web_owner": False,
+        }
+        self.assertFalse(pg_user_in_staff_scope(_pg_user(109, None), staff_scoped))
+        self.assertFalse(pg_user_in_staff_scope(_pg_user(101, "env_owner"), staff_scoped))
+        self.assertTrue(pg_user_in_staff_scope(_pg_user(7, "pg_a1"), staff_scoped))
 
     async def test_m_callback_tamper_denies(self) -> None:
         async with self.Session() as session:
@@ -604,19 +588,19 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = _fake_pg(fx.users)
             read = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="read",
                 permissions=USERS_VIEW_ONLY,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:u:101",
+                callback_data="adm:pg:u:109",
             )
             dis = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="disable",
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
-                callback_data="adm:pg:dis:101",
+                callback_data="adm:pg:dis:109",
             )
             self.assertTrue(read.allowed, read.reason)
             self.assertTrue(dis.allowed, dis.reason)
@@ -634,20 +618,19 @@ class Phase4CBotPgUsersTests(unittest.IsolatedAsyncioTestCase):
             with self._enter(patches), patch.object(
                 mod, "_render_users_list", new=AsyncMock()
             ) as render:
-                await mod.pg_users_list(cb, state, fx.ua, session=session)
+                await mod.pg_users_list(cb, state, fx.owner_user, session=session)
             render.assert_awaited_once()
 
-            cb_r = SimpleNamespace(data="adm:pg:reset:101", answer=AsyncMock(), message=None)
+            cb_r = SimpleNamespace(data="adm:pg:reset:109", answer=AsyncMock(), message=None)
             with self._enter(patches):
-                await mod.pg_reset(cb_r, db_user=fx.ua, session=session, state=ReasonedState(cb_r.data))
-            fake_pg.reset_user_by_id.assert_awaited_once_with(101)
+                await mod.pg_reset(cb_r, db_user=fx.owner_user, session=session, state=ReasonedState(cb_r.data))
+            fake_pg.reset_user_by_id.assert_awaited_once_with(109)
 
             cb_f = SimpleNamespace(data="adm:pg:reset:102", answer=AsyncMock(), message=None)
             fake_pg.reset_user_by_id.reset_mock()
             with self._enter(patches):
-                await mod.pg_reset(cb_f, db_user=fx.ua, session=session, state=ReasonedState(cb_f.data))
+                await mod.pg_reset(cb_f, db_user=fx.owner_user, session=session, state=ReasonedState(cb_f.data))
             fake_pg.reset_user_by_id.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

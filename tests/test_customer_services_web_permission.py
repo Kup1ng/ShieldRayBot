@@ -16,9 +16,6 @@ SHOP_ID = 5
 CUSTOMER_ID = 7
 SERVICE_ID = 12
 PLAN_ID = 3
-FULL_PG_ROLE = {
-    "pg_user_actions": {"create": True, "read": True, "update": True, "delete": True, "reset_usage": True}
-}
 
 
 class CustomerServicesWebPermissionTests(RoutesHarness):
@@ -66,9 +63,6 @@ class CustomerServicesWebPermissionTests(RoutesHarness):
             patcher = patch(f"app.services.bot_user_admin.{name}", mock)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = patch("app.services.pg_access.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"])
-        patcher.start()
-        self.addCleanup(patcher.stop)
         return mocks
 
     async def test_shop_without_customer_services_cannot_change_a_service_from_the_web(self) -> None:
@@ -140,19 +134,16 @@ class CustomerServiceActionsTests(RoutesHarness):
         self.assertTrue(may_manage_customer_services(OWNER_SESSION))
 
     def test_shop_staff_without_the_key_keeps_only_plan_assignment(self) -> None:
-        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard"], **FULL_PG_ROLE}
+        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard"]}
         actions = customer_service_actions(staff)
         self.assertFalse(may_manage_customer_services(staff))
         self.assertTrue(actions["create"])
         self.assertFalse(any(allowed for action, allowed in actions.items() if action != "create"))
 
-    def test_shop_staff_with_the_key_keeps_its_panel_role_actions(self) -> None:
-        staff = {
-            "role": "reseller",
-            "bot_user_id": SHOP_ID,
-            "permissions": ["dashboard", "customer_services"],
-            "pg_user_actions": {"update": True, "delete": False},
-        }
+    def test_shop_staff_with_the_key_get_every_action_on_their_own_services(self) -> None:
+        # A shop has no panel role; the service row's shop is checked at the point of change.
+        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard", "customer_services"]}
         actions = customer_service_actions(staff)
+        self.assertTrue(all(actions.values()))
         self.assertTrue(actions["update"])
-        self.assertFalse(actions["delete"])
+        self.assertTrue(actions["delete"])

@@ -397,7 +397,6 @@ def _admin_plans_audience_entries(ui: dict | None = None) -> list[tuple[str, str
     """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub."""
     return [
         (REPLY_ACTION_ADM_PLANS_AUD_USERS, _t(ui, "btn_adm_plans_aud_users")),
-        (REPLY_ACTION_ADM_PLANS_AUD_RESELLERS, _t(ui, "btn_adm_plans_aud_resellers")),
         (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
         (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
     ]
@@ -414,12 +413,6 @@ def _admin_plans_list_entries(ui: dict | None = None) -> list[tuple[str, str]]:
 
 def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
     """Plan type picker shown after «افزودن پلن» — mirrors web modal kind step."""
-    if audience == "resellers":
-        return [
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED, _t(ui, "btn_adm_plans_kind_res_fixed")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL, _t(ui, "btn_adm_plans_kind_res_addon_vol")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS, _t(ui, "btn_adm_plans_kind_res_addon_users")),
-        ]
     wholesale = _t(ui, "btn_wholesale") or "فروش عمده"
     from app.bot.keyboards import _label_or
 
@@ -437,7 +430,6 @@ def _admin_plans_kind_entries(audience: str, ui: dict | None = None) -> list[tup
 
 
 REPLY_ACTION_ADM_PLANS_AUD_USERS = "adm_plans_aud_users"
-REPLY_ACTION_ADM_PLANS_AUD_RESELLERS = "adm_plans_aud_resellers"
 REPLY_ACTION_ADM_PLANS_ADD = "adm_plans_add"
 REPLY_ACTION_ADM_PLANS_CATEGORIES = "adm_plans_categories"
 REPLY_ACTION_ADM_PLANS_ADDONS = "adm_plans_addons"
@@ -445,9 +437,6 @@ REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED = "adm_plans_kind_users_fixed"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM = "adm_plans_kind_users_custom"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL = "adm_plans_kind_users_trial"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE = "adm_plans_kind_users_wholesale"
-REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED = "adm_plans_kind_res_fixed"
-REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL = "adm_plans_kind_res_addon_vol"
-REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS = "adm_plans_kind_res_addon_users"
 REPLY_ACTION_RES_PLAN_CATEGORIES = "res_plan_categories"
 REPLY_ACTION_RES_PLAN_ADDONS = "res_plan_addons"
 
@@ -535,34 +524,6 @@ def _admin_loyalty_submenu_entries(ui: dict | None = None, *, include_tiers: boo
     return entries
 
 
-def _reseller_capacity_entries(profile=None, ui: dict | None = None) -> list[tuple[str, str]]:
-    """Renew + unified volume/user packs hub — shop bot and main-bot shop owner.
-
-    Unit buy-extra (GB/users) and catalog addon packs share one reply button
-    («بسته‌های حجم/کاربر») so the hub is not cluttered with three similar entries.
-    """
-    if profile is None:
-        return []
-    entries: list[tuple[str, str]] = []
-    try:
-        from app.services.pg_admin_subscription import is_subscription_plan
-        from app.services.reseller_capacity import plan_allows_buy_extra
-
-        plan = getattr(profile, "plan", None)
-        if plan is not None and is_subscription_plan(plan):
-            # One hub: catalog packs + unit buy-extra (when plan allows).
-            entries.append(("res_addon_packs", _t(ui, "btn_res_addon_packs")))
-            entries.append(("res_renew", _t(ui, "btn_res_renew")))
-        elif plan is not None and plan_allows_buy_extra(plan):
-            # Subscription check failed closed above; still expose unit extras
-            # only when allow_buy_extra is set (rare non-subscription edge).
-            entries.append(("res_addon_packs", _t(ui, "btn_res_addon_packs")))
-    except Exception:
-        # Fail closed — do not expose capacity without a verified subscription plan
-        pass
-    return entries
-
-
 _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("stats", "res_stats", "btn_res_stats"),
     ("plans", "res_plans", "btn_res_plans"),
@@ -597,7 +558,6 @@ def _reseller_submenu_entries(
         entries.append(("res_users", _t(ui, "btn_res_users")))
     if can_add_representative:
         entries.append((REPLY_ACTION_RES_ADD_REP, _t(ui, "btn_res_add_rep")))
-    entries.extend(_reseller_capacity_entries(profile, ui))
     if shop_feature_allowed(key="orders", profile=profile) or shop_feature_allowed(
         key="payments", profile=profile
     ):
@@ -1016,7 +976,7 @@ def admin_plans_reply_keyboard(
     audience: str | None = None,
 ) -> ReplyKeyboardMarkup:
     """Plans hub: audience or kind step on reply keyboard."""
-    if audience in {"users", "resellers"}:
+    if audience == "users":
         return admin_plans_kind_reply_keyboard(audience, ui)
     return admin_plans_audience_reply_keyboard(ui)
 
@@ -1140,9 +1100,6 @@ def reply_action_map(
             )
             for key, text in _pg_submenu_entries(ui, features=l1_pg):
                 mapping[(text or "").strip()] = key
-            # Capacity labels (renew / extras) — also registered via _reply_user_entries
-            for key, text in _reseller_capacity_entries(profile, ui):
-                mapping[(text or "").strip()] = key
         # Preview escape — custom exit label (and legacy admin/reseller labels).
         # ``as_user`` may be called with role="user" when merging preview labels
         # into an admin/reseller filter map — still register the exit button.
@@ -1219,11 +1176,10 @@ def reply_action_map(
         if platform_admin:
             for key, text in _admin_plans_audience_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
-            for aud in ("users", "resellers"):
-                for key, text in _admin_plans_list_entries(ui):
-                    mapping.setdefault((text or "").strip(), key)
-                for key, text in _admin_plans_add_type_entries(aud, ui):
-                    mapping.setdefault((text or "").strip(), key)
+            for key, text in _admin_plans_list_entries(ui):
+                mapping.setdefault((text or "").strip(), key)
+            for key, text in _admin_plans_add_type_entries("users", ui):
+                mapping.setdefault((text or "").strip(), key)
 
         if reseller_actor:
             from app.services.authz import shop_feature_allowed

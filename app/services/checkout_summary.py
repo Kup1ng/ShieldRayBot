@@ -24,7 +24,7 @@ from app.services.orders import CUSTOM_ORDER_NOTE
 
 logger = logging.getLogger(__name__)
 
-_SERVICE_NOTES = ("renew:", "svc_addon:", "reseller_app:", "res_cap:", "res_pkg:")
+_SERVICE_NOTES = ("renew:", "svc_addon:")
 
 
 def _is_new_purchase(order: Order) -> bool:

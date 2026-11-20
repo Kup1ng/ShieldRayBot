@@ -3,7 +3,8 @@
 export type TileState = "ok" | "warn" | "err" | "neutral";
 export type Tone = "default" | "accent" | "success" | "warning" | "danger";
 
-export type StatusTile = { id: string; name: string; detail: string; state: TileState; href: string };
+/** `href` is null when the viewer has no page to open for that connection (a shop's PasarGuard tile). */
+export type StatusTile = { id: string; name: string; detail: string; state: TileState; href: string | null };
 
 export type TrendDay = { date: string; weekday: string; revenue: number; orders: number };
 export type SalesTrend = {
@@ -90,6 +91,7 @@ export type HomeWidgets = {
   };
   tiles: StatusTile[];
   link_health: LinkHealth | null;
+  /** Only the platform owner gets it. */
   pg_limits: PgLimits | null;
   portals: { bot: boolean };
   trend: SalesTrend | null;
@@ -147,7 +149,6 @@ export type InboxData = {
   update: { version: string; remote_version: string } | null;
   ticket_alert: { title: string; detail: string; href: string; entity_id: string } | null;
   shop_maintenance: boolean;
-  capacity_warn: boolean;
   action_center: ActionCenter;
 };
 

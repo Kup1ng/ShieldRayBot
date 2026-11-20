@@ -1,4 +1,4 @@
-"""v4.1.1 — limited PG role self-access, role sync, auto-approve, UI polish."""
+"""v4.1.1 — limited PG role self-access, role mapping, UI polish."""
 
 from __future__ import annotations
 
@@ -10,42 +10,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLimitedRoleOverview(unittest.IsolatedAsyncioTestCase):
-    async def test_overview_uses_own_client_without_owner_get_pg(self):
+    def _own_client(self, admin):
+        client = MagicMock()
+        client.get_admin = AsyncMock(return_value=admin)
+        client.get_users = AsyncMock(return_value={"users": []})
+        client.get_admin_role = AsyncMock(return_value=(admin or {}).get("role"))
+        return client
+
+    async def test_panel_staff_overview_uses_own_client_without_owner_get_pg(self):
         from app.services.pg_overview import build_reseller_pg_overview
 
-        own = {
-            "username": "limited_res",
-            "total_users": 2,
-            "used_traffic": 1024,
-            "status": "active",
-            "role": {"id": 9, "name": "limited", "permissions": {"users": {"read": True}}},
-        }
-        staff_pg = MagicMock()
-        staff_pg.get_admin = AsyncMock(return_value=own)
-        staff_pg.get_users = AsyncMock(return_value={"users": []})
-        staff_pg.get_admin_role = AsyncMock(return_value=own["role"])
-
+        role = {"id": 9, "name": "limited", "permissions": {"users": {"read": True}}}
+        own = self._own_client(
+            {"username": "limited_res", "total_users": 2, "used_traffic": 1024, "status": "active", "role": role}
+        )
         with (
-            patch(
-                "app.services.pg_read.get_pg_for_reseller",
-                new=AsyncMock(return_value=staff_pg),
-            ),
+            patch("app.services.pg_read.get_pg_for_staff", new=AsyncMock(return_value=own)),
             patch(
                 "app.services.pg_overview.get_pg",
-                side_effect=AssertionError("L1/L2 must not use Owner get_pg()"),
-            ),
-            patch(
-                "app.services.pg_read.fetch_own_admin_meta",
-                side_effect=AssertionError("L1/L2 must not use Owner admin meta"),
+                side_effect=AssertionError("limited staff must not use Owner get_pg()"),
             ),
         ):
             out = await build_reseller_pg_overview(
-                {
-                    "pg_admin_username": "limited_res",
-                    "role": "reseller",
-                    "bot_user_id": 7,
-                    "pg_role_id": 9,
-                },
+                {"pg_admin_username": "limited_res", "role": "pg_staff", "pg_staff_id": 3, "pg_role_id": 9},
                 session=MagicMock(),
             )
         self.assertTrue(out["ready"], out.get("error"))
@@ -55,32 +42,37 @@ class TestLimitedRoleOverview(unittest.IsolatedAsyncioTestCase):
     async def test_overview_fail_closed_when_own_admin_unavailable(self):
         from app.services.pg_overview import build_reseller_pg_overview
 
-        staff_pg = MagicMock()
-        staff_pg.get_admin = AsyncMock(return_value=None)
-        staff_pg.get_users = AsyncMock(return_value={"users": []})
-
+        own = self._own_client(None)
         with (
-            patch(
-                "app.services.pg_read.get_pg_for_reseller",
-                new=AsyncMock(return_value=staff_pg),
-            ),
+            patch("app.services.pg_read.get_pg_for_staff", new=AsyncMock(return_value=own)),
             patch(
                 "app.services.pg_overview.get_pg",
-                side_effect=AssertionError("L1/L2 must not use Owner get_pg()"),
+                side_effect=AssertionError("limited staff must not use Owner get_pg()"),
             ),
         ):
             out = await build_reseller_pg_overview(
-                {
-                    "pg_admin_username": "limited_res",
-                    "role": "reseller",
-                    "bot_user_id": 7,
-                    "pg_role_id": 9,
-                },
+                {"pg_admin_username": "limited_res", "role": "pg_staff", "pg_staff_id": 3, "pg_role_id": 9},
                 session=MagicMock(),
             )
         self.assertFalse(out["ready"])
         self.assertIsNotNone(out.get("error"))
 
+    async def test_a_shop_has_no_panel_overview_and_never_reaches_the_owner_client(self):
+        from app.services.pg_overview import build_reseller_pg_overview
+
+        with patch(
+            "app.services.pg_overview.get_pg",
+            side_effect=AssertionError("a shop must not use Owner get_pg()"),
+        ):
+            out = await build_reseller_pg_overview(
+                {"pg_admin_username": "shop_admin", "role": "reseller", "bot_user_id": 7},
+                session=MagicMock(),
+            )
+        self.assertFalse(out["ready"])
+        self.assertIsNotNone(out.get("error"))
+
+
+class TestOwnAdminMeta(unittest.IsolatedAsyncioTestCase):
     async def test_fetch_own_admin_meta_rejects_mismatch(self):
         from app.services.pg_read import fetch_own_admin_meta
 
@@ -104,34 +96,6 @@ class TestMapPgRoleOverview(unittest.TestCase):
         )
         self.assertIn("pg_overview", feats)
         self.assertIn("pg_users", feats)
-
-
-class TestRoleEditSync(unittest.TestCase):
-    def test_reseller_edit_save_pushes_role_to_pg(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        chunk = src.split("async def reseller_edit_save", 1)[1].split(
-            "async def reseller_billing_topup", 1
-        )[0]
-        self.assertIn('modify_admin', chunk)
-        self.assertIn('"role_id"', chunk)
-
-
-class TestAutoApproveAfterPayment(unittest.TestCase):
-    def test_mark_paid_calls_approve(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        chunk = src.split("async def mark_application_paid", 1)[1].split(
-            "async def provision_reseller", 1
-        )[0]
-        self.assertIn("approve_application", chunk)
-        self.assertIn("_reseller_app_creds", chunk)
-
-    def test_notify_loads_reseller_plan_for_app_orders(self):
-        src = (ROOT / "app/services/notifications.py").read_text(encoding="utf-8")
-        chunk = src.split('if note.startswith("reseller_app:")', 1)[1].split(
-            'if note.startswith("renew:")', 1
-        )[0]
-        self.assertIn("ResellerPlan", chunk)
-        self.assertIn("format_reseller_plan_apply_detail", chunk)
 
 
 class TestUiPolish(unittest.TestCase):

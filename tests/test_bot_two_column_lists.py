@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 from aiogram.types import InlineKeyboardButton
 
 from app.bot import keyboards as kb
-from app.bot.handlers import admin_plans, admin_settings, reseller_settings
+from app.bot.handlers import admin_settings, reseller_settings
 
 
 def _buttons(*labels: str) -> list[InlineKeyboardButton]:
@@ -171,23 +171,6 @@ class ResellerSettingsListsTests(unittest.IsolatedAsyncioTestCase):
             await reseller_settings._render_notify(callback, None, 5)
         markup = edit.await_args.kwargs["reply_markup"]
         self.assertEqual(_shape(markup.inline_keyboard), [1, 1])
-
-
-class ResellerPlanPermissionRowsTests(unittest.TestCase):
-    def test_the_permission_toggles_are_two_column_and_keep_every_permission_once(self):
-        rows = admin_plans._perm_rows(7, {admin_plans.FEATURE_PERMS[0][0]})
-        keys = [b.callback_data for row in rows[:-1] for b in row]
-        self.assertEqual(sorted(keys), sorted(f"adm:resplan:togperm:7:{key}" for key, _ in admin_plans.FEATURE_PERMS))
-        self.assertTrue(any(len(row) == 2 for row in rows[:-1]))
-        self.assertEqual(rows[-1][0].callback_data, "adm:resplan:view:7")
-        self.assertEqual(len(rows[-1]), 1)
-
-    def test_the_active_state_is_shown_per_permission(self):
-        active = {admin_plans.FEATURE_PERMS[1][0]}
-        rows = admin_plans._perm_rows(7, active)
-        marks = {b.callback_data.rsplit(":", 1)[-1]: b.text[0] for row in rows[:-1] for b in row}
-        self.assertEqual(marks[admin_plans.FEATURE_PERMS[1][0]], "✅")
-        self.assertEqual(marks[admin_plans.FEATURE_PERMS[0][0]], "⬜")
 
 
 if __name__ == "__main__":

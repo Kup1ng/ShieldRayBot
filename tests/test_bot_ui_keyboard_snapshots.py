@@ -130,13 +130,7 @@ def _reply_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         ),
         "reply.admin.plans_audience": lambda: rk.admin_plans_audience_reply_keyboard(ui),
         "reply.admin.plans_kind_users": lambda: rk.admin_plans_kind_reply_keyboard("users", ui),
-        "reply.admin.plans_kind_resellers": lambda: rk.admin_plans_kind_reply_keyboard(
-            "resellers", ui
-        ),
         "reply.admin.plans_add_users": lambda: rk.admin_plans_add_type_reply_keyboard("users", ui),
-        "reply.admin.plans_add_resellers": lambda: rk.admin_plans_add_type_reply_keyboard(
-            "resellers", ui
-        ),
         "reply.reseller.hub": lambda: rk.reseller_hub_main_keyboard(profile, ui),
         "reply.reseller.plans": lambda: rk.reseller_plans_reply_keyboard(ui),
         "reply.reseller.settings": lambda: rk.reseller_settings_reply_keyboard(ui),
@@ -176,20 +170,13 @@ def _inline_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "inline.payment_resend": lambda: kb.payment_resend(55, ui),
         "inline.payment_resume": lambda: kb.payment_resume(55, ui),
         "inline.reseller_app_review": lambda: kb.reseller_app_review(6, ui),
-        "inline.reseller_app_review_no_approve": lambda: kb.reseller_app_review(
-            6, ui, allow_approve=False
-        ),
         "inline.admin.home": lambda: kb.admin_home(ui),
         "inline.admin.main_menu": lambda: kb.admin_main_menu(ui),
         "inline.admin.plan_actions": lambda: kb.plan_actions(3, ui),
         "inline.admin.plan_kind_users": lambda: kb.admin_plan_kind_keyboard("users", ui),
-        "inline.admin.plan_kind_resellers": lambda: kb.admin_plan_kind_keyboard("resellers", ui),
         "inline.admin.plans_add_users": lambda: kb.admin_plans_add_type_keyboard("users", ui),
         "inline.admin.plans_list": lambda: kb.admin_plans_list_keyboard(plans, ui),
         "inline.admin.users_plans_overview": lambda: kb.admin_users_plans_overview_keyboard(plans, ui),
-        "inline.admin.resellers_plans_overview": lambda: kb.admin_resellers_plans_overview_keyboard(
-            [], ui
-        ),
         "inline.admin.user_actions": lambda: kb.admin_user_actions(
             5, is_blocked=False, role="user", ui=ui, has_services=True
         ),
@@ -205,9 +192,6 @@ def _inline_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "inline.admin.user_risk_tag": lambda: kb.admin_user_risk_tag_keyboard(5),
         "inline.admin.reseller_actions": lambda: kb.admin_reseller_actions(6, has_shop_services=True),
         "inline.admin.reseller_risk_tag": lambda: kb.admin_reseller_risk_tag_keyboard(6),
-        "inline.admin.reseller_capacity_adjust": lambda: kb.admin_reseller_capacity_adjust_keyboard(
-            6, days=10, gb=5
-        ),
         "inline.admin.backup_files": lambda: kb.backup_files_keyboard(
             [{"id": "backup-2026-01-01", "size_human": "1.2 MB"}]
         ),
@@ -231,9 +215,7 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.support": lambda: hubs.support_hub_keyboard(ui),
         "hub.loyalty": lambda: hubs.loyalty_hub_keyboard(ui),
         "hub.services_list": lambda: hubs.services_list_keyboard(services, ui),
-        "hub.services_list_with_import": lambda: hubs.services_list_keyboard(
-            services, ui, allow_import=True, reseller_capacity_label="ظرفیت: ۳ از ۱۰"
-        ),
+        "hub.services_list_with_import": lambda: hubs.services_list_keyboard(services, ui, allow_import=True),
         "hub.service_card": lambda: hubs.service_card_keyboard(7, ui),
         "hub.service_more": lambda: hubs.service_more_keyboard(7, ui),
         "hub.service_more_external": lambda: hubs.service_more_keyboard(7, ui, external=True),
@@ -262,11 +244,7 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.admin.broadcast": lambda: hubs.admin_broadcast_hub_keyboard(ui),
         "hub.admin.plans_audience": lambda: hubs.admin_plans_audience_hub_keyboard(ui),
         "hub.admin.plans_audience_users": lambda: hubs.admin_plans_audience_keyboard("users", ui),
-        "hub.admin.plans_audience_resellers": lambda: hubs.admin_plans_audience_keyboard("resellers", ui),
         "hub.admin.plans_add_users": lambda: hubs.admin_plans_add_type_hub_keyboard("users", ui),
-        "hub.admin.plans_add_resellers": lambda: hubs.admin_plans_add_type_hub_keyboard(
-            "resellers", ui
-        ),
         "hub.reseller.manage": lambda: hubs.reseller_manage_hub_keyboard(
             profile, ui, can_add_representative=True, pending_payments=2, pending_tickets=1
         ),

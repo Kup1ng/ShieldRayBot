@@ -12,7 +12,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_descriptions import with_descriptions
-from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
 from app.services.catalog_pricing import PriceTarget, active_discounts, displayed_quote, price_html, quote_price, sale_price
@@ -67,8 +66,6 @@ from app.services.orders import (
 from app.services.users import get_all_settings, on
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services import bot_feedback_texts as feedback
-from app.services.notice_links import notice_markup
-from app.services.staff_notice_buttons import reseller_card_markup
 
 DISCOUNT_APPLIED = "✅ تخفیف اعمال شد"
 
@@ -1584,42 +1581,6 @@ async def navigate_order_pay_back(
             )
             return
 
-    if note.startswith("res_cap:"):
-        from app.bot.handlers.reseller import res_addons
-
-        await res_addons(
-            _PayBackCallback(message, "res:addons"),
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-
-    if note.startswith("res_pkg:"):
-        from app.bot.handlers.reseller import res_renew
-
-        await res_renew(
-            _PayBackCallback(message, "res:renew"),
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-
-    if note.startswith("reseller_app:"):
-        from app.bot.handlers.reseller import resapply_home
-
-        await resapply_home(
-            _PayBackCallback(message, "resapply:home"),
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-
     if note == "custom":
         await custom_start(_PayBackCallback(message, "shop:custom"), session, state)
         return
@@ -1887,70 +1848,6 @@ async def pay_wallet_cb(
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
     )
-
-    if order.note and str(order.note).startswith("reseller_app:"):
-        from app.db.models import ResellerApplicationStatus
-        from app.services.resellers import format_credentials_message, get_application
-
-        creds = order.__dict__.get("_reseller_app_creds")
-        try:
-            app_id = int(str(order.note).split(":", 1)[1])
-        except Exception:
-            app_id = 0
-        app = await get_application(session, app_id) if app_id else None
-        approved = bool(
-            isinstance(creds, dict)
-            or (app and app.status == ResellerApplicationStatus.APPROVED.value)
-        )
-        if callback.message:
-            if isinstance(creds, dict):
-                body = format_credentials_message(creds)
-                await safe_edit_text(
-                    callback.message,
-                    body,
-                    reply_markup=kb.back_home(None),
-                )
-            else:
-                await safe_edit_text(
-                    callback.message,
-                    format_message(
-                        "✅ پرداخت ثبت شد",
-                        (
-                            "نمایندگی شما فعال شد."
-                            if approved
-                            else "هزینه نمایندگی پرداخت شد.\nدرخواست شما برای تأیید ادمین ارسال شد."
-                        ),
-                    ),
-                    reply_markup=kb.back_home(None),
-                )
-            keep_message(callback.message)
-            _ = main_kb
-        for aid in get_settings().admin_ids:
-            try:
-                if approved:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"✅ نمایندگی فعال شد — سفارش #{order.id}\n"
-                            f"کاربر: {html.escape(str(db_user.full_name or db_user.telegram_id))}\n"
-                            f"(تأیید خودکار پس از پرداخت)",
-                            reply_markup=reseller_card_markup(db_user.id),
-                        )
-                else:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"🤝 درخواست نمایندگی پرداخت‌شده — سفارش #{order.id}\n"
-                            f"کاربر: {html.escape(str(db_user.full_name or db_user.telegram_id))}",
-                            reply_markup=(
-                                notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-                                if app_id
-                                else None
-                            ),
-                        )
-            except Exception:
-                logger.debug("pay_wallet_cb: ignored failure", exc_info=True)
-        return
 
     # Clear pay buttons on the checkout bubble; delivery carries the full success card.
     if callback.message:

@@ -17,28 +17,19 @@ class PlansModalDynamicKindTests(unittest.TestCase):
         # The kind cards drive a plain hidden select (no custom dropdown on top of it).
         self.assertIn('id="plan-kind" data-plan-kind-dynamic="1" data-ui-select="1" hidden', html)
         # Static user-only kinds must NOT be hard-coded as permanent HTML options
-        # (JS fills from USER_KINDS / RESELLER_KINDS). Placeholder may have fixed only.
+        # (JS fills from USER_KINDS). Placeholder may have fixed only.
         start = html.find('id="plan-kind"')
         kind_block = html[start : html.find("</select>", start)]
         self.assertNotIn('value="custom"', kind_block)
         self.assertNotIn('value="trial"', kind_block)
         self.assertNotIn('value="wholesale"', kind_block)
 
-    def test_js_has_separate_kind_lists(self):
+    def test_js_offers_only_the_customer_plan_kinds(self):
         html = template_with_includes("plans.html")
         self.assertIn("USER_KINDS", html)
-        self.assertIn("RESELLER_KINDS", html)
+        self.assertNotIn("RESELLER_KINDS", html)
         self.assertIn("function setKindOptions", html)
         self.assertIn("function kindsFor", html)
-        # Reseller kinds: subscription and packs only
-        reseller_block = html[
-            html.find("const RESELLER_KINDS") : html.find("const RESELLER_KINDS") + 280
-        ]
-        self.assertNotIn("payg", reseller_block)
-        self.assertIn("fixed", reseller_block)
-        self.assertNotIn("wholesale", reseller_block)
-        self.assertNotIn("custom", reseller_block)
-        self.assertNotIn("trial", reseller_block)
 
     def test_audience_change_resets_kind(self):
         html = template_with_includes("plans.html")

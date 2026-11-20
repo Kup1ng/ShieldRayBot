@@ -20,6 +20,7 @@ from aiogram.types import (
 from app.bot.service_import_ui import add_existing_row, import_enabled
 from app.services.button_styles import style_or_none
 from app.services.service_import_offer import offer_applies
+from app.services.users import current_shop_reseller_id
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,15 @@ HOME_TRIAL_NOTE = "برای شروع می‌توانید یک تست رایگا�
 def should_offer_import(
     ui: dict | None, *, has_services: bool, dismissed: bool, trial_available: bool = False
 ) -> bool:
-    """A customer of this shop with no service who did not ask to stop, while adding old services
-    or a free trial can be offered."""
-    return offer_applies(ui, has_services=has_services, dismissed=dismissed, trial_available=trial_available)
+    """A customer with no service who did not ask to stop, while adding old services (platform
+    only) or a free trial can be offered."""
+    return offer_applies(
+        ui,
+        shop_id=current_shop_reseller_id(),
+        has_services=has_services,
+        dismissed=dismissed,
+        trial_available=trial_available,
+    )
 
 
 def _offer_note(*, with_import: bool, with_trial: bool) -> str:

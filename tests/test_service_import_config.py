@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from sqlalchemy import select
 
-from app.db.models import ResellerProfile, ServiceImportAttempt, UserService
+from app.db.models import ServiceImportAttempt, UserService
 from app.services import service_import as si
 from app.services import service_import_config as cfg
 from app.services.service_import import (
@@ -21,7 +21,7 @@ from app.services.service_import import (
     parse_subscription_link,
 )
 from app.services.users import set_settings_bulk
-from tests.test_service_import import PLATFORM_ADMIN, SHOP_ADMIN, ImportCase
+from tests.test_service_import import PLATFORM_ADMIN, ImportCase
 from tests.pgtest import pg_sync_engine
 
 
@@ -109,23 +109,12 @@ class AllowedAdminTests(ConfigCase):
         await self.set_platform(service_import_admins="other-admin")
         self.assertEqual((await self.run_import(1, "tok-plat-0000001")).outcome, ImportOutcome.ADDED)
 
-    async def test_a_shops_admin_can_never_be_imported_by_the_platform_even_when_listed(self):
-        await self.set_platform(service_import_admins=SHOP_ADMIN)
-        self.assertEqual(await self.reason_of(1, "tok-shop-0000001"), Reason.ADMIN_NOT_ALLOWED)
-
-    async def test_a_shop_imports_only_from_its_own_admin_and_ignores_every_list(self):
+    async def test_a_shop_never_imports_whatever_the_lists_say(self):
         await self.set_shop(service_import_admins=PLATFORM_ADMIN, service_import_paths="/x")
         await self.set_platform(service_import_admins=PLATFORM_ADMIN)
-        # The shop's scoped panel client cannot even read the platform's user.
-        self.assertEqual(await self.reason_of(6, "tok-plat-0000001", shop_id=5), Reason.NOT_FOUND)
-        self.assertEqual((await self.run_import(6, "tok-shop-0000001", shop_id=5)).outcome, ImportOutcome.ADDED)
-
-    async def test_a_shop_without_a_panel_admin_cannot_import_anything(self):
-        async with self.Session() as session:
-            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 5))
-            profile.pg_admin_username = None
-            await session.commit()
-        self.assertEqual(await self.reason_of(6, "tok-shop-0000001", shop_id=5), Reason.IDENTITY_UNKNOWN)
+        for token in ("tok-plat-0000001", "tok-shop-0000001"):
+            self.assertEqual(await self.reason_of(6, token, shop_id=5), Reason.SHOP_CLOSED)
+        self.assertEqual(self.platform_panel.info_calls, [])
 
     async def test_the_signed_in_admin_is_cached_briefly_and_refreshable(self) -> None:
         calls = 0

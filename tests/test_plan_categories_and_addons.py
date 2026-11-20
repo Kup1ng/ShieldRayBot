@@ -72,13 +72,10 @@ class PlanCategoryScopeTests(unittest.TestCase):
         self.assertFalse(category_matches_shop(cat, None))
 
     def test_audience_normalize(self):
-        from app.services.plan_categories import (
-            AUDIENCE_RESELLERS,
-            AUDIENCE_USERS,
-            normalize_audience,
-        )
+        from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
 
-        self.assertEqual(normalize_audience("resellers"), AUDIENCE_RESELLERS)
+        # The reseller audience is gone: it falls back to the customer audience.
+        self.assertEqual(normalize_audience("resellers"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience("USERS"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience("nope"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience(None), AUDIENCE_USERS)
@@ -223,7 +220,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("pg_live_template_ids", plans)
         self.assertIn("unified-addon-category", plans)
         self.assertIn("service-addon-category", plans)
-        self.assertIn("setVisible(catField, true)", plans)
         self.assertIn("list_packs_for_service", Path("app/bot/handlers/services.py").read_text(encoding="utf-8"))
         self.assertIn(
             "0044_service_addon_pack_category",
@@ -316,9 +312,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("resolve_catalog_staff", manage)
         self.assertIn("user_safe_error", manage)
         self.assertIn("pcm:cat:", manage)
-        self.assertIn("pcm:cat:aud:", manage)
         self.assertIn("pcm:addon:", manage)
-        self.assertIn("cat_audience", manage)
 
         admin = Path("app/bot/handlers/admin.py").read_text(encoding="utf-8")
         self.assertIn("adm:plan:newcat:", admin)
@@ -435,13 +429,15 @@ class AddonQuotaCacheCallTests(unittest.IsolatedAsyncioTestCase):
         mutate and released the claim → retry double-applied capacity."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
-        from app.db.models import OrderStatus, ServiceAddonPack, UserService
+        from app.db.models import UserService
         from app.services.service_addons import _apply_pack_to_service
 
         service = MagicMock(spec=UserService)
         service.id = 2
         service.pg_user_id = 99
         service.bot_user_id = 7
+        service.shop_id = None
+        service.shop_needs_review = False
         session = AsyncMock()
 
         pg = MagicMock()

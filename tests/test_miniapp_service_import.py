@@ -19,7 +19,6 @@ from app.db.models import (
     BotUser,
     BotUserShop,
     Plan,
-    ResellerProfile,
     ServiceImportOfferDismissal,
     ServiceImportRequest,
     TrialClaim,
@@ -29,7 +28,13 @@ from app.services import service_import as si
 from app.services import service_import_config as si_config
 from app.services.miniapp_shop import NOT_A_CUSTOMER
 from app.services.pasarguard import PasarGuardError
-from app.services.service_import import GENERIC_REFUSAL, INVALID_LINK, NOT_ENABLED, PENDING_NOTICE, RATE_LIMITED
+from app.services.service_import import (
+    GENERIC_REFUSAL,
+    INVALID_LINK,
+    NOT_ENABLED,
+    PENDING_NOTICE,
+    RATE_LIMITED,
+)
 from app.services.users import clear_settings_cache, set_setting
 from tests.test_miniapp_shop_readonly import KEY, OTHER_KEY, OTHER_SHOP, SHOP, ShopFixture
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
@@ -63,8 +68,6 @@ class ImportRoutesCase(ShopFixture):
                 BotUserShop(bot_user_id=22, shop_id=SHOP),
                 BotUser(id=23, telegram_id=OTHER_SHOP_CUSTOMER, referral_code="n23", role="user", reseller_id=OTHER_SHOP),
             ])
-            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == SHOP))
-            profile.pg_admin_username = SHOP_ADMIN
             await session.commit()
             for shop_id in (None, SHOP):
                 await set_setting(session, "service_import_enabled", "1", reseller_id=shop_id)
@@ -75,12 +78,9 @@ class ImportRoutesCase(ShopFixture):
             "tok-plat-0000002": _panel_user(12, "plat-two", PLATFORM_ADMIN),
             SHOP_TOKEN_VALUE: _panel_user(21, "shop-one", SHOP_ADMIN),
         }
+        # One panel for everyone: a shop has no panel admin of its own.
         self.platform_panel = FakePanel(users)
-        self.shop_panel = FakePanel(users, visible_admin=SHOP_ADMIN)
         panel_settings = SimpleNamespace(pg_username=PLATFORM_ADMIN, pg_subscription_path="/sub")
-
-        async def for_reseller(_session, _shop_id):
-            return self.shop_panel
 
         self.dispatch = AsyncMock(return_value=1)
         self.notify_bot = SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))
@@ -88,7 +88,6 @@ class ImportRoutesCase(ShopFixture):
             patch.object(si, "get_pg", lambda: self.platform_panel),
             patch.object(si, "get_settings", lambda: panel_settings),
             patch.object(si_config, "get_settings", lambda: panel_settings),
-            patch.object(si, "get_pg_for_reseller", for_reseller),
             patch("app.api.miniapp_service_import.open_notify_bot_for_user", AsyncMock(return_value=(self.notify_bot, True))),
             patch("app.services.service_import_notify._dispatch_dual_notify", self.dispatch),
         ):
@@ -131,12 +130,13 @@ class ImportRoutesCase(ShopFixture):
 class OfferTests(ImportRoutesCase):
     async def test_a_customer_without_services_gets_the_offer_while_the_feature_is_on(self) -> None:
         self.assertTrue(await self.offer(PLATFORM_NEWCOMER))
-        self.assertTrue(await self.offer(SHOP_NEWCOMER, shop=True))
+        self.assertFalse(await self.offer(SHOP_NEWCOMER, shop=True), "a shop never offers adding a previous service")
 
     async def test_the_offer_is_hidden_when_the_feature_is_off(self) -> None:
         await self.set_import_setting("service_import_enabled", "0")
         self.assertFalse(await self.offer(PLATFORM_NEWCOMER))
-        self.assertTrue(await self.offer(SHOP_NEWCOMER, shop=True), "the shop's own switch is separate")
+        await self.set_import_setting("service_import_enabled", "1", shop_id=SHOP)
+        self.assertFalse(await self.offer(SHOP_NEWCOMER, shop=True), "the shop's own switch cannot turn it on")
 
     async def test_the_offer_is_hidden_for_a_customer_who_already_has_a_service_there(self) -> None:
         # The fixture's customer owns a service on the platform and in the shop (and another shop's).
@@ -148,7 +148,7 @@ class OfferTests(ImportRoutesCase):
             session.add(UserService(id=201, bot_user_id=22, pg_username="elsewhere", shop_id=OTHER_SHOP))
             await session.commit()
         self.assertTrue(await self.offer(BOTH_NEWCOMER))
-        self.assertTrue(await self.offer(BOTH_NEWCOMER, shop=True))
+        self.assertFalse(await self.offer(BOTH_NEWCOMER, shop=True))
 
     async def test_importing_a_service_ends_the_offer(self) -> None:
         self.assertEqual((await self.add(PLATFORM_NEWCOMER, PLATFORM_LINK)).status_code, 200)
@@ -186,7 +186,9 @@ class TrialOfferTests(ImportRoutesCase):
     async def test_the_trial_is_offered_beside_adding_a_previous_service(self) -> None:
         both = {"show": True, "import_enabled": True, "trial_available": True}
         self.assertEqual(await self.offer_body(PLATFORM_NEWCOMER), both)
-        self.assertEqual(await self.offer_body(SHOP_NEWCOMER, shop=True), both)
+        self.assertEqual(
+            await self.offer_body(SHOP_NEWCOMER, shop=True), {"show": True, "import_enabled": False, "trial_available": True}
+        )
 
     async def test_the_trial_alone_is_enough_while_adding_previous_services_is_off(self) -> None:
         await self.set_import_setting("service_import_enabled", "0")
@@ -258,7 +260,6 @@ class DismissTests(ImportRoutesCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual([(r.user_id, r.shop_key) for r in await self.rows(ServiceImportOfferDismissal)], [(20, 0)])
-        self.assertTrue(await self.offer(SHOP_NEWCOMER, shop=True))
 
     async def test_someone_the_shop_would_not_admit_cannot_dismiss_in_this_shop(self) -> None:
         response = await self.dismiss(OTHER_SHOP_OWNER, shop=True)
@@ -292,11 +293,13 @@ class ImportTests(ImportRoutesCase):
         self.assertNotIn("p.example", response.text)
         self.assertNotIn("subscription", response.text)
 
-    async def test_a_shop_customer_adds_a_service_of_the_shops_panel_admin(self) -> None:
-        response = await self.add(SHOP_NEWCOMER, SHOP_LINK, shop=True)
-        self.assertEqual(response.status_code, 200, response.text)
-        (service,) = await self.imported()
-        self.assertEqual((service.bot_user_id, service.shop_id), (21, SHOP))
+    async def test_a_shop_customer_is_refused_before_the_panel_is_asked(self) -> None:
+        for link in (SHOP_LINK, PLATFORM_LINK):
+            with self.subTest(link=link):
+                response = await self.add(SHOP_NEWCOMER, link, shop=True)
+                self.assertEqual((response.status_code, response.json()["detail"]), (403, NOT_ENABLED))
+        self.assertEqual(self.platform_panel.info_calls, [])
+        self.assertEqual(await self.imported(), [])
 
     async def test_importing_the_same_link_twice_makes_one_service(self) -> None:
         first = (await self.add(PLATFORM_NEWCOMER, PLATFORM_LINK)).json()
@@ -315,11 +318,9 @@ class ImportTests(ImportRoutesCase):
         self.assertEqual(self.platform_panel.info_calls, [])
         self.assertEqual(await self.imported(), [])
 
-    async def test_a_link_to_another_shops_panel_user_is_refused_in_both_directions(self) -> None:
-        for telegram_id, link, shop in ((PLATFORM_NEWCOMER, SHOP_LINK, False), (SHOP_NEWCOMER, PLATFORM_LINK, True)):
-            with self.subTest(telegram_id=telegram_id):
-                response = await self.add(telegram_id, link, shop=shop)
-                self.assertEqual((response.status_code, response.json()["detail"]), (400, GENERIC_REFUSAL))
+    async def test_a_panel_user_of_an_admin_the_platform_may_not_attach_is_refused(self) -> None:
+        response = await self.add(PLATFORM_NEWCOMER, SHOP_LINK)
+        self.assertEqual((response.status_code, response.json()["detail"]), (400, GENERIC_REFUSAL))
         self.assertEqual(await self.imported(), [])
 
     async def test_a_customer_cannot_take_a_service_that_belongs_to_another_customer(self) -> None:
@@ -335,14 +336,14 @@ class ImportTests(ImportRoutesCase):
     async def test_someone_the_shop_would_not_admit_cannot_import_into_this_shop(self) -> None:
         response = await self.add(OTHER_SHOP_OWNER, SHOP_LINK, shop=True)
         self.assertEqual((response.status_code, response.json()["detail"]), (403, NOT_A_CUSTOMER))
-        self.assertEqual(self.shop_panel.info_calls, [])
+        self.assertEqual(self.platform_panel.info_calls, [])
         self.assertEqual(await self.imported(), [])
 
-    async def test_a_customer_of_another_shop_who_opens_this_shop_imports_only_into_their_own_list(self) -> None:
+    async def test_a_customer_of_another_shop_who_opens_this_shop_cannot_import_there(self) -> None:
         response = await self.add(OTHER_SHOP_CUSTOMER, SHOP_LINK, shop=True)
-        self.assertEqual(response.status_code, 200, response.text)
-        (service,) = await self.imported()
-        self.assertEqual((service.bot_user_id, service.shop_id), (23, SHOP))
+        self.assertEqual((response.status_code, response.json()["detail"]), (403, NOT_ENABLED))
+        self.assertEqual(self.platform_panel.info_calls, [])
+        self.assertEqual(await self.imported(), [])
 
     async def test_a_shop_the_customer_does_not_belong_to_cannot_be_reached_through_the_body(self) -> None:
         response = await self.client.post(

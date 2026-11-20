@@ -44,16 +44,6 @@ export function inboxAlerts(data: InboxData): InboxAlert[] {
       action: { label: "تنظیمات", href: "/finance?tab=orders&settings=payment" },
     });
   }
-  if (data.capacity_warn) {
-    rows.push({
-      key: "capacity_warn",
-      entity: "",
-      status: "warning",
-      title: "ظرفیت پاسارگارد نزدیک پر شدن است",
-      detail: "قبل از قفل شدن سهمیه، ظرفیت را افزایش دهید.",
-      action: { label: "اشتراک من", href: "/my-subscription" },
-    });
-  }
   return rows;
 }
 

@@ -1,4 +1,4 @@
-"""Capsule num-stepper + signed day/GB adjust (web + bot)."""
+"""Capsule num-stepper + signed day/GB service adjust (web + bot)."""
 
 from __future__ import annotations
 
@@ -50,17 +50,6 @@ class NumStepperUiTests(unittest.TestCase):
         self.assertIn("max=3650", extend)
         self.assertIn('name="mode" value="debit"', extend)
         self.assertIn('name="mode" value="credit"', extend)
-
-    def test_reseller_edit_subscription_adjust(self):
-        body = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/subscription/adjust", body)
-        self.assertIn("تغییر ظرفیت", body)
-        self.assertIn("num_stepper", body)
-        pages = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        self.assertIn("/resellers/{user_id}/subscription/adjust", pages)
-        self.assertIn("admin_adjust_reseller_subscription", pages)
 
 
 class AdminExtendNegativesTests(unittest.IsolatedAsyncioTestCase):
@@ -152,75 +141,6 @@ class AdminExtendNegativesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["data_limit_bytes"], int(10 * GB) + int(1.5 * GB))
 
 
-class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
-    async def test_adjust_days_and_gb_floor(self):
-        from app.services.pg_admin_subscription import admin_adjust_reseller_subscription
-
-        now = datetime.now(timezone.utc)
-        sub = MagicMock(
-            pg_username="r1",
-            expires_at=now + timedelta(days=20),
-            base_gb=100,
-            extra_gb_purchased=30,
-            base_users=10,
-            extra_users_purchased=0,
-        )
-        profile = MagicMock(pg_admin_username="r1")
-        session = AsyncMock()
-        with (
-            patch(
-                "app.services.pg_admin_subscription.get_subscription",
-                AsyncMock(return_value=sub),
-            ),
-            patch(
-                "app.services.pg_admin_subscription._assert_owner_capacity_budget",
-                AsyncMock(),
-            ),
-            patch(
-                "app.services.pg_admin_subscription.sync_pg_capacity_from_sub",
-                AsyncMock(),
-            ),
-        ):
-            result = await admin_adjust_reseller_subscription(
-                session, profile, extra_days=-5, extra_gb=-40
-            )
-        self.assertEqual(sub.extra_gb_purchased, 0)
-        self.assertEqual(sub.base_gb, 90)  # 100+30-40 → eat 30 extra then 10 base
-        self.assertEqual(result["total_gb"], 90)
-        delta = sub.expires_at - (now + timedelta(days=20))
-        self.assertAlmostEqual(delta.total_seconds(), -5 * 86400, delta=2)
-
-    async def test_unlimited_negative_days_errors(self):
-        from app.services.pg_admin_subscription import admin_adjust_reseller_subscription
-
-        sub = MagicMock(
-            pg_username="r1",
-            expires_at=None,
-            base_gb=10,
-            extra_gb_purchased=0,
-            base_users=0,
-            extra_users_purchased=0,
-        )
-        profile = MagicMock(pg_admin_username="r1")
-        with patch(
-            "app.services.pg_admin_subscription.get_subscription",
-            AsyncMock(return_value=sub),
-        ):
-            with self.assertRaises(ValueError) as ctx:
-                await admin_adjust_reseller_subscription(
-                    AsyncMock(), profile, extra_days=-1, extra_gb=0
-                )
-        self.assertIn("بدون انقضا", str(ctx.exception))
-
-    async def test_fail_closed_no_username(self):
-        from app.services.pg_admin_subscription import admin_adjust_reseller_subscription
-
-        with self.assertRaises(ValueError):
-            await admin_adjust_reseller_subscription(
-                AsyncMock(), MagicMock(pg_admin_username=None), extra_days=1
-            )
-
-
 class BotCallbackParsingTests(unittest.TestCase):
     def test_user_service_adjust_callbacks(self):
         kb = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
@@ -238,14 +158,6 @@ class BotCallbackParsingTests(unittest.TestCase):
         self.assertNotIn("adm:users:svcext:", admin)
         self.assertIn("svc_adjust_days_input", admin)
         self.assertIn('detail in {"+", "-"}', admin)
-
-    def test_reseller_capacity_adjust_callbacks(self):
-        kb = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
-        self.assertIn("adm:resellers:capadj:", kb)
-        self.assertIn("admin_reseller_capacity_adjust_keyboard", kb)
-        admin = (ROOT / "app/bot/handlers/admin.py").read_text(encoding="utf-8")
-        self.assertIn('F.data.startswith("adm:resellers:capadj:")', admin)
-        self.assertIn("reseller_cap_days_input", admin)
 
 
 if __name__ == "__main__":

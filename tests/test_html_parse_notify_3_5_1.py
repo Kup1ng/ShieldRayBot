@@ -64,7 +64,7 @@ class SourceAuditTests(unittest.TestCase):
 
     def test_delivery_and_scheduler_set_html(self):
         delivery = (ROOT / "app/services/delivery.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(delivery.count('parse_mode="HTML"'), 3)
+        self.assertIn('parse_mode="HTML"', delivery)
         sched = (ROOT / "app/jobs/scheduler.py").read_text(encoding="utf-8")
         self.assertIn('parse_mode="HTML"', sched)
 

@@ -520,36 +520,6 @@
     ],
     "kind": "inline"
   },
-  "hub.admin.plans_add_resellers": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_kind_res_fixed",
-          "style": "primary",
-          "text": "اشتراک ثابت"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_kind_res_addon_vol",
-          "style": "primary",
-          "text": "بسته حجم"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_kind_res_addon_users",
-          "style": "primary",
-          "text": "بسته کاربر"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:plans:aud:resellers",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "hub.admin.plans_add_users": {
     "inline_keyboard": [
       [
@@ -594,16 +564,11 @@
           "text": "📦 پلن‌های کاربران"
         },
         {
-          "callback_data": "nv:adm:plans:aud:resellers",
-          "style": "primary",
-          "text": "🤝 پلن‌های نمایندگان"
+          "callback_data": "nv:adm:ra:adm_plans_categories",
+          "text": "🏷 برچسب دسته"
         }
       ],
       [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
-        },
         {
           "callback_data": "nv:adm:ra:adm_plans_addons",
           "style": "primary",
@@ -613,35 +578,6 @@
       [
         {
           "callback_data": "nv:adm:product",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
-  "hub.admin.plans_audience_resellers": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_add",
-          "style": "primary",
-          "text": "➕ افزودن پلن"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_addons",
-          "style": "primary",
-          "text": "⏱ بسته حجم و زمان"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:plans",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -1218,12 +1154,6 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "svc:reseller",
-          "text": "ظرفیت: ۳ از ۱۰"
-        }
-      ],
-      [
-        {
           "callback_data": "svc:view:7",
           "text": "🔹 user_7"
         },
@@ -1446,36 +1376,6 @@
     ],
     "kind": "inline"
   },
-  "inline.admin.plan_kind_resellers": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "adm:plans:kind:resellers:fixed",
-          "style": "primary",
-          "text": "اشتراک ثابت"
-        },
-        {
-          "callback_data": "adm:plans:kind:resellers:addon_volume",
-          "style": "primary",
-          "text": "بسته حجم"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:plans:kind:resellers:addon_users",
-          "style": "primary",
-          "text": "بسته کاربر"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:plans",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "inline.admin.plan_kind_users": {
     "inline_keyboard": [
       [
@@ -1622,18 +1522,8 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:resellers:svcs:6",
-          "text": "📦 سرویس‌های پاسارگارد"
-        },
-        {
           "callback_data": "adm:resellers:msg:6",
           "text": "✉️ پیام"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:resellers:capadj:6",
-          "text": "⏱ تغییر ظرفیت"
         },
         {
           "callback_data": "adm:resellers:wcredit:6",
@@ -1669,51 +1559,6 @@
     ],
     "kind": "inline"
   },
-  "inline.admin.reseller_capacity_adjust": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "adm:resellers:capadj:6:days:-",
-          "text": "➖"
-        },
-        {
-          "callback_data": "adm:resellers:capadj:6:days:input",
-          "text": "10 روز"
-        },
-        {
-          "callback_data": "adm:resellers:capadj:6:days:+",
-          "text": "➕"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:resellers:capadj:6:gb:-",
-          "text": "➖"
-        },
-        {
-          "callback_data": "adm:resellers:capadj:6:gb:input",
-          "text": "5 گیگ"
-        },
-        {
-          "callback_data": "adm:resellers:capadj:6:gb:+",
-          "text": "➕"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:resellers:capadj:6:confirm",
-          "text": "✅ اعمال تغییر"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:resellers:view:6",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "inline.admin.reseller_risk_tag": {
     "inline_keyboard": [
       [
@@ -1739,24 +1584,6 @@
       [
         {
           "callback_data": "adm:resellers:view:6",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
-  "inline.admin.resellers_plans_overview": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "adm:plans:noop",
-          "style": "primary",
-          "text": "هنوز پلنی ساخته نشده است"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:plans",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -2730,18 +2557,6 @@
     ],
     "kind": "inline"
   },
-  "inline.reseller_app_review_no_approve": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "adm:resapp:no:6",
-          "style": "danger",
-          "text": "🔴❌ رد"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "inline.service_actions": {
     "inline_keyboard": [],
     "kind": "inline"
@@ -3498,39 +3313,6 @@
     "one_time_keyboard": false,
     "resize_keyboard": true
   },
-  "reply.admin.plans_add_resellers": {
-    "input_field_placeholder": "نوع پلن را انتخاب کنید…",
-    "is_persistent": false,
-    "keyboard": [
-      [
-        {
-          "style": "primary",
-          "text": "اشتراک ثابت"
-        },
-        {
-          "style": "primary",
-          "text": "بسته حجم"
-        }
-      ],
-      [
-        {
-          "style": "primary",
-          "text": "بسته کاربر"
-        }
-      ],
-      [
-        {
-          "text": "⬅️ بازگشت"
-        },
-        {
-          "text": "🏠 منوی اصلی"
-        }
-      ]
-    ],
-    "kind": "reply",
-    "one_time_keyboard": false,
-    "resize_keyboard": true
-  },
   "reply.admin.plans_add_users": {
     "input_field_placeholder": "نوع پلن را انتخاب کنید…",
     "is_persistent": false,
@@ -3576,42 +3358,6 @@
         {
           "style": "primary",
           "text": "📦 پلن‌های کاربران"
-        },
-        {
-          "style": "primary",
-          "text": "🤝 پلن‌های نمایندگان"
-        }
-      ],
-      [
-        {
-          "text": "🏷 برچسب دسته"
-        },
-        {
-          "style": "primary",
-          "text": "⏱ بسته حجم و زمان"
-        }
-      ],
-      [
-        {
-          "text": "⬅️ بازگشت"
-        },
-        {
-          "text": "🏠 منوی اصلی"
-        }
-      ]
-    ],
-    "kind": "reply",
-    "one_time_keyboard": false,
-    "resize_keyboard": true
-  },
-  "reply.admin.plans_kind_resellers": {
-    "input_field_placeholder": "پلن را از پیام انتخاب کنید یا افزودن…",
-    "is_persistent": false,
-    "keyboard": [
-      [
-        {
-          "style": "primary",
-          "text": "➕ افزودن پلن"
         },
         {
           "text": "🏷 برچسب دسته"

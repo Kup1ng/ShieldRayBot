@@ -12,10 +12,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings, normalize_pg_base_url
 from app.db.models import BotUser, ResellerApplication, ResellerProfile
 from app.services.color_tags import (
     color_tag_meta,
@@ -24,7 +22,6 @@ from app.services.color_tags import (
     normalize_color_filter,
     normalize_color_tag,
 )
-from app.services.db_safe import rollback_quiet
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -33,22 +30,17 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
-from app.services.pasarguard import get_pg, get_pg_for_principal
-from app.services.pg_overview import admin_usage_snapshot
+from app.services.pasarguard import get_pg_for_principal
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_unification import descendant_shop_profile_ids
 from app.services.resellers import (
     FEATURE_PERMS,
     get_reseller_panel_base_url,
-    get_reseller_pg_panel_base_url,
-    list_active_reseller_plans,
     list_applications,
-    release_stale_pending_payment_apps,
 )
 from app.services.setup_wizard import default_panel_base_url
 from app.services.user_search import clean_handle
 from app.services.users import get_setting
-from app.services.volume_allocation import list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +50,7 @@ SETTING_ON = frozenset({"1", "true", "yes", "on"})
 MODE_OWNER = "owner"
 MODE_CHILD = "child"
 # What each application status lets the reviewer do.
-APPLICATION_OPS = {"awaiting_approval": ["approve", "reject"], "pending_payment": ["reject"]}
+APPLICATION_OPS = {"awaiting_approval": ["approve", "reject"]}
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,52 +124,11 @@ def _filter_rows(rows: list[tuple[BotUser, ResellerProfile]], query: ListQuery) 
             pair[0].role,
             pair[1].web_username,
             pair[1].bot_username,
-            pair[1].pg_admin_username,
         ),
     )
 
 
-async def _usage_by_shop(profiles: list[ResellerProfile]) -> dict[int, dict[str, Any]]:
-    """Users and traffic of each shop's panel admin from one admin list; empty while the panel is unreadable."""
-    try:
-        pg = get_pg()
-        roles = await pg.get_admin_roles()
-        admins = await pg.get_admins() or await pg.get_admins_simple()
-    except Exception:  # the panel may be down; the list shows dashes instead
-        logger.warning("reseller usage unavailable", exc_info=True)
-        return {}
-    roles_by_id = {int(r["id"]): r for r in roles or [] if isinstance(r, dict) and r.get("id") is not None}
-    by_name = {str(a.get("username") or "").strip().lower(): a for a in admins or [] if isinstance(a, dict) and a.get("username")}
-    usage: dict[int, dict[str, Any]] = {}
-    for profile in profiles:
-        admin = by_name.get(str(profile.pg_admin_username or "").strip().lower())
-        if not isinstance(admin, dict):
-            continue
-        role = admin.get("role") if isinstance(admin.get("role"), dict) else None
-        if role is None:
-            role = _role_of(admin, profile, roles_by_id)
-        usage[int(profile.user_id)] = admin_usage_snapshot(admin, role)
-    return usage
-
-
-def _role_of(admin: dict[str, Any], profile: ResellerProfile, roles_by_id: dict[int, Any]) -> Any:
-    raw = admin.get("role_id") or profile.pg_role_id
-    try:
-        return roles_by_id.get(int(raw)) if raw is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _usage_fields(snapshot: dict[str, Any] | None) -> dict[str, Any]:
-    snapshot = snapshot or {}
-    return {
-        "users_text": snapshot.get("users_text") or "—",
-        "traffic_text": snapshot.get("traffic_text") or "—",
-        "lifetime_text": snapshot.get("lifetime_text"),
-    }
-
-
-def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool, oversold: set[int], usage: dict[int, dict[str, Any]]) -> dict[str, Any]:
+def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool) -> dict[str, Any]:
     return {
         "user_id": int(user.id),
         "name": user.full_name or user.username or "",
@@ -185,11 +136,9 @@ def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool, oversold:
         "role": user.role,
         "tag": _tag(user),
         "status": _status_of(profile),
-        "oversold": owner_view and int(user.id) in oversold,
         "bot_username": profile.bot_username,
         "web_username": profile.web_username,
         "setup": _setup_of(profile),
-        "usage": _usage_fields(usage.get(int(user.id))),
         # The warning before deleting a user with money on the wallet is for the platform owner only.
         "wallet_balance": int(user.wallet_balance or 0) if owner_view else None,
     }
@@ -202,31 +151,15 @@ async def list_payload(session: AsyncSession, staff: dict, query: ListQuery) -> 
     size = DEFAULT_LIST_PAGE_SIZE
     pager = build_list_pager(page=query.page, page_size=size, fetched=len(rows), total=len(rows))
     visible = rows[list_offset(pager["page"], size) :][:size]
-    usage: dict[int, dict[str, Any]] = {}
-    oversold: set[int] = set()
-    if owner_view:
-        usage = await _usage_by_shop([profile for _user, profile in visible])
-        oversold = await _oversold_ids(session)
     return {
         "owner_view": owner_view,
         "can_create": MODE_OWNER if owner_view else MODE_CHILD,
         "q": query.q,
         "color": query.color or "",
         "color_tags": _picker_tags(),
-        "oversold_ids": sorted(oversold),
-        "rows": [_row(user, profile, owner_view=owner_view, oversold=oversold, usage=usage) for user, profile in visible],
+        "rows": [_row(user, profile, owner_view=owner_view) for user, profile in visible],
         "pager": pager,
     }
-
-
-async def _oversold_ids(session: AsyncSession) -> set[int]:
-    try:
-        return set(await list_oversold_shop_ids(session))
-    except SQLAlchemyError:
-        # The warning is optional; the list still renders without it.
-        logger.warning("oversold shop list failed", exc_info=True)
-        await rollback_quiet(session)
-        return set()
 
 
 def _picker_tags() -> list[dict[str, str]]:
@@ -240,15 +173,6 @@ def _role_option(role: Any) -> dict[str, Any] | None:
         return {"id": int(role["id"]), "name": str(role.get("name") or role["id"]), "is_owner": bool(role.get("is_owner"))}
     except (TypeError, ValueError):
         return None
-
-
-async def _owner_roles() -> list[dict[str, Any]]:
-    try:
-        roles = await get_pg().get_admin_roles()
-    except Exception:  # without roles the form still opens; the plan's role is used
-        logger.warning("panel roles unavailable for the reseller form", exc_info=True)
-        return []
-    return [option for option in map(_role_option, roles or []) if option]
 
 
 async def _child_roles(session: AsyncSession, staff: dict) -> list[dict[str, Any]]:
@@ -265,31 +189,24 @@ async def _child_roles(session: AsyncSession, staff: dict) -> list[dict[str, Any
 
 
 async def create_options_payload(session: AsyncSession, staff: dict) -> dict[str, Any]:
-    """What the create form needs: roles from the panel, the active packages, the permission switches."""
+    """What the create form needs: the owner's permission switches, or a representative's panel roles."""
     if not is_explicit_owner_staff(staff):
         return {"mode": MODE_CHILD, "roles": await _child_roles(session, staff)}
-    plans = await list_active_reseller_plans(session)
     return {
         "mode": MODE_OWNER,
-        "roles": await _owner_roles(),
-        "plans": [{"id": int(plan.id), "name": plan.name} for plan in plans],
         "feature_perms": [{"key": key, "label": label} for key, label in FEATURE_PERMS],
         "color_tags": _picker_tags(),
     }
 
 
 async def panel_settings_payload(session: AsyncSession) -> dict[str, Any]:
-    """The addresses sent in approval messages, with what is in use now and the defaults."""
+    """The address sent in approval messages, with what is in use now and the default."""
     custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
-    custom_pg_url = (await get_setting(session, "reseller_pg_panel_base_url") or "").strip()
     show_apply = await get_setting(session, "show_reseller_apply", "1")
     return {
         "panel_url": await get_reseller_panel_base_url(session),
         "custom_panel_url": custom_url,
         "default_panel_url": default_panel_base_url(),
-        "pg_panel_url": await get_reseller_pg_panel_base_url(session),
-        "custom_pg_panel_url": custom_pg_url,
-        "default_pg_panel_url": normalize_pg_base_url(get_settings().pg_base_url or ""),
         "show_reseller_apply": str(show_apply or "").strip().lower() in SETTING_ON,
     }
 
@@ -305,22 +222,19 @@ async def color_tag_payload(user: BotUser) -> dict[str, Any]:
 
 
 def _application_row(application: ResellerApplication) -> dict[str, Any]:
-    user, plan = application.user, application.plan
+    user = application.user
     return {
         "id": int(application.id),
         # The applicant's name opens their user card in place (the owner reviews applications).
         "user_id": int(user.id) if user else None,
         "user_name": (user.full_name or user.username or "") if user else "",
         "telegram_id": user.telegram_id if user else None,
-        "plan_name": plan.name if plan else "",
-        "price": int(plan.price or 0) if plan else 0,
+        "note": application.note or "",
         "status": application.status,
         "ops": APPLICATION_OPS.get(application.status, []),
     }
 
 
 async def applications_payload(session: AsyncSession) -> dict[str, Any]:
-    """The newest applications; a payment that never arrived is released first, as the old page did."""
-    if await release_stale_pending_payment_apps(session):
-        await session.commit()
+    """The newest applications."""
     return {"rows": [_application_row(application) for application in await list_applications(session)]}

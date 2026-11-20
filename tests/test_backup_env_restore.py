@@ -80,9 +80,9 @@ class TestStoredSecretsReadable:
         engine = pg_sync_engine(schema=schema)
         try:
             with engine.begin() as conn:
-                conn.execute(text("CREATE TABLE reseller_profiles (pg_admin_password_enc TEXT, pg_api_key_enc TEXT)"))
+                conn.execute(text("CREATE TABLE pg_staff_access (pg_admin_password_enc TEXT, pg_api_key_enc TEXT)"))
                 if token is not None:
-                    conn.execute(text("INSERT INTO reseller_profiles VALUES (:token, NULL)"), {"token": token})
+                    conn.execute(text("INSERT INTO pg_staff_access VALUES (:token, NULL)"), {"token": token})
         finally:
             engine.dispose()
         return sync_url(schema)

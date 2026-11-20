@@ -138,15 +138,6 @@ class ClientLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(reopened, client._client)
         await client.close()
 
-    async def test_invalidating_a_shop_retires_its_clients(self) -> None:
-        client = PasarGuardClient(username="shop", api_key="k")
-        pasarguard._pg_reseller_cache[(41, "shop")] = client
-        with patch.object(pasarguard, "RETIRED_CLIENT_GRACE_SEC", 0):
-            pasarguard.invalidate_pg_reseller_cache(41)
-            await asyncio.sleep(0.05)
-        self.assertNotIn((41, "shop"), pasarguard._pg_reseller_cache)
-        self.assertTrue(client._client.is_closed)
-
 
 class LoginConnectionReuseTests(unittest.IsolatedAsyncioTestCase):
     async def test_login_reuses_the_pooled_connection(self) -> None:

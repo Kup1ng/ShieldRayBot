@@ -14,7 +14,7 @@ HOSTILE = "<img src=x onerror=alert(1)>"
 
 
 class BoardCase(CatalogApiCase):
-    """Shop 2 has five categories (one switched off, one for resellers); shop 4 has none; shop 3 has one of its own."""
+    """Shop 2 has five categories (one switched off); shop 4 has none; shop 3 has one of its own."""
 
     async def _seed(self) -> None:
         await super()._seed()
@@ -26,7 +26,6 @@ class BoardCase(CatalogApiCase):
                     PlanCategory(id=11, name="اقتصادی", owner_reseller_id=2, sort_order=5, button_style="danger"),
                     PlanCategory(id=12, name=HOSTILE, owner_reseller_id=2, sort_order=1, button_style="success"),
                     PlanCategory(id=13, name="خاموش", owner_reseller_id=2, sort_order=3, is_active=False, button_style=""),
-                    PlanCategory(id=14, name="نمایندگان", owner_reseller_id=2, sort_order=0, audience="resellers"),
                     PlanCategory(id=15, name="دستهٔ فروشگاه سه", owner_reseller_id=3, sort_order=0),
                     ResellerSetting(reseller_user_id=2, key="btn_style_shop_kind_fixed", value="success"),
                 ]
@@ -36,7 +35,6 @@ class BoardCase(CatalogApiCase):
                 [
                     Plan(id=21, name="ویژه‌یک", price=1, duration_days=30, owner_reseller_id=2, category_id=12),
                     Plan(id=22, name="اقتصادی‌یک", price=1, duration_days=30, owner_reseller_id=2, category_id=11),
-                    Plan(id=23, name="برای نمایندگان", price=1, duration_days=30, owner_reseller_id=2, category_id=14),
                     Plan(id=24, name="بی‌دسته", price=1, duration_days=30, owner_reseller_id=2),
                     Plan(id=25, name="در دستهٔ خاموش", price=1, duration_days=30, owner_reseller_id=2, category_id=13, is_active=False),
                     Plan(id=41, name="شاپ چهار", price=1, duration_days=30, owner_reseller_id=4),
@@ -67,11 +65,10 @@ class PlanBoardJsonTests(BoardCase):
         self.assertFalse(by_name["خاموش"]["is_active"])
         self.assertEqual([(g["can_move_up"], g["can_move_down"]) for g in groups], [(False, True), (True, True), (True, True), (True, False)])
 
-    async def test_plans_without_a_user_category_sit_under_the_other_group_and_a_reseller_category_is_no_group(self) -> None:
+    async def test_plans_without_a_category_sit_under_the_other_group(self) -> None:
         board = await self._board(SHOP2)
-        self.assertEqual(sorted(board["other"]["plan_ids"]), [23, 24])
+        self.assertEqual(sorted(board["other"]["plan_ids"]), [24])
         self.assertEqual(board["other"]["title"], "سایر")
-        self.assertNotIn("نمایندگان", [g["name"] for g in board["groups"]])
 
     async def test_every_plan_of_the_list_is_in_exactly_one_group(self) -> None:
         body = (await self.get(SHOP2, "/api/panel/plans")).json()
@@ -102,8 +99,6 @@ class PlanBoardJsonTests(BoardCase):
     async def test_category_rows_carry_the_tone_of_their_bot_button(self) -> None:
         categories = {c["name"]: c for c in (await self.get(SHOP2, "/api/panel/plans")).json()["categories"]}
         self.assertEqual((categories["اقتصادی"]["tone"], categories[HOSTILE]["tone"], categories["خاموش"]["tone"]), ("danger", "success", "default"))
-        # A category for resellers has no button in the shop bot.
-        self.assertEqual(categories["نمایندگان"]["tone"], "default")
 
     async def test_hostile_names_travel_as_data_for_the_screen_to_escape(self) -> None:
         board = await self._board(SHOP2)
@@ -129,10 +124,6 @@ class PlanFormCategoriesTests(BoardCase):
         self.assertFalse(offered["خاموش"]["is_active"])
         plan = (await self.get(SHOP2, "/api/panel/plans/25")).json()["plan"]
         self.assertEqual(plan["category_id"], 13)
-
-    async def test_a_plan_keeps_a_reseller_category_it_already_has_but_nobody_else_is_offered_it(self) -> None:
-        self.assertIn("نمایندگان", await self._offered(23))
-        self.assertNotIn("نمایندگان", await self._offered(24))
 
     async def test_another_shops_categories_are_never_offered(self) -> None:
         self.assertEqual(set(await self._offered(3, SHOP3)), {"دستهٔ فروشگاه سه"})

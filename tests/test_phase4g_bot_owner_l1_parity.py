@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
+from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role, UserService
 from app.bot.auth import (
     OWNER_REQUIRED_MESSAGE,
     is_bot_owner_principal,
@@ -23,6 +23,7 @@ from app.services.bot_pg_catalog_pilot import authorize_bot_pg_catalog_op
 from app.services.bot_pg_object_pilot import authorize_bot_pg_object_op
 from app.services.bot_pg_user_pilot import authorize_bot_pg_user_op
 from app.services.bot_principal_identity import bot_pg_client_for_resolution
+from app.services.pasarguard import PasarGuardError
 from app.services.org_principals import (
     bind_reseller_profile_principal,
     create_principal,
@@ -78,14 +79,10 @@ CATALOG_FULL = {
         "delete": True,
     },
 }
-OWN_ACCESS = {"allowed_template_ids": [10], "allowed_group_ids": [1]}
 
 
-def _role(permissions: dict, *, access: dict | None = OWN_ACCESS, is_owner: bool = False) -> dict:
-    out = {"id": 10, "name": "ignored", "is_owner": is_owner, "permissions": permissions}
-    if access is not None:
-        out["access"] = access
-    return out
+def _role(permissions: dict, *, is_owner: bool = False) -> dict:
+    return {"id": 10, "name": "ignored", "is_owner": is_owner, "permissions": permissions}
 
 
 def _fake_msg():
@@ -130,9 +127,6 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -179,8 +173,9 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             return_value=SimpleNamespace(admin_ids=set(ids)),
         )
 
-    def _l1_patches(self, permissions: dict, fake_pg, *, access: dict | None = OWN_ACCESS):
-        role = _role(permissions, access=access)
+    def _l1_patches(self, permissions: dict, fake_pg):
+        """A shop owner context: even a role resolver granting everything must not matter."""
+        role = _role(permissions)
         features = map_pg_role_to_features(role)
         return (
             patch(
@@ -195,12 +190,45 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg",
                 side_effect=AssertionError("L1 must not use Owner get_pg()"),
             ),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
             self._admin_ids(77001),
         )
+
+    def _owner_patches(self, fake_pg):
+        return (
+            self._admin_ids(77001),
+            patch("app.services.pasarguard.get_pg", return_value=fake_pg),
+            patch(
+                "app.services.pg_access.resolve_platform_pg_capabilities",
+                new=AsyncMock(
+                    return_value={
+                        "ok": True,
+                        "features": ["pg_users", "pg_nodes", "pg_templates", "pg_groups"],
+                        "pg_is_owner": True,
+                        "username": "env_owner",
+                        "role": {"is_owner": True},
+                    }
+                ),
+            ),
+        )
+
+    async def _shop_holds(self, session, *, shop_user, pg_user_id: int) -> None:
+        customer = BotUser(
+            telegram_id=800000 + pg_user_id,
+            role=Role.USER.value,
+            referral_code=f"c4g{pg_user_id}",
+            reseller_id=shop_user.id,
+        )
+        session.add(customer)
+        await session.flush()
+        session.add(
+            UserService(
+                bot_user_id=customer.id,
+                pg_user_id=pg_user_id,
+                pg_username=f"vpn_{pg_user_id}",
+                shop_id=shop_user.id,
+            )
+        )
+        await session.commit()
 
     # ----- Part A -----
 
@@ -421,7 +449,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.ua,
@@ -458,24 +486,19 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
 
     # ----- Part B -----
 
-    async def test_14_l1_pg_users_live_with_permission(self) -> None:
+    async def test_14_shop_owner_gets_no_pg_user_list(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            fake_pg.get_users = AsyncMock(
-                return_value={
-                    "users": [
-                        {"id": 101, "username": "vpn_101", "admin": {"username": "pg_shopa"}}
-                    ]
-                }
-            )
+            fake_pg.get_users = AsyncMock(return_value={"users": []})
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session, db_user=fx.ua, action="list", callback_data="adm:pg:users"
                 )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_pg)
+            self.assertFalse(gate.allowed)
+            self.assertEqual(gate.reason, "pg_permission_denied")
+            self.assertIsNone(gate.pg_client)
 
             from app.bot.handlers.admin_pg_users import pg_users_list
 
@@ -485,28 +508,31 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                 message=SimpleNamespace(edit_text=AsyncMock(), answer=AsyncMock()),
             )
             state = SimpleNamespace(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await pg_users_list(
                     cb, state, fx.ua, session=session, is_reseller_bot=False
                 )
             cb.answer.assert_awaited()
+            cb.message.edit_text.assert_not_awaited()
+            fake_pg.get_users.assert_not_called()
 
-    async def test_15_l1_pg_users_foreign_deny(self) -> None:
+    async def test_15_owner_cannot_open_panel_user_held_by_a_shop(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
+            await self._shop_holds(session, shop_user=fx.ub, pg_user_id=202)
             fake_pg = AsyncMock()
             fake_pg.get_user_by_id = AsyncMock(
                 return_value={
                     "id": 202,
                     "username": "vpn_b",
-                    "admin": {"username": "pg_shopb"},
+                    "admin": {"username": "env_owner"},
                 }
             )
-            patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            owner = self._owner_patches(fake_pg)
+            with owner[0], owner[1], owner[2]:
                 gate = await authorize_bot_pg_user_op(
                     session,
-                    db_user=fx.ua,
+                    db_user=fx.owner_user,
                     action="read",
                     callback_data="adm:pg:u:202",
                     pg_user_id=202,
@@ -514,15 +540,15 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(gate.allowed)
             self.assertEqual(gate.reason, "resource_out_of_scope")
 
-    async def test_16_l1_nodes_live_with_permission(self) -> None:
+    async def test_16_shop_owner_gets_no_node_list(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             fake_pg.get_nodes = AsyncMock(
-                return_value=[{"id": 11, "name": "n11", "admin": {"username": "pg_shopa"}}]
+                return_value=[{"id": 11, "name": "n11", "admin": {"username": "env_owner"}}]
             )
             patches = self._l1_patches(NODES_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_object_op(
                     session,
                     db_user=fx.ua,
@@ -530,17 +556,19 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:nodes",
                 )
-            self.assertTrue(gate.allowed, gate.reason)
+            self.assertFalse(gate.allowed)
+            self.assertEqual(gate.reason, "pg_permission_denied")
+            fake_pg.get_nodes.assert_not_called()
 
-    async def test_17_l1_foreign_node_deny(self) -> None:
+    async def test_17_shop_owner_cannot_read_a_node(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             fake_pg.get_node = AsyncMock(
-                return_value={"id": 22, "name": "n22", "admin": {"username": "pg_shopb"}}
+                return_value={"id": 22, "name": "n22", "admin": {"username": "env_owner"}}
             )
             patches = self._l1_patches(NODES_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_object_op(
                     session,
                     db_user=fx.ua,
@@ -550,9 +578,10 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                     object_id=22,
                 )
             self.assertFalse(gate.allowed)
-            self.assertEqual(gate.reason, "resource_out_of_scope")
+            self.assertEqual(gate.reason, "pg_permission_denied")
+            fake_pg.get_node.assert_not_called()
 
-    async def test_18_l1_templates_groups_allow_list(self) -> None:
+    async def test_18_shop_owner_gets_no_templates_or_groups(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
@@ -564,7 +593,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             )
             perms = {**CATALOG_FULL, **USERS_VIEW}
             patches = self._l1_patches(perms, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 tgate = await authorize_bot_pg_catalog_op(
                     session,
                     db_user=fx.ua,
@@ -579,24 +608,12 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:group",
                 )
-            self.assertTrue(tgate.allowed, tgate.reason)
-            self.assertTrue(ggate.allowed, ggate.reason)
-
-    async def test_19_l1_unresolved_allow_list_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(CATALOG_FULL, fake_pg, access={})
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
-                gate = await authorize_bot_pg_catalog_op(
-                    session,
-                    db_user=fx.ua,
-                    kind="templates",
-                    action="read",
-                    callback_data="adm:pg:settpl:10",
-                    object_id=10,
-                )
-            self.assertFalse(gate.allowed)
+            self.assertFalse(tgate.allowed)
+            self.assertFalse(ggate.allowed)
+            self.assertEqual(tgate.reason, "pg_permission_denied")
+            self.assertEqual(ggate.reason, "pg_permission_denied")
+            fake_pg.get_user_templates_simple.assert_not_called()
+            fake_pg.get_groups_simple.assert_not_called()
 
     async def test_20_l1_mutation_without_capability_deny(self) -> None:
         async with self.Session() as session:
@@ -610,7 +627,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
                 }
             )
             patches = self._l1_patches(USERS_VIEW, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.ua,
@@ -621,21 +638,21 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(gate.allowed)
             self.assertEqual(gate.reason, "pg_permission_denied")
 
-    async def test_21_l1_never_receives_owner_pg_client(self) -> None:
+    async def test_21_shop_owner_never_receives_a_pg_client(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = object()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 from app.services.bot_principal_identity import resolve_bot_principal_bridge
 
                 resolution = await resolve_bot_principal_bridge(
                     session, db_user=fx.ua, is_reseller_bot=False
                 )
                 self.assertIsNotNone(resolution)
-                client, as_owner = await bot_pg_client_for_resolution(session, resolution)
-            self.assertIs(client, fake_pg)
-            self.assertFalse(as_owner)
+                # The patched ``get_pg`` raises if the owner client were handed out.
+                with self.assertRaises(PasarGuardError):
+                    await bot_pg_client_for_resolution(session, resolution)
 
     async def test_22_l1_cannot_access_backup(self) -> None:
         from app.bot.handlers.admin_backup import backup_create
@@ -743,7 +760,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=l2_user,
@@ -754,7 +771,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             from app.bot.handlers.reply_nav import open_pg_home
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await open_pg_home(
                     msg, session, l2_user, None, is_reseller_bot=False
                 )
@@ -765,7 +782,7 @@ class Phase4GBotOwnerL1Tests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.ua,

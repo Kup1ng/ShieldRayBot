@@ -1,105 +1,72 @@
-"""Reseller-apply: inline categories/modes + lasting apply chrome (never main menu)."""
+"""Reseller application entry: one inline message, never the main menu chrome."""
 
 from __future__ import annotations
 
-import inspect
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from app.bot.handlers import reseller_apply
+from app.bot.handlers.reply_nav import open_reseller_apply
+from app.db.models import Role
 
 
-class ResellerApplyAttachTests(unittest.IsolatedAsyncioTestCase):
-    async def test_open_reseller_apply_inline_only(self):
-        """Option B: apply flow is one inline message (no lasting apply chrome)."""
-        from app.bot.handlers.reply_nav import open_reseller_apply
-        from app.db.models import Role
+def _db_user() -> MagicMock:
+    user = MagicMock()
+    user.role = Role.USER.value
+    return user
 
+
+class ResellerApplyEntryTests(unittest.IsolatedAsyncioTestCase):
+    async def _open(self, *, ui: dict, deny: str | None = None):
         message = AsyncMock()
         message.answer = AsyncMock(return_value=AsyncMock())
-
-        session = AsyncMock()
-        db_user = MagicMock()
-        db_user.role = Role.USER.value
         state = AsyncMock()
-
-        markup = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text="اقتصادی", callback_data="resapply:cat:1")],
-                [InlineKeyboardButton(text="بازگشت", callback_data="menu:home")],
-            ]
-        )
-
+        present = AsyncMock()
         with (
             patch(
                 "app.bot.menu_nav.build_main_reply_keyboard",
                 new=AsyncMock(return_value=("MAIN", None, None)),
             ),
+            patch("app.bot.handlers.reply_nav.get_all_settings", new=AsyncMock(return_value=ui)),
             patch(
-                "app.bot.handlers.reply_nav.get_all_settings",
-                new=AsyncMock(
-                    return_value={
-                        "nav_mode": "classic",
-                        "menu_order": "shop,reseller_apply",
-                    }
-                ),
+                "app.bot.handlers.reseller_apply.apply_deny_reason",
+                new=AsyncMock(return_value=deny),
             ),
-            patch(
-                "app.services.resellers.list_active_reseller_plans",
-                new=AsyncMock(return_value=[MagicMock()]),
-            ),
-            patch(
-                "app.bot.handlers.reseller._resapply_picker_copy",
-                new=AsyncMock(
-                    return_value=(
-                        "درخواست نمایندگی",
-                        "ابتدا <b>دسته</b> را از دکمه‌های زیر پیام انتخاب کنید.",
-                        True,
-                    )
-                ),
-            ),
-            patch(
-                "app.bot.handlers.reseller._resapply_home_keyboard",
-                new=AsyncMock(return_value=markup),
-            ),
-            patch(
-                "app.bot.handlers.reply_nav.nav.set_nav_level",
-                new=AsyncMock(),
-            ) as set_nav,
+            patch("app.bot.nav_inline.present_inline_only", new=present),
+            patch("app.bot.handlers.reply_nav.nav.set_nav_level", new=AsyncMock()) as set_nav,
         ):
-            await open_reseller_apply(message, session, db_user, state)
+            await open_reseller_apply(message, AsyncMock(), _db_user(), state)
+        return message, present, set_nav
+
+    async def test_open_shows_one_inline_panel_without_main_menu(self):
+        message, present, set_nav = await self._open(
+            ui={"nav_mode": "classic", "menu_order": "shop,reseller_apply"}
+        )
 
         set_nav.assert_awaited()
-        self.assertEqual(message.answer.await_count, 1)
-        call = message.answer.await_args
-        self.assertIs(call.kwargs.get("reply_markup"), markup)
-        self.assertIn("درخواست نمایندگی", call.args[0])
-        self.assertIsNot(call.kwargs.get("reply_markup"), "MAIN")
+        present.assert_awaited_once()
+        kwargs = present.await_args.kwargs
+        self.assertIn("درخواست نمایندگی", kwargs["text"])
+        buttons = [b.callback_data for row in kwargs["inline"].inline_keyboard for b in row]
+        self.assertIn(reseller_apply.APPLY_NOTE, buttons)
+        self.assertIn(reseller_apply.APPLY_SEND, buttons)
+        message.answer.assert_not_awaited()
 
+    async def test_open_refuses_when_apply_is_not_in_the_menu(self):
+        message, present, set_nav = await self._open(ui={"menu_order": "shop"})
 
-class ResellerApplySourceGuards(unittest.TestCase):
-    def test_no_orphan_plan_type_caption(self):
-        fn = inspect.getsource(
-            __import__(
-                "app.bot.handlers.reply_nav", fromlist=["open_reseller_apply"]
-            ).open_reseller_apply
+        present.assert_not_awaited()
+        set_nav.assert_not_awaited()
+        message.answer.assert_awaited_once()
+        self.assertEqual(message.answer.await_args.kwargs["reply_markup"], "MAIN")
+
+    async def test_open_refuses_a_user_who_cannot_apply(self):
+        message, present, _ = await self._open(
+            ui={"menu_order": "shop,reseller_apply"}, deny="شما هم‌اکنون نماینده هستید"
         )
-        self.assertNotIn('"نوع پلن:"', fn)
-        self.assertNotIn("'نوع پلن:'", fn)
-        self.assertIn("_resapply_home_keyboard", fn)
-        self.assertIn("present_inline_only", fn)
-        self.assertNotIn('text="⌨️ منوی اصلی"', fn)
-        self.assertIn("NAV_RESELLER_APPLY", fn)
 
-    def test_plan_detail_single_back(self):
-        src = inspect.getsource(
-            __import__(
-                "app.bot.handlers.reseller", fromlist=["resapply_plan"]
-            ).resapply_plan
-        )
-        self.assertNotIn("تغییر نوع پلن", src)
-        self.assertNotIn("بازگشت به لیست", src)
-        self.assertIn("_resapply_list_back_for_plan", src)
+        present.assert_not_awaited()
+        self.assertIn("نماینده", message.answer.await_args.args[0])
 
 
 if __name__ == "__main__":

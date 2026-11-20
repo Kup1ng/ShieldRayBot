@@ -16,7 +16,6 @@ import { openTopup } from "../account/topup";
 import { AdminHome } from "../ops/AdminHome";
 import { ShopPeek } from "../ops/ShopPeek";
 import { ImportOfferCard } from "../serviceImport/ImportOfferCard";
-import { SubscriptionLink } from "../subscription/SubscriptionLink";
 import { useSupportAction } from "../support/useSupportAction";
 
 /** Figma dashboard: the large round avatar. The name stays for screen readers and the shop's caption sits under it. */
@@ -137,7 +136,6 @@ function CustomerHome() {
       <NoticeBanner text={me.brand?.notice} />
 
       {persona === "reseller" ? <ShopPeek /> : null}
-      <SubscriptionLink />
     </>
   );
 }

@@ -115,8 +115,6 @@ class BulkUiContractTests(unittest.TestCase):
             self.assertIn("data-bulk-ops", src, msg=name)
         tickets = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
         self.assertIn("/tickets/panel/bulk-action", tickets)
-        plans = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("/resellers/plans/bulk-action", plans)
         gift_codes = (ROOT / "app/web/templates/gift_codes.html").read_text(encoding="utf-8")
         self.assertIn("/plans/gift-codes/bulk-action", gift_codes)
         self.assertIn("data-bulk-select", gift_codes)

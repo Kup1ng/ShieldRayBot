@@ -95,7 +95,6 @@ class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
             session.add(
                 ResellerProfile(
                     user_id=int(user.id),
-                    pg_admin_username="shop_owner_pg",
                     is_active=True,
                 )
             )
@@ -131,18 +130,17 @@ class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
             uid = int(user.id)
 
             mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
             with patch("app.services.users.get_settings") as gs:
                 gs.return_value.admin_ids = []
-                with patch("app.services.pasarguard.get_pg", return_value=mock_pg):
-                    with (
-                        patch("app.services.reseller_bots.get_reseller_bot_manager", return_value=None),
-                        patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),
-                    ):
-                        info = await delete_bot_user(session, uid)
+                with (
+                    patch("app.services.pasarguard.get_pg", return_value=mock_pg),
+                    patch("app.services.reseller_bots.get_reseller_bot_manager", return_value=None),
+                ):
+                    info = await delete_bot_user(session, uid)
 
             self.assertEqual(info["user_id"], uid)
             self.assertIsNone(await session.get(BotUser, uid))
+            self.assertEqual(mock_pg.mock_calls, [])  # a shop owns no panel account
             cats = (
                 await session.execute(
                     select(PlanCategory).where(PlanCategory.owner_reseller_id == uid)

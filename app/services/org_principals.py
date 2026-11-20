@@ -269,15 +269,12 @@ async def map_reseller_profile_to_principal(
         owner = await ensure_owner_principal(session)
     except OrgPrincipalError:
         return None
-    # Shop L1 credentials stay on ResellerProfile and are used via
-    # get_pg_for_reseller. Do not copy pg_admin_password_enc onto the adapter
-    # Principal — Principal-web / get_pg_for_principal is not the credential
-    # path for these rows.
+    # A shop has no PasarGuard identity of its own, so the adapter Principal gets none.
     return await create_principal(
         session,
         parent_id=int(owner.id),
         depth=DEPTH_ONE,
-        pg_username=(getattr(profile, "pg_admin_username", None) or None),
+        pg_username=None,
         reseller_profile_id=pid,
         bot_user_id=user_id,
         status=STATUS_ACTIVE,

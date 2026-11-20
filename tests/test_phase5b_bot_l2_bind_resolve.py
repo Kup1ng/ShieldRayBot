@@ -85,8 +85,6 @@ class Phase5BBotL2BindResolveTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
         )
         session.add(profile)
         await session.flush()
@@ -166,8 +164,6 @@ class Phase5BBotL2BindResolveTests(unittest.IsolatedAsyncioTestCase):
             web_username="l2a1shop",
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username="pg_a1",
-            pg_role_id=10,
         )
         session.add(shop)
         await session.flush()
@@ -577,9 +573,6 @@ class Phase5BBotL2BindResolveTests(unittest.IsolatedAsyncioTestCase):
             with self._admin_ids(99001), self._pg_quiet(), patch(
                 "app.services.pasarguard.get_pg",
                 side_effect=AssertionError("L2 must not use Owner get_pg()"),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake),
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake),

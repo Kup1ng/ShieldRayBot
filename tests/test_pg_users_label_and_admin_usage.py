@@ -40,17 +40,3 @@ class AdminUsageSnapshotTests(unittest.TestCase):
         self.assertIn("12", snap["users_text"])
         self.assertIn("50", snap["users_text"])
         self.assertIsNotNone(snap["lifetime_text"])
-
-    def test_resellers_template_shows_usage(self):
-        from pathlib import Path
-
-        resellers = Path("app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn("reseller_usage", resellers)
-        self.assertIn("users_text", resellers)
-        self.assertIn("traffic_text", resellers)
-        self.assertIn("کاربران", resellers)
-        self.assertIn("حجم", resellers)
-
-
-if __name__ == "__main__":
-    unittest.main()

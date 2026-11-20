@@ -75,9 +75,8 @@ class PlanBoardTests(unittest.TestCase):
         self.assertEqual(board.other_title, "بدون دسته")
         self.assertIn("«پلن‌های ما»", board.other_note)
 
-    def test_no_user_category_means_no_grouping(self):
-        plans = [_plan(1, "a", category=5), _plan(2, "b")]
-        board = build_plan_board(plans, [_category(5, "نمایندگان", audience="resellers")])
+    def test_no_category_means_no_grouping(self):
+        board = build_plan_board([_plan(1, "a"), _plan(2, "b")], [])
         self.assertFalse(board.has_categories)
         self.assertEqual(_names(board.other_plans), ["a", "b"])
 
@@ -106,7 +105,7 @@ def _reseller(shop: int) -> dict:
 
 
 class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
-    """Two shops, the platform and a reseller-audience category, each with its own order."""
+    """Two shops and the platform, each with its own category order."""
 
     async def asyncSetUp(self) -> None:
         self.engine = pg_engine()
@@ -124,7 +123,6 @@ class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
                 _category(1, "الف", order=0, owner=SHOP),
                 _category(2, "ب", order=0, owner=SHOP),
                 _category(3, "ج", order=7, owner=SHOP),
-                _category(4, "نمایندگان", order=1, owner=SHOP, audience="resellers"),
                 _category(5, "فروشگاه دیگر", order=0, owner=OTHER_SHOP),
                 _category(6, "پلتفرم", order=0, owner=None),
             ])
@@ -133,11 +131,11 @@ class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
 
-    async def _order(self, owner: int | None, audience: str = "users") -> list[str]:
+    async def _order(self, owner: int | None) -> list[str]:
         async with self.Session() as session:
             cond = PlanCategory.owner_reseller_id.is_(None) if owner is None else PlanCategory.owner_reseller_id == owner
             rows = await session.scalars(
-                select(PlanCategory).where(cond, PlanCategory.audience == audience)
+                select(PlanCategory).where(cond, PlanCategory.audience == "users")
                 .order_by(PlanCategory.sort_order, PlanCategory.id)
             )
             return [row.name for row in rows]
@@ -165,10 +163,9 @@ class MoveCategoryTests(_CategoryDbCase):
             self.assertFalse(await move_category(session, _reseller(SHOP), 3, direction="down"))
         self.assertEqual(await self._order(SHOP), ["الف", "ب", "ج"])
 
-    async def test_other_shops_and_audiences_keep_their_order(self):
+    async def test_other_shops_keep_their_order(self):
         async with self.Session() as session:
             await move_category(session, _reseller(SHOP), 3, direction="up")
-        self.assertEqual(await self._order(SHOP, "resellers"), ["نمایندگان"])
         self.assertEqual(await self._order(OTHER_SHOP), ["فروشگاه دیگر"])
         self.assertEqual(await self._order(None), ["پلتفرم"])
 
@@ -318,9 +315,9 @@ class PlanFormCategoriesTests(unittest.TestCase):
     def offered(categories: list[PlanCategory], current: int | None = None) -> list[dict]:
         return plan_form_categories(categories, current, {1: "success"})
 
-    def test_only_switched_on_user_categories_are_offered(self):
+    def test_only_switched_on_categories_are_offered(self):
         offered = self.offered([
-            _category(1, "ویژه"), _category(2, "خاموش", active=False), _category(3, "نمایندگان", audience="resellers"),
+            _category(1, "ویژه"), _category(2, "خاموش", active=False),
         ])
         self.assertEqual([(c["id"], c["tone"]) for c in offered], [(1, "success")])
 

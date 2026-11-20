@@ -1,15 +1,15 @@
 """Staff attach a customer's existing panel service from the customer's edit screen.
 
-The customer's own flow (sending the link to the bot) is unchanged. Here a staff member with
-``service_import_assign`` enters the subscription link or the panel username on the customer's
-edit screen, and the service goes through the same checks: the panel user must belong to a
-panel admin this shop may attach, it must not be attached to any other customer (also a partial
-unique index), and nothing is written to the panel. On purpose, unlike the customer's flow:
+The customer's own flow (sending the link to the bot) is unchanged. Here a platform Owner
+enters the subscription link or the panel username on the customer's edit screen, and the
+service goes through the same checks: the panel user must belong to a panel admin the platform
+may attach, it must not be attached to any other customer (also a partial unique index), and
+nothing is written to the panel. On purpose, unlike the customer's flow:
 
 * it works whether or not customers may add services themselves, and needs no approval, since
   the staff member is the one approving;
 * the per-customer cap and the customer's failed-try budget do not apply; staff lookups spend
-  the shop's own lookup budget instead;
+  the platform's own lookup budget instead;
 * staff see why a link is refused, but never which customer or which admin owns a service.
 
 Attaching takes two steps. The preview names the panel user; the attach checks everything again
@@ -31,7 +31,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ServiceImportRequest
-from app.services.authz import authz_from_staff, can_shop
+from app.services.authz import authz_from_staff, is_platform_admin
 from app.services.bot_user_admin import may_manage_customer_services
 from app.services.customer_action_notices import NoticeTarget, log_and_notify
 from app.services.formatting import format_bytes, format_expire_short, on_hold_expire_duration_seconds, status_label_plain
@@ -60,7 +60,6 @@ from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
-ASSIGN_PERMISSION = "service_import_assign"
 STAFF_ACTION = "service_import_assign"
 KIND_LINK = "link"
 KIND_USERNAME = "username"
@@ -142,8 +141,11 @@ class AssignResult:
 
 
 def may_assign_existing_services(staff: Mapping[str, Any] | None) -> bool:
-    """Whether staff may attach existing panel services; they must also be able to see services."""
-    return can_shop(authz_from_staff(staff), ASSIGN_PERMISSION) and may_manage_customer_services(staff)
+    """Whether staff may attach existing panel services; they must also be able to see services.
+
+    Only the platform Owner may: a shop has no panel admin of its own that could prove a panel user is its.
+    """
+    return is_platform_admin(authz_from_staff(staff)) and may_manage_customer_services(staff)
 
 
 def parse_lookup(kind: object, value: object) -> ServiceLookup:

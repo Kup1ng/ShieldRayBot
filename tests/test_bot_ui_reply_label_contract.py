@@ -125,25 +125,11 @@ SCENARIOS: tuple[NavScenario, ...] = (
         state_data={"_adm_plans_aud": "users"},
     ),
     NavScenario(
-        "admin.plans_kind_resellers",
-        "admin",
-        nav.NAV_ADMIN_PLANS_KIND,
-        ("reply.admin.plans_kind_resellers",),
-        state_data={"_adm_plans_aud": "resellers"},
-    ),
-    NavScenario(
         "admin.plans_add_users",
         "admin",
         nav.NAV_ADMIN_PLANS_ADD_TYPE,
         ("reply.admin.plans_add_users",),
         state_data={"_adm_plans_aud": "users"},
-    ),
-    NavScenario(
-        "admin.plans_add_resellers",
-        "admin",
-        nav.NAV_ADMIN_PLANS_ADD_TYPE,
-        ("reply.admin.plans_add_resellers",),
-        state_data={"_adm_plans_aud": "resellers"},
     ),
     NavScenario("admin.review", "admin", nav.NAV_REVIEW, ("reply.review",)),
     NavScenario(

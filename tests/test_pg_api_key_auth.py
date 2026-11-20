@@ -10,13 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, OrgPrincipal, PgStaffAccess, ResellerProfile, Role
+from app.db.models import OrgPrincipal, PgStaffAccess
 from app.services.org_principals import create_principal, ensure_owner_principal
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
     get_pg_for_principal,
-    get_pg_for_reseller,
     get_pg_for_staff,
     invalidate_pg_principal_cache,
     _cached_client_ready,
@@ -27,7 +26,7 @@ from app.services.pg_staff_access import (
     staff_has_stored_pg_password,
     staff_remediation_flags,
 )
-from app.services.secret_box import decrypt_secret, encrypt_secret
+from app.services.secret_box import encrypt_secret
 from tests.pgtest import pg_engine
 
 
@@ -100,7 +99,6 @@ class GetPgApiKeyPriorityTests(unittest.IsolatedAsyncioTestCase):
         import app.services.pasarguard as pg_mod
 
         pg_mod._pg_principal_cache.clear()
-        pg_mod._pg_reseller_cache.clear()
         pg_mod._pg_staff_cache.clear()
 
     async def asyncTearDown(self) -> None:
@@ -169,77 +167,6 @@ class GetPgApiKeyPriorityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(captured.get("password"), _PASSWORD)
             self.assertIsNone(captured.get("api_key"))
 
-    async def test_reseller_uses_api_key_on_profile(self) -> None:
-        async with self.Session() as session:
-            user = BotUser(
-                telegram_id=900001,
-                role=Role.RESELLER.value,
-                referral_code="ref_api_key_test",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=int(user.id),
-                pg_admin_username="shop_api",
-                pg_api_key_enc=encrypt_secret(_API_KEY),
-            )
-            session.add(profile)
-            await session.commit()
-
-            captured: dict = {}
-
-            class _FakeClient:
-                def __init__(self, *, username=None, password=None, access_token=None, api_key=None):
-                    captured["api_key"] = api_key
-                    captured["password"] = password
-                    self._api_key = api_key
-                    self._token = None
-                    self.is_auth_ready = True
-
-                async def ensure_token(self):
-                    return "__apikey__"
-
-            with patch("app.services.pasarguard.PasarGuardClient", _FakeClient):
-                await get_pg_for_reseller(session, int(user.id))
-            self.assertEqual(captured.get("api_key"), _API_KEY)
-            self.assertIsNone(captured.get("password"))
-
-    async def test_reseller_cache_reuse_with_api_key_client(self) -> None:
-        """Regression: API-key clients have no _token; cache must still hit."""
-        async with self.Session() as session:
-            user = BotUser(
-                telegram_id=900002,
-                role=Role.RESELLER.value,
-                referral_code="ref_api_cache",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=int(user.id),
-                pg_admin_username="shop_cache",
-                pg_api_key_enc=encrypt_secret(_API_KEY),
-            )
-            session.add(profile)
-            await session.commit()
-
-            builds = {"n": 0}
-
-            class _FakeClient:
-                def __init__(self, *, username=None, password=None, access_token=None, api_key=None):
-                    builds["n"] += 1
-                    self._api_key = api_key
-                    self._token = None
-                    self.is_auth_ready = True
-
-                async def ensure_token(self):
-                    return "__apikey__"
-
-            with patch("app.services.pasarguard.PasarGuardClient", _FakeClient):
-                c1 = await get_pg_for_reseller(session, int(user.id))
-                c2 = await get_pg_for_reseller(session, int(user.id))
-            self.assertIs(c1, c2)
-            self.assertEqual(builds["n"], 1)
-
     async def test_staff_api_key_then_password(self) -> None:
         async with self.Session() as session:
             row = PgStaffAccess(
@@ -300,50 +227,6 @@ class GetPgApiKeyPriorityTests(unittest.IsolatedAsyncioTestCase):
                 await get_pg_for_principal(session, principal_id=int(p.id))
             self.assertIn("کلید API یا رمز", str(ctx.exception))
 
-    async def test_reseller_delegates_to_principal_when_api_key_on_principal(self) -> None:
-        async with self.Session() as session:
-            user = BotUser(
-                telegram_id=900003,
-                role=Role.RESELLER.value,
-                referral_code="ref_api_link",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=int(user.id),
-                pg_admin_username="shop_linked",
-            )
-            session.add(profile)
-            await session.flush()
-            owner = await ensure_owner_principal(session)
-            p = await create_principal(
-                session,
-                parent_id=int(owner.id),
-                depth=1,
-                pg_username="shop_linked",
-                reseller_profile_id=int(profile.id),
-            )
-            p.pg_api_key_enc = encrypt_secret(_API_KEY)
-            await session.commit()
-
-            called: dict = {}
-
-            async def _fake_principal(session, *, principal_id=None, pg_username=None):
-                called["principal_id"] = principal_id
-                client = MagicMock()
-                client.is_auth_ready = True
-                client._token = None
-                client._api_key = _API_KEY
-                return client
-
-            with patch(
-                "app.services.pasarguard.get_pg_for_principal",
-                new=_fake_principal,
-            ):
-                await get_pg_for_reseller(session, int(user.id))
-            self.assertEqual(called.get("principal_id"), int(p.id))
-
-
 class StaffApiKeyHelpersTests(unittest.TestCase):
     def test_remediation_flags_api_key_counts_as_ready(self) -> None:
         enc = encrypt_secret(_API_KEY)
@@ -365,7 +248,6 @@ class StaffApiKeyHelpersTests(unittest.TestCase):
 
 class SchemaApiKeyColumnTests(unittest.TestCase):
     def test_models_have_pg_api_key_enc(self) -> None:
-        self.assertTrue(hasattr(ResellerProfile, "pg_api_key_enc"))
         self.assertTrue(hasattr(PgStaffAccess, "pg_api_key_enc"))
         self.assertTrue(hasattr(OrgPrincipal, "pg_api_key_enc"))
 
@@ -377,63 +259,6 @@ class SchemaApiKeyColumnTests(unittest.TestCase):
         src = path.read_text()
         self.assertIn("pg_api_key_enc", src)
         self.assertIn("0041_demo_users", src)
-
-
-class ResellerApplyApiKeyTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
-        self.engine = pg_engine()
-        async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        self.Session = async_sessionmaker(
-            self.engine, expire_on_commit=False, class_=AsyncSession
-        )
-
-    async def asyncTearDown(self) -> None:
-        await self.engine.dispose()
-
-    async def test_apply_and_clear_on_profile(self) -> None:
-        from app.services.resellers import apply_reseller_pg_api_key
-
-        async with self.Session() as session:
-            user = BotUser(
-                telegram_id=900010,
-                role=Role.RESELLER.value,
-                referral_code="ref_apply_key",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=int(user.id),
-                pg_admin_username="shop_apply",
-            )
-            session.add(profile)
-            await session.commit()
-
-            await apply_reseller_pg_api_key(session, profile, api_key=_API_KEY)
-            self.assertEqual(decrypt_secret(profile.pg_api_key_enc), _API_KEY)
-
-            await apply_reseller_pg_api_key(session, profile, clear=True)
-            self.assertIsNone(profile.pg_api_key_enc)
-
-    async def test_apply_rejects_short_key(self) -> None:
-        from app.services.resellers import apply_reseller_pg_api_key
-
-        async with self.Session() as session:
-            user = BotUser(
-                telegram_id=900011,
-                role=Role.RESELLER.value,
-                referral_code="ref_short_key",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=int(user.id),
-                pg_admin_username="shop_short",
-            )
-            session.add(profile)
-            await session.commit()
-            with self.assertRaises(ValueError):
-                await apply_reseller_pg_api_key(session, profile, api_key="tiny")
 
 
 class OwnerEnvApiKeyTests(unittest.IsolatedAsyncioTestCase):

@@ -6,7 +6,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ChargeCode, ResellerPlan
+from app.db.models import BotUser, ChargeCode
 from app.services.gift_codes import gift_code_scope
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.table_bulk import parse_bulk_ids
@@ -46,7 +46,7 @@ async def bulk_reseller_app_action(
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             elif action == "reject":
-                if app.status not in {"awaiting_approval", "pending_payment"}:
+                if app.status != "awaiting_approval":
                     fail += 1
                     continue
                 await reject_application(session, app, reviewer_tg=0)
@@ -79,9 +79,7 @@ async def bulk_revoke_resellers(
     actor = actor_label_from_staff(staff)
     for uid in ids:
         try:
-            info = await revoke_reseller(
-                session, uid, delete_pg_admin=True, reason=reason
-            )
+            info = await revoke_reseller(session, uid, reason=reason)
             user = await session.get(BotUser, uid)
             try:
                 if user:
@@ -189,47 +187,6 @@ async def bulk_shop_plan_action(
                 first_err = e.message
         except Exception:
             logger.debug("bulk shop plan %s failed id=%s", action, pid, exc_info=True)
-            fail += 1
-    if ok:
-        await session.commit()
-    return ok, fail, first_err
-
-
-async def bulk_reseller_plan_action(
-    session: AsyncSession,
-    staff: dict,
-    plan_ids: list[int],
-    action: str,
-) -> tuple[int, int, str | None]:
-    from app.services.plans_catalog import PlanDeleteBlocked, delete_reseller_plan
-
-    ids = parse_bulk_ids(plan_ids)
-    ok = fail = 0
-    first_err: str | None = None
-    for pid in ids:
-        plan = await session.get(ResellerPlan, pid)
-        if not plan:
-            fail += 1
-            continue
-        try:
-            async with session.begin_nested():
-                if bool(getattr(plan, "is_system", False)):
-                    raise PlanDeleteBlocked("پلن سیستمی («ظرفیت فعلی») قابل حذف یا خاموش‌کردن نیست")
-                if action == "toggle":
-                    plan.is_active = not plan.is_active
-                    await session.flush()
-                    ok += 1
-                elif action == "delete":
-                    await delete_reseller_plan(session, plan)
-                    ok += 1
-                else:
-                    fail += 1
-        except PlanDeleteBlocked as e:
-            fail += 1
-            if first_err is None:
-                first_err = e.message
-        except Exception:
-            logger.debug("bulk reseller plan %s failed id=%s", action, pid, exc_info=True)
             fail += 1
     if ok:
         await session.commit()

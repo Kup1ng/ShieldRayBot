@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 
@@ -40,16 +39,6 @@ class VolumeCssRtlUnitLeft(unittest.TestCase):
         line = CSS.split(".reseller-quota-line {", 1)[1].split("}", 1)[0]
         self.assertIn("direction: rtl;", line)
         self.assertIn("display: block;", line)
-
-
-class VolumeTemplatesNoLtrCell(unittest.TestCase):
-    def test_resellers_use_byte_stack(self):
-        res = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn("byte-stack", res)
-        # Volume column specifically (not users count)
-        vol_td = res.split('title="مصرف / سقف حجم', 1)[1].split("</td>", 1)[0]
-        self.assertNotIn('dir="ltr"', vol_td)
-        self.assertIn("byte-size", vol_td)
 
 
 if __name__ == "__main__":

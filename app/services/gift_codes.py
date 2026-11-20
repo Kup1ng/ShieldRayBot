@@ -346,7 +346,7 @@ async def order_purchase_type(session: AsyncSession, order: Order) -> str | None
             return parsed[2]
         pack = await session.get(ServiceAddonPack, parsed[0])
         return pack.kind if pack else None
-    if note.startswith("reseller_app:") or not order.plan_id:
+    if not order.plan_id:
         return None
     plan = await session.get(Plan, order.plan_id)
     return "new" if plan and not plan.is_trial else None

@@ -63,21 +63,6 @@ class AdminPlanKindFlowTests(unittest.TestCase):
         self.assertIn("adm:plans:kind:users:trial", block)
         self.assertIn("adm:plans:kind:users:wholesale", block)
 
-    def test_admin_kind_keyboard_reseller_kinds(self):
-        from app.bot.keyboards import admin_plan_kind_keyboard
-
-        markup = admin_plan_kind_keyboard("resellers", ui={})
-        callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]
-        self.assertEqual(
-            callbacks,
-            [
-                "adm:plans:kind:resellers:fixed",
-                "adm:plans:kind:resellers:addon_volume",
-                "adm:plans:kind:resellers:addon_users",
-                "adm:plans",
-            ],
-        )
-
 
 class VersionTests(unittest.TestCase):
     def test_version(self):

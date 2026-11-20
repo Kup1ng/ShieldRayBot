@@ -179,21 +179,16 @@ def pg_reachability_max_age() -> float | None:
     return None if circuit_status()["paused"] else PG_REACHABILITY_MAX_AGE_SEC
 
 
-async def _safe_pg_health(*, reseller_user_id: int | None = None, session: AsyncSession | None = None):
+async def _safe_pg_health():
     """Display-only PG reachability — never used for allow/deny (stats reuse: pg_reachability_max_age)."""
-    from app.services.db_safe import rollback_quiet
     from app.services.panel_display_timeout import display_await
     from app.services.ux20 import check_pg_connection
 
     async def _probe():
         try:
-            return await check_pg_connection(
-                reseller_user_id=reseller_user_id, session=session, stats_max_age=pg_reachability_max_age()
-            )
+            return await check_pg_connection(stats_max_age=pg_reachability_max_age())
         except Exception:
-            logger.exception("pg_health failed reseller_user_id=%s", reseller_user_id)
-            if session is not None:
-                await rollback_quiet(session)
+            logger.exception("pg_health failed")
             # Unchecked — never paint a false «قطع» for a probe failure.
             return dict(_UNCHECKED_CONN)
 
@@ -329,24 +324,6 @@ async def _pg_limits_in_own_session(staff: dict, *, label: str) -> dict | None:
         return await _safe_pg_limits(staff, own, label=label)
 
 
-async def _shop_pg_state(staff: dict, rid: int) -> tuple[dict | None, dict]:
-    """The shop's PasarGuard limits and reachability, read at the same time in their own sessions.
-
-    A shop without its own PasarGuard login shows the platform panel's reachability, as before.
-    """
-    if not staff.get("pg_admin_username"):
-        return None, await _safe_pg_health()
-
-    async def health() -> dict:
-        async with SessionLocal() as own:
-            return await _safe_pg_health(reseller_user_id=rid, session=own)
-
-    limits, pg_health = await asyncio.gather(
-        _pg_limits_in_own_session(staff, label="reseller_home_pg_overview"), health()
-    )
-    return limits, pg_health
-
-
 async def _owner_home_context(staff: dict, session: AsyncSession):
     """Platform admin: server and both panels."""
     from app.services.db_safe import recover_session, rollback_quiet
@@ -446,22 +423,8 @@ async def _shop_bot_probe(profile) -> dict:
     return await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
 
 
-async def _warn_capacity(session: AsyncSession, profile, pg_limits: dict | None) -> None:
-    from app.services.db_safe import rollback_quiet
-
-    if not pg_limits:
-        return
-    try:
-        from app.services.ux20 import maybe_warn_reseller_capacity
-
-        await maybe_warn_reseller_capacity(session, profile, pg_limits)
-    except Exception:
-        logger.warning("reseller home capacity warning failed", exc_info=True)
-        await rollback_quiet(session)
-
-
 async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
-    """Shop owner or sub-admin: the shop's bot and PasarGuard summaries."""
+    """Shop owner or sub-admin: the shop's bot and the panel's reachability."""
     from app.services.db_safe import recover_session
     from app.services.resellers import bot_needs_setup
 
@@ -470,14 +433,13 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
     bot_setup_needed = bot_needs_setup(profile)
     funnel_enabled, expire_days = _ops_options(await _safe_settings(session, reseller_id=rid))
     # Only the shop stats use the request session; the bot probe needs none and the rest open their own.
-    stats, bot, (pg_limits, pg_health), (funnel, periods, action_center), trend = await asyncio.gather(
+    stats, bot, pg_health, (funnel, periods, action_center), trend = await asyncio.gather(
         _shop_stats(session, rid, bot_setup_needed=bot_setup_needed),
         _shop_bot_probe(profile),
-        _shop_pg_state(staff, rid),
+        _safe_pg_health(),
         _parallel_home_ops(reseller_id=rid, funnel_enabled=funnel_enabled, expire_days=expire_days),
         _safe_trend(reseller_id=rid),
     )
-    await _warn_capacity(session, profile, pg_limits)
     action_center = await _visible_action_center(session, staff, action_center)
     return (
         "reseller_home.html",
@@ -485,7 +447,6 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
             "staff": staff,
             "stats": stats,
             "trend": trend,
-            "pg_limits": pg_limits,
             "bot_setup_needed": bot_setup_needed,
             "bot": bot,
             "pg_health": pg_health,
@@ -530,7 +491,6 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
         {
             "staff": staff,
             "stats": empty_shop_stats(),
-            "pg_limits": None,
             "bot_setup_needed": False,
             "bot": {
                 "ok": None,
@@ -604,7 +564,6 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
         {
             "staff": staff,
             "stats": empty_shop_stats(),
-            "pg_limits": None,
             "bot_setup_needed": bot_needs_setup(profile),
             "bot": {
                 "ok": None,

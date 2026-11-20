@@ -63,34 +63,13 @@ async def _actor(
     )
 
 
-async def _staff_ctx(profile: ResellerProfile, session: AsyncSession) -> dict:
-    from app.services.pg_access import map_pg_role_writes, resolve_reseller_pg_features, role_access_limits
+def _staff_ctx(profile: ResellerProfile) -> dict:
+    """The shop's staff identity for catalog services.
 
-    pg_client = None
-    try:
-        from app.services.pasarguard import get_pg_for_reseller
-
-        pg_client = await get_pg_for_reseller(session, int(profile.user_id))
-    except Exception:
-        pg_client = None
-    if pg_client is None:
-        return {
-            "role": "reseller",
-            "bot_user_id": profile.user_id,
-            "pg_permissions": [],
-            "pg_access": role_access_limits(None),
-            "pg_writes": map_pg_role_writes(None),
-        }
-    pg_permissions, pg_role = await resolve_reseller_pg_features(
-        profile.pg_role_id, client=pg_client
-    )
-    return {
-        "role": "reseller",
-        "bot_user_id": profile.user_id,
-        "pg_permissions": pg_permissions,
-        "pg_access": role_access_limits(pg_role),
-        "pg_writes": map_pg_role_writes(pg_role),
-    }
+    A shop has no PasarGuard admin of its own: its plans use the main admin's
+    templates and groups (see ``load_pg_plan_options``), so no panel role is attached.
+    """
+    return {"role": "reseller", "bot_user_id": int(profile.user_id)}
 
 
 async def _plans_kb(
@@ -649,7 +628,7 @@ async def res_plan_gb(message: Message, state: FSMContext, session: AsyncSession
         await state.clear()
         await message.answer("این بخش فقط برای نماینده است.")
         return
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     from app.services.plan_categories import list_categories
 
     cats = await list_categories(session, staff, active_only=True)
@@ -682,7 +661,7 @@ async def _reseller_continue_pg_mode(
     profile: ResellerProfile,
     owner_id: int,
 ) -> None:
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     templates, groups, pg_error = await load_pg_plan_options(staff, session=session)
     await state.update_data(templates=templates, groups=groups, owner_id=owner_id)
     rows: list[list[InlineKeyboardButton]] = []
@@ -755,7 +734,7 @@ async def res_plan_new_category(
     if not owner_id or not profile:
         await callback.answer(feedback.NOT_RESELLER, show_alert=True)
         return
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     raw = callback.data.rsplit(":", 1)[-1]
     try:
         if raw in {"0", ""}:
@@ -855,7 +834,7 @@ async def res_plan_save_groups(callback: CallbackQuery, state: FSMContext, sessi
         return
     data = await state.get_data()
     selected = [int(x) for x in (data.get("selected_groups") or [])]
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     groups_denial = plan_groups_denial(staff, selected) if selected else "حداقل یک گروه مجاز انتخاب کنید"
     if groups_denial:
         await callback.answer(groups_denial, show_alert=True)
@@ -922,7 +901,7 @@ async def res_plan_save_tpl(callback: CallbackQuery, state: FSMContext, session:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     tid = int(callback.data.split(":")[-1])
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     template_denial = plan_template_denial(staff, tid)
     if template_denial:
         await callback.answer(template_denial, show_alert=True)
@@ -977,7 +956,7 @@ async def res_plan_cat_pick(
     if not plan or plan.owner_reseller_id != owner_id or plan.is_trial:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     cats = await list_categories(session, staff, active_only=False)
     active = [c for c in cats if c.is_active]
     selected = int(plan.category_id) if plan.category_id else None
@@ -1048,7 +1027,7 @@ async def res_plan_set_cat(
     if not plan or plan.owner_reseller_id != owner_id or plan.is_trial:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    staff = await _staff_ctx(profile, session)
+    staff = _staff_ctx(profile)
     raw = parts[4]
     try:
         if raw in {"0", ""}:

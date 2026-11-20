@@ -93,7 +93,7 @@ def visible_groups(tab: str) -> dict[str, list[tuple]]:
         hidden = platform_only_screen_text_keys()
         groups = {name: kept for name, fields in groups.items() if (kept := [f for f in fields if f[0] not in hidden])}
     if tab == "notifications":
-        # Ops and capacity keys are Owner-only: a shop's notifications are its customers' alerts.
+        # Ops keys are Owner-only: a shop's notifications are its customers' alerts.
         groups = {name: fields for name, fields in groups.items() if name == USER_ALERT_GROUP}
     return groups
 

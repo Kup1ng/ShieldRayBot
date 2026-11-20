@@ -96,13 +96,16 @@ class SourceGuardTests(unittest.TestCase):
         self.assertIn("validate_password_strength", src)
 
     def test_apply_reseller_validates(self):
-        src = Path("app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def apply_reseller_panel_password") : src.find(
-                "def _rand_username"
-            )
-        ]
-        self.assertIn("validate_password_strength", fn)
+        from types import SimpleNamespace
+
+        from app.services.resellers import _rand_password, apply_reseller_panel_password
+
+        profile = SimpleNamespace(web_username="shop_one", web_password_hash=None)
+        with self.assertRaises(ValueError):
+            apply_reseller_panel_password(profile, "weak")
+        self.assertIsNone(profile.web_password_hash)
+        apply_reseller_panel_password(profile, _rand_password())
+        self.assertTrue(profile.web_password_hash)
 
 
 if __name__ == "__main__":

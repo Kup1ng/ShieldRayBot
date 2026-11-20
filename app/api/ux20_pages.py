@@ -349,12 +349,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
     ):
         from app.services.ux20 import check_pg_connection
 
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
-        if is_platform_admin(staff):
-            data = await check_pg_connection()
-        else:
-            data = await check_pg_connection(reseller_user_id=rid, session=session)
-        return JSONResponse(data)
+        return JSONResponse(await check_pg_connection())
 
     @app.post("/backup/verify-last")
     async def backup_verify_last(staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)):

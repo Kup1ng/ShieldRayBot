@@ -53,7 +53,7 @@ class SidebarPerRoleTests(unittest.TestCase):
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
         self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت"])
-        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
+        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "کیف پول من", "مشتریان", "نمایندگان من"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
             self.assertNotIn(owner_only, nav["system"] + nav["shop"])

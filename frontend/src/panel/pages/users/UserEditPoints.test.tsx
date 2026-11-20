@@ -26,7 +26,6 @@ function edit(patch: Partial<UserEdit> = {}): UserEdit {
     wallet: { balance: 0, nonce: "n", transactions: [] },
     services: [],
     plans: [],
-    reseller_plans: [],
     can: { manage: false, demo: false, private_marks: false, view_services: false, pg_create: false, pg_update: false, pg_delete: false, assign_existing_service: false, delete_user: false },
     shop_wallet: null,
     shop_block: null,

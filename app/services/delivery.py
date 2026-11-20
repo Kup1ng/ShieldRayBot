@@ -23,8 +23,6 @@ from app.services.users import get_all_settings, on
 from app.services.wireguard_delivery import has_wireguard
 from app.services.wireguard_send import deliver_wireguard
 from app.services.chat_records import keeps_sent
-from app.services import notice_links
-from app.services.staff_notice_buttons import reseller_card_markup
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +42,8 @@ def _plan_type_label(order) -> str:
     note = (getattr(order, "note", None) or "").strip()
     if note.startswith("svc_addon:"):
         return "بسته حجم/زمان"
-    if note.startswith("res_cap:"):
-        return "ظرفیت نمایندگی"
-    if note.startswith("res_pkg:"):
-        return "تمدید بسته نمایندگی"
     if note.startswith("renew:"):
         return "تمدید"
-    if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
-        return "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
         return "فروش عمده"
     if note == "custom" or note.startswith("custom:"):
@@ -60,11 +52,6 @@ def _plan_type_label(order) -> str:
         plan = vars(order).get("plan")
         if plan is not None and bool(getattr(plan, "is_trial", False)):
             return "تست"
-        pk = (getattr(plan, "plan_kind", None) or "").strip().lower()
-        if pk in {"addon_volume", "addon_users"}:
-            return "بسته نماینده"
-        if pk == "subscription":
-            return "اشتراک ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)
     return "ثابت"
@@ -472,40 +459,6 @@ async def _try_send_html(
             return False
 
 
-async def _deliver_capacity_order(bot: Bot, chat_id: int, order, reply_kb: Any) -> str:
-    from app.services.reseller_capacity_orders import describe, parse_note
-
-    parsed = parse_note(order.note)
-    text = format_message(
-        "✅ ظرفیت اضافه شد",
-        "\n".join(
-            [f"سفارش #{order.id}", f"افزایش: {describe(parsed)}" if parsed else "", "تاریخ انقضا تغییر نکرد."]
-        ).strip(),
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("capacity delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
-async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, order, reply_kb: Any) -> str:
-    from app.db.models import ResellerPlan
-    from app.services.reseller_package_orders import parse_note
-
-    parsed = parse_note(order.note)
-    plan_name = "—"
-    if parsed is not None:
-        plan = await session.get(ResellerPlan, int(parsed[0]))
-        if plan is not None:
-            plan_name = str(plan.name or plan.id)
-    text = format_message(
-        "✅ تمدید بسته انجام شد",
-        "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("package renew delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
 async def _deliver_addon_order(
     bot: Bot,
     chat_id: int,
@@ -551,79 +504,6 @@ async def _deliver_addon_order(
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("addon delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
-async def _deliver_reseller_app_order(
-    bot: Bot,
-    chat_id: int,
-    session: AsyncSession,
-    order,
-    reply_kb: Any,
-) -> str:
-    from app.db.models import BotUser, ResellerApplicationStatus
-    from app.services.formatting import format_user_label
-    from app.services.resellers import format_credentials_message, get_application
-
-    try:
-        app_id = int(str(order.note).split(":", 1)[1])
-    except Exception:
-        app_id = 0
-    app = await get_application(session, app_id) if app_id else None
-    creds = order.__dict__.get("_reseller_app_creds")
-    if isinstance(creds, dict) and (
-        not app or app.status == ResellerApplicationStatus.APPROVED.value
-    ):
-        text = format_credentials_message(creds)
-        if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-            logger.debug("reseller creds delivery failed", exc_info=True)
-        panel_ui = await get_all_settings(session, reseller_id=None)
-        await _send_delivery_guides(
-            bot,
-            chat_id,
-            session,
-            order=order,
-            ui=panel_ui,
-            shop_rid=None,
-            audience="reseller",
-        )
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"✅ نمایندگی فعال شد #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}\n"
-            f"(تأیید خودکار پس از پرداخت)"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(aid, notify, parse_mode="HTML", reply_markup=reseller_card_markup(order.user_id))
-            except Exception:
-                logger.debug("reseller approve admin notify failed", exc_info=True)
-        return text
-
-    text = (
-        "✅ هزینه نمایندگی پرداخت شد.\n"
-        "درخواست شما ثبت شد و پس از تأیید ادمین، اطلاعات ورود برایتان ارسال می‌شود."
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("reseller pending delivery failed", exc_info=True)
-    if app_id:
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"🤝 درخواست نمایندگی پرداخت‌شده #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(
-                    aid,
-                    notify,
-                    reply_markup=notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id)),
-                    parse_mode="HTML",
-                )
-            except Exception:
-                logger.debug("reseller pending admin notify failed", exc_info=True)
     return text
 
 
@@ -769,12 +649,6 @@ async def send_delivery_to_user(
     note = str(order.note) if order and order.note else ""
     if note.startswith("svc_addon:"):
         return await _deliver_addon_order(bot, chat_id, session, order, reply_kb)
-    if note.startswith("res_cap:"):
-        return await _deliver_capacity_order(bot, chat_id, order, reply_kb)
-    if note.startswith("res_pkg:"):
-        return await _deliver_package_order(bot, chat_id, session, order, reply_kb)
-    if note.startswith("reseller_app:"):
-        return await _deliver_reseller_app_order(bot, chat_id, session, order, reply_kb)
     return await _deliver_subscription_order(
         bot,
         chat_id,

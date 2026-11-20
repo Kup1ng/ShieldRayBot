@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, ResellerProfile, Role
+from app.db.models import BotUser, ResellerProfile, Role, UserService
 from app.services.bot_pg_catalog_pilot import (
     authorize_bot_pg_catalog_op,
     list_scoped_pg_catalog,
@@ -118,14 +118,8 @@ FULL = {
     },
 }
 
-OWN_ACCESS = {"allowed_template_ids": [10], "allowed_group_ids": [1]}
-
-
-def _role(permissions: dict, *, access: dict | None = OWN_ACCESS) -> dict:
-    out = {"id": 10, "name": "ignored", "is_owner": False, "permissions": permissions}
-    if access is not None:
-        out["access"] = access
-    return out
+def _role(permissions: dict) -> dict:
+    return {"id": 10, "name": "ignored", "is_owner": False, "permissions": permissions}
 
 
 def _fake_pg(*, templates: dict[int, dict], groups: dict[int, dict], users: dict[int, dict] | None = None, nodes: dict[int, dict] | None = None):
@@ -208,9 +202,6 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -233,6 +224,23 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=66099, role=Role.ADMIN.value, referral_code="adm4e"
         )
         session.add(stray)
+        await session.flush()
+        held_customer = BotUser(
+            telegram_id=66101,
+            role=Role.USER.value,
+            referral_code="c4e101",
+            reseller_id=ua.id,
+        )
+        session.add(held_customer)
+        await session.flush()
+        session.add(
+            UserService(
+                bot_user_id=held_customer.id,
+                pg_user_id=101,
+                pg_username="vpn_101",
+                shop_id=ua.id,
+            )
+        )
         await session.commit()
         templates = {
             10: _item(10, "tpl_a"),
@@ -245,9 +253,10 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             9: _item(9, "grp_unknown"),
         }
         users = {
-            101: {"id": 101, "username": "vpn_101", "admin": {"username": "pg_shopa"}}
+            101: {"id": 101, "username": "vpn_101", "admin": {"username": "env_owner"}},
+            102: {"id": 102, "username": "vpn_102", "admin": {"username": "env_owner"}},
         }
-        nodes = {11: {"id": 11, "name": "n11", "admin": {"username": "pg_shopa"}}}
+        nodes = {11: {"id": 11, "name": "n11", "admin": {"username": "env_owner"}}}
         return SimpleNamespace(
             owner_p=owner_p,
             owner_user=owner_user,
@@ -271,8 +280,8 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             "role": {"is_owner": True},
         }
 
-    def _patches(self, permissions: dict, fake_pg, *, access: dict | None = OWN_ACCESS):
-        role = _role(permissions, access=access)
+    def _patches(self, permissions: dict, fake_pg):
+        role = _role(permissions)
         features = map_pg_role_to_features(role)
         return (
             patch(
@@ -298,10 +307,6 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value=self._owner_caps()),
-            ),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
             ),
             patch(
                 "app.services.pasarguard.get_pg_for_principal",
@@ -332,10 +337,9 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
         action,
         permissions,
         fake_pg,
-        access: dict | None = OWN_ACCESS,
         **kwargs,
     ):
-        patches = self._patches(permissions, fake_pg, access=access)
+        patches = self._patches(permissions, fake_pg)
         with self._enter(patches):
             return await authorize_bot_pg_catalog_op(
                 session,
@@ -422,230 +426,62 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(created.allowed, created.reason)
             self.assertTrue(deleted.allowed, deleted.reason)
 
-    async def test_c_l1_own_allowed_template(self) -> None:
+    async def test_c_shop_owner_gets_no_template_or_group_access(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = self._pg(fx)
-            listed = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:template",
-            )
-            self.assertTrue(listed.allowed, listed.reason)
-            ids = {int(t["id"]) for t in await list_scoped_pg_catalog(listed, kind="templates")}
-            self.assertEqual(ids, {10})
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=10,
-            )
-            self.assertTrue(read.allowed, read.reason)
-            self.assertFalse(is_explicit_owner_staff(read.staff))
+            cases = [
+                ("templates", "list", {"callback_data": "adm:pg:template"}),
+                ("templates", "read", {"object_id": 10}),
+                ("templates", "read", {"object_id": 20}),
+                ("templates", "update", {"object_id": 10}),
+                ("templates", "create", {"group_ids": [1]}),
+                ("groups", "list", {"callback_data": "adm:pg:group"}),
+                ("groups", "read", {"object_id": 1}),
+                ("groups", "delete", {"object_id": 2}),
+            ]
+            for kind, action, extra in cases:
+                gate = await self._auth(
+                    session,
+                    db_user=fx.ua,
+                    kind=kind,
+                    action=action,
+                    permissions=FULL,
+                    fake_pg=fake_pg,
+                    **extra,
+                )
+                self.assertFalse(gate.allowed, (kind, action, extra))
+                self.assertEqual(gate.reason, "pg_permission_denied", (kind, action, extra))
+                self.assertIsNone(gate.pg_client)
+                self.assertFalse(is_explicit_owner_staff(gate.staff))
+            fake_pg.get_user_templates.assert_not_called()
+            fake_pg.get_groups.assert_not_called()
+            fake_pg.modify_user_template.assert_not_called()
+            fake_pg.create_user_template.assert_not_called()
+            fake_pg.delete_group.assert_not_called()
 
-    async def test_d_l1_foreign_template_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            gate = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=20,
-            )
-            self.assertFalse(gate.allowed)
-            self.assertEqual(gate.reason, "resource_out_of_scope")
-
-    async def test_e_missing_invalid_template_allow_list_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            # Open allow-list (None) on credentialed L1 → own-client IDs OK (web parity).
-            missing = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=10,
-                access={},
-            )
-            invalid = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=10,
-                access={"allowed_template_ids": "not-a-list", "allowed_group_ids": [1]},
-            )
-            empty = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:template",
-                access={"allowed_template_ids": [], "allowed_group_ids": [1]},
-            )
-            self.assertTrue(missing.allowed, missing.reason)
-            self.assertFalse(invalid.allowed)
-            self.assertTrue(empty.allowed, empty.reason)
-            self.assertEqual(await list_scoped_pg_catalog(empty, kind="templates"), [])
-
-    async def test_f_l1_group_list_read_when_allowed(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            listed = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:group",
-            )
-            self.assertTrue(listed.allowed, listed.reason)
-            ids = {int(g["id"]) for g in await list_scoped_pg_catalog(listed, kind="groups")}
-            self.assertEqual(ids, {1})
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=1,
-            )
-            self.assertTrue(read.allowed, read.reason)
-
-    async def test_g_l1_foreign_group_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            gate = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=2,
-            )
-            self.assertFalse(gate.allowed)
-            self.assertEqual(gate.reason, "resource_out_of_scope")
-
-    async def test_h_missing_invalid_group_allow_list_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            # Open allow-list on credentialed L1 → selecting listed groups is allowed.
-            missing = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=1,
-                access={},
-            )
-            invalid = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=1,
-                access={"allowed_group_ids": "nope", "allowed_template_ids": [10]},
-            )
-            self.assertTrue(missing.allowed, missing.reason)
-            self.assertFalse(invalid.allowed)
-
-    async def test_i_view_only_mutation_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._pg(fx)
-            tpl = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="update",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=10,
-            )
-            grp = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="groups",
-                action="delete",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=1,
-            )
-            self.assertFalse(tpl.allowed)
-            self.assertFalse(grp.allowed)
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="templates",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=10,
-            )
-            self.assertTrue(read.allowed, read.reason)
-
-    async def test_j_mutation_capability_allow(self) -> None:
+    async def test_j_owner_group_mutation(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = self._pg(fx)
             upd = await self._auth(
                 session,
-                db_user=fx.ua,
-                kind="templates",
-                action="update",
-                permissions=VIEW_UPDATE,
-                fake_pg=fake_pg,
-                object_id=10,
-                group_ids=[1],
-            )
-            grp_upd = await self._auth(
-                session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="groups",
                 action="update",
-                permissions=VIEW_UPDATE,
+                permissions=FULL,
                 fake_pg=fake_pg,
-                object_id=1,
+                object_id=2,
             )
             created = await self._auth(
                 session,
-                db_user=fx.ua,
-                kind="templates",
+                db_user=fx.owner_user,
+                kind="groups",
                 action="create",
                 permissions=FULL,
                 fake_pg=fake_pg,
-                group_ids=[1],
             )
             self.assertTrue(upd.allowed, upd.reason)
-            self.assertTrue(grp_upd.allowed, grp_upd.reason)
             self.assertTrue(created.allowed, created.reason)
 
     async def test_k_id_tampering_deny(self) -> None:
@@ -664,6 +500,18 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
                     session,
                     db_user=fx.ua,
                     kind=kind,  # type: ignore[arg-type]
+                    action=action,  # type: ignore[arg-type]
+                    permissions=FULL,
+                    fake_pg=fake_pg,
+                    callback_data=data,
+                )
+                self.assertFalse(gate.allowed, data)
+            # Even the owner is refused a callback that names no real template or carries extra fields.
+            for action, data in [("read", "adm:pg:settpl:999"), ("list", "adm:pg:template:10")]:
+                gate = await self._auth(
+                    session,
+                    db_user=fx.owner_user,
+                    kind="templates",
                     action=action,  # type: ignore[arg-type]
                     permissions=FULL,
                     fake_pg=fake_pg,
@@ -706,7 +554,7 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_group = AsyncMock(side_effect=RuntimeError("down"))
             tpl = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="templates",
                 action="read",
                 permissions=VIEW_ONLY,
@@ -715,7 +563,7 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             )
             grp = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="groups",
                 action="read",
                 permissions=VIEW_ONLY,
@@ -788,32 +636,17 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(grp.allowed)
             self.assertEqual(grp.reason, "shop_bot_isolated")
 
-    async def test_q_l1_never_receives_owner_pg_client(self) -> None:
+    async def test_q_shop_owner_never_receives_owner_pg_client(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_shop_pg = self._pg(fx)
             owner_pg = MagicMock()
-            role = _role(FULL)
-            features = map_pg_role_to_features(role)
             with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=10),
-            ), patch(
-                "app.services.pg_access.resolve_reseller_pg_features",
-                new=AsyncMock(return_value=(features, role)),
-            ), patch(
                 "app.config.get_settings",
                 return_value=SimpleNamespace(admin_ids={66001}),
             ), patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value=self._owner_caps()),
             ), patch(
-                "app.services.pg_quota.assert_can_mutate_owned_users",
-                new=AsyncMock(return_value=None),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_shop_pg),
-            ) as gr, patch(
                 "app.services.pasarguard.get_pg",
                 return_value=owner_pg,
             ) as gp:
@@ -824,13 +657,11 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:template",
                 )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_shop_pg)
+            self.assertFalse(gate.allowed)
+            self.assertIsNone(gate.pg_client)
             self.assertFalse(gate.as_owner_client)
             self.assertFalse(bool(gate.staff.get("pg_is_owner")))
             gp.assert_not_called()
-            gr.assert_awaited()
-            self.assertGreaterEqual(gr.await_count, 1)
 
     async def test_r_phase4b_4c_4d_unchanged(self) -> None:
         async with self.Session() as session:
@@ -860,32 +691,37 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
                     new=AsyncMock(return_value=None),
                 ),
                 patch(
-                    "app.services.pasarguard.get_pg_for_reseller",
-                    new=AsyncMock(return_value=fake_pg),
-                ),
-                patch(
                     "app.services.pasarguard.get_pg_for_principal",
                     new=AsyncMock(return_value=fake_pg),
                 ),
             )
-            with common[0], common[1], common[2], common[3], common[4], common[5], common[6], patch(
+            with common[0], common[1], common[2], common[3], common[4], common[5], patch(
                 "app.services.bot_pg_user_authz.bot_pg_client_for_resolution",
                 new=AsyncMock(return_value=(fake_pg, False)),
             ):
                 user = await authorize_bot_pg_user_op(
                     session,
-                    db_user=fx.ua,
+                    db_user=fx.owner_user,
+                    action="read",
+                    callback_data="adm:pg:u:102",
+                )
+                held = await authorize_bot_pg_user_op(
+                    session,
+                    db_user=fx.owner_user,
                     action="read",
                     callback_data="adm:pg:u:101",
                 )
             self.assertTrue(user.allowed, user.reason)
-            with common[0], common[1], common[2], common[3], common[4], common[5], common[6], patch(
+            # Panel user 101 is held by shop A's service row: hidden from the owner.
+            self.assertFalse(held.allowed)
+            self.assertEqual(held.reason, "resource_out_of_scope")
+            with common[0], common[1], common[2], common[3], common[4], common[5], patch(
                 "app.services.bot_pg_object_authz.bot_pg_client_for_resolution",
                 new=AsyncMock(return_value=(fake_pg, False)),
             ):
                 node = await authorize_bot_pg_object_op(
                     session,
-                    db_user=fx.ua,
+                    db_user=fx.owner_user,
                     kind="nodes",
                     action="read",
                     callback_data="adm:pg:n:11",
@@ -905,11 +741,11 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
                 message=SimpleNamespace(edit_text=AsyncMock()),
             )
             with self._enter(patches):
-                await mod.adm_pg_template_hint(cb, fx.ua, session=session)
+                await mod.adm_pg_template_hint(cb, fx.owner_user, session=session)
             cb.message.edit_text.assert_awaited()
             text = cb.message.edit_text.await_args.args[0]
             self.assertIn("tpl_a", text)
-            self.assertNotIn("tpl_b", text)
+            self.assertIn("tpl_b", text)
 
             cb_g = SimpleNamespace(
                 data="adm:pg:group",
@@ -917,11 +753,21 @@ class Phase4EBotPgCatalogTests(unittest.IsolatedAsyncioTestCase):
                 message=SimpleNamespace(edit_text=AsyncMock()),
             )
             with self._enter(patches):
-                await mod.adm_pg_group_hint(cb_g, fx.ua, session=session)
+                await mod.adm_pg_group_hint(cb_g, fx.owner_user, session=session)
             shown = cb_g.message.edit_text.await_args.args[0]
             self.assertIn("grp_a", shown)
-            self.assertNotIn("grp_b", shown)
+            self.assertIn("grp_b", shown)
 
+            # A shop owner gets an alert and no catalog text.
+            cb_shop = SimpleNamespace(
+                data="adm:pg:template",
+                answer=AsyncMock(),
+                message=SimpleNamespace(edit_text=AsyncMock()),
+            )
+            with self._enter(patches):
+                await mod.adm_pg_template_hint(cb_shop, fx.ua, session=session)
+            cb_shop.message.edit_text.assert_not_awaited()
+            self.assertTrue(cb_shop.answer.await_args.kwargs.get("show_alert"))
 
 if __name__ == "__main__":
     unittest.main()

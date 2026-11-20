@@ -19,7 +19,6 @@ from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
 from app.jobs.service_cleanup import run_service_cleanup
 from app.jobs.user_photo_cache import run_user_photo_prune
-from app.jobs.volume_external_sync import run_volume_external_sync
 from app.services.alert_rearm import rearm_flagged_alerts
 from app.services.formatting import format_bytes_ratio, parse_expire
 from app.services.pasarguard import get_pg
@@ -426,60 +425,6 @@ async def run_admin_daily_report(bot: Bot) -> None:
             now = datetime.now(timezone.utc)
             day_key = now.strftime("%Y-%m-%d")
 
-            async def _traffic_map_for_shops(shops) -> dict[int, str]:
-                """Best-effort PG traffic labels; never fails the digest."""
-                out: dict[int, str] = {}
-                if not shops:
-                    return out
-                try:
-                    from app.services.pasarguard import get_pg
-                    from app.services.pg_overview import admin_usage_snapshot
-
-                    pg = get_pg()
-                    admins = await pg.get_admins()
-                    roles = await pg.get_admin_roles()
-                    role_by_id = {
-                        int(r["id"]): r
-                        for r in (roles or [])
-                        if isinstance(r, dict) and r.get("id") is not None
-                    }
-                    by_username = {
-                        str(a.get("username") or "").strip().lower(): a
-                        for a in (admins or [])
-                        if isinstance(a, dict) and a.get("username")
-                    }
-                    profile_ids = [int(s.reseller_profile_id) for s in shops]
-                    profiles = (
-                        await session.execute(
-                            select(ResellerProfile).where(
-                                ResellerProfile.id.in_(profile_ids or [0])
-                            )
-                        )
-                    ).scalars().all()
-                    for profile in profiles:
-                        uname = (profile.pg_admin_username or "").strip().lower()
-                        if not uname:
-                            continue
-                        admin = by_username.get(uname)
-                        if not admin:
-                            continue
-                        role = None
-                        rid = admin.get("role_id")
-                        if rid is not None:
-                            try:
-                                role = role_by_id.get(int(rid))
-                            except (TypeError, ValueError):
-                                role = None
-                        snap = admin_usage_snapshot(admin, role)
-                        out[int(profile.user_id)] = str(
-                            snap.get("traffic_text") or "—"
-                        )
-                except Exception:
-                    logger.debug(
-                        "subordinate report traffic map skipped", exc_info=True
-                    )
-                return out
-
             # —— Platform Owner report ——
             owner_hour_ok = is_report_due(now, await get_setting(session, "admin_daily_report_hour", "0"))
 
@@ -527,10 +472,7 @@ async def run_admin_daily_report(bot: Bot) -> None:
                             session, parent=owner
                         )
                         if shops:
-                            traffic = await _traffic_map_for_shops(shops)
-                            text = await build_subordinate_report_for_parent(
-                                session, parent=owner, traffic_by_user_id=traffic
-                            )
+                            text = await build_subordinate_report_for_parent(session, parent=owner)
                             if text:
                                 await send_replacing_report(
                                     session, bot, list(get_settings().admin_ids or []), text,
@@ -630,10 +572,7 @@ async def run_admin_daily_report(bot: Bot) -> None:
                         session, parent=parent
                     )
                     if shops:
-                        traffic = await _traffic_map_for_shops(shops)
-                        text = await build_subordinate_report_for_parent(
-                            session, parent=parent, traffic_by_user_id=traffic
-                        )
+                        text = await build_subordinate_report_for_parent(session, parent=parent)
                         if text:
                             shop_bot, should_close = await open_notify_bot_for_reseller(
                                 session, rid
@@ -661,19 +600,6 @@ async def run_admin_daily_report(bot: Bot) -> None:
                     await session.commit()
         except Exception:
             logger.exception("admin daily report failed")
-
-
-async def run_pg_admin_subscription_tick() -> None:
-    """Expire due PG-admin subscriptions (reseller + pg_staff shared clock)."""
-    try:
-        async with SessionLocal() as session:
-            from app.services.pg_admin_subscription import run_subscription_expiry_tick
-
-            stats = await run_subscription_expiry_tick(session)
-            if stats.get("expired") or stats.get("warned") or stats.get("errors"):
-                logger.info("pg admin subscription tick: %s", stats)
-    except Exception:
-        logger.exception("pg admin subscription tick failed")
 
 
 async def run_service_automation_tick(bot: Bot) -> None:
@@ -822,7 +748,6 @@ def start_background_scheduler() -> None:
     """Run financial and maintenance jobs as soon as the database is ready."""
     jobs = (
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
-        ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),
         ("order_purge", run_auto_order_purge, {"hours": 1}, 3600),
         ("scheduled_receipt_approval", run_scheduled_receipt_approvals, {"seconds": 60}, 90),
         ("crypto_rate_refresh", run_crypto_rate_refresh, {"seconds": 60}, 90),
@@ -831,8 +756,6 @@ def start_background_scheduler() -> None:
         ("pg_link_watchdog", run_pg_link_watchdog, {"seconds": 60}, 60),
         ("bbc_settlement_poll", run_bbc_settlement_poll, {"seconds": 45}, 90),
         ("psp_settlement_poll", run_psp_settlement_poll, {"seconds": 45}, 90),
-        # Ticks often; each shop is recounted on the period set in volume_external_sync_minutes.
-        ("volume_external_sync", run_volume_external_sync, {"minutes": 1}, 120),
         ("chat_message_purge", run_chat_message_purge, {"hours": 1}, 3600),
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
     )

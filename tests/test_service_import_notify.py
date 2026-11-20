@@ -10,8 +10,7 @@ from aiogram.exceptions import TelegramAPIError
 
 from app.bot.service_import_ui import announce_new_request
 from app.db.models import BotUser
-from app.services.service_import import import_existing_service
-from app.services.service_import_notify import NOTIFY_KEY
+from app.services.service_import import ServiceImportError, import_existing_service
 from app.services.users import clear_settings_cache, set_settings_bulk
 from tests.test_service_import_approval import APPROVAL, ApprovalCase
 
@@ -52,10 +51,11 @@ class NotifyTests(NotifyCase):
         self.assertEqual(self.send.await_args.args[1], PLATFORM_ADMINS)
         self.assertIn("plat-one", self.send.await_args.args[2])
 
-    async def test_a_shop_request_reaches_that_shops_staff_never_the_platform_admins(self):
-        await self.ask(6, "tok-shop-0000001", shop_id=5)
-        self.assertEqual(self.send.await_count, 1)
-        self.assertEqual(self.send.await_args.args[1], SHOP_STAFF)
+    async def test_a_shop_customers_attempt_notifies_nobody(self):
+        with self.assertRaises(ServiceImportError):
+            await self.ask(6, "tok-shop-0000001", shop_id=5)
+        self.send.assert_not_awaited()
+        self.assertEqual(await self.requests(), [])
 
     async def test_repeating_the_same_link_does_not_notify_again(self):
         await self.ask(1, "tok-plat-0000001")
@@ -86,10 +86,3 @@ class NotifyTests(NotifyCase):
             result = await self.ask(1, "tok-plat-0000001")
         self.assertEqual(result.request_id is not None, True)
         self.assertEqual(len(await self.requests()), 1)
-
-    async def test_the_shop_can_switch_the_notice_off(self):
-        with patch("app.services.notifications.notify_enabled", AsyncMock(return_value=False)) as enabled:
-            await self.ask(6, "tok-shop-0000001", shop_id=5)
-        enabled.assert_awaited()
-        self.assertEqual(enabled.await_args.args[1], NOTIFY_KEY)
-        self.send.assert_not_awaited()

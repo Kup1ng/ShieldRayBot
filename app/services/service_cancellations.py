@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.models import BotUser, Order, ServiceAutomation, ServiceCancellation, ShopWallet, UserService
 from app.services.cashback import reverse_after_refund
 from app.services.cancellation_customer_notice import notify_cancellation_decision
-from app.services.pasarguard import get_pg, get_pg_for_reseller
+from app.services.pasarguard import get_pg
 from app.services.service_automation import service_shop_id
 from app.services.service_import import is_external_service
 from app.services.wallet import credit_wallet
@@ -175,7 +175,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         raise ValueError("سفارش باز سرویس باید پیش از لغو تعیین تکلیف شود")
     await session.commit()
     try:
-        pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+        pg = get_pg()
         info = await pg.get_user_by_id(row.pg_user_id)
         if int(info.get("id") or 0) != row.pg_user_id:
             raise ValueError("پاسخ پنل با سرویس همخوان نیست")

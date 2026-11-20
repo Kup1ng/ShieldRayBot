@@ -78,11 +78,6 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.orders.get_pg", return_value=self.pg),
             patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=self.pg),
-            ),
-            patch("app.services.orders.assert_provision_renew", new=AsyncMock()),
-            patch(
                 "app.services.loyalty.consume_loyalty_discount_for_order",
                 new=AsyncMock(),
             ),

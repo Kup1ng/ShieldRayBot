@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tests.reason_support import ReasonedState
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, ResellerProfile, Role
+from app.db.models import BotUser, ResellerProfile, Role, UserService
 from app.services.bot_pg_user_pilot import (
     authorize_bot_pg_user_op,
     callback_carries_identity_tamper,
@@ -112,9 +112,6 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -181,6 +178,26 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             users=users,
         )
 
+    async def _shop_holds(self, session, *, shop_user, pg_user_id: int) -> None:
+        """A customer service row of this shop holds the panel user."""
+        customer = BotUser(
+            telegram_id=700000 + pg_user_id,
+            role=Role.USER.value,
+            referral_code=f"c4b{pg_user_id}",
+            reseller_id=shop_user.id,
+        )
+        session.add(customer)
+        await session.flush()
+        session.add(
+            UserService(
+                bot_user_id=customer.id,
+                pg_user_id=pg_user_id,
+                pg_username=f"vpn_{pg_user_id}",
+                shop_id=shop_user.id,
+            )
+        )
+        await session.commit()
+
     def _owner_caps(self):
         return {
             "ok": True,
@@ -217,10 +234,6 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value=self._owner_caps()),
-            ),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
             ),
             patch(
                 "app.services.pasarguard.get_pg_for_principal",
@@ -289,36 +302,58 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(int(gate.resolution.principal.id), int(fx.owner_p.id))
             self.assertTrue(is_explicit_owner_staff(gate.staff))
 
-    async def test_a_own_resource_allow(self) -> None:
+    async def test_owner_reads_panel_user_no_shop_holds(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
             gate = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="read",
                 uid=101,
                 permissions=USERS_VIEW_ONLY,
                 fake_pg=fake_pg,
             )
             self.assertTrue(gate.allowed, gate.reason)
-            self.assertEqual(int(gate.resolution.principal.id), int(fx.pa_p.id))
+            self.assertTrue(gate.hide_shop_services)
+            self.assertEqual(int(gate.resolution.principal.id), int(fx.owner_p.id))
 
-    async def test_a_to_b_resource_deny(self) -> None:
+    async def test_owner_cannot_open_panel_user_held_by_a_shop(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
+            await self._shop_holds(session, shop_user=fx.ub, pg_user_id=102)
             fake_pg = _fake_pg(fx.users)
-            gate = await self._auth(
+            read = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="read",
                 uid=102,
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
             )
-            self.assertFalse(gate.allowed)
-            self.assertEqual(gate.reason, "resource_out_of_scope")
+            disable = await self._auth(
+                session,
+                db_user=fx.owner_user,
+                action="disable",
+                uid=102,
+                permissions=USERS_VIEW_UPDATE,
+                fake_pg=fake_pg,
+            )
+            self.assertFalse(read.allowed)
+            self.assertEqual(read.reason, "resource_out_of_scope")
+            self.assertFalse(disable.allowed)
+            self.assertEqual(disable.reason, "resource_out_of_scope")
             fake_pg.set_disabled_by_id.assert_not_called()
+            # A panel user no shop holds stays reachable for the owner.
+            own = await self._auth(
+                session,
+                db_user=fx.owner_user,
+                action="read",
+                uid=101,
+                permissions=USERS_VIEW_UPDATE,
+                fake_pg=fake_pg,
+            )
+            self.assertTrue(own.allowed, own.reason)
 
     async def test_l2_a1_cannot_resolve_parent_or_sibling(self) -> None:
         async with self.Session() as session:
@@ -346,75 +381,24 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(pg_user_in_staff_scope(fx.users[102], staff_a1))
             self.assertTrue(pg_user_in_staff_scope(fx.users[201], staff_a1))
 
-    async def test_view_only_read_allow_mutation_deny(self) -> None:
+    async def test_shop_owner_has_no_panel_user_capability(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = _fake_pg(fx.users)
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="read",
-                uid=101,
-                permissions=USERS_VIEW_ONLY,
-                fake_pg=fake_pg,
-            )
-            mut = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="disable",
-                uid=101,
-                permissions=USERS_VIEW_ONLY,
-                fake_pg=fake_pg,
-            )
-            self.assertTrue(read.allowed, read.reason)
-            self.assertFalse(mut.allowed)
-            self.assertEqual(mut.reason, "pg_permission_denied")
-
-    async def test_view_update_allows_read_and_disable(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = _fake_pg(fx.users)
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="read",
-                uid=101,
-                permissions=USERS_VIEW_UPDATE,
-                fake_pg=fake_pg,
-            )
-            mut = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="disable",
-                uid=101,
-                permissions=USERS_VIEW_UPDATE,
-                fake_pg=fake_pg,
-            )
-            self.assertTrue(read.allowed, read.reason)
-            self.assertTrue(mut.allowed, mut.reason)
-
-    async def test_missing_capability_denies_both(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = _fake_pg(fx.users)
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="read",
-                uid=101,
-                permissions=USERS_NONE,
-                fake_pg=fake_pg,
-            )
-            mut = await self._auth(
-                session,
-                db_user=fx.ua,
-                action="disable",
-                uid=101,
-                permissions=USERS_NONE,
-                fake_pg=fake_pg,
-            )
-            self.assertFalse(read.allowed)
-            self.assertFalse(mut.allowed)
+            for action in ("read", "disable"):
+                gate = await self._auth(
+                    session,
+                    db_user=fx.ua,
+                    action=action,
+                    uid=101,
+                    permissions=USERS_VIEW_UPDATE,
+                    fake_pg=fake_pg,
+                )
+                self.assertFalse(gate.allowed)
+                self.assertEqual(gate.reason, "pg_permission_denied")
+                self.assertIsNone(gate.pg_client)
+            fake_pg.get_user_by_id.assert_not_called()
+            fake_pg.set_disabled_by_id.assert_not_called()
 
     async def test_role_admin_without_owner_mapping_denies(self) -> None:
         async with self.Session() as session:
@@ -450,17 +434,20 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
     async def test_callback_resource_id_tamper_deny(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
+            await self._shop_holds(session, shop_user=fx.ub, pg_user_id=102)
             fake_pg = _fake_pg(fx.users)
             gate = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="disable",
                 uid=102,
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
+                callback_data="adm:pg:dis:102",
             )
             self.assertFalse(gate.allowed)
             self.assertEqual(gate.reason, "resource_out_of_scope")
+            fake_pg.set_disabled_by_id.assert_not_called()
 
     async def test_callback_principal_injection_deny(self) -> None:
         async with self.Session() as session:
@@ -549,7 +536,7 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_user_by_id = AsyncMock(side_effect=RuntimeError("down"))
             gate = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 action="read",
                 uid=101,
                 permissions=USERS_VIEW_UPDATE,
@@ -570,8 +557,8 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
                 permissions=USERS_VIEW_UPDATE,
                 fake_pg=fake_pg,
             )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_pg)
+            self.assertFalse(gate.allowed)
+            self.assertIsNone(gate.pg_client)
             self.assertFalse(is_explicit_owner_staff(gate.staff))
             self.assertFalse(bool(gate.staff.get("pg_is_owner")))
 
@@ -580,6 +567,7 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
+            await self._shop_holds(session, shop_user=fx.ub, pg_user_id=102)
             fake_pg = _fake_pg(fx.users)
             cb = SimpleNamespace(
                 data="adm:pg:dis:101",
@@ -588,7 +576,7 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             )
             patches = self._l1_patches(USERS_VIEW_UPDATE, fake_pg)
             with self._enter(patches):
-                await mod.pg_dis(cb, db_user=fx.ua, session=session, state=ReasonedState(cb.data))
+                await mod.pg_dis(cb, db_user=fx.owner_user, session=session, state=ReasonedState(cb.data))
             fake_pg.set_disabled_by_id.assert_awaited_once_with(101, True)
 
             cb_b = SimpleNamespace(
@@ -598,7 +586,7 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
             )
             fake_pg.set_disabled_by_id.reset_mock()
             with self._enter(patches):
-                await mod.pg_dis(cb_b, db_user=fx.ua, session=session, state=ReasonedState(cb_b.data))
+                await mod.pg_dis(cb_b, db_user=fx.owner_user, session=session, state=ReasonedState(cb_b.data))
             fake_pg.set_disabled_by_id.assert_not_called()
 
     async def test_handler_detail_read(self) -> None:
@@ -606,20 +594,31 @@ class Phase4BBotPgUserPilotTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
+            await self._shop_holds(session, shop_user=fx.ub, pg_user_id=102)
             fake_pg = _fake_pg(fx.users)
+            patches = self._l1_patches(USERS_VIEW_ONLY, fake_pg)
             cb = SimpleNamespace(
                 data="adm:pg:u:101",
                 answer=AsyncMock(),
                 message=MagicMock(),
             )
-            patches = self._l1_patches(USERS_VIEW_ONLY, fake_pg)
             with self._enter(patches), patch.object(
                 mod, "_show_user_card", new=AsyncMock()
             ) as show:
-                await mod.pg_user_detail(cb, db_user=fx.ua, session=session)
+                await mod.pg_user_detail(cb, db_user=fx.owner_user, session=session)
             show.assert_awaited_once()
             fake_pg.set_disabled_by_id.assert_not_called()
 
+            cb_b = SimpleNamespace(
+                data="adm:pg:u:102",
+                answer=AsyncMock(),
+                message=MagicMock(),
+            )
+            with self._enter(patches), patch.object(
+                mod, "_show_user_card", new=AsyncMock()
+            ) as show_b:
+                await mod.pg_user_detail(cb_b, db_user=fx.owner_user, session=session)
+            show_b.assert_not_awaited()
 
 if __name__ == "__main__":
     unittest.main()

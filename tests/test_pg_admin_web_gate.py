@@ -120,18 +120,5 @@ class EnforceGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(msg)
 
 
-class LoginWiringTests(unittest.TestCase):
-    def test_login_uses_access_denied_message(self):
-        from pathlib import Path
-
-        from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
-
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("PG_ACCESS_DENIED_MSG", src)
-        self.assertIn("enforce_pg_admin_web_gate", src)
-        self.assertIn("login?err=", src)
-        self.assertTrue(PG_ACCESS_DENIED_MSG)
-
-
 if __name__ == "__main__":
     unittest.main()

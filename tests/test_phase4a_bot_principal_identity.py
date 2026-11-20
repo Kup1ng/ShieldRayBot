@@ -31,6 +31,7 @@ from app.services.org_principals import (
     is_owner_principal,
 )
 from app.services.org_scope import visible_principal_ids
+from app.services.pasarguard import PasarGuardError
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_scope import shop_owner_id
 from tests.pgtest import pg_engine
@@ -64,7 +65,6 @@ class Phase4ABotPrincipalTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
         )
         session.add(profile)
         await session.flush()
@@ -321,9 +321,21 @@ class Phase4ABotPrincipalTests(unittest.IsolatedAsyncioTestCase):
                 session, db_user=shop_user, is_reseller_bot=False
             )
             assert l1_bridge is not None
+            # A shop has no panel admin: without its own principal credentials it
+            # gets no client at all, and never the owner's.
+            with patch(
+                "app.services.pasarguard.get_pg",
+                return_value=MagicMock(),
+            ) as gp:
+                with self.assertRaises(PasarGuardError):
+                    await bot_pg_client_for_resolution(session, l1_bridge)
+            gp.assert_not_called()
+
+            l1_bridge.principal.pg_username = "shop_principal_pg"
+            l1_bridge.principal.pg_password_enc = "enc"
             fake_shop_pg = MagicMock()
             with patch(
-                "app.services.pasarguard.get_pg_for_reseller",
+                "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_shop_pg),
             ) as gr:
                 with patch(

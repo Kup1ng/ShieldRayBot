@@ -1,4 +1,4 @@
-import { fa, type ChipColor } from "../../core/format";
+import { type ChipColor } from "../../core/format";
 import type { SectionLink } from "../../ui/SectionTabs";
 import type { SetupState, ShopStatus } from "./types";
 
@@ -19,7 +19,6 @@ export const SETUP_LABELS: Record<SetupState, { label: string; color: ChipColor 
 
 export const APPLICATION_STATUS: Record<string, { label: string; color: ChipColor }> = {
   awaiting_approval: { label: "منتظر تأیید", color: "warning" },
-  pending_payment: { label: "منتظر پرداخت", color: "warning" },
   approved: { label: "تأیید شده", color: "success" },
   rejected: { label: "رد شده", color: "danger" },
   cancelled: { label: "لغو شده", color: "default" },
@@ -32,10 +31,3 @@ export const RESELLER_TABS: SectionLink[] = [
   { key: "list", href: "/resellers", label: "لیست" },
   { key: "apps", href: "/resellers/applications", label: "درخواست‌ها" },
 ];
-
-export const RELATION_COLOR: Record<string, ChipColor> = { current: "default", upgrade: "success", downgrade: "warning", other: "accent" };
-
-/** A package's capacity in words, «۰» meaning unlimited. */
-export function capacityText(users: number, gb: number): string {
-  return `${users ? fa(users) : "∞"} کاربر · ${gb ? `${fa(gb)} گیگ` : "حجم ∞"}`;
-}

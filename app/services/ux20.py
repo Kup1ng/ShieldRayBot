@@ -94,26 +94,16 @@ def risk_badge_label(flags: list[str] | None) -> str | None:
     return " · ".join(labels)
 
 
-async def check_pg_connection(
-    *,
-    reseller_user_id: int | None = None,
-    session: AsyncSession | None = None,
-    stats_max_age: float | None = None,
-) -> dict[str, Any]:
+async def check_pg_connection(*, stats_max_age: float | None = None) -> dict[str, Any]:
     """Lightweight PasarGuard reachability probe.
 
     ``stats_max_age`` lets a page reuse system stats it already read (the dashboard overview reads them
     just before); the live ``/home/pg-health`` endpoint leaves it unset.
     """
+    from app.services.pasarguard import get_pg
+
     try:
-        if reseller_user_id and session is not None:
-            from app.services.pasarguard import get_pg_for_reseller
-
-            pg = await get_pg_for_reseller(session, int(reseller_user_id))
-        else:
-            from app.services.pasarguard import get_pg
-
-            pg = get_pg()
+        pg = get_pg()
         await pg.ensure_token()
         stats = None
         try:
@@ -1342,59 +1332,6 @@ async def _referenced_plan_ids(session: AsyncSession, plan_ids: list[int]) -> se
                 rows = await session.execute(select(column).where(column.in_(plan_ids)).distinct())
                 found |= {int(value) for (value,) in rows if value is not None}
     return found
-
-
-def capacity_used_pct(meter: dict | None) -> float | None:
-    if not meter:
-        return None
-    pct = meter.get("pct")
-    try:
-        return float(pct) if pct is not None else None
-    except Exception:
-        return None
-
-
-def capacity_should_warn(meters: list[dict | None], threshold: float = 80.0) -> bool:
-    for m in meters:
-        pct = capacity_used_pct(m)
-        if pct is not None and pct >= threshold:
-            return True
-    return False
-
-
-async def maybe_warn_reseller_capacity(
-    session: AsyncSession,
-    profile,
-    pg_limits: dict | None,
-    *,
-    threshold: float | None = None,
-) -> bool:
-    """
-    If any PG meter is at/above capacity_warn_pct and we have not warned yet,
-    stamp capacity_warned_at (once). Returns True when a new warn was recorded.
-    """
-    if not profile or not pg_limits or not pg_limits.get("ready"):
-        return False
-    if getattr(profile, "capacity_warned_at", None) is not None:
-        return False
-    if threshold is None:
-        from app.services.users import get_setting
-
-        try:
-            threshold = float(await get_setting(session, "capacity_warn_pct", "80") or 80)
-        except Exception:
-            threshold = 80.0
-    meters = [pg_limits.get("users"), pg_limits.get("traffic")]
-    if not capacity_should_warn(meters, float(threshold)):
-        return False
-    profile.capacity_warned_at = _utcnow()
-    try:
-        await session.commit()
-    except Exception:
-        logger.debug("capacity_warned_at commit failed", exc_info=True)
-        return False
-    # The Telegram message is sent by the panel alert job (panel_alert_notifications).
-    return True
 
 
 async def build_admin_daily_report(session: AsyncSession) -> str:

@@ -48,7 +48,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([
             BotUser(id=1, telegram_id=11, referral_code="buyer", role="user"),
             BotUser(id=SHOP, telegram_id=33, referral_code="shop", role="reseller"),
-            ResellerProfile(user_id=SHOP, pg_admin_username="shopadmin", is_active=True),
+            ResellerProfile(user_id=SHOP, is_active=True),
             Plan(id=1, name="catalog", price=10, is_active=True, pg_template_id=1, owner_reseller_id=self.shop_id),
             ResellerSetting(reseller_user_id=SHOP, key="custom_plan_group_ids", value="4"),
         ])
@@ -56,7 +56,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         self.shop_token = set_shop_reseller_id(self.shop_id)
         self.settings = {**CUSTOM, "custom_plan_group_ids": "2"}
         self.pg = SimpleNamespace(
-            _login_username="shopadmin",
+            _login_username="admin",
             create_user=AsyncMock(side_effect=PanelDown("panel timeout")),
             create_user_from_template=AsyncMock(),
             delete_user_by_id=AsyncMock(),
@@ -66,11 +66,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.users.get_all_settings", AsyncMock(side_effect=lambda *a, **k: dict(self.settings))),
             patch("app.services.orders.require_purchase_contact", AsyncMock()),
             patch("app.services.orders.get_pg", return_value=self.pg),
-            patch("app.services.pasarguard.get_pg_for_reseller", AsyncMock(return_value=self.pg)),
-            # Shop quota and volume holds are not under test here.
-            patch("app.services.orders.assert_provision_create", AsyncMock()),
-            patch("app.services.orders._hold_delivery_volume", AsyncMock(return_value=None)),
-            patch("app.services.orders.release_volume_hold", AsyncMock()),
+            patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.loyalty.on_order_delivered", AsyncMock()),
             patch("app.services.notifications.notify_approved_delivery_stuck", self.stuck_notice),
             patch("app.bot.create_bot", return_value=SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))),

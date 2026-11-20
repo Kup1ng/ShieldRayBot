@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.bot.keyboards import (
     normalize_reply_label,
@@ -153,34 +152,6 @@ class PcmLastingKeyboardGuards(unittest.TestCase):
         markup = _cat_list_markup([_cat()], ui={"btn_back": "بازگشت"})
         cbs = [b.callback_data for row in markup.inline_keyboard for b in row]
         self.assertIn("pcm:back", cbs)
-
-
-class ResellerApplyCategoryKeyboardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_home_keyboard_shows_categories(self):
-        from app.bot.handlers.reseller import _resapply_home_keyboard
-
-        cats = [_cat(id=7, name="ویژه", button_style="success")]
-        plans = [_plan(id=1, category_id=7)]
-        session = MagicMock()
-        with (
-            patch(
-                "app.bot.handlers.reseller.list_active_reseller_plans",
-                new=AsyncMock(return_value=plans),
-            ),
-            patch(
-                "app.services.plan_categories.reseller_categories_for_menu",
-                new=AsyncMock(return_value=cats),
-            ),
-            patch(
-                "app.services.plan_categories.uncategorized_reseller_plans",
-                return_value=[],
-            ),
-        ):
-            markup = await _resapply_home_keyboard(session, {})
-        cbs = [b.callback_data for row in markup.inline_keyboard for b in row]
-        self.assertIn("resapply:cat:7", cbs)
-        self.assertIn("menu:home", cbs)
-        self.assertFalse(any(c.startswith("resapply:plan:") for c in cbs))
 
 
 if __name__ == "__main__":

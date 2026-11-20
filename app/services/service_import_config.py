@@ -1,7 +1,8 @@
 """Settings of «افزودن سرویس قبلی»: switch, mode, per-customer cap, allowed paths and panel admins.
 
-The subscription paths and the extra panel admins describe the one PasarGuard panel, so only the
-platform Owner can set them. A shop always imports from its own panel admin and never from a list.
+Only the platform imports previous services (every service lives on the one PasarGuard panel under
+the main admin, so a shop has nothing that could prove a panel user is its). The Owner sets the
+subscription paths and the extra panel admins.
 """
 
 from __future__ import annotations
@@ -17,8 +18,6 @@ KEY_MODE = "service_import_mode"
 KEY_MAX_PER_USER = "service_import_max_per_user"
 KEY_PATHS = "service_import_paths"
 KEY_ADMINS = "service_import_admins"
-
-PLATFORM_ONLY_KEYS = frozenset({KEY_PATHS, KEY_ADMINS})
 
 MODE_INSTANT = "instant"
 MODE_APPROVAL = "approval"

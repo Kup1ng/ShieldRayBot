@@ -16,9 +16,8 @@ from app.services.pg_link_reconnect import owner_may_reconnect
 UNCHECKED_DETAIL = "بررسی نشده"
 OWNER_BOT_HREF = "/settings?tab=bot"
 SHOP_BOT_HREF = "/shop-settings?tab=bot"
-# PasarGuard tiles: the owner's panel connection settings; a shop's own PasarGuard package.
+# PasarGuard tile: the owner's panel connection settings; a shop has no panel page to open.
 OWNER_PG_HREF = "/settings?tab=bot"
-SHOP_PG_HREF = "/my-subscription"
 PERIOD_KEYS = ("day", "week", "month")
 PERIOD_FIELDS = ("orders", "delivered", "revenue", "new_users")
 WAITING_ORDER_STATUSES = frozenset({"pending", "awaiting_receipt", "awaiting_approval"})
@@ -173,7 +172,7 @@ def _bot_tile(bot: Any, *, href: str) -> dict[str, Any]:
     return {"id": "bot", "name": "ربات تلگرام", "detail": detail, "state": state, "href": href}
 
 
-def _pg_tile(pg_health: Any, *, href: str) -> dict[str, Any]:
+def _pg_tile(pg_health: Any, *, href: str | None) -> dict[str, Any]:
     source = _mapping(pg_health)
     if source.get("unchecked"):
         state, detail = "neutral", UNCHECKED_DETAIL
@@ -284,7 +283,7 @@ def home_widgets_payload(
     periods = periods_payload(ctx.get("periods"))
     action_center = action_center_payload(ctx.get("action_center"))
     tiles = [_bot_tile(_mapping(ctx.get("overview")).get("bot") if owner else ctx.get("bot"), href=OWNER_BOT_HREF if owner else SHOP_BOT_HREF)]
-    tiles.append(_pg_tile(ctx.get("pg_health"), href=OWNER_PG_HREF if owner else SHOP_PG_HREF))
+    tiles.append(_pg_tile(ctx.get("pg_health"), href=OWNER_PG_HREF if owner else None))
     if owner and ctx.get("show_pg_nodes"):
         tiles.append(_nodes_tile(_mapping(ctx.get("overview")).get("nodes")))
     update_info = _mapping(update)
@@ -327,7 +326,6 @@ def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
         if ticket
         else None,
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
-        "capacity_warn": bool(ctx.get("capacity_warn")),
         "action_center": action_center_payload(ctx.get("action_center")),
     }
 

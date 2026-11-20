@@ -98,18 +98,6 @@
         <option value="admin" {% if user.role=='admin' %}selected{% endif %}>مدیر</option>
       </select>
     </label>
-    {% if user.role != 'reseller' %}
-    {# Only a new reseller takes a package, so the field shows right under the role once «نماینده» is picked. #}
-    <label class="form-field" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>پلن نمایندگی
-      <select name="reseller_plan_id" class="select-block">
-        <option value="">— بدون پلن —</option>
-        {% for p in reseller_plans or [] %}
-        <option value="{{ p.id }}">{{ p.name }}</option>
-        {% endfor %}
-      </select>
-      <small class="muted">نقش پاسارگارد، سقف‌ها و دسترسی‌ها از همین پلن گرفته می‌شود؛ اگر پنل چند نقش دارد، انتخاب پلن لازم است.</small>
-    </label>
-    {% endif %}
     <div class="actions">
       <button class="btn" type="submit">اعمال نقش</button>
     </div>

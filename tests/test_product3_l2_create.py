@@ -298,8 +298,6 @@ class Product3L2CreateHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(child.reseller_profile_id)
             shop = await session.get(ResellerProfile, int(child.reseller_profile_id))
             self.assertIsNotNone(shop)
-            self.assertEqual(shop.pg_admin_username, "child_own1")
-            self.assertIsNone(shop.pg_admin_password_enc)
             self.assertIsNone(shop.web_username)
             webs = await session.scalar(
                 select(func.count())
@@ -529,7 +527,6 @@ class Product3L2CreateHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(child.reseller_profile_id)
             shop = await session.get(ResellerProfile, int(child.reseller_profile_id))
             self.assertIsNotNone(shop)
-            self.assertIsNone(shop.pg_admin_password_enc)
             webs = await session.scalar(
                 select(func.count())
                 .select_from(OrgPrincipalWebIdentity)

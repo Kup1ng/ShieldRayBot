@@ -4,8 +4,7 @@ A PasarGuard admin may already reach this web panel via several channels.
 Only one login path is allowed per PG admin username:
 
 1. Owner credentials (web_admin.json) — reserved usernames only
-2. ResellerProfile linked by ``pg_admin_username`` (shop + PG ACL)
-3. PgStaffAccess row (PG ACL only)
+2. PgStaffAccess row (PG ACL only)
 
 Creating a new staff grant must fail when any of these already apply.
 """
@@ -15,10 +14,10 @@ from __future__ import annotations
 import time
 from typing import Any, Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import PgStaffAccess, ResellerProfile
+from app.db.models import PgStaffAccess
 from app.services.pg_read_resilience import READ_COOLDOWN_SEC
 import logging
 
@@ -213,46 +212,6 @@ async def access_by_web_username(session: AsyncSession, web_username: str) -> Pg
         select(PgStaffAccess).where(PgStaffAccess.web_username == uname)
     )
     return result.scalar_one_or_none()
-
-
-async def reseller_by_pg_username(
-    session: AsyncSession, pg_username: str
-) -> ResellerProfile | None:
-    """Find a reseller profile linked to this PasarGuard admin (case-insensitive)."""
-    uname = _norm_pg(pg_username)
-    if not uname:
-        return None
-    result = await session.execute(
-        select(ResellerProfile).where(
-            ResellerProfile.pg_admin_username.is_not(None),
-            func.lower(ResellerProfile.pg_admin_username) == uname,
-        )
-    )
-    return result.scalars().first()
-
-
-async def conflict_message_for_reseller_link(
-    session: AsyncSession,
-    pg_username: str,
-    *,
-    exclude_profile_id: int | None = None,
-) -> str | None:
-    """Block linking a reseller to a PG admin that another reseller already uses.
-
-    A leftover staff-access row does not block: no session or bot path authorizes with it.
-    """
-    pg_u = _norm_pg(pg_username)
-    if not pg_u:
-        return None
-    other = await reseller_by_pg_username(session, pg_u)
-    if other is not None and (
-        exclude_profile_id is None or int(other.id) != int(exclude_profile_id)
-    ):
-        return (
-            f"ادمین پاسارگارد «{pg_u}» قبلاً به نماینده دیگری متصل است"
-            f"{f' (یوزر وب: {other.web_username})' if other.web_username else ''}."
-        )
-    return None
 
 
 def staff_has_stored_pg_password(row: PgStaffAccess | None) -> bool:

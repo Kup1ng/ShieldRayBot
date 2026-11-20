@@ -18,8 +18,8 @@ from app.services.action_reasons import ReasonRequired, log_reasoned_action, rea
 from app.services.adjust_mode import signed_adjustment
 from app.services.bot_user_admin import (
     CUSTOMER_SERVICES_PERMISSION,
+    staff_service_actions,
 )
-from app.services.pg_access import staff_user_actions
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_membership import assert_customer_in_staff_scope
 from app.services.shop_scope import (
@@ -490,7 +490,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         from app.services.users_quick import quick_renew_user
 
         form = await request.form()
-        if not staff_user_actions(staff).get("update"):
+        if not staff_service_actions(staff).get("update"):
             return _redirect_list_form(
                 form, err="نقش پاسارگارد شما اجازه تمدید ندارد", uid=user_id
             )

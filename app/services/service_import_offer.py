@@ -55,12 +55,22 @@ async def customer_has_services(session: AsyncSession, user_id: int, shop_id: in
     return found is not None
 
 
+def import_offered(ui: Mapping[str, str] | None, shop_id: int | None) -> bool:
+    """Adding a previous service is offered by the platform only, and only while its switch is on."""
+    return shop_id is None and read_settings(ui).enabled
+
+
 def offer_applies(
-    ui: Mapping[str, str] | None, *, has_services: bool, dismissed: bool, trial_available: bool = False
+    ui: Mapping[str, str] | None,
+    *,
+    shop_id: int | None,
+    has_services: bool,
+    dismissed: bool,
+    trial_available: bool = False,
 ) -> bool:
-    """A customer of this shop with no service who did not ask to stop, while adding old services
-    or a free trial can be offered."""
-    return (read_settings(ui).enabled or trial_available) and not has_services and not dismissed
+    """A customer with no service who did not ask to stop, while adding an old service (platform
+    only) or a free trial can be offered."""
+    return (import_offered(ui, shop_id) or trial_available) and not has_services and not dismissed
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,4 +101,4 @@ async def home_offer(
     trial_available = on((ui or {}).get("pay_wallet_enabled")) and bool(
         await offerable_trial_plans(session, ui, user_id)
     )
-    return HomeOffer(import_enabled=read_settings(ui).enabled, trial_available=trial_available)
+    return HomeOffer(import_enabled=import_offered(ui, shop_id), trial_available=trial_available)

@@ -41,7 +41,6 @@ function NameCell({ row, ownerView }: { row: ResellerRow; ownerView: boolean }) 
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
         <RiskTagChip tag={row.tag} />
-        {row.oversold ? <StatusChip color="danger">تجاوز از سقف حجم</StatusChip> : null}
         {row.bot_username ? (
           <span className="text-xs text-muted md:hidden">
             <Ltr>@{row.bot_username}</Ltr>
@@ -80,7 +79,7 @@ export function ResellersTable({
   return (
     <Table>
       <Table.ScrollContainer>
-        <Table.Content aria-label="نمایندگان" className="min-w-[760px]" selectionMode={ownerView ? "multiple" : "none"} selectedKeys={selected} onSelectionChange={onSelect}>
+        <Table.Content aria-label="نمایندگان" className="min-w-[640px]" selectionMode={ownerView ? "multiple" : "none"} selectedKeys={selected} onSelectionChange={onSelect}>
           <Table.Header>
             {ownerView ? (
               <Table.Column className="w-10 pe-0">
@@ -91,8 +90,6 @@ export function ResellersTable({
             <Table.Column className="hidden md:table-cell">تلگرام</Table.Column>
             <Table.Column className="hidden md:table-cell">نقش</Table.Column>
             <Table.Column>وضعیت</Table.Column>
-            <Table.Column>کاربران</Table.Column>
-            <Table.Column>حجم</Table.Column>
             <Table.Column className="hidden xl:table-cell">وب</Table.Column>
             <Table.Column className="hidden xl:table-cell">ربات</Table.Column>
             <Table.Column className="hidden xl:table-cell">راه‌اندازی</Table.Column>
@@ -124,19 +121,6 @@ export function ResellersTable({
                   </Table.Cell>
                   <Table.Cell>
                     <StatusChip color={status.color}>{status.label}</StatusChip>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Ltr>{row.usage.users_text}</Ltr>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex flex-col">
-                      <Ltr>{row.usage.traffic_text}</Ltr>
-                      {row.usage.lifetime_text ? (
-                        <span className="text-xs text-muted">
-                          Σ <Ltr>{row.usage.lifetime_text}</Ltr>
-                        </span>
-                      ) : null}
-                    </div>
                   </Table.Cell>
                   <Table.Cell className="hidden xl:table-cell">{row.web_username ? <Ltr>{row.web_username}</Ltr> : "—"}</Table.Cell>
                   <Table.Cell className="hidden xl:table-cell">{row.bot_username ? <Ltr>@{row.bot_username}</Ltr> : "—"}</Table.Cell>

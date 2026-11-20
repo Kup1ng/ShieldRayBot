@@ -104,15 +104,6 @@ class SyntheticIdCollisionTests(unittest.TestCase):
         self.assertLess(b, 0)
 
 
-class OwnerBypassGuardsStillHold(unittest.TestCase):
-    def test_orders_still_fail_closed_on_set_owner(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("مالکیت قابل تنظیم نیست", src)
-        self.assertIn("delete_user_by_id", src)
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("get_pg_for_reseller", src)
-
-
 class Version383Tests(unittest.TestCase):
     def test_version(self):
         from app.version import __version__

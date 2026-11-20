@@ -21,7 +21,6 @@ from app.db.models import (
     ChargeCode,
     Plan,
     PlanCategory,
-    ResellerPlan,
     ServiceAddonPack,
     Setting,
 )
@@ -39,10 +38,6 @@ SHOP_NO_PLANS = {"role": "reseller", "permissions": ["orders"], "bot_user_id": 2
 PLAN_ROW_KEYS = {
     "id", "name", "price", "duration_days", "data_limit_gb", "pg_template_id", "pg_group_ids", "category_id",
     "category_name", "is_active", "template_missing", "source_empty", "limit_issue",
-}
-RESELLER_ROW_KEYS = {
-    "id", "group", "name", "description", "price", "plan_kind",
-    "addon_gb", "addon_users", "is_system", "is_active", "category_id", "category_name",
 }
 
 
@@ -87,7 +82,6 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
 
         pg = MagicMock()
         pg.get_groups_simple = AsyncMock(return_value=[{"id": 1, "name": "G1", "secret": "x"}])
-        pg.get_admin_roles = AsyncMock(return_value=[{"id": 4, "name": "R4", "token": "y"}])
         for target, value in (
             ("app.services.panel_catalog_plans.load_pg_plan_options", AsyncMock(return_value=([{"id": 5, "name": "T5", "extra": "z"}], [{"id": 1, "name": "G1"}], None))),
             ("app.services.panel_catalog_plans.load_staff_limit_snapshot", AsyncMock(return_value={"restricted": False})),
@@ -125,8 +119,6 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
                     Plan(id=1, name="PlatformPlan", price=100, duration_days=30, owner_reseller_id=None, pg_template_id=99),
                     Plan(id=2, name="Shop2Plan", price=200, duration_days=30, owner_reseller_id=2, category_id=2, pg_group_ids="1,2"),
                     Plan(id=3, name="Shop3Plan", price=300, duration_days=30, owner_reseller_id=3),
-                    ResellerPlan(id=1, name="ResellerPackage", price=500, plan_kind="subscription", pg_group_ids="1"),
-                    ResellerPlan(id=2, name="ResellerPack", price=50, plan_kind="addon_volume", addon_gb=5),
                     ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10, owner_reseller_id=None),
                     ServiceAddonPack(id=2, name="Shop2Pack", kind="duration", amount=7, price=20, owner_reseller_id=2, category_id=2, is_general=False),
                     Setting(key="bot_token", value="SECRET-TOKEN-VALUE"),
@@ -153,11 +145,8 @@ class PlansOverviewTests(CatalogApiCase):
             self.assertEqual(set(row), PLAN_ROW_KEYS)
         self.assertEqual([c["name"] for c in body["categories"]], ["PlatformCat"])
         self.assertEqual([a["name"] for a in body["addon_packs"]], ["PlatformPack"])
-        # The reseller plans, PasarGuard roles and permission list are Owner-only data.
-        self.assertTrue(body["reseller_plans"])
-        for row in body["reseller_plans"]:
-            self.assertEqual(set(row), RESELLER_ROW_KEYS)
-        self.assertEqual(body["pg_roles"], [{"id": 4, "name": "R4"}])
+        for gone in ("reseller_plans", "pg_roles", "feature_perms"):
+            self.assertNotIn(gone, body)
         self.assertEqual(body["templates"], [{"id": 5, "name": "T5"}])
 
     async def test_a_shop_never_sees_another_shop_or_the_platform(self) -> None:
@@ -169,7 +158,8 @@ class PlansOverviewTests(CatalogApiCase):
         self.assertEqual(body["plans"][0]["category_name"], "Shop2Cat")
         self.assertEqual(body["categories"][0]["linked_plans"], ["Shop2Plan"])
         self.assertEqual(body["categories"][0]["linked_packs"], ["Shop2Pack"])
-        self.assertEqual((body["reseller_plans"], body["pg_roles"], body["feature_perms"]), ([], [], []))
+        for gone in ("reseller_plans", "pg_roles", "feature_perms"):
+            self.assertNotIn(gone, body)
         other = (await self.get(SHOP3, "/api/panel/plans")).json()
         self.assertEqual([p["name"] for p in other["plans"]], ["Shop3Plan"])
         self.assertEqual(other["categories"], [])
@@ -219,23 +209,6 @@ class PlanEditTests(CatalogApiCase):
 
     async def test_permission_is_checked(self) -> None:
         self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/plans/2")).status_code, 403)
-
-
-class ResellerPlanEditTests(CatalogApiCase):
-    async def test_only_the_owner_reads_reseller_plans(self) -> None:
-        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/reseller/1")).status_code, 403)
-        response = await self.get(OWNER, "/api/panel/plans/reseller/1")
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual((body["plan"]["plan_kind"], body["plan"]["pg_group_ids"]), ("subscription", ["1"]))
-        self.assertEqual(body["groups"], [{"id": 1, "name": "G1"}])
-        self.assertEqual(body["pg_roles"], [{"id": 4, "name": "R4"}])
-        self.assertIn(["plans", "پلن‌های فروش"], body["feature_perms"])
-        self.assertNotIn("secret", response.text)
-        self.assertNotIn('"token"', response.text)
-
-    async def test_unknown_plan_is_not_found(self) -> None:
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/reseller/999")).status_code, 404)
 
 
 class DiscountsApiTests(CatalogApiCase):
@@ -313,7 +286,7 @@ class PageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         spa = Path(self.tmp.name)
-        for page in ("plans", "plans/edit", "resellers/plans/edit", "gift-codes", "catalog-discounts", "message-variables"):
+        for page in ("plans", "plans/edit", "gift-codes", "catalog-discounts", "message-variables"):
             (spa / page).mkdir(parents=True, exist_ok=True)
             (spa / page / "index.html").write_text(f"<html>shell:{page}</html>", encoding="utf-8")
         patcher = patch.object(spa_pages, "SPA_DIR", spa)
@@ -352,7 +325,7 @@ class PageRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_staff_without_the_permission_never_get_the_shell_or_the_data(self) -> None:
         from tests.test_update_owner_only import PG_STAFF_SESSION
 
-        for path in ("/plans", "/api/panel/plans", "/api/panel/plans/reseller/1"):
+        for path in ("/plans", "/api/panel/plans"):
             response = await self.harness.call(PG_STAFF_SESSION, "GET", path)
             self.assertNotEqual(response.status_code, 200, path)
             self.assertNotIn("shell:", response.text)

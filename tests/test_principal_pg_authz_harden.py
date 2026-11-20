@@ -221,29 +221,15 @@ class PrincipalPgAuthzHardenTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(owner_has_pg_admin_create_capability(owner_via_action))
 
 
-class ResellerPlansStaffCtxTests(unittest.IsolatedAsyncioTestCase):
-    async def test_staff_ctx_uses_reseller_client_not_owner_get_pg(self) -> None:
+class ResellerPlansStaffCtxTests(unittest.TestCase):
+    def test_shop_staff_ctx_carries_no_panel_identity(self) -> None:
         from app.bot.handlers.reseller_plans import _staff_ctx
 
         profile = MagicMock()
         profile.user_id = 9
-        profile.pg_role_id = 12
-        client = AsyncMock()
-        client.get_admin_role = AsyncMock(
-            return_value={"id": 12, "name": "R", "is_owner": False, "permissions": {}}
-        )
-        with (
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=client),
-            ),
-            patch(
-                "app.services.pasarguard.get_pg",
-                side_effect=AssertionError("reseller L1 must not use Owner get_pg()"),
-            ),
+        with patch(
+            "app.services.pasarguard.get_pg",
+            side_effect=AssertionError("building the shop staff context must not touch the panel"),
         ):
-            clear_platform_pg_capability_cache()
-            staff = await _staff_ctx(profile, MagicMock())
-        self.assertEqual(staff["role"], "reseller")
-        self.assertEqual(staff["bot_user_id"], 9)
-        client.get_admin_role.assert_awaited()
+            staff = _staff_ctx(profile)
+        self.assertEqual(staff, {"role": "reseller", "bot_user_id": 9})

@@ -27,10 +27,6 @@ class EmptyPackEditorColourTests(unittest.TestCase):
         self.assertNotIn('class="ds-list-row extra-pack-row"', html)
         self.assertEqual(colour_list(html), self.expected)
 
-    def test_reseller_plan_editor_without_packs_lists_every_colour(self) -> None:
-        html = render("_reseller_extra_packs_editor.html", extra_gb_packs=[], extra_user_packs=[])
-        self.assertEqual(colour_list(html), self.expected)
-
     def test_the_default_colour_is_named_as_in_the_rows(self) -> None:
         html = render("_user_plan_addon_packs_editor.html", plan_vol_packs=[], plan_dur_packs=[])
         block = html.split("<template data-pack-style-options>", 1)[1].split("</template>", 1)[0]

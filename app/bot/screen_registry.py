@@ -161,12 +161,6 @@ def _admin_screens() -> list[ScreenSpec]:
             lambda ctx: hubs.admin_plans_audience_keyboard("users", ctx.ui),
             "nv:adm:plans:aud:users",
         ),
-        admin(
-            "a.plans.resellers",
-            "پلن‌های نمایندگان",
-            lambda ctx: hubs.admin_plans_audience_keyboard("resellers", ctx.ui),
-            "nv:adm:plans:aud:resellers",
-        ),
     ]
 
 

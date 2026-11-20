@@ -101,7 +101,6 @@ tests/test_bot_profile_photo.py
 tests/test_bot_appearance_menu_button.py
 tests/test_renewal_preview.py
 tests/test_plan_carry_remaining_quota.py
-tests/test_reseller_plan_carry_on_renew.py
 tests/test_admin_renew_respects_carry.py
 tests/test_on_hold_addon_quotas.py
 tests/test_on_hold_service_display.py
@@ -113,9 +112,7 @@ tests/test_pg_gate_outage_grace.py
 tests/test_pg_outage_access_revoke.py
 tests/test_pg_access_safe_probe_error.py
 tests/test_pg_quota.py
-tests/test_pg_reseller_client_cache_key.py
 tests/test_pg_staff_reseller_parity.py
-tests/test_pg_web_access_guards.py
 tests/test_phase0_phase1_hardening.py
 tests/test_phase2_web_panel_ia.py
 tests/test_phase3_phase4_bot_hygiene.py
@@ -210,8 +207,6 @@ tests/test_service_import_approval.py
 tests/test_service_import_notify.py
 tests/test_service_import_assign.py
 tests/test_service_import_assign_bot.py
-tests/test_reseller_capacity_snapshot.py
-tests/test_reseller_capacity_view.py
 tests/test_random_payment_card.py
 tests/test_panel_alert_notifications.py
 tests/test_stuck_order_resolution.py
@@ -261,24 +256,11 @@ tests/test_backup_retention_telegram.py
 tests/test_reseller_wallet_debit.py
 tests/test_py_compat.py
 tests/test_bbc_https_requirement.py
-tests/test_volume_allocation.py
-tests/test_volume_allocation_external.py
-tests/test_volume_allocation_cascade.py
 tests/test_paid_order_undelivered.py
 tests/test_manual_approve_undelivered.py
-tests/test_reseller_package.py
-tests/test_reseller_expire_claim.py
-tests/test_reseller_provision_limits.py
 tests/test_pg_admin_role_required.py
-tests/test_bot_make_reseller_plan.py
 tests/test_reseller_approve_idempotent.py
 tests/test_reseller_soft_deactivate_bot.py
-tests/test_reseller_phase5_failclosed.py
-tests/test_reseller_subscription_pages.py
-tests/test_reseller_package_bot.py
-tests/test_reseller_extra_purchase.py
-tests/test_reseller_purchase_notify.py
-tests/test_reseller_phase1_safety_gates.py
 tests/test_bbc_refusal_reason.py
 tests/test_finance_daily_charts.py
 tests/test_miniapp_shop_scope.py
@@ -295,7 +277,6 @@ tests/test_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
 tests/test_user_photo.py
-tests/test_custom_plan_shop_limits.py
 tests/test_custom_plan_cleanup.py
 tests/test_stale_order_cleanup_tab.py
 # Subscription link search: shop scope, no secret leak, permission.
@@ -433,10 +414,8 @@ tests/test_gift_code_redeem_race.py
 tests/test_panel_fetch.py
 
 # Reseller capacity packs and package renewals: a refused purchase changes neither money nor capacity; one that reached the panel is never refunded.
-tests/test_reseller_addon_purchase_failure.py
 
 # Reseller expiry records only the users it disabled, so a renewal never re-enables a cancelled or voided service.
-tests/test_subscription_expiry_keeps_disabled_users.py
 
 # Request bodies over the size limit are refused before the CSRF check or a route buffers them.
 tests/test_body_size_limit.py
@@ -460,7 +439,6 @@ tests/test_psp_sandbox_default.py
 
 # Rewards and volume: an unanswered reward write stays spent for review; a custom order holds the volume it delivers.
 tests/test_loyalty_reward_unknown_outcome.py
-tests/test_custom_order_volume_hold.py
 
 # Hardening: current-password checks share the login limit; URL ids and cursors are bounded; backup uploads stream to disk and refuse zip bombs before decompressing; the payment-check throttle is per customer.
 tests/test_security_current_password_limit.py
@@ -476,14 +454,7 @@ tests/test_staff_notify_action_buttons.py
 tests/test_admin_points_adjust.py
 
 # Reseller capacity packs: wallet, tenancy, generation claim and Mini App role gating.
-tests/test_reseller_packs.py
-tests/test_reseller_plan_extra_packs.py
-tests/test_reseller_plan_extra_packs_bot.py
-tests/test_reseller_capacity_buy_bot.py
-tests/test_reseller_renewal.py
 tests/test_pasarguard_admin_reset.py
-tests/test_reseller_capacity_orders.py
-tests/test_reseller_package_orders.py
 # Mini App service packs: ownership of the service and who sees which pack.
 tests/test_mini_addon_packs.py
 # PasarGuard link watchdog job: heal, one rebuild, lock and disable.
@@ -507,11 +478,12 @@ tests/test_panel_nav.py
 tests/test_panel_search.py
 tests/test_panel_search_js.py
 tests/test_addon_pack_batches.py
-# «دسترسی به پاسارگارد»: closed shops get no PasarGuard pages, actions or panel password.
-tests/test_pg_panel_access.py
-tests/test_reseller_plan_pg_access_bot.py
 # Reseller pay-as-you-go removal: its tables, columns and settings go, every shop and wallet stays.
 tests/test_drop_reseller_payg_migration.py
+# Reseller packages and per-reseller panel admins removed: every shop and wallet stays, open orders are not refunded.
+tests/test_drop_reseller_packages_migration.py
+# One main panel admin for every shop: a second shop cannot view, renew, add to, cancel, void or import a service.
+tests/test_shop_isolation_main_admin.py
 # Cashback: one grant per order, shop-isolated purse, budget atomic, credited and reversed once.
 tests/test_cashback.py
 # Cashback management: permission, shop isolation of rules and settings.
@@ -575,7 +547,6 @@ tests/test_plan_category_board.py
 tests/test_entry_approval.py
 tests/test_platform_pg_admins_page.py
 tests/test_pg_role_parity.py
-tests/test_reseller_revoke_panel_admin.py
 tests/test_pg_quota_parity.py
 #
 # React panel and Mini App ports of the 0.6.2 pages: shop isolation of the plan board and

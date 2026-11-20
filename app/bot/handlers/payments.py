@@ -23,7 +23,7 @@ from app.services.resellers import reseller_can_review_payment
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
 from app.services.users import get_all_settings, get_setting
-from app.services.volume_allocation import is_hard_panel_rejection
+from app.services.pasarguard import is_hard_panel_rejection
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)

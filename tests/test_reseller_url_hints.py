@@ -1,4 +1,4 @@
-"""The representative settings show each panel address once, with its default/custom badge first."""
+"""The representative settings show the panel address once, with its default/custom badge first."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from tests.test_message_variables_entry import OWNER, _page
 
 DEFAULT_PANEL = "https://panel-default.example:9000"
 CUSTOM_PANEL = "https://panel-custom.example"
-DEFAULT_PG = "https://pg-default.example/dashboard"
 
 
 def render(*, custom_panel: str = "") -> str:
@@ -18,10 +17,10 @@ def render(*, custom_panel: str = "") -> str:
         owner_view=True, tab="list",
         tabs=[{"id": "list", "href": "/resellers", "label": "لیست"}],
         show_reseller_apply="1",
-        default_panel_url=DEFAULT_PANEL, default_pg_panel_url=DEFAULT_PG,
-        custom_panel_url=custom_panel, custom_pg_panel_url="",
-        panel_url=custom_panel or DEFAULT_PANEL, pg_panel_url=DEFAULT_PG,
-        using_custom_panel_url=bool(custom_panel), using_custom_pg_panel_url=False,
+        default_panel_url=DEFAULT_PANEL,
+        custom_panel_url=custom_panel,
+        panel_url=custom_panel or DEFAULT_PANEL,
+        using_custom_panel_url=bool(custom_panel),
         resellers=[], rows=[], items=[],
     )
     return html.split('id="reseller-urls-form"', 1)[1].split("</form>", 1)[0]
@@ -42,10 +41,11 @@ class ResellerUrlHintTests(unittest.TestCase):
         self.assertLess(panel.index("اختصاصی"), panel.index(CUSTOM_PANEL))
         self.assertIn(f"<code dir=\"ltr\">{DEFAULT_PANEL}</code>", panel)
 
-    def test_the_pasarguard_address_follows_the_same_layout(self) -> None:
-        pg = hint(render(), "reseller_pg_panel_base_url")
-        self.assertEqual(pg.count(DEFAULT_PG), 1)
-        self.assertIn('class="badge pending">پیش‌فرض', pg)
+    def test_the_default_badge_follows_the_same_layout(self) -> None:
+        self.assertIn('class="badge pending">پیش‌فرض', hint(render(), "reseller_panel_base_url"))
+
+    def test_there_is_no_pasarguard_address_field(self) -> None:
+        self.assertNotIn("reseller_pg_panel_base_url", render())
 
 
 if __name__ == "__main__":

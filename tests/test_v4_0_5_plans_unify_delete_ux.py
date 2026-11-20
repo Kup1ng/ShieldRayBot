@@ -39,28 +39,13 @@ class PlansUnifyTests(unittest.TestCase):
         self.assertIn("plan-audience", html)
         self.assertIn("plan-kind", html)
         self.assertIn("پلن‌های کاربران", html)
-        self.assertIn("reseller-plans", html)
-        self.assertIn('action="/resellers/plans"', html)
+        self.assertNotIn("reseller-plans", html)
+        self.assertNotIn('action="/resellers/plans"', html)
         self.assertNotIn("commission_percent", html)
         self.assertNotIn("billing_mode", html)
         # Old multi-button create chrome removed
         self.assertNotIn('data-modal-open="modal-plan-create"', html)
         self.assertNotIn('data-modal-open="modal-trial"', html)
-
-    def test_reseller_plans_redirects(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def reseller_plans_page") : src.find(
-                "async def reseller_plan_create"
-            )
-        ]
-        self.assertIn('RedirectResponse("/plans#reseller-plans"', fn)
-
-    def test_reseller_plan_table_has_no_billing_mode_or_commission(self):
-        from app.db.models import ResellerPlan
-
-        self.assertNotIn("billing_mode", ResellerPlan.__table__.c)
-        self.assertNotIn("commission_percent", ResellerPlan.__table__.c)
 
 
 class NeutralRowActionsTests(unittest.TestCase):

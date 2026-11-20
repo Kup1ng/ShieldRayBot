@@ -45,7 +45,7 @@ class CredentialsReadyFlagTests(unittest.TestCase):
             staff_pg_credentials_ready({"role": "pg_staff", "pg_credentials_ready": True})
         )
 
-    def test_admin_and_reseller_ready(self):
+    def test_admin_ready_and_shop_never_ready(self):
         self.assertFalse(staff_pg_credentials_ready({"role": "admin"}))
         self.assertTrue(
             staff_pg_credentials_ready(
@@ -58,7 +58,7 @@ class CredentialsReadyFlagTests(unittest.TestCase):
                 }
             )
         )
-        self.assertTrue(
+        self.assertFalse(
             staff_pg_credentials_ready({"role": "reseller", "bot_user_id": 1})
         )
 

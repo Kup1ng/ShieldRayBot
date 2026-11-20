@@ -66,7 +66,6 @@ class ReviewCase(unittest.IsolatedAsyncioTestCase):
         self.panel = FakePanel()
         for patcher in (
             patch("app.services.service_cancellations.get_pg", return_value=self.panel),
-            patch("app.services.service_cancellations.get_pg_for_reseller", AsyncMock(return_value=self.panel)),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

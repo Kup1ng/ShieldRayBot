@@ -189,9 +189,6 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -256,8 +253,6 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             web_username="l2a1shop",
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username="pg_a1",
-            pg_role_id=10,
         )
         session.add(l2_shop)
         await session.flush()
@@ -308,10 +303,6 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=AssertionError("L2 must not use Owner get_pg()"),
             ),
             patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
-            patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_pg),
             ),
@@ -327,7 +318,7 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
 
     def _enter_l2(self, permissions: dict, fake_pg):
         patches = self._l2_patches(permissions, fake_pg)
-        return patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]
+        return patches[0], patches[1], patches[2], patches[3], patches[4]
 
     async def test_a_l2_pg_home_only_approved_families(self) -> None:
         from app.bot.handlers.reply_nav import open_pg_home
@@ -336,8 +327,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 feats = await bot_migrated_pg_features(
                     session, fx.l2_user, **self._l2_kw(fx)
                 )
@@ -370,8 +361,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 cb = _fake_cb("adm:pg:stats")
                 await pg_stats(cb, fx.l2_user, session=session)
                 self.assertIn(OWNER_REQUIRED_MESSAGE, cb.answer.await_args.args[0])
@@ -409,9 +400,9 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
             msg, _ = _fake_msg()
-            with p0, p1, p2, p3, p4, p5:
+            with p0, p1, p2, p3, p4:
                 await open_admin_backup_hub(
                     msg, session, fx.l2_user, None, **self._l2_kw(fx)
                 )
@@ -453,7 +444,6 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             kb.REPLY_ACTION_ADMIN_USERS,
             kb.REPLY_ACTION_ADMIN_RESELLERS,
             kb.REPLY_ACTION_ADM_PLANS_AUD_USERS,
-            kb.REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
             kb.REPLY_ACTION_ADM_PLANS_ADD,
             kb.REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED,
             "backup_create",
@@ -465,12 +455,9 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5, patch(
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4, patch(
                 "app.bot.handlers.admin_plans.send_users_plans_overview",
-                new=AsyncMock(side_effect=AssertionError("plans leak")),
-            ), patch(
-                "app.bot.handlers.admin_plans.send_resellers_plans_overview",
                 new=AsyncMock(side_effect=AssertionError("plans leak")),
             ), patch(
                 "app.bot.handlers.admin_plans.open_kind_screen",
@@ -521,8 +508,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 cb = _fake_cb("adm:backup:create")
                 await backup_create(
                     cb, fx.l2_user, session=session, staff=fake_staff, web_owner=True
@@ -565,8 +552,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             fx.l2_user.role = Role.ADMIN.value
             await session.commit()
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 self.assertFalse(
                     await is_bot_owner_principal(
                         session, fx.l2_user, **self._l2_kw(fx)
@@ -583,8 +570,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 resolution = await resolve_bot_principal_bridge(
                     session, db_user=fx.l2_user, **self._l2_kw(fx)
                 )
@@ -606,8 +593,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(USERS_FULL, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(USERS_FULL, fake_pg)
+            with p0, p1, p2, p3, p4:
                 resolved = await resolve_bot_org_principal(
                     session,
                     db_user=fx.l2_user,
@@ -639,8 +626,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_user_by_id = AsyncMock(
                 side_effect=lambda uid: dict(fx.users[int(uid)])
             )
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(USERS_FULL, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(USERS_FULL, fake_pg)
+            with p0, p1, p2, p3, p4:
                 sib = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.l2_user,
@@ -670,8 +657,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(USERS_FULL, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(USERS_FULL, fake_pg)
+            with p0, p1, p2, p3, p4:
                 resolution = await resolve_bot_principal_bridge(
                     session, db_user=fx.l2_user, **self._l2_kw(fx)
                 )
@@ -698,8 +685,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             fx.pa_p.status = "disabled"
             await session.commit()
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 feats = await bot_migrated_pg_features(
                     session, fx.l2_user, **self._l2_kw(fx)
                 )
@@ -724,8 +711,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
             fx.a1.status = "disabled"
             await session.commit()
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 self.assertIsNone(
                     await resolve_bot_org_principal(
                         session, db_user=fx.l2_user, **self._l2_kw(fx)
@@ -746,8 +733,8 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            p0, p1, p2, p3, p4, p5 = self._enter_l2(ALL_PG, fake_pg)
-            with p0, p1, p2, p3, p4, p5:
+            p0, p1, p2, p3, p4 = self._enter_l2(ALL_PG, fake_pg)
+            with p0, p1, p2, p3, p4:
                 msg, _ = _fake_msg()
                 await open_pg_home(
                     msg, session, fx.l2_user, _fake_state(), is_reseller_bot=True
@@ -814,29 +801,18 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
                 plans_fn.assert_not_awaited()
                 self.assertTrue(msg2.answer.await_count)
 
-    async def test_p_l1_behavior_unchanged(self) -> None:
-        from app.bot.handlers.reply_nav import open_admin_backup_hub, open_pg_home
+    async def test_p_l1_shop_has_no_panel_identity(self) -> None:
+        from app.bot.handlers.reply_nav import open_admin_backup_hub
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            role = _role(USERS_FULL)
-            features = map_pg_role_to_features(role)
             with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=10),
-            ), patch(
-                "app.services.pg_access.resolve_reseller_pg_features",
-                new=AsyncMock(return_value=(features, role)),
-            ), patch(
                 "app.services.pasarguard.get_pg",
-                side_effect=AssertionError("L1 must not use Owner get_pg()"),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
+                return_value=fake_pg,
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
-                side_effect=AssertionError("L1 Bot still uses get_pg_for_reseller"),
+                side_effect=AssertionError("L1 Bot must not use a principal client"),
             ), self._admin_ids(77001):
                 gate = await authorize_bot_pg_user_op(
                     session,
@@ -844,22 +820,14 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:users",
                 )
-                self.assertTrue(gate.allowed, gate.reason)
-                self.assertIs(gate.pg_client, fake_pg)
+                self.assertFalse(gate.allowed)
+                self.assertIsNone(gate.pg_client)
                 msg, _ = _fake_msg()
                 await open_admin_backup_hub(
                     msg, session, fx.ua, None, is_reseller_bot=False
                 )
                 self.assertIn("مالک", msg.answer.await_args.args[0])
-                msg2, _ = _fake_msg()
-                await open_pg_home(
-                    msg2, session, fx.ua, _fake_state(), is_reseller_bot=False
-                )
-            texts = " ".join(
-                str(c.args[0]) for c in msg2.answer.await_args_list if c.args
-            )
-            self.assertIn("پاسارگارد", texts)
-            self.assertNotIn("مالک", texts)
+            fake_pg.get_users.assert_not_awaited()
 
 
 if __name__ == "__main__":

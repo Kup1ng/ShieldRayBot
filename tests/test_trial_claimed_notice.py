@@ -37,7 +37,7 @@ class TrialNoticeCase(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([
             self.buyer,
             BotUser(id=SHOP, telegram_id=55, referral_code="s", role="reseller"),
-            ResellerProfile(user_id=SHOP, pg_admin_username="shopadmin", is_active=True),
+            ResellerProfile(user_id=SHOP, is_active=True),
             Plan(id=TRIAL_PLAN, name="تست ۱ روزه", price=0, is_active=True, is_trial=True),
             Plan(id=PAID_PLAN, name="paid", price=100, is_active=True),
             Plan(id=SHOP_TRIAL_PLAN, name="shop trial", price=0, is_active=True, is_trial=True, owner_reseller_id=SHOP),

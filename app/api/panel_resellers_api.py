@@ -1,4 +1,4 @@
-"""JSON data endpoints of the React web panel: Resellers and shops: list, edit, applications, subscription, shop review, principals.
+"""JSON data endpoints of the React web panel: Resellers and shops: list, edit, applications, shop review, principals.
 
 Read endpoints only; actions keep posting the existing form handlers (see app/api/panel_fetch.py).
 Every endpoint repeats the permission and shop-scope checks of the page it feeds.
@@ -19,11 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.id_params import DbId
 from app.api.reseller_pages import MINIAPP_STATUS_TEXT
-from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_unification import (
     RepresentativeUnifyError,
     assert_live_parent_for_child,
-    assert_staff_can_manage_representatives,
 )
 from app.services.reseller_panel_edit import edit_payload
 from app.services.reseller_panel_list import (
@@ -37,7 +35,6 @@ from app.services.reseller_panel_list import (
     load_scoped_shop,
     panel_settings_payload,
 )
-from app.services.reseller_panel_subscription import subscription_payload
 from app.services.service_shop_review import review_payload
 
 NO_ACCESS = "دسترسی ندارید"
@@ -57,14 +54,6 @@ def _refuse() -> HTTPException:
 def _back_to_list_with_error(message: str) -> JSONResponse:
     """The data endpoints' form of the old redirect: the page follows it to the list."""
     return _json({"redirect": f"{LIST_PATH}?err={quote(message, safe='')}"})
-
-
-def _require_rep_mgmt(staff: dict) -> None:
-    """Hybrid Owner or a representative without the live panel ``admins.create`` right is refused."""
-    try:
-        assert_staff_can_manage_representatives(staff)
-    except RepresentativeUnifyError:
-        raise _refuse() from None
 
 
 async def _require_live_parent(session: AsyncSession, staff: dict) -> None:
@@ -116,7 +105,6 @@ def register_panel_resellers_api(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
-        _require_rep_mgmt(staff)
         return _json(await applications_payload(session))
 
     @app.get("/api/panel/resellers/{user_id}/edit")
@@ -125,13 +113,7 @@ def register_panel_resellers_api(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
-        payload = await edit_payload(
-            session,
-            staff,
-            user_id,
-            owner_can_toggle_oversell=is_explicit_owner_staff(staff),
-            miniapp_status_text=MINIAPP_STATUS_TEXT,
-        )
+        payload = await edit_payload(session, user_id, miniapp_status_text=MINIAPP_STATUS_TEXT)
         return _back_to_list_with_error(MISSING_SHOP) if payload is None else _json(payload)
 
     @app.get("/api/panel/resellers/{user_id}/color-tag")
@@ -147,16 +129,6 @@ def register_panel_resellers_api(
         if status != SHOP_OK or user is None:
             return _back_to_list_with_error(MISSING_SHOP)
         return _json(await color_tag_payload(user))
-
-    @app.get("/api/panel/my-subscription")
-    async def my_subscription(
-        staff: dict = Depends(require_staff),
-        session: AsyncSession = Depends(get_db),
-    ) -> JSONResponse:
-        try:
-            return _json(await subscription_payload(session, staff))
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from None
 
     @app.get("/api/panel/service-shop-review")
     async def service_shop_review(

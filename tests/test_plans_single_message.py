@@ -21,11 +21,10 @@ def _session_with_plans(plans: list) -> MagicMock:
 
 
 class HubKeyboardTests(unittest.TestCase):
-    def test_each_audience_screen_holds_its_actions_and_backs_up_to_the_plans_hub(self) -> None:
-        for audience in ("users", "resellers"):
-            cbs = _callbacks(admin_plans_audience_keyboard(audience, {}))
-            self.assertIn("nv:adm:ra:adm_plans_add", cbs)
-            self.assertEqual(cbs[-1], "nv:adm:plans")
+    def test_the_users_screen_holds_its_actions_and_backs_up_to_the_plans_hub(self) -> None:
+        cbs = _callbacks(admin_plans_audience_keyboard("users", {}))
+        self.assertIn("nv:adm:ra:adm_plans_add", cbs)
+        self.assertEqual(cbs[-1], "nv:adm:plans")
 
 
 class PlansListInPlaceTests(unittest.IsolatedAsyncioTestCase):
@@ -41,22 +40,6 @@ class PlansListInPlaceTests(unittest.IsolatedAsyncioTestCase):
             await admin_plans.send_users_plans_overview(
                 message, _session_with_plans([]), None
             )
-        present.assert_awaited_once()
-        message.answer.assert_not_awaited()
-        cbs = _callbacks(present.await_args.kwargs["inline"])
-        self.assertEqual(cbs[-1], "nv:adm:plans")
-
-    async def test_resellers_list_back_returns_to_hub(self) -> None:
-        from app.bot.handlers import admin_plans
-
-        message = MagicMock(answer=AsyncMock())
-        present = AsyncMock()
-        with (
-            patch("app.bot.nav_inline.present_nav_panel", new=present),
-            patch.object(admin_plans, "get_all_settings", new=AsyncMock(return_value={})),
-            patch.object(admin_plans, "list_reseller_plans", new=AsyncMock(return_value=[])),
-        ):
-            await admin_plans.send_resellers_plans_overview(message, MagicMock(), None)
         present.assert_awaited_once()
         message.answer.assert_not_awaited()
         cbs = _callbacks(present.await_args.kwargs["inline"])

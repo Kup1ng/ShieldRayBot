@@ -11,7 +11,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 
-from app.db.alembic_runner import alembic_config, downgrade_one, upgrade_head
+from app.db.alembic_runner import alembic_config, current_revision, downgrade_one, upgrade_head
 from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +48,12 @@ PLAN_PAYG_COLUMNS = {
     "payg_user_price_per_30d",
     "payg_unlimited_price",
 }
+
+
+def _head() -> str:
+    heads = list(ScriptDirectory.from_config(alembic_config()).get_heads())
+    assert len(heads) == 1, heads
+    return heads[0]
 
 
 def _load_migration():
@@ -158,8 +164,9 @@ class DropResellerPaygMigrationTests(unittest.TestCase):
 
 
 class DropResellerPaygHeadTests(unittest.TestCase):
-    def test_it_is_the_single_head(self) -> None:
-        self.assertEqual(list(ScriptDirectory.from_config(alembic_config()).get_heads()), [REVISION])
+    def test_it_is_in_the_single_line_of_history(self) -> None:
+        script = ScriptDirectory.from_config(alembic_config())
+        self.assertIn(REVISION, {rev.revision for rev in script.iterate_revisions(_head(), "base")})
 
     def test_a_fresh_database_upgrades_twice_steps_back_and_upgrades_again(self) -> None:
         schema = ensure_schema(new_schema())
@@ -171,14 +178,18 @@ class DropResellerPaygHeadTests(unittest.TestCase):
         with engine.connect() as conn:
             self.assertFalse(PAYG_TABLES & set(sa.inspect(conn).get_table_names()))
             self.assertFalse(PROFILE_PAYG_COLUMNS & _columns(conn, "reseller_profiles"))
+        # Step back revision by revision until the PAYG removal itself is undone.
+        while current_revision(url) != REVISION:
+            downgrade_one(url)
         downgrade_one(url)
         with engine.connect() as conn:
             self.assertTrue(PAYG_TABLES <= set(sa.inspect(conn).get_table_names()))
         upgrade_head(url)
         with engine.connect() as conn:
             version = set(conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-            self.assertEqual(version, {REVISION})
-            self.assertFalse(PLAN_PAYG_COLUMNS & _columns(conn, "reseller_plans"))
+            self.assertEqual(version, {_head()})
+            self.assertFalse(PAYG_TABLES & set(sa.inspect(conn).get_table_names()))
+            self.assertFalse(PROFILE_PAYG_COLUMNS & _columns(conn, "reseller_profiles"))
 
 
 if __name__ == "__main__":

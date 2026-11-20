@@ -155,7 +155,7 @@ class PgAclWiringTests(unittest.TestCase):
 
     def test_require_staff_refreshes_pg_acl(self):
         src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("enrich_staff_pg_from_role", src)
+        self.assertIn("enrich_platform_admin_staff", src)
         self.assertIn("open_notify_bot_for_user", src)
         self.assertIn("revoke_reseller", src)
 

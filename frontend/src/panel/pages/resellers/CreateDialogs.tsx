@@ -17,15 +17,9 @@ export const telegramIdOk = (raw: string): boolean => /^\d{1,15}$/.test(raw.trim
 
 function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; onDone: () => void; onClose: () => void }) {
   const [telegramId, setTelegramId] = useState("");
-  const [roleId, setRoleId] = useState("");
-  const [planId, setPlanId] = useState("");
   const [tag, setTag] = useState("green");
   const [perms, setPerms] = useState<Set<string>>(() => new Set(options.feature_perms.map((perm) => perm.key)));
-  const [createAdmin, setCreateAdmin] = useState(true);
-  const [sharePanel, setSharePanel] = useState(false);
-  const [oversell, setOversell] = useState(false);
   const { pending, track } = usePending();
-  const noPlans = options.plans.length === 0;
 
   const togglePerm = (key: string, on: boolean) =>
     setPerms((current) => {
@@ -42,13 +36,8 @@ function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; 
         "/resellers",
         {
           telegram_id: telegramId.trim(),
-          pg_role_id: roleId,
-          plan_id: planId,
           color_tag: tag,
           ...Object.fromEntries([...perms].map((key) => [`perm_${key}`, true])),
-          create_pg_admin: createAdmin,
-          share_pg_panel_url: sharePanel,
-          allow_volume_oversell: oversell,
         },
         { success: "نماینده فعال شد" },
       );
@@ -61,38 +50,8 @@ function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; 
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      <p className="text-sm text-muted">بعد از ثبت، اطلاعات ورود در تلگرام فرستاده می‌شود. حالت پرداخت از پلن نمایندگی و دسترسی‌های پاسارگارد از نقش انتخاب‌شده می‌آید.</p>
-      {noPlans ? (
-        <Notice
-          tone="warning"
-          action={
-            <a className="text-sm font-medium text-accent underline" href="/plans">
-              پلن‌ها
-            </a>
-          }
-        >
-          هنوز پلن نمایندگی فعالی ندارید — ابتدا از بخش پلن‌ها یک پلن نماینده بسازید.
-        </Notice>
-      ) : null}
-      <FormGrid>
-        <TextInput label="آیدی عددی تلگرام" type="number" value={telegramId} onChange={setTelegramId} required ltr placeholder="123456789" help="مثال: 123456789" />
-        <SelectInput
-          label="نقش پاسارگارد"
-          value={roleId}
-          onChange={setRoleId}
-          options={[{ id: "", label: "— از پلن —" }, ...options.roles.map((role) => ({ id: String(role.id), label: role.name }))]}
-          help="خالی = نقش تعریف‌شده در پلن؛ در غیر این صورت این نقش جایگزین می‌شود"
-        />
-      </FormGrid>
-      <SelectInput
-        label="پلن نمایندگی"
-        value={planId}
-        onChange={setPlanId}
-        disabled={noPlans}
-        placeholder="— انتخاب پلن —"
-        options={options.plans.map((plan) => ({ id: String(plan.id), label: plan.name }))}
-        help="سقف کاربر، حجم و مدت اشتراک نماینده از همین پلن تنظیم می‌شود"
-      />
+      <p className="text-sm text-muted">بعد از ثبت، اطلاعات ورود به وب‌پنل در تلگرام فرستاده می‌شود.</p>
+      <TextInput label="آیدی عددی تلگرام" type="number" value={telegramId} onChange={setTelegramId} required ltr placeholder="123456789" help="مثال: 123456789" />
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground">تگ ریسک</span>
         <RiskTagPicker tags={options.color_tags} value={tag} onChange={setTag} />
@@ -105,17 +64,7 @@ function OwnerForm({ options, onDone, onClose }: { options: OwnerCreateOptions; 
           ))}
         </div>
       </FormSection>
-      <div className="flex flex-col gap-3">
-        <SwitchInput label="ساخت ادمین پاسارگارد" help="برای مالکیت کاربران لازم است — حتی اگر لینک پنل ارسال نشود" checked={createAdmin} onChange={setCreateAdmin} />
-        <SwitchInput label="ارسال لینک و یوزر/رمز پنل پاسارگارد" help="اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند" checked={sharePanel} onChange={setSharePanel} />
-        <SwitchInput
-          label="اجازه فروش بیش از سقف حجم"
-          help="خاموش: فروش این نماینده از سقف حجم اشتراکش بیشتر نمی‌شود. روشن: محدودیتی نیست. بعداً از صفحهٔ ویرایش نماینده هم قابل تغییر است."
-          checked={oversell}
-          onChange={setOversell}
-        />
-      </div>
-      <FormActions submitLabel="ذخیره و ارسال اطلاعات" pending={pending} disabled={noPlans || !telegramIdOk(telegramId) || !planId} onCancel={onClose} />
+      <FormActions submitLabel="ذخیره و ارسال اطلاعات" pending={pending} disabled={!telegramIdOk(telegramId)} onCancel={onClose} />
     </form>
   );
 }

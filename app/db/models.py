@@ -124,7 +124,7 @@ class BotUser(Base):
 class PlanCategory(Base):
     """Shop-scoped grouping label for plans — selectable when adding a plan.
 
-    ``audience``: ``users`` (sales Plan) or ``resellers`` (ResellerPlan packages).
+    ``audience``: ``users`` (sales Plan).
     Not a replacement for plan kinds (fixed/trial/custom/…) — additive label.
     """
 
@@ -697,25 +697,6 @@ class PgLinkHealthState(Base):
     )
 
 
-class VolumeHold(Base):
-    """Volume a shop has promised but not yet recorded on a service, while a panel call runs.
-
-    Counted in the shop's allocation until released or expired, so two concurrent sales cannot
-    both fit into the same free volume. A hold whose panel outcome is unknown simply expires;
-    the service row or the panel sync counts the volume from then on.
-    """
-
-    __tablename__ = "volume_holds"
-    __table_args__ = (Index("ix_volume_holds_shop_expires", "shop_id", "expires_at"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    shop_id: Mapped[int] = mapped_column(Integer)
-    hold_key: Mapped[str] = mapped_column(String(96), unique=True)
-    bytes: Mapped[int] = mapped_column(BigInteger)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 class BotChatMessage(Base):
     """A message the bot may delete later to keep a private chat tidy (see ``app.bot.chat_cleanup``).
 
@@ -915,27 +896,11 @@ class ResellerProfile(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), unique=True)
     can_approve_receipts: Mapped[bool] = mapped_column(Boolean, default=False)
-    pg_admin_username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    # Fernet ciphertext of the PasarGuard admin password (shop ops must use this, not owner).
-    pg_admin_password_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Fernet ciphertext of a PasarGuard admin API key (X-Api-Key). Preferred over password when set.
-    pg_api_key_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Off: no PasarGuard pages, actions or direct panel password for this shop (see pg_panel_access).
-    allow_pg_panel_access: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true")
-    )
-    # New PasarGuard password saved before the panel call that sets it, so a retry
-    # after an unknown outcome sends the same secret (Fernet ciphertext).
-    pg_password_rotation_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     web_username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)
     web_password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # Unified feature permissions (web + bot must stay identical)
     web_permissions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # CSV
     bot_permissions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # CSV — mirrored
-    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id"), nullable=True)
-    plan: Mapped[Optional["ResellerPlan"]] = relationship()
     setup_token: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True, index=True)
     setup_token_expires: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     setup_completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -949,21 +914,6 @@ class ResellerProfile(Base):
     # Random public key in this shop's Mini App address; the shop bot's token still signs every request.
     miniapp_key: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    capacity_warned_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    # When False, allocated UserService volume cannot exceed PgAdminSubscription ceiling.
-    # Migration default True keeps existing shops open; new profiles set False in code.
-    allow_volume_oversell: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=text("true")
-    )
-    # Volume of PasarGuard users not present in UserService (refreshed by sync job).
-    external_allocated_bytes: Mapped[int] = mapped_column(
-        BigInteger, default=0, server_default=text("0")
-    )
-    external_alloc_synced_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -1062,144 +1012,8 @@ class ResellerSetting(Base):
     value: Mapped[str] = mapped_column(Text, default="")
 
 
-class ResellerPlan(Base):
-    """Sellable reseller packages (price + default permissions / PG role)."""
-
-    __tablename__ = "reseller_plans"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(128))
-    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    price: Mapped[int] = mapped_column(Integer, default=0)  # toman; 0 = free apply
-    can_approve_receipts: Mapped[bool] = mapped_column(Boolean, default=False)
-    web_permissions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    bot_permissions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    create_pg_admin: Mapped[bool] = mapped_column(Boolean, default=True)
-    create_web_access: Mapped[bool] = mapped_column(Boolean, default=True)
-    share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Default «دسترسی به پاسارگارد» for resellers granted this package.
-    allow_pg_panel_access: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true")
-    )
-    pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    # PasarGuard group ids of the package (comma-separated)
-    pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    # subscription | current_capacity | addon_volume | addon_users
-    plan_kind: Mapped[str] = mapped_column(String(32), default="subscription")
-    # Subscription period in days; 0 = no time limit
-    duration_days: Mapped[int] = mapped_column(Integer, default=0)
-    included_gb: Mapped[int] = mapped_column(Integer, default=0)
-    included_users: Mapped[int] = mapped_column(Integer, default=0)
-    # Pack size for addon_volume / addon_users kinds
-    addon_gb: Mapped[int] = mapped_column(Integer, default=0)
-    addon_users: Mapped[int] = mapped_column(Integer, default=0)
-    # fixed = renew_price/price; from_capacity = base + extras×unit
-    renew_pricing_mode: Mapped[str] = mapped_column(String(32), default="fixed")
-    # Reseller capacity add-ons (buy extra volume/users) + renew
-    allow_buy_extra: Mapped[bool] = mapped_column(Boolean, default=False)
-    extra_gb_price: Mapped[int] = mapped_column(Integer, default=0)  # toman per extra GB
-    extra_user_price: Mapped[int] = mapped_column(Integer, default=0)  # toman per extra user slot
-    renew_price: Mapped[int] = mapped_column(Integer, default=0)  # 0 = use plan.price
-    # When true (default), renew extends from a future expiry instead of from now.
-    carry_remaining_period: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true")
-    )
-    # When true (default), purchased extra GB/user slots survive into the next period.
-    keep_extras_on_renew: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true")
-    )
-    # NULL = inherit plan-kind btn_style_*; "" = explicit Telegram default (white)
-    button_style: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    # Optional category label (audience=resellers); NULL = uncategorized
-    category_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("plan_categories.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
-    # Platform seed plans (e.g. «ظرفیت فعلی») — not operator-deletable / not sellable
-    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    extra_packs: Mapped[list["ResellerPlanExtraPack"]] = relationship(
-        back_populates="plan", cascade="all, delete-orphan"
-    )
-
-
-class ResellerPlanExtraPack(Base):
-    """Per-plan quick-buy stairs for reseller extra GB / user slots.
-
-    Amounts are priced with the parent plan's unit rates (``extra_gb_price`` /
-    ``extra_user_price``). Packs never leak across plans: every list and purchase
-    path filters by ``plan_id``.
-    """
-
-    __tablename__ = "reseller_plan_extra_packs"
-    __table_args__ = (
-        UniqueConstraint(
-            "plan_id", "kind", "amount", name="uq_reseller_plan_extra_pack_amount"
-        ),
-        Index("ix_reseller_plan_extra_packs_plan_kind", "plan_id", "kind"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plan_id: Mapped[int] = mapped_column(
-        ForeignKey("reseller_plans.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    # gb | users
-    kind: Mapped[str] = mapped_column(String(16), nullable=False)
-    amount: Mapped[int] = mapped_column(Integer, nullable=False)
-    # NULL = inherit plan button style; "" = Telegram default; primary|success|danger
-    button_style: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-
-    plan: Mapped["ResellerPlan"] = relationship(back_populates="extra_packs")
-
-
-class PgAdminSubscription(Base):
-    """Shared time+capacity clock for a PasarGuard admin (reseller and/or pg_staff)."""
-
-    __tablename__ = "pg_admin_subscriptions"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    pg_username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
-    plan_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("reseller_plans.id"), nullable=True, index=True
-    )
-    # active | expired | revoked
-    access_status: Mapped[str] = mapped_column(String(16), default="active", index=True)
-    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    expires_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True, index=True
-    )
-    base_gb: Mapped[int] = mapped_column(Integer, default=0)
-    base_users: Mapped[int] = mapped_column(Integer, default=0)
-    extra_gb_purchased: Mapped[int] = mapped_column(Integer, default=0)
-    extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
-    expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    last_renewed_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    renew_generation: Mapped[int] = mapped_column(Integer, default=0)
-    warn_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-    plan: Mapped[Optional["ResellerPlan"]] = relationship()
-
-
 class ResellerApplicationStatus(str, Enum):
-    PENDING_PAYMENT = "pending_payment"
     AWAITING_APPROVAL = "awaiting_approval"
-    # Claimed for provision; prevents a second approve from creating another PG admin.
-    PROVISIONING = "provisioning"
     APPROVED = "approved"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
@@ -1210,11 +1024,9 @@ class ResellerApplication(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
-    plan_id: Mapped[int] = mapped_column(ForeignKey("reseller_plans.id"), index=True)
     status: Mapped[str] = mapped_column(
         String(32), default=ResellerApplicationStatus.AWAITING_APPROVAL.value, index=True
     )
-    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     admin_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
@@ -1224,7 +1036,6 @@ class ResellerApplication(Base):
     )
 
     user: Mapped["BotUser"] = relationship(foreign_keys=[user_id])
-    plan: Mapped["ResellerPlan"] = relationship()
 
 
 class Setting(Base):

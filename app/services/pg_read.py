@@ -2,7 +2,8 @@
 
 Rules:
 - Platform admin/Owner → owner client (`get_pg()`)
-- Reseller with shop credentials → `get_pg_for_reseller` (never owner token)
+- Shop staff → denied: a shop has no panel admin of its own, so it never lists panel
+  resources; its services are read through their local rows
 - pg_staff with stored PG password → `get_pg_for_staff` (never owner token)
 - pg_staff without credentials → fail closed
 
@@ -20,7 +21,6 @@ from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
     get_pg,
-    get_pg_for_reseller,
     get_pg_for_staff,
 )
 from app.services.shop_scope import is_platform_admin, shop_owner_id
@@ -47,7 +47,7 @@ def staff_pg_credentials_ready(staff: dict | None) -> bool:
     if is_platform_admin(staff):
         return True
     if shop_owner_id(staff) is not None:
-        return True
+        return False
     if staff.get("role") == "principal":
         return bool(staff.get("pg_credentials_ready")) and bool(
             str(staff.get("pg_admin_username") or "").strip()
@@ -69,16 +69,8 @@ async def staff_pg_read_client(
     if is_platform_admin(staff):
         return get_pg()
 
-    rid = shop_owner_id(staff)
-    if rid:
-        if session is None:
-            raise PgReadDenied("نشست پایگاه‌داده برای خواندن فروشگاه لازم است")
-        try:
-            return await get_pg_for_reseller(session, int(rid))
-        except PasarGuardError as e:
-            raise PgReadDenied(e.user_message(fallback=PG_READ_ISOLATION_MSG)) from e
-        except Exception as e:
-            raise PgReadDenied(str(e) or PG_READ_ISOLATION_MSG) from e
+    if shop_owner_id(staff) is not None:
+        raise PgReadDenied(PG_READ_ISOLATION_MSG)
 
     if staff.get("role") == "pg_staff":
         if session is None:

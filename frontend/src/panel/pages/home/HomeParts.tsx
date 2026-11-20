@@ -75,27 +75,36 @@ const TILE_ICON: Record<string, { icon: string; tone: TileTone }> = {
   nodes: { icon: "solar:server-bold", tone: "teal" },
 };
 
+const TILE_CLASS = "inset-tile flex items-center gap-3 rounded-lg p-3";
+
+/** A tile without a page to open (a shop's PasarGuard status) is plain text, not a link. */
 export function StatusTiles({ tiles }: { tiles: StatusTile[] }) {
   return (
     <GlassSection title="وضعیت اتصال">
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="وضعیت اتصال">
         {tiles.map((tile) => {
           const look = TILE_ICON[tile.id] ?? { icon: "solar:server-bold", tone: "gray" as TileTone };
+          const body = (
+            <>
+              <IconTile icon={look.icon} tone={look.tone} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm font-semibold text-foreground">{tile.name}</span>
+                <span dir="auto" className="truncate text-xs text-muted">
+                  {tile.detail}
+                </span>
+              </span>
+              <StateDot state={tile.state} />
+            </>
+          );
           return (
             <li key={tile.id} data-state={tile.state}>
-              <a
-                href={tile.href}
-                className="inset-tile flex items-center gap-3 rounded-lg p-3 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <IconTile icon={look.icon} tone={look.tone} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-semibold text-foreground">{tile.name}</span>
-                  <span dir="auto" className="truncate text-xs text-muted">
-                    {tile.detail}
-                  </span>
-                </span>
-                <StateDot state={tile.state} />
-              </a>
+              {tile.href ? (
+                <a href={tile.href} className={`${TILE_CLASS} outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus`}>
+                  {body}
+                </a>
+              ) : (
+                <div className={TILE_CLASS}>{body}</div>
+              )}
             </li>
           );
         })}

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.db.models import Plan, ResellerPlan, ResellerPlanExtraPack, ServiceAddonPack
-from app.services.panel_plan_packs import reseller_pack_config, user_pack_config
+from app.db.models import Plan, ServiceAddonPack
+from app.services.panel_plan_packs import user_pack_config
 from tests.test_panel_catalog_api import OWNER, SHOP2, SHOP3, CatalogApiCase
 
 
@@ -20,11 +20,6 @@ class PackFormDataTests(CatalogApiCase):
                     # Same plan id but another shop's row, and another plan's row: never shown.
                     ServiceAddonPack(id=13, name="x", kind="volume", amount=77, price=1, owner_reseller_id=3, plan_id=4, is_general=False),
                     ServiceAddonPack(id=14, name="y", kind="volume", amount=66, price=1, owner_reseller_id=2, plan_id=2, is_general=False),
-                    ResellerPlanExtraPack(plan_id=1, kind="gb", amount=10, button_style="success", sort_order=1, is_active=True),
-                    ResellerPlanExtraPack(plan_id=1, kind="gb", amount=2, button_style=None, sort_order=0, is_active=True),
-                    ResellerPlanExtraPack(plan_id=1, kind="users", amount=3, button_style="", sort_order=0, is_active=True),
-                    ResellerPlanExtraPack(plan_id=1, kind="users", amount=9, button_style=None, sort_order=1, is_active=False),
-                    ResellerPlanExtraPack(plan_id=2, kind="gb", amount=40, button_style=None, sort_order=0, is_active=True),
                 ]
             )
             await session.commit()
@@ -52,67 +47,18 @@ class PackFormDataTests(CatalogApiCase):
         body = (await self.get(SHOP2, "/api/panel/plans/4")).json()
         self.assertEqual([o["value"] for o in body["pack_style_options"]], ["inherit", "", "primary", "success", "danger"])
 
-    async def test_the_overview_carries_the_customer_pack_limits_but_the_reseller_ones_only_for_the_owner(self) -> None:
+    async def test_the_overview_carries_only_the_customer_pack_limits(self) -> None:
         shop = (await self.get(SHOP2, "/api/panel/plans")).json()
         self.assertEqual(shop["pack_config"], {"user": user_pack_config()})
         self.assertEqual(shop["pack_config"]["user"]["duration"]["max"], 120)
         self.assertEqual(shop["pack_config"]["user"]["volume"]["defaults"], [1, 5, 10, 50])
         owner = (await self.get(OWNER, "/api/panel/plans")).json()
-        self.assertEqual(owner["pack_config"], {"user": user_pack_config(), "reseller": reseller_pack_config()})
-        self.assertEqual(owner["pack_config"]["reseller"]["users"]["defaults"], [1, 5, 10, 20])
+        self.assertEqual(owner["pack_config"], {"user": user_pack_config()})
         self.assertEqual([o["value"] for o in owner["pack_style_options"]], ["inherit", "", "primary", "success", "danger"])
-
-    async def test_the_owner_gets_the_reseller_stairs_of_that_plan_only(self) -> None:
-        body = (await self.get(OWNER, "/api/panel/plans/reseller/1")).json()
-        self.assertEqual(body["packs"]["gb"], [{"amount": 2, "button_style": "inherit"}, {"amount": 10, "button_style": "success"}])
-        # The inactive stair and the other package's stair are not part of this form.
-        self.assertEqual(body["packs"]["users"], [{"amount": 3, "button_style": ""}])
-        self.assertEqual(body["pack_config"], {"reseller": reseller_pack_config()})
-        self.assertEqual(set(body["packs"]), {"gb", "users"})
-
-    async def test_a_shop_never_reads_reseller_stairs(self) -> None:
-        response = await self.get(SHOP2, "/api/panel/plans/reseller/1")
-        self.assertEqual(response.status_code, 403)
-        self.assertNotIn("packs", response.text)
-
-
-class ResellerPlanFlagsTests(CatalogApiCase):
-    async def test_renewal_and_access_flags_are_sent_for_the_form(self) -> None:
-        async with self.Session() as session:
-            plan = await session.get(ResellerPlan, 1)
-            plan.carry_remaining_period = False
-            plan.keep_extras_on_renew = False
-            plan.allow_pg_panel_access = False
-            await session.commit()
-        plan = (await self.get(OWNER, "/api/panel/plans/reseller/1")).json()["plan"]
-        self.assertFalse([key for key in plan if key.startswith("payg_") or key in {"billing_mode", "price_per_gb"}])
-        self.assertEqual((plan["carry_remaining_period"], plan["keep_extras_on_renew"], plan["allow_pg_panel_access"]), (False, False, False))
 
 
 class FormContractTests(CatalogApiCase):
     """The browser posts repeated fields; the existing handlers must read them back as the editor showed them."""
-
-    async def test_reseller_stairs_keep_their_row_pairing_and_the_white_colour(self) -> None:
-        from starlette.datastructures import FormData
-
-        from app.services.reseller_plan_extra_packs import apply_extra_packs_from_form
-        from app.services.panel_plan_packs import reseller_plan_packs
-
-        form = FormData(
-            [
-                ("extra_gb_amount", "10"), ("extra_gb_amount", "2"), ("extra_gb_style", "success"), ("extra_gb_style", "inherit"),
-                ("extra_user_amount", "3"), ("extra_user_style", ""),
-            ]
-        )
-        async with self.Session() as session:
-            plan = await session.get(ResellerPlan, 1)
-            plan.allow_buy_extra = True
-            await apply_extra_packs_from_form(session, plan, form)
-            await session.commit()
-        async with self.Session() as session:
-            rows = await reseller_plan_packs(session, 1)
-        self.assertEqual(rows["gb"], [{"amount": 10, "button_style": "success"}, {"amount": 2, "button_style": "inherit"}])
-        self.assertEqual(rows["users"], [{"amount": 3, "button_style": ""}])
 
     async def test_customer_stairs_are_stored_for_the_shop_and_read_back_in_months(self) -> None:
         from starlette.datastructures import FormData

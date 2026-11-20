@@ -13,7 +13,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from app.bot import nav_input
 from app.bot.staff_cancel import register_staff_cancel_codes
 
-OWNER_SCREENS = ("adm_tkt", "adm_set", "adm_usr", "adm_res", "adm_bak", "adm_bc", "adm_pln", "adm_home", "adm_cap")
+OWNER_SCREENS = ("adm_tkt", "adm_set", "adm_usr", "adm_res", "adm_bak", "adm_bc", "adm_pln", "adm_home")
 
 
 class NavCancelOwnerCodeTests(unittest.IsolatedAsyncioTestCase):

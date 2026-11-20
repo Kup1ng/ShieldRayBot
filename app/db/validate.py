@@ -18,7 +18,6 @@ log = logging.getLogger(__name__)
 # Canonical table order for migration / validation (FK-safe).
 TABLE_ORDER: tuple[str, ...] = (
     "bot_users",
-    "reseller_plans",
     "plans",
     "user_services",
     "orders",

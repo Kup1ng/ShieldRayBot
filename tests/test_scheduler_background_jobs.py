@@ -17,7 +17,6 @@ from app.jobs import scheduler as jobs
 OPERATIONS = {
     # Credits cashback whose hold has passed; needs no running bot.
     "cashback_mature",
-    "pg_admin_subscription",
     # Deletes the order and payment rows each shop chose for automatic deletion; needs no running bot.
     "order_purge",
     "scheduled_backup",
@@ -26,7 +25,6 @@ OPERATIONS = {
     "pg_link_watchdog",
     "bbc_settlement_poll",
     "psp_settlement_poll",
-    "volume_external_sync",
     "chat_message_purge",
     # Queues the warnings before an expired service is deleted; needs no running bot.
     "service_cleanup",

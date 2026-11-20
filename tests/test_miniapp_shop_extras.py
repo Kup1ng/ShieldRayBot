@@ -68,7 +68,6 @@ class ShopExtrasFixture(ShopFixture):
             patch("app.services.customer_support.notify_new_ticket", self.new_ticket),
             patch("app.services.customer_support.notify_ticket_message", AsyncMock()),
             patch("app.services.orders.fulfill_paid_order", AsyncMock(side_effect=lambda _s, order, *a, **k: order)),
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
         ):
             p.start()
             self.patches.append(p)

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, ResellerProfile, Role
+from app.db.models import BotUser, ResellerProfile, Role, UserService
 from app.services.bot_pg_object_pilot import (
     authorize_bot_pg_object_op,
     list_scoped_pg_objects,
@@ -180,9 +180,6 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -205,6 +202,23 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=77099, role=Role.ADMIN.value, referral_code="adm4d"
         )
         session.add(stray)
+        await session.flush()
+        held_customer = BotUser(
+            telegram_id=77101,
+            role=Role.USER.value,
+            referral_code="c4d101",
+            reseller_id=ua.id,
+        )
+        session.add(held_customer)
+        await session.flush()
+        session.add(
+            UserService(
+                bot_user_id=held_customer.id,
+                pg_user_id=101,
+                pg_username="vpn_101",
+                shop_id=ua.id,
+            )
+        )
         await session.commit()
         nodes = {
             11: _obj(11, None, address="10.0.0.11"),  # L1 A, list-proven
@@ -224,8 +238,13 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             101: {
                 "id": 101,
                 "username": "vpn_101",
-                "admin": {"username": "pg_shopa"},
-            }
+                "admin": {"username": "env_owner"},
+            },
+            102: {
+                "id": 102,
+                "username": "vpn_102",
+                "admin": {"username": "env_owner"},
+            },
         }
         return SimpleNamespace(
             owner_p=owner_p,
@@ -274,10 +293,6 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=self._owner_caps()),
             ),
             patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
-            patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_pg),
             ),
@@ -310,10 +325,6 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value=self._owner_caps()),
-            ),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
             ),
             patch(
                 "app.services.pasarguard.get_pg_for_principal",
@@ -430,102 +441,55 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertTrue(read.allowed, read.reason)
 
-    async def test_c_l1_own_node_host_access(self) -> None:
+    async def test_c_shop_owner_gets_no_node_or_host_access(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = self._l1_pg(fx)
-            nlist = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:nodes",
-            )
-            self.assertTrue(nlist.allowed, nlist.reason)
-            nids = {int(n["id"]) for n in await list_scoped_pg_objects(nlist, kind="nodes")}
-            self.assertIn(11, nids)
-            self.assertIn(13, nids)
-            self.assertNotIn(12, nids)
-            nread = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:n:11",
-            )
-            self.assertTrue(nread.allowed, nread.reason)
-            hlist = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-            )
-            self.assertTrue(hlist.allowed, hlist.reason)
-            hids = {int(h["id"]) for h in await list_scoped_pg_objects(hlist, kind="hosts")}
-            self.assertIn(21, hids)
-            self.assertIn(23, hids)
-            self.assertNotIn(22, hids)
-            hread = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=21,
-            )
-            self.assertTrue(hread.allowed, hread.reason)
-            self.assertFalse(is_explicit_owner_staff(nread.staff))
+            cases = [
+                ("nodes", "list", {"callback_data": "adm:pg:nodes"}),
+                ("nodes", "read", {"callback_data": "adm:pg:n:11"}),
+                ("nodes", "read", {"callback_data": "adm:pg:n:12"}),
+                ("nodes", "update", {"callback_data": "adm:pg:ntog:13"}),
+                ("hosts", "list", {}),
+                ("hosts", "read", {"object_id": 21}),
+                ("hosts", "update", {"object_id": 22}),
+            ]
+            for kind, action, extra in cases:
+                gate = await self._auth(
+                    session,
+                    db_user=fx.ua,
+                    kind=kind,
+                    action=action,
+                    permissions=FULL,
+                    fake_pg=fake_pg,
+                    **extra,
+                )
+                self.assertFalse(gate.allowed, (kind, action, extra))
+                self.assertEqual(gate.reason, "pg_permission_denied", (kind, action, extra))
+                self.assertIsNone(gate.pg_client)
+                self.assertFalse(is_explicit_owner_staff(gate.staff))
+            fake_pg.get_nodes.assert_not_called()
+            fake_pg.get_node.assert_not_called()
+            fake_pg.get_host.assert_not_called()
+            fake_pg.modify_node.assert_not_called()
+            fake_pg.modify_host.assert_not_called()
 
-    async def test_d_l1_sibling_foreign_deny(self) -> None:
+    async def test_e_owner_mutations_allowed(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
-            node_sib = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:n:12",
-            )
-            host_sib = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="update",
-                permissions=VIEW_UPDATE,
-                fake_pg=fake_pg,
-                object_id=22,
-            )
-            self.assertFalse(node_sib.allowed)
-            self.assertEqual(node_sib.reason, "resource_out_of_scope")
-            self.assertFalse(host_sib.allowed)
-            self.assertEqual(host_sib.reason, "resource_out_of_scope")
-
-    async def test_e_l1_mutation_with_permission_allow(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
+            fake_pg = self._owner_pg(fx)
             upd = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="nodes",
                 action="update",
-                permissions=VIEW_UPDATE,
+                permissions=FULL,
                 fake_pg=fake_pg,
                 callback_data="adm:pg:ntog:13",
             )
             recon = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="nodes",
                 action="reconnect",
                 permissions=FULL,
@@ -534,133 +498,44 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             )
             host_upd = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="hosts",
                 action="update",
-                permissions=VIEW_UPDATE,
+                permissions=FULL,
                 fake_pg=fake_pg,
                 object_id=23,
             )
             self.assertTrue(upd.allowed, upd.reason)
             self.assertTrue(recon.allowed, recon.reason)
             self.assertTrue(host_upd.allowed, host_upd.reason)
-
-    async def test_f_l1_mutation_without_permission_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
-            node_upd = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="update",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:ntog:13",
-            )
-            node_del = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="delete",
-                permissions=VIEW_UPDATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:ndel:13",
-            )
-            recon = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="reconnect",
-                permissions=VIEW_UPDATE,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:recon:11",
-            )
-            # PasarGuard has no hosts.delete: removing a host needs hosts.update.
-            host_del = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="delete",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=23,
-            )
-            host_del_with_update = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="delete",
-                permissions=VIEW_UPDATE,
-                fake_pg=fake_pg,
-                object_id=23,
-            )
-            self.assertFalse(node_upd.allowed)
-            self.assertFalse(node_del.allowed)
-            self.assertFalse(recon.allowed)
-            self.assertFalse(host_del.allowed)
-            self.assertTrue(host_del_with_update.allowed, host_del_with_update.reason)
-            read = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:n:13",
-            )
-            self.assertTrue(read.allowed, read.reason)
-
-    async def test_g_unknown_object_ownership_deny(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
-            node = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:n:19",
-            )
-            host = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="hosts",
-                action="read",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                object_id=29,
-            )
-            self.assertFalse(node.allowed)
-            self.assertEqual(node.reason, "resource_out_of_scope")
-            self.assertFalse(host.allowed)
-            self.assertEqual(host.reason, "resource_out_of_scope")
-            nlist = await self._auth(
-                session,
-                db_user=fx.ua,
-                kind="nodes",
-                action="list",
-                permissions=VIEW_ONLY,
-                fake_pg=fake_pg,
-                callback_data="adm:pg:nodes",
-            )
-            nids = {int(n["id"]) for n in await list_scoped_pg_objects(nlist, kind="nodes")}
-            self.assertNotIn(19, nids)
+            self.assertTrue(is_explicit_owner_staff(upd.staff))
 
     async def test_h_id_tampering_deny(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
+            fake_pg = self._owner_pg(fx)
             cases = [
-                ("read", "adm:pg:n:12"),
-                ("update", "adm:pg:ntog:19"),
                 ("delete", "adm:pg:ndel:999"),
-                ("reconnect", "adm:pg:recon:12"),
                 ("read", "adm:pg:n:11:extra"),
             ]
             for action, data in cases:
+                gate = await self._auth(
+                    session,
+                    db_user=fx.owner_user,
+                    kind="nodes",
+                    action=action,  # type: ignore[arg-type]
+                    permissions=FULL,
+                    fake_pg=fake_pg,
+                    callback_data=data,
+                )
+                self.assertFalse(gate.allowed, data)
+            fake_pg.delete_node.assert_not_called()
+            # A shop owner never reaches a node whatever id the callback carries.
+            for action, data in [
+                ("read", "adm:pg:n:12"),
+                ("update", "adm:pg:ntog:19"),
+                ("reconnect", "adm:pg:recon:12"),
+            ]:
                 gate = await self._auth(
                     session,
                     db_user=fx.ua,
@@ -671,6 +546,7 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
                     callback_data=data,
                 )
                 self.assertFalse(gate.allowed, data)
+                self.assertEqual(gate.reason, "pg_permission_denied", data)
 
     async def test_i_identity_injection_deny(self) -> None:
         async with self.Session() as session:
@@ -707,7 +583,7 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_host = AsyncMock(side_effect=RuntimeError("down"))
             gate = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="nodes",
                 action="read",
                 permissions=VIEW_ONLY,
@@ -718,7 +594,7 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(gate.reason, "pg_outage")
             host = await self._auth(
                 session,
-                db_user=fx.ua,
+                db_user=fx.owner_user,
                 kind="hosts",
                 action="read",
                 permissions=VIEW_ONLY,
@@ -788,29 +664,17 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(host.allowed)
             self.assertEqual(host.reason, "shop_bot_isolated")
 
-    async def test_n_l1_never_receives_owner_pg_client(self) -> None:
+    async def test_n_shop_owner_never_receives_owner_pg_client(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_shop_pg = self._l1_pg(fx)
             owner_pg = MagicMock()
-            role = _role(FULL)
-            features = map_pg_role_to_features(role)
             with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=10),
-            ), patch(
-                "app.services.pg_access.resolve_reseller_pg_features",
-                new=AsyncMock(return_value=(features, role)),
-            ), patch(
                 "app.config.get_settings",
                 return_value=SimpleNamespace(admin_ids={77001}),
             ), patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value=self._owner_caps()),
             ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_shop_pg),
-            ) as gr, patch(
                 "app.services.pasarguard.get_pg",
                 return_value=owner_pg,
             ) as gp:
@@ -821,28 +685,35 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:nodes",
                 )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_shop_pg)
+            self.assertFalse(gate.allowed)
+            self.assertIsNone(gate.pg_client)
             self.assertFalse(gate.as_owner_client)
             self.assertFalse(bool(gate.staff.get("pg_is_owner")))
             gp.assert_not_called()
-            gr.assert_awaited()
-            self.assertGreaterEqual(gr.await_count, 1)
 
     async def test_o_phase4b_4c_pg_user_unchanged(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
+            fake_pg = self._owner_pg(fx)
             patches = self._user_patches(VIEW_ONLY, fake_pg)
             with self._enter(patches):
                 read = await authorize_bot_pg_user_op(
                     session,
-                    db_user=fx.ua,
+                    db_user=fx.owner_user,
+                    action="read",
+                    callback_data="adm:pg:u:102",
+                )
+                held = await authorize_bot_pg_user_op(
+                    session,
+                    db_user=fx.owner_user,
                     action="read",
                     callback_data="adm:pg:u:101",
                 )
             self.assertTrue(read.allowed, read.reason)
-            self.assertEqual(int(read.pg_user["id"]), 101)
+            self.assertEqual(int(read.pg_user["id"]), 102)
+            # Panel user 101 is held by shop A's service row: hidden from the owner.
+            self.assertFalse(held.allowed)
+            self.assertEqual(held.reason, "resource_out_of_scope")
 
     async def test_missing_capability_denies_list(self) -> None:
         async with self.Session() as session:
@@ -864,18 +735,18 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = self._l1_pg(fx)
+            fake_pg = self._owner_pg(fx)
             cb = SimpleNamespace(data="adm:pg:nodes", answer=AsyncMock(), message=MagicMock())
             patches = self._patches(FULL, fake_pg)
             with self._enter(patches), patch.object(
                 mod, "_render_nodes_list", new=AsyncMock()
             ) as render:
-                await mod.pg_nodes(cb, fx.ua, session=session)
+                await mod.pg_nodes(cb, fx.owner_user, session=session)
             render.assert_awaited_once()
 
             cb_d = SimpleNamespace(data="adm:pg:ndel:13", answer=AsyncMock(), message=None)
             with self._enter(patches):
-                await mod.pg_node_delete(cb_d, db_user=fx.ua, session=session)
+                await mod.pg_node_delete(cb_d, db_user=fx.owner_user, session=session)
             fake_pg.delete_node.assert_awaited_once_with(13)
 
             cb_f = SimpleNamespace(data="adm:pg:ndel:12", answer=AsyncMock(), message=None)
@@ -883,7 +754,6 @@ class Phase4DBotPgObjectsTests(unittest.IsolatedAsyncioTestCase):
             with self._enter(patches):
                 await mod.pg_node_delete(cb_f, db_user=fx.ua, session=session)
             fake_pg.delete_node.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

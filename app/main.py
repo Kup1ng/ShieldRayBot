@@ -64,17 +64,6 @@ async def seed_demo_plan() -> None:
             )
             await session.commit()
             logger.info("Seeded demo plans")
-        try:
-            from app.services.resellers import ensure_current_capacity_reseller_plan
-
-            await ensure_current_capacity_reseller_plan(session)
-            await session.commit()
-        except Exception:
-            logger.exception("ensure current_capacity reseller plan failed")
-            try:
-                await session.rollback()
-            except Exception:
-                logger.debug("seed_demo_plan: ignored failure", exc_info=True)
 
 
 def main() -> None:

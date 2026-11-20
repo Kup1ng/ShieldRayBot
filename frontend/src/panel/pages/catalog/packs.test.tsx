@@ -5,8 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { panelAction } from "../../core/api";
 import { AddonPackCreateForm } from "./AddonPackCreateForm";
 import { FixedPlanForm, PlanEditForm } from "./PlanForms";
-import { ResellerPlanForm } from "./ResellerPlanForm";
-import type { PlanEdit, PlansOverview, ResellerPackConfig, ResellerPlanEdit, StyleOption, UserPackConfig } from "./types";
+import type { PlanEdit, PlansOverview, StyleOption, UserPackConfig } from "./types";
 
 vi.mock("../../core/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../core/api")>();
@@ -21,38 +20,7 @@ const STYLES: StyleOption[] = [
   { value: "success", label: "سبز", tone: "success" },
   { value: "danger", label: "قرمز", tone: "danger" },
 ];
-const RESELLER_CONFIG: ResellerPackConfig = { max_per_kind: 3, gb: { defaults: [1, 5, 10, 50], max: 100000 }, users: { defaults: [1, 5, 10, 20], max: 100000 } };
 const USER_CONFIG: UserPackConfig = { max_per_kind: 20, batch: { max_rows: 3, max_volume_gb: 10000, max_days: 3650 }, volume: { defaults: [1, 5, 10, 50], max: 10000 }, duration: { defaults: [1, 3, 6, 12], max: 120 } };
-
-type ResellerPlan = ResellerPlanEdit["plan"];
-const RESELLER_PLAN: ResellerPlan = {
-  id: 9, name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription", sort_order: 0,
-  category_id: null, duration_days: 30, included_gb: 10, included_users: 5, addon_gb: 0, addon_users: 0, renew_price: 0, renew_pricing_mode: "from_capacity",
-  allow_buy_extra: true, extra_gb_price: 1000, extra_user_price: 5000, create_pg_admin: true, share_pg_panel_url: false, pg_role_id: 4, pg_group_ids: ["2"],
-  button_style: "inherit", is_active: true, is_system: false, carry_remaining_period: false, keep_extras_on_renew: true, allow_pg_panel_access: false,
-};
-
-function renderReseller(plan: Partial<ResellerPlan> | null, props: Partial<React.ComponentProps<typeof ResellerPlanForm>> = {}) {
-  return render(
-    <ResellerPlanForm
-      mode={plan ? "edit" : "create"}
-      plan={plan ? { ...RESELLER_PLAN, ...plan } : undefined}
-      groups={[{ id: 2, name: "گروه" }]}
-      pgRoles={[{ id: 4, name: "نقش" }]}
-      featurePerms={[["plans", "پلن‌ها"]]}
-      selectedPerms={["plans"]}
-      limits={LIMITS}
-      categories={[]}
-      styleOptions={STYLES.slice(0, 2)}
-      packStyleOptions={STYLES}
-      packConfig={RESELLER_CONFIG}
-      packs={{ gb: [{ amount: 2, button_style: "inherit" }, { amount: 10, button_style: "success" }], users: [{ amount: 3, button_style: "" }] }}
-      onDone={() => undefined}
-      onCancel={() => undefined}
-      {...props}
-    />,
-  );
-}
 
 async function posted(): Promise<{ path: string; fields: Record<string, unknown> }> {
   await waitFor(() => expect(panelAction).toHaveBeenCalledTimes(1));
@@ -63,121 +31,6 @@ async function posted(): Promise<{ path: string; fields: Record<string, unknown>
 afterEach(() => {
   cleanup();
   vi.mocked(panelAction).mockClear();
-});
-
-describe("reseller extra packs", () => {
-  it("posts the stairs as paired repeated amount and colour fields", async () => {
-    const user = userEvent.setup();
-    renderReseller({});
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { path, fields } = await posted();
-    expect(path).toBe("/resellers/plans/9/edit");
-    expect(fields).toMatchObject({
-      allow_buy_extra: true,
-      extra_gb_price: "1000",
-      extra_user_price: "5000",
-      extra_gb_amount: ["2", "10"],
-      extra_gb_style: ["inherit", "success"],
-      extra_user_amount: ["3"],
-      extra_user_style: [""],
-    });
-  });
-
-  it("adds, edits and removes a line and shows the computed price of each", async () => {
-    const user = userEvent.setup();
-    renderReseller({});
-    const volumeRows = () => screen.getAllByRole("spinbutton", { name: "مقدار حجم بسته" });
-    expect(volumeRows()).toHaveLength(2);
-    // 10 GB × 1,000 toman, grouped with Persian digits.
-    expect(screen.getByText(/۱۰٬۰۰۰ تومان/)).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "افزودن بستهٔ حجم" }));
-    expect(volumeRows()).toHaveLength(3);
-    await user.clear(volumeRows()[2]);
-    await user.type(volumeRows()[2], "7");
-    await user.click(screen.getAllByRole("button", { name: "حذف بسته حجم" })[0]);
-    expect(volumeRows()).toHaveLength(2);
-
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(fields.extra_gb_amount).toEqual(["10", "7"]);
-    expect(fields.extra_gb_style).toEqual(["success", "inherit"]);
-  });
-
-  it("switches the kind with the tabs and posts both kinds whichever tab is open", async () => {
-    const user = userEvent.setup();
-    renderReseller({});
-    await user.click(screen.getByRole("tab", { name: /کاربر/ }));
-    expect(screen.getAllByRole("spinbutton", { name: "تعداد کاربر بسته" })).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(fields.extra_gb_amount).toEqual(["2", "10"]);
-    expect(fields.extra_user_amount).toEqual(["3"]);
-  });
-
-  it("offers the stairs only while extra buying is on, and starts from the default stairs", async () => {
-    const user = userEvent.setup();
-    renderReseller(null, { packs: undefined });
-    expect(screen.queryByRole("tab", { name: /حجم/ })).toBeNull();
-    await user.click(screen.getByRole("switch", { name: /امکان خرید/ }));
-    expect(screen.getAllByRole("spinbutton", { name: "مقدار حجم بسته" })).toHaveLength(4);
-    await user.type(screen.getByRole("textbox", { name: /^نام/ }), "پلن");
-    await user.click(screen.getByRole("button", { name: "ذخیره پلن" }));
-    const { path, fields } = await posted();
-    expect(path).toBe("/resellers/plans");
-    expect(fields.extra_gb_amount).toEqual(["1", "5", "10", "50"]);
-    expect(fields.extra_user_amount).toEqual(["1", "5", "10", "20"]);
-  });
-
-  it("leaves the stored stairs alone when extra buying is off", async () => {
-    const user = userEvent.setup();
-    renderReseller({ allow_buy_extra: false });
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(fields.allow_buy_extra).toBe(false);
-    expect(fields).not.toHaveProperty("extra_gb_amount");
-    expect(fields).not.toHaveProperty("extra_user_style");
-  });
-
-  it("never offers stairs on an add-on pack", async () => {
-    renderReseller(null, { initialKind: "addon_volume", packs: undefined });
-    expect(screen.queryByRole("tab", { name: /حجم/ })).toBeNull();
-  });
-
-  it("keeps the line limit and a colour a line was given", async () => {
-    const user = userEvent.setup();
-    renderReseller({}, { packs: { gb: [{ amount: 1, button_style: "inherit" }, { amount: 2, button_style: "inherit" }, { amount: 3, button_style: "inherit" }], users: [] } });
-    expect(screen.getByRole("button", { name: "افزودن بستهٔ حجم" }).hasAttribute("disabled")).toBe(true);
-    await user.click(screen.getAllByRole("button", { name: /رنگ دکمه بسته حجم/ })[0]);
-    await user.click(await screen.findByRole("option", { name: "قرمز" }));
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(fields.extra_gb_style).toEqual(["danger", "inherit", "inherit"]);
-    // An empty kind starts from the default stairs when the editor opens switched on, like the old page.
-    expect(fields.extra_user_amount).toEqual(["1", "5", "10", "20"]);
-  });
-});
-
-describe("reseller renewal switches", () => {
-  it("sends no billing-mode or per-use pricing fields for a package", async () => {
-    const user = userEvent.setup();
-    renderReseller({});
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(Object.keys(fields).filter((k) => k.startsWith("payg_") || k === "billing_mode" || k === "price_per_gb")).toEqual([]);
-  });
-
-  it("posts the renewal and panel-access switches an edit changed", async () => {
-    const user = userEvent.setup();
-    renderReseller({});
-    await user.click(screen.getByRole("switch", { name: /انتقال زمان باقی‌مانده/ }));
-    await user.click(screen.getByRole("switch", { name: /حفظ حجم و کاربر اضافه در تمدید/ }));
-    await user.click(screen.getByRole("switch", { name: /^دسترسی به پاسارگارد/ }));
-    await user.click(screen.getByRole("button", { name: "ذخیره" }));
-    const { fields } = await posted();
-    expect(fields).toMatchObject({ carry_remaining_period: true, allow_pg_panel_access: true });
-    expect(fields.keep_extras_on_renew).toBe(false);
-  });
 });
 
 const USER_PLAN: PlanEdit["plan"] = {
@@ -274,6 +127,41 @@ describe("customer plan add-on packs", () => {
     expect(fields.plan_vol_amount).toEqual(["1", "5", "10", "50"]);
     expect(fields.plan_dur_amount).toEqual(["1", "3", "6", "12"]);
     expect(fields.plan_dur_style).toEqual(["inherit", "inherit", "inherit", "inherit"]);
+  });
+});
+
+describe("pack editor lines", () => {
+  it("adds, edits and removes a line and shows the computed price of each", async () => {
+    const user = userEvent.setup();
+    render(<PlanEditForm data={userEdit()} onDone={() => undefined} onCancel={() => undefined} />);
+    const volumeRows = () => screen.getAllByRole("spinbutton", { name: "مقدار حجم بسته" });
+    expect(volumeRows()).toHaveLength(2);
+    // 20 GB × 700 toman, grouped with Persian digits.
+    expect(screen.getByText(/۱۴٬۰۰۰ تومان/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "افزودن بستهٔ حجم" }));
+    expect(volumeRows()).toHaveLength(3);
+    await user.clear(volumeRows()[2]);
+    await user.type(volumeRows()[2], "7");
+    await user.click(screen.getAllByRole("button", { name: "حذف بسته حجم" })[0]);
+    expect(volumeRows()).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
+    const { fields } = await posted();
+    expect(fields.plan_vol_amount).toEqual(["20", "7"]);
+    expect(fields.plan_vol_style).toEqual(["danger", "inherit"]);
+  });
+
+  it("keeps the line limit and a colour a line was given", async () => {
+    const user = userEvent.setup();
+    const data = { ...userEdit({}, { volume: [{ amount: 1, button_style: "inherit" }, { amount: 2, button_style: "inherit" }, { amount: 3, button_style: "inherit" }], duration: [] }), pack_config: { user: { ...USER_CONFIG, max_per_kind: 3 } } };
+    render(<PlanEditForm data={data} onDone={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByRole("button", { name: "افزودن بستهٔ حجم" }).hasAttribute("disabled")).toBe(true);
+    await user.click(screen.getAllByRole("button", { name: /رنگ دکمه بسته حجم/ })[0]);
+    await user.click(await screen.findByRole("option", { name: "قرمز" }));
+    await user.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
+    const { fields } = await posted();
+    expect(fields.plan_vol_style).toEqual(["danger", "inherit", "inherit"]);
   });
 });
 

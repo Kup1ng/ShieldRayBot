@@ -7,18 +7,15 @@ sign in, and a session cookie issued for them before is turned away.
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import httpx
 from itsdangerous import URLSafeTimedSerializer
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import app as app_module
 from app.db import Base
-from app.db.models import PgStaffAccess, ResellerPlan, ResellerProfile
-from app.services.pg_staff_access import conflict_message_for_reseller_link
-from app.services.resellers import provision_existing_pg_admin
+from app.db.models import PgStaffAccess
 from app.services.setup_wizard import ensure_web_secret
 from app.services.web_auth import hash_password
 from tests.pgtest import pg_engine
@@ -97,73 +94,6 @@ class RemovedPasarGuardPagesTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("session=", response.headers.get("set-cookie", "").replace('session=""', ""))
-
-
-
-class FakeOwnerPanel:
-    """PasarGuard stand-in for linking an existing admin: accepts password changes."""
-
-    async def modify_admin(self, username: str, payload: dict) -> None:
-        return None
-
-
-class LeftoverStaffAccessTests(unittest.IsolatedAsyncioTestCase):
-    """A staff-access row from the removed PasarGuard pages no longer blocks linking that admin to a shop."""
-
-    PG_ADMIN = "leftover_admin"
-
-    async def asyncSetUp(self) -> None:
-        self.engine = pg_engine()
-        async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        self.Session = async_sessionmaker(self.engine, expire_on_commit=False, class_=AsyncSession)
-        async with self.Session() as session:
-            # The old grant used the PasarGuard username as the web username too.
-            session.add(PgStaffAccess(
-                pg_username=self.PG_ADMIN, web_username=self.PG_ADMIN,
-                web_password_hash=hash_password(STAFF_PASSWORD), is_active=True,
-            ))
-            plan = ResellerPlan(name="fixed", is_active=True)
-            session.add(plan)
-            await session.commit()
-            self.plan_id = int(plan.id)
-        for target, value in (
-            ("app.services.pasarguard.get_pg", lambda: FakeOwnerPanel()),
-            ("app.services.pg_staff_access.resolve_pg_role_id_for_admin", AsyncMock(return_value=None)),
-            ("app.services.pg_admin_subscription.start_or_refresh_subscription", AsyncMock()),
-        ):
-            patcher = patch(target, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    async def asyncTearDown(self) -> None:
-        await self.engine.dispose()
-
-    async def link(self):
-        async with self.Session() as session:
-            return await provision_existing_pg_admin(
-                session, pg_username=self.PG_ADMIN, web_username=self.PG_ADMIN,
-                password="Str0ng-Passw0rd!", plan_id=self.plan_id,
-            )
-
-    async def test_the_link_check_does_not_name_a_leftover_staff_row(self) -> None:
-        async with self.Session() as session:
-            self.assertIsNone(await conflict_message_for_reseller_link(session, self.PG_ADMIN))
-
-    async def test_a_leftover_row_does_not_block_linking_and_linking_twice_keeps_one_shop(self) -> None:
-        first, _hint, error = await self.link()
-        self.assertIsNone(error)
-        self.assertIsNotNone(first)
-        again, _hint, error = await self.link()
-        self.assertIsNone(error)
-        self.assertEqual(int(again.id), int(first.id))
-        async with self.Session() as session:
-            shops = await session.scalar(
-                select(func.count()).select_from(ResellerProfile).where(ResellerProfile.pg_admin_username == self.PG_ADMIN)
-            )
-            stored = await session.get(ResellerProfile, int(first.id))
-        self.assertEqual(shops, 1)
-        self.assertEqual((stored.web_username, stored.is_active), (self.PG_ADMIN, True))
 
 
 if __name__ == "__main__":

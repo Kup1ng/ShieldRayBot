@@ -24,10 +24,7 @@ type Op = "approve" | "reject";
 
 const ROW_ASK: Record<Op, (row: ApplicationRow) => Ask> = {
   approve: () => ({ title: "تأیید درخواست", text: "این درخواست نمایندگی تأیید شود؟", confirmLabel: "تأیید" }),
-  reject: (row) =>
-    row.status === "pending_payment"
-      ? { title: "رد درخواست", text: "درخواست منتظر پرداخت رد/لغو شود؟ کاربر می‌تواند دوباره درخواست بدهد.", confirmLabel: "رد", tone: "danger" }
-      : { title: "رد درخواست", text: "این درخواست رد شود؟", confirmLabel: "رد", tone: "danger" },
+  reject: () => ({ title: "رد درخواست", text: "این درخواست رد شود؟ کاربر می‌تواند دوباره درخواست بدهد.", confirmLabel: "رد", tone: "danger" }),
 };
 
 const BULK_ASK: Record<Op, (n: number) => Ask> = {
@@ -37,7 +34,7 @@ const BULK_ASK: Record<Op, (n: number) => Ask> = {
 
 const OP_LABEL: Record<Op, string> = { approve: "تأیید", reject: "رد" };
 
-/** The rows of a selection that accept an operation: a payment still pending can only be rejected. */
+/** The rows of a selection that accept an operation: only a request awaiting approval has any. */
 export function eligibleFor(rows: ApplicationRow[], ids: Set<number>, op: Op): number[] {
   return rows.filter((row) => ids.has(row.id) && row.ops.includes(op)).map((row) => row.id);
 }
@@ -45,7 +42,7 @@ export function eligibleFor(rows: ApplicationRow[], ids: Set<number>, op: Op): n
 function rowActions(row: ApplicationRow, refresh: () => void): MenuAction[] {
   return row.ops.map((op) => ({
     id: op,
-    label: row.status === "pending_payment" && op === "reject" ? "رد / لغو" : OP_LABEL[op],
+    label: OP_LABEL[op],
     icon: op === "approve" ? "solar:check-circle-linear" : "solar:close-circle-linear",
     danger: op === "reject",
     onAction: () => void run(`/resellers/applications/${row.id}/${op}`, {}, { ask: ROW_ASK[op](row), refresh }),
@@ -93,8 +90,7 @@ function ApplicationsTable({ rows, refresh }: { rows: ApplicationRow[]; refresh:
               </Table.Column>
               <Table.Column isRowHeader>#</Table.Column>
               <Table.Column>کاربر</Table.Column>
-              <Table.Column className="hidden md:table-cell">پلن</Table.Column>
-              <Table.Column>مبلغ</Table.Column>
+              <Table.Column className="hidden md:table-cell">یادداشت</Table.Column>
               <Table.Column>وضعیت</Table.Column>
               <Table.Column className="w-12">
                 <span className="sr-only">عملیات</span>
@@ -125,13 +121,10 @@ function ApplicationsTable({ rows, refresh }: { rows: ApplicationRow[]; refresh:
                             <Ltr>{row.telegram_id}</Ltr>
                           </span>
                         ) : null}
-                        <span className="text-xs text-muted md:hidden">{row.plan_name || "—"}</span>
+                        {row.note ? <span className="text-xs text-muted md:hidden">{row.note}</span> : null}
                       </div>
                     </Table.Cell>
-                    <Table.Cell className="hidden md:table-cell">{row.plan_name || "—"}</Table.Cell>
-                    <Table.Cell>
-                      <Ltr>{fa(row.price)}</Ltr>
-                    </Table.Cell>
+                    <Table.Cell className="hidden whitespace-pre-line break-words md:table-cell">{row.note || "—"}</Table.Cell>
                     <Table.Cell>
                       <StatusChip color={status.color}>{status.label}</StatusChip>
                     </Table.Cell>
@@ -155,7 +148,7 @@ function Body() {
   const state = useJson<Applications>(LIST_PATH);
   return (
     <>
-      <PageHeader icon="solar:document-add-bold" tone="teal" title="درخواست‌های نمایندگی" description="درخواست‌هایی که منتظر تأیید یا پرداخت هستند" />
+      <PageHeader icon="solar:document-add-bold" tone="teal" title="درخواست‌های نمایندگی" description="درخواست‌هایی که منتظر تأیید هستند" />
       <SectionTabs label="نمایندگی" items={RESELLER_TABS} active="apps" />
       <GlassSection title="درخواست‌ها" description="آخرین درخواست‌ها، تازه‌ترین در بالا">
         <Loadable state={state}>

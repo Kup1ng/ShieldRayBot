@@ -24,7 +24,6 @@ class PanelPathIdTests(RoutesHarness):
             f"/api/panel/users/{HUGE}/card",
             f"/api/panel/users/{HUGE}/edit",
             f"/api/panel/plans/{HUGE}",
-            f"/api/panel/plans/reseller/{HUGE}",
             f"/api/panel/resellers/{HUGE}/edit",
         ):
             with self.subTest(path=path):

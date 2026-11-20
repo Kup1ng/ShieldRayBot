@@ -89,7 +89,6 @@ class OrderPaymentFixture(ShopFixture):
             return self.auto_approve if key == "auto_approve_payments" else default
 
         for p in (
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
             patch("app.services.orders.fulfill_paid_order", AsyncMock(side_effect=delivered)),
             patch("app.api.miniapp_order_payments.open_notify_bot_for_user",
                   AsyncMock(side_effect=lambda *a, **k: (self.bot, False))),

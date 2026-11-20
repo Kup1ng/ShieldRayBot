@@ -5,13 +5,12 @@ from __future__ import annotations
 import re
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from app.services.ux20 import (
     FUNNEL_STEPS,
     bot_deep_link,
     bot_tg_resolve_link,
-    capacity_should_warn,
     compute_user_risk_flags,
     generate_charge_code,
     normalize_charge_code,
@@ -36,11 +35,6 @@ class Ux20HelpersTests(unittest.TestCase):
         self.assertIn("repeat_reject", flags)
         self.assertIn("many_tickets", flags)
         self.assertIn("manual", flags)
-
-    def test_capacity_warn(self):
-        self.assertTrue(capacity_should_warn([{"pct": 85}], 80))
-        self.assertFalse(capacity_should_warn([{"pct": 50}], 80))
-        self.assertFalse(capacity_should_warn([None], 80))
 
     def test_deep_link(self):
         self.assertEqual(
@@ -69,7 +63,6 @@ class Ux20SettingsCatalogTests(unittest.TestCase):
             "shop_maintenance_enabled",
             "admin_daily_report_enabled",
             "backup_schedule_enabled",
-            "capacity_warn_pct",
             "receipt_auto_match_enabled",
             "funnel_tracking_enabled",
             "one_tap_renew_enabled",
@@ -250,7 +243,7 @@ class Ux20ModelsMigrationTests(unittest.TestCase):
         self.assertTrue(hasattr(models.BotUser, "risk_flags"))
         self.assertFalse(hasattr(models.Order, "staff_note"))
         self.assertTrue(hasattr(models.UserService, "renew_nudge_sent_at"))
-        self.assertTrue(hasattr(models.ResellerProfile, "capacity_warned_at"))
+        self.assertFalse(hasattr(models.ResellerProfile, "capacity_warned_at"))
         self.assertTrue(hasattr(models, "DeliveryFailure"))
         self.assertTrue(hasattr(models, "ChargeCode"))
         self.assertTrue(hasattr(models, "FunnelEvent"))
@@ -407,10 +400,10 @@ class ButtonStyleTests(unittest.TestCase):
         js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("dataset.tone", js)
         self.assertIn("دکمه‌های سراسری", "".join(g for g, _ in grouped_catalog()))
-        self.assertIn("پلن نمایندگی", "".join(g for g, _ in grouped_catalog()))
+        self.assertNotIn("پلن نمایندگی", "".join(g for g, _ in grouped_catalog()))
         self.assertIn("btn_style_home", DEFAULT_SETTINGS)
         self.assertIn("btn_style_confirm", DEFAULT_SETTINGS)
-        self.assertIn("btn_style_plan_res_fixed", DEFAULT_SETTINGS)
+        self.assertNotIn("btn_style_plan_res_fixed", DEFAULT_SETTINGS)
         from app.services.button_styles import get_button_style
 
         self.assertEqual(get_button_style({}, "rev_ok"), "success")
@@ -430,7 +423,7 @@ class ButtonStyleTests(unittest.TestCase):
         self.assertIn("style_options", settings_html)
         self.assertIn("colors_page_sections", settings_html)
         labels = "".join(item["label"] for item in BUTTON_STYLE_CATALOG)
-        self.assertIn("پلن نماینده ثابت", labels)
+        self.assertNotIn("پلن نماینده ثابت", labels)
         self.assertNotIn("PAYG", labels)
         self.assertNotIn("Pay As You Go", labels)
         # Expanded catalog covers user/admin/reseller reply hubs.
@@ -458,23 +451,23 @@ class ButtonStyleTests(unittest.TestCase):
         self.assertIn("رفتار کاربر", Path("app/web/templates/funnel.html").read_text(encoding="utf-8"))
         self.assertNotIn("/orders/{order_id}/staff-note", Path("app/api/ux20_pages.py").read_text(encoding="utf-8"))
 
-    def test_reseller_plan_kind_styles(self):
+    def test_plan_kind_styles(self):
         from app.bot.keyboards import admin_plan_kind_keyboard
         from app.services.button_styles import setting_key
 
         def by_kind(markup) -> dict[str, object]:
             return {b.callback_data.rsplit(":", 1)[-1]: b for row in markup.inline_keyboard for b in row}
 
-        kb = by_kind(admin_plan_kind_keyboard("resellers", ui={}))
+        kb = by_kind(admin_plan_kind_keyboard("users", ui={}))
         self.assertEqual(kb["fixed"].style, "primary")
-        self.assertEqual(kb["addon_volume"].style, "primary")
+        self.assertEqual(kb["custom"].style, "primary")
         custom = {
-            setting_key("plan_res_fixed"): "success",
-            setting_key("plan_res_addon_vol"): "danger",
+            setting_key("shop_kind_fixed"): "success",
+            setting_key("shop_kind_custom"): "danger",
         }
-        kb2 = by_kind(admin_plan_kind_keyboard("resellers", ui=custom))
+        kb2 = by_kind(admin_plan_kind_keyboard("users", ui=custom))
         self.assertEqual(kb2["fixed"].style, "success")
-        self.assertEqual(kb2["addon_volume"].style, "danger")
+        self.assertEqual(kb2["custom"].style, "danger")
 
     def test_global_home_back_footer_styles(self):
         from app.bot.keyboards import Role, main_reply_keyboard, wallet_reply_keyboard

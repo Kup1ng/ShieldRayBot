@@ -8,8 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot.panel_history import panel_history
-from app.db.models import BotUser
-from app.services import backup_telegram, pg_link_alerts, reseller_purchase_notify
+from app.services import backup_telegram, pg_link_alerts
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK, opened_screen
 from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
 from app.services.staff_notice_buttons import (
@@ -83,17 +82,6 @@ class SendPathTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(backup_telegram, "_send_text", AsyncMock(return_value=1)) as send:
             await backup_telegram.notify_backup_problem(MagicMock(), "failed")
         self.assertIsNone(send.await_args.kwargs["markup"])
-
-    async def test_a_reseller_purchase_opens_the_resellers_card(self) -> None:
-        buyer = BotUser(id=44, telegram_id=440, referral_code="b44", full_name="Reseller", role="reseller")
-        bot = MagicMock()
-        bot.session.close = AsyncMock()
-        with patch("app.bot.create_bot", return_value=bot), \
-                patch.object(reseller_purchase_notify, "_dispatch_dual_notify", AsyncMock(return_value=1)) as dispatch:
-            await reseller_purchase_notify.notify_owner_of_reseller_purchase(
-                MagicMock(), buyer=buyer, title="➕ ظرفیت", detail_lines=[], amount=1000,
-            )
-        self.assertEqual(_callbacks(dispatch.await_args.kwargs["markup"]), ["nto:adm:resellers:view:44"])
 
 
 class ReportFlowTests(unittest.IsolatedAsyncioTestCase):

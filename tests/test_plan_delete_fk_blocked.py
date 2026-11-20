@@ -1,8 +1,7 @@
 """Plan delete must not 500 on FK dependents.
 
 Shop sales plans detach historical refs (orders/services/…) so the catalog
-row can be removed; only mid-delivery paid orders still block. Reseller
-package plans keep a hard FK pre-check with a clear Persian message.
+row can be removed; only mid-delivery paid orders still block.
 Bulk uses nested savepoints so one blocked item cannot poison the session.
 """
 
@@ -146,17 +145,6 @@ class PlanDeleteFkBlockedTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(detail)
             self.assertIsNone(await session.get(Plan, linked.id))
             self.assertIsNone(await session.get(Plan, free.id))
-
-    async def test_reseller_format_mentions_profiles(self):
-        from app.services.plans_catalog import format_reseller_plan_delete_blocked
-
-        msg = format_reseller_plan_delete_blocked(
-            {"profiles": 2, "subscriptions": 1, "applications": 0},
-            plan_name="نقره‌ای",
-        )
-        self.assertIn("نقره‌ای", msg)
-        self.assertIn("2 نماینده", msg)
-        self.assertIn("1 اشتراک پاسارگارد", msg)
 
     async def test_web_and_bulk_paths_use_helper(self):
         root = Path(__file__).resolve().parents[1]

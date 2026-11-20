@@ -1,4 +1,4 @@
-"""v4.2.1 — bot plans hub: reply audience/kind, correct backs, reseller CRUD."""
+"""v4.2.1 — bot plans hub: reply audience/kind and correct backs."""
 
 from __future__ import annotations
 
@@ -32,13 +32,9 @@ class PlansBackLinkTests(unittest.TestCase):
         self.assertIn("wholesale_tiers", ADMIN_PLANS)
         self.assertNotIn("default_panel_base_url", ADMIN_PLANS.split("wholesale")[1][:500])
 
-    def test_reseller_plan_create_and_edit_in_bot(self):
-        self.assertIn("adm:resplan:add:", ADMIN_PLANS)
-        self.assertIn("ResellerPlan(", ADMIN_PLANS)
-        self.assertIn("adm:resplan:view:", ADMIN_PLANS)
-        self.assertIn("adm:resplan:edit:name:", ADMIN_PLANS)
-        self.assertIn("adm:resplan:perms:", ADMIN_PLANS)
-        self.assertNotIn("adm:resplan:hint", ADMIN_PLANS)
+    def test_the_hub_has_no_reseller_plan_screens(self):
+        self.assertNotIn("adm:resplan:", ADMIN_PLANS)
+        self.assertNotIn("ResellerPlan", ADMIN_PLANS)
 
     def test_user_plan_delete_in_bot(self):
         self.assertIn("adm:plan:delask:", ADMIN)
@@ -46,7 +42,7 @@ class PlansBackLinkTests(unittest.TestCase):
 
     def test_no_duplicate_adm_plans_kind_in_admin(self):
         self.assertNotIn("async def adm_plans_kind", ADMIN)
-        self.assertNotIn("adm:resplan:hint", ADMIN)
+        self.assertNotIn("adm:resplan:", ADMIN)
 
     def test_reply_keyboard_sync_helper(self):
         self.assertIn("sync_plans_reply_keyboard", ADMIN_PLANS)
@@ -55,7 +51,7 @@ class PlansBackLinkTests(unittest.TestCase):
 class ReplyKeyboardAudienceTests(unittest.TestCase):
     def test_audience_on_reply_keyboard(self):
         self.assertIn("REPLY_ACTION_ADM_PLANS_AUD_USERS", KEYBOARDS)
-        self.assertIn("REPLY_ACTION_ADM_PLANS_AUD_RESELLERS", KEYBOARDS)
+        self.assertNotIn("REPLY_ACTION_ADM_PLANS_AUD_RESELLERS", KEYBOARDS)
         self.assertIn("def admin_plans_audience_reply_keyboard", REPLY_KEYBOARDS)
         self.assertIn("def admin_plans_kind_reply_keyboard", REPLY_KEYBOARDS)
         # Re-exported for bot callers via keyboards facade
@@ -73,19 +69,10 @@ class ReplyKeyboardAudienceTests(unittest.TestCase):
 
 
 class InlineBackSanityTests(unittest.TestCase):
-    def test_reseller_list_uses_view_not_hint(self):
-        block = KEYBOARDS[
-            KEYBOARDS.find("def admin_reseller_plans_list_keyboard")
-            : KEYBOARDS.find("def backup_files_keyboard")
-        ]
-        self.assertIn("adm:resplan:view:", block)
-        self.assertNotIn("adm:resplan:hint", block)
-        self.assertIn("adm:plans:aud:resellers", block)
-
     def test_user_plan_list_back_to_kind_hub(self):
         block = KEYBOARDS[
             KEYBOARDS.find("def admin_plans_list_keyboard")
-            : KEYBOARDS.find("def admin_reseller_plans_list_keyboard")
+            : KEYBOARDS.find("def backup_files_keyboard")
         ]
         self.assertIn("adm:plans:aud:users", block)
 

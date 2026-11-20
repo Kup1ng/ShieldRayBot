@@ -857,7 +857,7 @@ async def nv_adm_plans_aud(
     # nv:adm:plans:aud:<audience>[:p:<page>]
     parts = (callback.data or "").split(":")
     aud = parts[4] if len(parts) > 4 else ""
-    if aud not in {"users", "resellers"}:
+    if aud != "users":
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
@@ -887,14 +887,11 @@ async def nv_adm_plans_list(
     is_reseller_bot: bool = False,
 ):
     """«مشاهده پلن‌ها» on older audience hubs: the same one-screen plans view."""
-    from app.bot.handlers.admin_plans import (
-        send_resellers_plans_overview,
-        send_users_plans_overview,
-    )
+    from app.bot.handlers.admin_plans import send_users_plans_overview
     from app.bot.handlers.reply_nav import _deny_unless_owner
 
     aud = (callback.data or "").split(":")[-1]
-    if aud not in {"users", "resellers"}:
+    if aud != "users":
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
@@ -905,10 +902,7 @@ async def nv_adm_plans_list(
     ):
         return
     await state.update_data(_adm_plans_aud=aud, _adm_plans_kind=None)
-    if aud == "users":
-        await send_users_plans_overview(callback.message, session, state)
-    else:
-        await send_resellers_plans_overview(callback.message, session, state)
+    await send_users_plans_overview(callback.message, session, state)
 
 @router.callback_query(F.data.startswith("nv:adm:ra:"))
 async def nv_adm_ra(

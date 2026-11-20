@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import unittest
-from types import SimpleNamespace
 
 
 from app.services.resellers import FEATURE_PERMS, feature_perm_groups
@@ -15,11 +14,10 @@ def create_modal() -> str:
     html = _page(
         "resellers.html", "/resellers", OWNER,
         owner_view=True, tab="list", tabs=[{"id": "list", "href": "/resellers", "label": "لیست"}],
-        show_reseller_apply="1", default_panel_url="", default_pg_panel_url="",
-        custom_panel_url="", custom_pg_panel_url="", panel_url="", pg_panel_url="",
-        using_custom_panel_url=False, using_custom_pg_panel_url=False,
-        resellers=[], rows=[], items=[], feature_perms=FEATURE_PERMS, pg_roles=[],
-        reseller_plans=[SimpleNamespace(id=1, name="p")],
+        show_reseller_apply="1", default_panel_url="",
+        custom_panel_url="", panel_url="",
+        using_custom_panel_url=False,
+        resellers=[], rows=[], items=[], feature_perms=FEATURE_PERMS,
     )
     return html.split('id="modal-reseller-create"', 1)[1].split('id="modal-reseller-create-child"', 1)[0]
 
@@ -41,9 +39,10 @@ class ResellerCreatePermGroupTests(unittest.TestCase):
             self.assertEqual(len(inputs), 1, key)
             self.assertIn("checked", inputs[0], key)
 
-    def test_pasarguard_switches_stay_in_the_form(self) -> None:
-        self.assertIn('name="create_pg_admin"', self.modal)
-        self.assertIn('name="share_pg_panel_url"', self.modal)
+    def test_form_has_no_panel_account_fields(self) -> None:
+        self.assertIn('name="telegram_id"', self.modal)
+        for removed in ("create_pg_admin", "share_pg_panel_url", "plan_id", "pg_role_id", "allow_oversell"):
+            self.assertNotIn(f'name="{removed}"', self.modal, removed)
 
 
 if __name__ == "__main__":

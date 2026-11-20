@@ -53,7 +53,6 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "a.broadcast": "📢 پیام گروهی",
     "a.plans": "💎 پلن‌ها",
     "a.plans.users": "👥 پلن‌های کاربران",
-    "a.plans.resellers": "🤝 پلن‌های نمایندگان",
     "r.home": "🤝 پنل نماینده",
     "r.settings": "⚙️ تنظیمات سریع فروشگاه",
     "r.plans": "💎 پلن‌های فروش",
@@ -94,9 +93,8 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
         "پیش از هر ریستور، یک بکاپ ایمنی کامل (همراه .env) خودکار ساخته می‌شود."
     ),
     "a.broadcast": "مخاطبان پیام را انتخاب کنید:",
-    "a.plans": "پلن‌های کاربران، پلن‌های نمایندگان یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",
+    "a.plans": "پلن‌های کاربران یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",
     "a.plans.users": _PLAN_LIST_CAPTION,
-    "a.plans.resellers": _PLAN_LIST_CAPTION,
     "r.home": _PICK_SECTION,
     "r.settings": (
         "بخش را از دکمه‌های زیر انتخاب کنید.\n"

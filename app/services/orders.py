@@ -30,7 +30,6 @@ from app.db.models import (
     PaymentMethod,
     PaymentStatus,
     Plan,
-    ResellerProfile,
     TrialClaim,
     UserService,
     WalletTransaction,
@@ -40,32 +39,18 @@ from app.services.pasarguard import (
     PasarGuardError,
     extract_sub_token,
     get_pg,
+    is_hard_panel_rejection,
     parse_group_ids,
     user_subscription_url,
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
 from app.services.random_discounts import apply_random_discount
+from app.services.service_scope import assert_service_in_shop
 from app.services.service_addons import AddonPendingReview
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
-from app.services.provision_gate import (
-    ProvisionError,
-    assert_provision_create,
-    assert_provision_renew,
-    hold_limit_change,
-    hold_plan_create,
-    settle_failed_hold,
-    template_limit_if_gated,
-)
 from app.services.referral_scope import is_referral_of_shop
-from app.services.volume_allocation import (
-    HeldVolume,
-    VolumeAllocationError,
-    assert_volume_delta_allowed,
-    is_hard_panel_rejection,
-    release_volume_hold,
-)
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
@@ -78,13 +63,7 @@ def _order_note(order: Order | None) -> str:
 def is_mutation_order_note(note: str | None) -> bool:
     """True when ``service_id`` is a target to mutate, not a newly minted service."""
     n = (note or "").strip()
-    return (
-        n.startswith("renew:")
-        or n.startswith("reseller_app:")
-        or n.startswith("svc_addon:")
-        or n.startswith("res_cap:")
-        or n.startswith("res_pkg:")
-    )
+    return n.startswith("renew:") or n.startswith("svc_addon:")
 
 
 def is_addon_order_note(note: str | None) -> bool:
@@ -94,21 +73,13 @@ def is_addon_order_note(note: str | None) -> bool:
 async def fulfill_paid_order(
     session: AsyncSession, order: Order, *, attempt: DeliveryAttempt | None = None
 ) -> Order:
-    """Route a PAID order to renew / addon / reseller_app / new-mint delivery.
+    """Route a PAID order to renew / addon / new-mint delivery.
 
     Callers that previously used ``deliver_order`` for PAID recovery must use
     this helper — addon/renew orders already have ``service_id`` set and
     ``deliver_order`` would falsely seal them as delivered.
     """
     note = _order_note(order)
-    if note.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
-
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order
     if note.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")
@@ -121,14 +92,6 @@ async def fulfill_paid_order(
         from app.services.service_addons import apply_service_addon
 
         return await apply_service_addon(session, order)
-    if note.startswith("res_cap:"):
-        from app.services.reseller_capacity_orders import apply_capacity_order
-
-        return await apply_capacity_order(session, order)
-    if note.startswith("res_pkg:"):
-        from app.services.reseller_package_orders import apply_package_order
-
-        return await apply_package_order(session, order)
     return await deliver_order(session, order, attempt=attempt)
 
 
@@ -201,25 +164,6 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
             getattr(referrer, "id", None),
             exc_info=True,
         )
-
-
-async def _reseller_pg_link(
-    session: AsyncSession, reseller_id: int | None
-) -> tuple[str | None, int | None]:
-    """Return (pg_admin_username, pg_role_id) for a reseller shop owner."""
-    if not reseller_id:
-        return None, None
-    profile = (
-        await session.execute(
-            select(ResellerProfile).where(ResellerProfile.user_id == int(reseller_id))
-        )
-    ).scalar_one_or_none()
-    if not profile:
-        return None, None
-    return (
-        (profile.pg_admin_username or "").strip() or None,
-        int(profile.pg_role_id) if profile.pg_role_id else None,
-    )
 
 
 DEFAULT_USERNAME_PATTERN = "{prefix}_{random}{suffix}"
@@ -704,7 +648,6 @@ async def create_order(
                 await session.flush()
         except IntegrityError as exc:
             raise ValueError("پلن تست رایگان را قبلاً دریافت کرده‌اید") from exc
-    await _assert_plan_volume_available(session, shop_rid, plan)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -748,34 +691,6 @@ def calc_custom_plan_price(
 
 CUSTOM_ORDER_NOTE = "custom"
 CUSTOM_PLAN_UNCONFIGURED = "پلن دلخواه فعلاً در دسترس نیست؛ لطفاً یکی از پلن‌های آماده را انتخاب کنید"
-
-
-async def _assert_shop_can_deliver_custom(
-    session: AsyncSession,
-    *,
-    shop_rid: int,
-    data_limit_gb: float,
-    duration_days: int,
-    from_template: bool,
-) -> None:
-    """Refuse a custom size the shop's panel admin role cannot deliver, before payment.
-
-    The buyer picks volume and days freely; delivery runs the same quota gate, so
-    checking here avoids an approved payment that can never be fulfilled.
-    """
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
-    try:
-        await assert_provision_create(
-            session,
-            reseller_user_id=shop_rid,
-            pg_admin_username=pg_owner,
-            pg_role_id=pg_role_id,
-            data_limit=int(data_limit_gb * (1024**3)),
-            expire_ts=int(time.time()) + int(duration_days) * 86400,
-            from_template=from_template,
-        )
-    except ProvisionError as exc:
-        raise ValueError(exc.message) from exc
 
 
 async def create_custom_order(
@@ -859,14 +774,6 @@ async def create_custom_order(
     elif not tpl_id and not parse_group_ids(group_ids):
         # Delivery needs a template or groups; refuse before payment, not after it.
         raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
-    if shop_rid:
-        await _assert_shop_can_deliver_custom(
-            session,
-            shop_rid=int(shop_rid),
-            data_limit_gb=gb,
-            duration_days=days,
-            from_template=bool(tpl_id),
-        )
 
     plan = Plan(
         name="پلن دلخواه",
@@ -997,24 +904,6 @@ def plan_limit_bytes(plan: Plan) -> int:
     return int(plan.data_limit_gb * (1024**3)) if plan.data_limit_gb is not None else 0
 
 
-async def _assert_plan_volume_available(
-    session: AsyncSession, shop_rid: int | None, plan: Plan, *, quantity: int = 1
-) -> None:
-    """Refuse an order the shop cannot deliver within its volume ceiling; delivery holds it again.
-
-    A template plan's volume lives in the panel and is read at delivery, so it is not checked here.
-    """
-    if shop_rid is None or plan.pg_template_id:
-        return
-    per_user = plan_limit_bytes(plan)
-    try:
-        await assert_volume_delta_allowed(
-            session, shop_id=int(shop_rid), delta_bytes=per_user * max(1, int(quantity)), audience="customer",
-        )
-    except VolumeAllocationError as e:
-        raise ValueError(e.user_message()) from e
-
-
 # Order.renewal_snapshot kind holding the panel usernames of a new purchase, by item index.
 CREATE_SNAPSHOT_KIND = "create"
 SAVED_NAME_TAKEN = "نام ذخیره‌شدهٔ این سفارش در پنل متعلق به کاربر دیگری است؛ تحویل نیاز به بررسی پشتیبانی دارد"
@@ -1039,24 +928,6 @@ def _saved_create_usernames(order: Order) -> dict[int, str]:
 
 def _is_custom_order(order: Order) -> bool:
     return _order_note(order) == CUSTOM_ORDER_NOTE
-
-
-async def _hold_delivery_volume(
-    session: AsyncSession, order: Order, plan: Plan, pg, *, data_limit: int | None, quantity: int
-) -> HeldVolume | None:
-    """Hold the volume of a shop delivery before its panel calls; None for the platform.
-
-    A custom order made from a template gets the buyer's chosen volume, not the template's,
-    so that chosen volume is what counts against the shop's ceiling.
-    """
-    template_id = None if _is_custom_order(order) else plan.pg_template_id
-    try:
-        return await hold_plan_create(
-            session, shop_id=order.reseller_id, pg=pg, template_id=template_id,
-            data_limit=data_limit, quantity=quantity, key=f"order:{int(order.id)}", audience="customer",
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
 
 
 def order_quantity(order: Order) -> int:
@@ -1109,7 +980,6 @@ async def create_wholesale_order(
     )
     shop_rid = _shop_reseller_id()
     _ = reseller_id
-    await _assert_plan_volume_available(session, shop_rid, plan, quantity=qty)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -1216,14 +1086,6 @@ async def manual_fulfill_unpaid_order(
     await session.refresh(order)
     await session.refresh(payment)
 
-    if note_txt.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
-
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order, payment
     if note_txt.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")
@@ -1238,14 +1100,6 @@ async def manual_fulfill_unpaid_order(
 
         delivered = await apply_service_addon(session, order)
         return delivered, payment
-    if note_txt.startswith("res_cap:"):
-        from app.services.reseller_capacity_orders import apply_capacity_order
-
-        return await apply_capacity_order(session, order), payment
-    if note_txt.startswith("res_pkg:"):
-        from app.services.reseller_package_orders import apply_package_order
-
-        return await apply_package_order(session, order), payment
     delivered = await deliver_order(session, order)
     return delivered, payment
 
@@ -1260,12 +1114,6 @@ def wallet_purchase_reason(order: Order) -> str:
         return f"تمدید سرویس #{order.id}"
     if note.startswith("svc_addon:"):
         return f"افزونه سرویس #{order.id}"
-    if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{order.id}"
-    if note.startswith("res_cap:"):
-        return f"ظرفیت نمایندگی #{order.id}"
-    if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{order.id}"
     return f"خرید سفارش #{order.id}"
 
 
@@ -1733,11 +1581,10 @@ def stars_amount_for_toman(amount_toman: int, toman_per_star: int) -> int:
     return max(1, (int(amount_toman) + rate - 1) // rate)
 
 
-async def release_unpaid_order_holds(session: AsyncSession, order: Order, *, reason: str) -> None:
+async def release_unpaid_order_holds(session: AsyncSession, order: Order) -> None:
     """Give back what an unpaid order held once it was claimed as cancelled; nothing is committed.
 
-    The discount or loyalty code, the trial claim, an unsold custom plan and an unpaid agency
-    application. Call it only after the caller's own atomic claim moved the order to cancelled,
+    The discount or loyalty code, the trial claim and an unsold custom plan. Call it only after the caller's own atomic claim moved the order to cancelled,
     so two runs never release twice.
     """
     if order.discount_code:
@@ -1750,11 +1597,6 @@ async def release_unpaid_order_holds(session: AsyncSession, order: Order, *, rea
     # Always attempt trial release (create_order never sets note="trial:…").
     await _release_trial_claim_for_order(session, order)
     await discard_unsold_custom_plan(session, order)
-    # Unblock reseller apply if this was an unpaid agency checkout.
-    if (order.note or "").startswith("reseller_app:"):
-        from app.services.resellers import cancel_application_for_order
-
-        await cancel_application_for_order(session, order, reason=reason, commit=False)
 
 
 async def attach_receipt(
@@ -2288,12 +2130,6 @@ async def cancel_order(session: AsyncSession, order: Order, *, note: str = "") -
             await _release_discount_code(session, order.discount_code, order=order)
     await _release_trial_claim_for_order(session, order)
     await discard_unsold_custom_plan(session, order)
-    if (order.note or "").startswith("reseller_app:"):
-        from app.services.resellers import cancel_application_for_order
-
-        await cancel_application_for_order(
-            session, order, reason=reject_note, commit=False
-        )
     await session.commit()
     await session.refresh(order)
     return order
@@ -2333,12 +2169,6 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
     await session.refresh(order)
     await _release_order_discount(session, order)
     await _release_trial_claim_for_order(session, order)
-    if (order.note or "").startswith("reseller_app:"):
-        from app.services.resellers import cancel_application_for_order
-
-        await cancel_application_for_order(
-            session, order, reason=reject_note, commit=False
-        )
     await session.commit()
     await session.refresh(order)
     return order
@@ -2442,41 +2272,16 @@ async def deliver_order(
 
     panel = {"touched": False}
     try:
-        # Shop deliveries authenticate as the reseller's PG admin (role limits apply).
-        # Platform orders use the owner client.
-        if order.reseller_id:
-            from app.services.pasarguard import get_pg_for_reseller
-
-            pg = await get_pg_for_reseller(session, int(order.reseller_id))
-        else:
-            pg = get_pg()
+        # Every shop delivers under the platform's main admin; the order row carries the shop.
+        pg = get_pg()
         qty = order_quantity(order)
 
-        pg_owner, pg_role_id = await _reseller_pg_link(session, order.reseller_id)
         data_limit = None
         expire = None
         if plan.data_limit_gb is not None:
             data_limit = int(plan.data_limit_gb * (1024**3))
         if plan.duration_days:
             expire = int(time.time()) + plan.duration_days * 86400
-
-        # Reseller shop orders must always quota-check + assign ownership.
-        # Creating as owner without set_owner would bypass PasarGuard max_users.
-        if order.reseller_id:
-            try:
-                await assert_provision_create(
-                    session,
-                    reseller_user_id=int(order.reseller_id),
-                    pg_admin_username=pg_owner,
-                    pg_role_id=pg_role_id,
-                    data_limit=data_limit,
-                    expire_ts=expire,
-                    # A custom order overrides the template's volume and expiry with the chosen ones.
-                    from_template=bool(plan.pg_template_id) and not _is_custom_order(order),
-                    quantity=qty,
-                )
-            except ProvisionError as e:
-                raise ValueError(e.message) from e
 
         from app.services.pasarguard import build_user_create_payload, build_user_modify_payload, parse_group_ids
 
@@ -2488,7 +2293,6 @@ async def deliver_order(
                     "هیچ گروهی برای ساخت کاربر انتخاب نشده — در وب‌پنل برای پلن، گروه پاسارگارد را انتخاب کنید"
                 )
 
-        volume_hold = await _hold_delivery_volume(session, order, plan, pg, data_limit=data_limit, quantity=qty)
         created_pg_ids: list[int] = []
         services: list[UserService] = []
 
@@ -2570,17 +2374,8 @@ async def deliver_order(
                 )
                 if isinstance(applied, dict):
                     pg_user = {**pg_user, **applied}
-            # When creating via the shop's own PG admin, ownership is already that admin.
-            # set_owner is only needed for the legacy owner-token path (no stored password).
-            # With get_pg_for_reseller we skip transfer.
-            if order.reseller_id and getattr(pg, "_login_username", None) is None:
-                owner_name = (pg_owner or "").strip()
-                if not owner_name or not pg_uid:
-                    raise ValueError(
-                        "کاربر ساخته شد ولی مالکیت قابل تنظیم نیست — تحویل لغو شد"
-                    )
-                await pg.set_owner_by_id(int(pg_uid), owner_name)
-            elif order.reseller_id and not pg_uid:
+            # A shop's service is known only by its local row, which needs the panel id.
+            if order.reseller_id and not pg_uid:
                 raise ValueError("ساخت کاربر پاسارگارد شناسه برنگرداند — تحویل لغو شد")
 
             sub_url = user_subscription_url(pg_user if isinstance(pg_user, dict) else None)
@@ -2616,7 +2411,7 @@ async def deliver_order(
         try:
             for i in range(1, qty + 1):
                 services.append(await _create_one(i))
-        except Exception as exc:
+        except Exception:
             # Roll back PG users created so far (atomic wholesale delivery)
             for pg_uid in reversed(created_pg_ids):
                 try:
@@ -2631,14 +2426,10 @@ async def deliver_order(
                 except Exception:
                     logger.debug("deliver_order: ignored failure", exc_info=True)
             services.clear()
-            # After the deletes, so this commit cannot persist services of deleted panel users.
-            await settle_failed_hold(session, volume_hold, exc, panel_touched=panel["touched"])
             raise
 
         order.service_id = services[0].id if services else None
         order.status = OrderStatus.DELIVERED.value
-        # The services now carry the volume; drop the hold in the same commit.
-        await release_volume_hold(session, volume_hold)
         await session.commit()
         await session.refresh(order)
         try:
@@ -2854,28 +2645,23 @@ async def _release_renewal_claim(session: AsyncSession, order: Order, run: _Rene
 
 
 async def _renewal_panel_client(session: AsyncSession, order: Order, service: UserService):
-    if order.reseller_id:
-        from app.services.pasarguard import get_pg_for_reseller
-
-        pg = await get_pg_for_reseller(session, int(order.reseller_id))
-    else:
-        pg = get_pg()
+    """The main panel client, once the service is proven to be the order's shop's."""
+    await assert_service_in_shop(session, service, int(order.reseller_id) if order.reseller_id else None)
     if not service.pg_user_id:
         raise ValueError("service has no panel user")
-    return pg
+    return get_pg()
 
 
 async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict | None):
-    """Return ``(payload, data_limit, expire, gate_expire)``.
+    """Return ``(payload, data_limit, expire)``.
 
     ``payload`` is the absolute panel target for snapshot renewals (``None`` for
-    legacy orders); ``gate_expire`` is the expiry used for the reseller
-    provisioning gate, which counts an on-hold duration from now.
+    legacy orders).
     """
     if snapshot is None:
         data_limit = int(plan.data_limit_gb * (1024**3)) if plan.data_limit_gb is not None else None
         expire = int(time.time()) + plan.duration_days * 86400 if plan.duration_days else None
-        return None, data_limit, expire, expire
+        return None, data_limit, expire
     if snapshot.get("version") != 1:
         raise ValueError("اطلاعات سفارش تمدید نامعتبر است")
     payload = snapshot.get("target")
@@ -2883,32 +2669,7 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
         from app.services.service_renewals import calculate_renewal
 
         payload = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), snapshot)["payload"]
-    gate_expire = payload["expire"]
-    if payload.get("on_hold_expire_duration"):
-        gate_expire = int(time.time()) + payload["on_hold_expire_duration"]
-    return payload, payload["data_limit"], payload["expire"], gate_expire
-
-
-async def _assert_renewal_provision_gate(
-    session: AsyncSession, order: Order, plan: Plan, run: _RenewalRun,
-    *, data_limit: int | None, gate_expire: int | None, to_on_hold: bool = False,
-) -> None:
-    if not order.reseller_id:
-        return
-    pg_owner, pg_role_id = await _reseller_pg_link(session, order.reseller_id)
-    try:
-        await assert_provision_renew(
-            session,
-            reseller_user_id=int(order.reseller_id),
-            pg_admin_username=pg_owner,
-            pg_role_id=pg_role_id,
-            data_limit=data_limit,
-            expire_ts=gate_expire,
-            from_template=bool(plan.pg_template_id) if run.snapshot is None else False,
-            to_on_hold=to_on_hold,
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
+    return payload, payload["data_limit"], payload["expire"]
 
 
 async def _started_on_hold_renewal(pg, service: UserService, snapshot: dict, payload: dict) -> dict | None:
@@ -3021,27 +2782,6 @@ async def _release_failed_renewal(session: AsyncSession, order: Order, run: _Ren
     return run.snapshot is not None and run.write_attempted
 
 
-async def _hold_renewal_volume(
-    session: AsyncSession, order: Order, service: UserService, plan: Plan, pg, run: _RenewalRun,
-    *, data_limit: int | None,
-) -> HeldVolume | None:
-    """Hold the volume a renewal adds on top of the service's current limit."""
-    if not order.reseller_id:
-        return None
-    new_limit = data_limit
-    if run.snapshot is None and plan.pg_template_id:
-        new_limit = await template_limit_if_gated(session, int(order.reseller_id), pg, int(plan.pg_template_id))
-    elif new_limit is None:
-        new_limit = 0
-    try:
-        return await hold_limit_change(
-            session, shop_id=int(order.reseller_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=new_limit, key=f"renew:{int(order.id)}", audience="customer",
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
 async def apply_renewal(
     session: AsyncSession, order: Order, service: UserService, plan: Plan,
     *, reset_traffic: bool = False,
@@ -3057,17 +2797,9 @@ async def apply_renewal(
 
     had_saved_target = bool(snapshot and snapshot.get("target"))
     run = _RenewalRun(snapshot=snapshot, had_saved_target=had_saved_target, write_attempted=had_saved_target)
-    volume_hold: HeldVolume | None = None
-    panel_touched = had_saved_target
     try:
         pg = await _renewal_panel_client(session, order, service)
-        payload, data_limit, expire, gate_expire = await _renewal_targets(pg, service, plan, snapshot)
-        await _assert_renewal_provision_gate(
-            session, order, plan, run, data_limit=data_limit, gate_expire=gate_expire,
-            to_on_hold=bool(payload and payload.get("status") == "on_hold"),
-        )
-        volume_hold = await _hold_renewal_volume(session, order, service, plan, pg, run, data_limit=data_limit)
-        panel_touched = True
+        payload, data_limit, expire = await _renewal_targets(pg, service, plan, snapshot)
         if snapshot is not None:
             pg_user = await _write_renewal_target(session, order, pg, service, run, payload)
         else:
@@ -3077,14 +2809,12 @@ async def apply_renewal(
         _record_renewed_service(service, plan, pg_user, run, data_limit=data_limit, expire=expire)
         order.status = OrderStatus.DELIVERED.value
         order.service_mutation_pending = False
-        await release_volume_hold(session, volume_hold)
         await session.commit()
         await session.refresh(order)
         await _notify_renewal_delivered(session, order)
         return order
     except Exception as exc:
         pending_review = await _release_failed_renewal(session, order, run, exc)
-        await settle_failed_hold(session, volume_hold, exc, panel_touched=panel_touched)
         if pending_review:
             raise RenewalPendingReview() from exc
         raise

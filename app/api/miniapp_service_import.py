@@ -30,9 +30,8 @@ from app.services.service_import import (
     ServiceImportError,
     import_existing_service,
 )
-from app.services.service_import_config import read_settings
 from app.services.service_import_notify import announce_import_result
-from app.services.service_import_offer import dismiss_offer, home_offer
+from app.services.service_import_offer import dismiss_offer, home_offer, import_offered
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +106,7 @@ def register_miniapp_service_import(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         _require_commerce(user)
         shop_id = mini_scope(request).shop_id
-        if not read_settings(await _scope_ui(session, request)).enabled:
+        if not import_offered(await _scope_ui(session, request), shop_id):
             raise HTTPException(403, NOT_ENABLED)
         raw_link = await _read_link(request)
         try:

@@ -106,12 +106,12 @@ class AttachTests(AssignCase):
         self.assertEqual(await self.rows(), [])
         self.assertEqual(await self.log_rows(), [])
 
-    async def test_a_shop_attaches_its_own_admins_service_to_its_own_customer(self):
-        result = await self.assign(6, link(SHOP_LINK), staff=SHOP, expected=21)
-        (row,) = await self.rows()
-        self.assertEqual((row.bot_user_id, row.shop_id, result.shop_id), (6, 5, 5))
-        (log,) = await self.log_rows()
-        self.assertEqual(log.shop_id, 5)
+    async def test_shop_staff_cannot_attach_even_their_own_customers_service(self):
+        with self.assertRaises(PermissionError):
+            await self.assign(6, link(SHOP_LINK), staff=SHOP, expected=21)
+        self.assertEqual(await self.rows(), [])
+        self.assertEqual(await self.log_rows(), [])
+        self.assertEqual(self.platform_panel.info_calls, [])
 
     async def test_the_per_customer_cap_does_not_limit_staff(self):
         async with self.Session() as session:
@@ -166,11 +166,6 @@ class IdempotencyTests(AssignCase):
         await self.assign(1)
         self.assertEqual(await self.rows(CustomerNotice), [])
 
-    async def test_a_shop_customers_notice_goes_through_the_shop(self):
-        await self.assign(6, link(SHOP_LINK), staff=SHOP, expected=21, notify=True)
-        (notice,) = await self.rows(CustomerNotice)
-        self.assertEqual(notice.shop_id, 5)
-
     async def test_simultaneous_clicks_attach_once(self):
         results = await asyncio.gather(self.assign(1), self.assign(1), return_exceptions=True)
         self.assertFalse([r for r in results if isinstance(r, BaseException)], results)
@@ -213,9 +208,6 @@ class RefusalTests(AssignCase):
     async def test_a_previewed_service_that_changed_is_not_attached(self):
         await self.assert_refused(self.assign(1, expected=12), CHANGED)
 
-    async def test_a_shop_cannot_attach_a_platform_service(self):
-        await self.assert_refused(self.assign(6, link(PLAT_LINK), staff=SHOP, expected=11))
-
     async def test_the_platform_cannot_attach_a_shops_service(self):
         await self.assert_refused(self.assign(1, link(SHOP_LINK), expected=21))
 
@@ -250,21 +242,24 @@ class ScopeAndPermissionTests(AssignCase):
         self.assertEqual(await self.rows(), [])
 
     async def test_a_shop_cannot_reach_a_platform_customer_or_another_shops_customer(self):
-        await self.assert_denied(self.assign(1, link(SHOP_LINK), staff=SHOP, expected=21), ShopScopeError)
-        await self.assert_denied(self.assign(10, link(SHOP_LINK), staff=SHOP, expected=21), ShopScopeError)
-        await self.assert_denied(self.preview(6, link(SHOP_LINK), staff=OTHER_SHOP), ShopScopeError)
+        await self.assert_denied(self.assign(1, link(SHOP_LINK), staff=SHOP, expected=21), PermissionError)
+        await self.assert_denied(self.assign(10, link(SHOP_LINK), staff=SHOP, expected=21), PermissionError)
+        await self.assert_denied(self.preview(6, link(SHOP_LINK), staff=OTHER_SHOP), PermissionError)
+        await self.assert_denied(self.assign(6, link(PLAT_LINK), staff=SHOP, expected=11), PermissionError)
+        self.assertEqual(self.platform_panel.info_calls, [])
 
     async def test_the_owner_cannot_attach_to_a_shops_customer(self):
         await self.assert_denied(self.assign(6, link(SHOP_LINK), expected=21), ShopScopeError)
 
-    async def test_both_permissions_are_required(self):
-        for perms in (["customer_services"], ["service_import_assign"], []):
+    async def test_a_shop_is_refused_whatever_permissions_it_holds(self):
+        for perms in (["customer_services", "service_import_assign"], ["customer_services"], ["service_import_assign"], []):
             staff = {**SHOP, "permissions": perms}
             with self.subTest(perms=perms):
                 self.assertFalse(may_assign_existing_services(staff))
                 await self.assert_denied(self.preview(6, link(SHOP_LINK), staff=staff), PermissionError)
                 await self.assert_denied(self.assign(6, link(SHOP_LINK), staff=staff, expected=21), PermissionError)
-        self.assertEqual(self.shop_panel.info_calls, [], "no panel call without permission")
+        self.assertEqual(self.platform_panel.info_calls, [], "no panel call for a shop")
+        self.assertTrue(may_assign_existing_services(OWNER))
 
     async def test_staff_without_a_shop_are_denied(self):
         for staff in ({"role": "admin", "permissions": []}, {"role": "pg_staff", "username": "x"}):
@@ -351,44 +346,31 @@ class EndpointTests(TabHarness):
         self.assertIn("err=", done.headers["location"])
         self.assertEqual(await self.services(), [])
 
-    async def test_a_shop_without_the_permission_is_refused(self):
-        await self.grant_shop("dashboard,customer_services")
-        preview = await self.form(SHOP_SESSION, "/users/6/import-service/preview", {"kind": "link", "value": SHOP_LINK})
-        self.assertEqual(preview.status_code, 403)
-        self.assertEqual(preview.json()["error"], NO_PERMISSION)
-        done = await self.form(SHOP_SESSION, "/users/6/import-service", {
-            "kind": "link", "value": SHOP_LINK, "panel_user_id": "21", "reason": REASON,
-        })
-        self.assertIn("err=", done.headers["location"])
+    async def test_a_shop_is_refused_even_holding_the_old_permission_key(self):
+        for perms in ("dashboard,customer_services", SHOP_WITH_ASSIGN):
+            await self.grant_shop(perms)
+            preview = await self.form(SHOP_SESSION, "/users/6/import-service/preview", {"kind": "link", "value": SHOP_LINK})
+            self.assertEqual(preview.status_code, 403, perms)
+            self.assertEqual(preview.json()["error"], NO_PERMISSION)
+            done = await self.form(SHOP_SESSION, "/users/6/import-service", {
+                "kind": "link", "value": SHOP_LINK, "panel_user_id": "21", "reason": REASON,
+            })
+            self.assertIn("err=", done.headers["location"])
+            foreign = await self.form(SHOP_SESSION, "/users/1/import-service/preview", {"kind": "link", "value": PLAT_LINK})
+            self.assertEqual(foreign.status_code, 403, perms)
         self.assertEqual(await self.services(), [])
+        self.assertEqual(self.platform_panel.info_calls, [])
 
-    async def test_a_shop_with_the_permission_attaches_only_for_its_own_customer(self):
-        await self.grant_shop(SHOP_WITH_ASSIGN)
-        foreign = await self.form(SHOP_SESSION, "/users/1/import-service/preview", {"kind": "link", "value": PLAT_LINK})
-        self.assertEqual(foreign.status_code, 403)
-        done = await self.form(SHOP_SESSION, "/users/6/import-service", {
-            "kind": "link", "value": SHOP_LINK, "panel_user_id": "21", "reason": REASON,
-        })
-        self.assertIn("ok=", done.headers["location"])
-        self.assertEqual([(s.bot_user_id, s.shop_id) for s in await self.services()], [(6, 5)])
-
-    async def test_the_edit_screen_offers_the_section_only_with_the_permission(self):
+    async def test_the_edit_screen_offers_the_section_to_the_owner_only(self):
         owner = await self.call(OWNER_SESSION, "GET", "/api/panel/users/1/edit")
         self.assertEqual(owner.status_code, 200, owner.text)
         self.assertTrue(owner.json()["can"]["assign_existing_service"])
-        await self.grant_shop("dashboard,customer_services")
-        shop = await self.call(SHOP_SESSION, "GET", "/api/panel/users/6/edit")
-        self.assertEqual(shop.status_code, 200)
-        self.assertFalse(shop.json()["can"]["assign_existing_service"])
-        await self.grant_shop(SHOP_WITH_ASSIGN)
-        shop = await self.call(SHOP_SESSION, "GET", "/api/panel/users/6/edit")
-        self.assertTrue(shop.json()["can"]["assign_existing_service"])
-        self.assertNotIn("tok-", shop.text, "the edit screen never carries a subscription link")
-
-    async def test_the_section_needs_the_service_right_as_well(self):
-        await self.grant_shop("dashboard,service_import_assign")
-        shop = await self.call(SHOP_SESSION, "GET", "/api/panel/users/6/edit")
-        self.assertFalse(shop.json()["can"]["assign_existing_service"])
+        for perms in ("dashboard,customer_services", SHOP_WITH_ASSIGN):
+            await self.grant_shop(perms)
+            shop = await self.call(SHOP_SESSION, "GET", "/api/panel/users/6/edit")
+            self.assertEqual(shop.status_code, 200)
+            self.assertFalse(shop.json()["can"]["assign_existing_service"], perms)
+            self.assertNotIn("tok-", shop.text, "the edit screen never carries a subscription link")
 
     async def test_a_shop_cannot_open_another_shops_customer_edit_screen(self):
         await self.grant_shop(SHOP_WITH_ASSIGN)

@@ -11,36 +11,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CredentialsMessageV412Tests(unittest.TestCase):
-    def test_plan_above_login_and_no_login_url(self):
+    def test_web_login_only_and_no_login_url(self):
         text = format_credentials_message(
             {
-                "plan_name": "طلایی",
-                "unified_credentials": True,
-                "panel_username": "shop_x",
-                "panel_password": "Aa1!bbbbbbbb",
+                "web_username": "shop_x",
+                "web_password": "Aa1!bbbbbbbb",
                 "panel_url": "https://panel.example",
                 "pg_panel_url": "https://pg.example/x",
-                "share_pg_panel_url": True,
+                "pg_admin_username": "shop_pg",
             }
         )
-        self.assertIn("طلایی", text)
-        plan_idx = text.find("طلایی")
-        login_idx = text.find("<b>ورود یکپارچه</b>")
-        self.assertGreater(login_idx, 0)
-        self.assertLess(plan_idx, login_idx)
-        self.assertIn("<b>آدرس وب‌پنل</b>", text)
+        self.assertIn("https://panel.example", text)
+        self.assertIn("shop_x", text)
+        self.assertIn("Aa1!bbbbbbbb", text)
         self.assertNotIn("/login", text)
         self.assertNotIn("rsetup", text)
-        self.assertNotIn("ربات اختصاصی (اختیاری)", text)
+        self.assertNotIn("pg.example", text)
+        self.assertNotIn("shop_pg", text)
         self.assertIn("داشبورد وب‌پنل", text)
         self.assertNotIn("کمیسیون", text)
 
     def test_no_setup_url_even_if_passed(self):
         text = format_credentials_message(
             {
-                "unified_credentials": True,
-                "panel_username": "u",
-                "panel_password": "p",
+                "web_username": "u",
+                "web_password": "p",
                 "panel_url": "https://p.example",
                 "setup_url": "https://p.example/rsetup/deadbeef",
             }

@@ -43,7 +43,7 @@ class PaymentRaceSourceTests(unittest.TestCase):
         self.assertIn("order already delivered", src)
         self.assertIn("order already paid", src)
 
-    def test_apply_renewal_has_mutex_and_reseller_pg(self):
+    def test_apply_renewal_has_mutex_and_shop_check(self):
         import ast
 
         src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
@@ -52,10 +52,10 @@ class PaymentRaceSourceTests(unittest.TestCase):
             for node in ast.walk(ast.parse(src))
             if isinstance(node, ast.AsyncFunctionDef)
         }
-        # The atomic PAID -> DELIVERING claim and the reseller panel client are
+        # The atomic PAID -> DELIVERING claim and the shop-checked panel client are
         # separate steps of the renewal; the orchestrator must call both.
         self.assertIn("DELIVERING", functions["_claim_renewal_order"])
-        self.assertIn("get_pg_for_reseller", functions["_renewal_panel_client"])
+        self.assertIn("assert_service_in_shop", functions["_renewal_panel_client"])
         self.assertIn("_claim_renewal_order", functions["apply_renewal"])
         self.assertIn("_release_failed_renewal", functions["apply_renewal"])
         self.assertIn("PAID", functions["_release_renewal_claim"])

@@ -397,37 +397,6 @@ async def reopen_loyalty_staff(
     _ = scope
 
 
-async def reopen_reseller_cap_adjust(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    **_kw,
-) -> None:
-    from app.bot import keyboards as kb
-    from app.bot.nav_inline import present_nav_panel
-
-    data = await state.get_data()
-    user_id = int(data.get("capadj_uid") or 0)
-    await state.set_state(None)
-    if not user_id:
-        await message.answer(feedback.CANCELLED)
-        return
-    adj_key = f"capadj:{user_id}"
-    stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-    days = int(stored.get("days") or 0)
-    gb = int(stored.get("gb") or 0)
-    await present_nav_panel(
-        message,
-        text=(
-            f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-            f"روز: <b>{days}</b> · گیگ: <b>{gb}</b>"
-        ),
-        inline=kb.admin_reseller_capacity_adjust_keyboard(user_id, days=days, gb=gb),
-        state=state,
-    )
-
-
 def register_staff_cancel_codes() -> None:
     from app.bot.nav_input import CancelEntry, register_cancel_code
 
@@ -448,7 +417,6 @@ def register_staff_cancel_codes() -> None:
     register_cancel_code("rs_msg", CancelEntry(reopen=reopen_reseller_user_msg))
     register_cancel_code("rs_svc", CancelEntry(reopen=reopen_reseller_user_msg))
     register_cancel_code("loy_stf", CancelEntry(reopen=reopen_loyalty_staff))
-    register_cancel_code("adm_cap", CancelEntry(reopen=reopen_reseller_cap_adjust, owner_only=True))
 
 
 register_staff_cancel_codes()

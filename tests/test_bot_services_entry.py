@@ -62,9 +62,7 @@ class MenuCase(unittest.IsolatedAsyncioTestCase):
         try:
             async with self.Session() as session:
                 user = await session.get(BotUser, user_id)
-                return await user_sees_my_services(
-                    session, user, is_reseller_bot=shop is not None, reseller_owner_id=shop
-                )
+                return await user_sees_my_services(session, user)
         finally:
             reset_shop_reseller_id(token)
 
@@ -82,16 +80,17 @@ class VisibilityTests(MenuCase):
         await self.switch(False)
         self.assertTrue(await self.sees(2))
 
-    async def test_the_switch_of_one_shop_does_not_reach_the_platform_or_another_shop(self):
+    async def test_a_shop_never_shows_the_button_to_a_customer_without_services_whatever_its_switch_says(self):
         await self.switch(False)
         await self.switch(True, shop=5)
-        self.assertTrue(await self.sees(6, shop=5))
+        self.assertFalse(await self.sees(6, shop=5))
         self.assertFalse(await self.sees(1))
 
-    async def test_the_platform_switch_does_not_show_the_button_in_a_shop_bot_that_has_it_off(self):
+    async def test_the_platform_switch_does_not_show_the_button_in_a_shop_bot(self):
         await self.switch(True)
-        await self.switch(False, shop=5)
         self.assertTrue(await self.sees(1))
+        self.assertFalse(await self.sees(6, shop=5))
+        await self.switch(False, shop=5)
         self.assertFalse(await self.sees(6, shop=5))
 
 
@@ -131,11 +130,10 @@ class KeyboardTests(MenuCase):
         mapping = kb.reply_action_map(role, has_services=has, ui=ui, show_reseller_creds=show_creds)
         self.assertEqual(mapping.get(kb._t(ui, "btn_services")), SERVICES_ACTION)
 
-    async def test_a_shop_bot_keyboard_follows_the_shops_own_switch(self):
-        await self.switch(True, shop=5)
-        self.assertIn(kb._t(None, "btn_services"), await self.keyboard_texts(6, shop=5))
-        await self.switch(False, shop=5)
-        self.assertNotIn(kb._t(None, "btn_services"), await self.keyboard_texts(6, shop=5))
+    async def test_a_shop_bot_keyboard_has_no_my_services_for_a_customer_without_services_whatever_its_switch_says(self):
+        for on in (True, False):
+            await self.switch(on, shop=5)
+            self.assertNotIn(kb._t(None, "btn_services"), await self.keyboard_texts(6, shop=5))
 
 
 class ScreenTests(unittest.TestCase):

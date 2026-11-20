@@ -1,4 +1,4 @@
-"""Shop owners on the platform bot reach access card, PasarGuard and capacity from one inline hub."""
+"""Shop owners on the platform bot reach the access card (and PasarGuard when allowed) from one inline hub."""
 from __future__ import annotations
 
 import unittest
@@ -13,22 +13,17 @@ def _callbacks(markup) -> list[str]:
     return [b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data]
 
 
-def _subscription_profile() -> MagicMock:
-    return MagicMock(plan=MagicMock(plan_kind="subscription", allow_buy_extra=False))
+def _active_profile() -> SimpleNamespace:
+    return SimpleNamespace(is_active=True)
 
 
 class HubKeyboardTests(unittest.TestCase):
-    def test_hub_lists_creds_pg_and_capacity_with_reseller_callbacks(self) -> None:
-        with patch(
-            "app.services.pg_admin_subscription.is_subscription_plan", return_value=True
-        ):
-            cbs = _callbacks(
-                reseller_main_bot_hub_keyboard(_subscription_profile(), {}, show_pg=True)
-            )
+    def test_hub_lists_creds_and_pg_without_package_buttons(self) -> None:
+        cbs = _callbacks(reseller_main_bot_hub_keyboard(_active_profile(), {}, show_pg=True))
         self.assertIn("nv:res:ra:reseller_creds", cbs)
         self.assertIn("nv:adm:pg", cbs)
-        self.assertIn("nv:res:ra:res_renew", cbs)
-        self.assertIn("nv:res:ra:res_addon_packs", cbs)
+        self.assertNotIn("nv:res:ra:res_renew", cbs)
+        self.assertNotIn("nv:res:ra:res_addon_packs", cbs)
         self.assertEqual(cbs[-1], "menu:home")
 
     def test_pg_button_hidden_without_pg_access(self) -> None:
@@ -37,12 +32,7 @@ class HubKeyboardTests(unittest.TestCase):
         self.assertIn("nv:res:ra:reseller_creds", cbs)
 
     def test_callbacks_fit_telegram_limit(self) -> None:
-        with patch(
-            "app.services.pg_admin_subscription.is_subscription_plan", return_value=True
-        ):
-            cbs = _callbacks(
-                reseller_main_bot_hub_keyboard(_subscription_profile(), {}, show_pg=True)
-            )
+        cbs = _callbacks(reseller_main_bot_hub_keyboard(_active_profile(), {}, show_pg=True))
         self.assertTrue(all(len(c.encode()) <= 64 for c in cbs))
 
 
@@ -78,8 +68,8 @@ class OpenHubTests(unittest.IsolatedAsyncioTestCase):
         user = SimpleNamespace(id=5, role="reseller", telegram_id=1)
         present = AsyncMock()
         with (
-            patch("app.services.reseller_access.load_reseller_capacity_actor",
-                  new=AsyncMock(return_value=(5, _subscription_profile()))),
+            patch("app.services.resellers.get_reseller_profile",
+                  new=AsyncMock(return_value=_active_profile())),
             patch("app.bot.auth.bot_may_open_pg_hub", new=AsyncMock(return_value=True)),
             patch.object(reply_nav, "get_all_settings", new=AsyncMock(return_value={})),
             patch("app.bot.nav_inline.present_nav_panel", new=present),

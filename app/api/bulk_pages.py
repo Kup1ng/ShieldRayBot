@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
-from app.services.bot_user_admin import may_manage_customer_services
+from app.services.bot_user_admin import may_manage_customer_services, staff_service_actions
 from app.services.customer_action_notices import NoticeTarget, notify_customers
 from app.services.shop_scope import resolve_shop_scope_id
 from app.services.miniapp_shop import PERMISSION as MINIAPP_PERMISSION
@@ -84,11 +84,9 @@ def register_bulk_pages(
         if action in {"block", "unblock", "delete"} and not manage:
             return redirect_bulk(return_to, err="اجازه این عملیات را ندارید")
         if action == "renew":
-            from app.services.pg_access import staff_user_actions
-
             if not may_manage_customer_services(staff):
                 return redirect_bulk(return_to, err="اجازه این عملیات را ندارید")
-            if not staff_user_actions(staff).get("update"):
+            if not staff_service_actions(staff).get("update"):
                 return redirect_bulk(
                     return_to, err="نقش پاسارگارد شما اجازه تمدید ندارد"
                 )
@@ -394,32 +392,6 @@ def register_bulk_pages(
                 return_to, ok, fail, done="کاربر حذف شد", none="هیچ کاربری حذف نشد"
             )
         return redirect_bulk(return_to, err="عملیات نامعتبر")
-
-    @app.post("/resellers/plans/bulk-action")
-    async def reseller_plans_bulk_action(
-        request: Request,
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-        from app.services.table_bulk_ext import bulk_reseller_plan_action
-
-        form = await request.form()
-        action = str(form.get("action") or "").strip()
-        ids = parse_bulk_ids(form.getlist("ids"))
-        return_to = sanitize_return_to(
-            str(form.get("return_to") or "/plans"), default="/plans"
-        )
-        if not ids:
-            return redirect_bulk(return_to, err="هیچ پلنی انتخاب نشده")
-        if action not in {"toggle", "delete"}:
-            return redirect_bulk(return_to, err="عملیات نامعتبر")
-        ok, fail, detail = await bulk_reseller_plan_action(session, staff, ids, action)
-        labels = {"toggle": "وضعیت پلن تغییر کرد", "delete": "پلن حذف شد"}
-        none = {"toggle": "هیچ پلنی تغییر نکرد", "delete": "هیچ پلنی حذف نشد"}
-        return _bulk_result(
-            return_to, ok, fail, done=labels[action], none=none[action], detail=detail
-        )
 
     # ---- shop plans + gift codes ----
 

@@ -24,14 +24,11 @@ class BotResellerServicesTests(unittest.TestCase):
     def test_reseller_list_opens_reseller_view(self):
         src = (ROOT / "app/bot/handlers/admin.py").read_text(encoding="utf-8")
         self.assertIn('callback_data=f"adm:resellers:view:{u.id}"', src)
-        self.assertIn("adm:resellers:svcs:", src)
         self.assertIn("admin_reseller_actions", src)
 
-    def test_keyboards_have_reseller_pg_services(self):
+    def test_keyboards_have_reseller_card_actions(self):
         src = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
         self.assertIn("def admin_reseller_actions", src)
-        self.assertIn("adm:resellers:svcs:", src)
-        self.assertIn("سرویس‌های پاسارگارد", src)
 
 
 class UsersListFilterTests(unittest.TestCase):

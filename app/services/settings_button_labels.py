@@ -204,7 +204,6 @@ BTN_ADMIN_BACKUP_BROADCAST: list[Field] = [
 
 BTN_ADMIN_PLANS_SUB: list[Field] = [
     ("btn_adm_plans_aud_users", "پلن‌های کاربران", "text"),
-    ("btn_adm_plans_aud_resellers", "پلن‌های نمایندگان", "text"),
     ("btn_adm_plans_add", "افزودن پلن", "text"),
     ("btn_adm_plans_categories", "برچسب دسته", "text"),
     ("btn_adm_plans_addons", "بسته حجم و زمان", "text"),
@@ -229,12 +228,6 @@ BTN_SERVICE_MORE: list[Field] = [
     ("btn_svc_cancel", "درخواست لغو سرویس", "text"),
     ("btn_svc_delete", "حذف سرویس", "text"),
     ("btn_svc_add_existing", "اتصال اشتراک قبلی", "text"),
-]
-
-BTN_ADMIN_PLAN_KINDS: list[Field] = [
-    ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
-    ("btn_adm_plans_kind_res_addon_vol", "بسته حجم", "text"),
-    ("btn_adm_plans_kind_res_addon_users", "بسته کاربر", "text"),
 ]
 
 BTN_ADMIN_LOYALTY_SUB: list[Field] = [
@@ -269,8 +262,6 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_loyalty", "باشگاه مشتریان", "text"),
     ("btn_res_broadcast", "پیام گروهی", "text"),
     ("btn_res_settings", "تنظیمات فروشگاه", "text"),
-    ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
-    ("btn_res_renew", "تمدید سرویس", "text"),
 ]
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.
@@ -329,7 +320,6 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_SETTINGS_MORE,
         BTN_ADMIN_BACKUP_BROADCAST,
         BTN_ADMIN_PLANS_SUB,
-        BTN_ADMIN_PLAN_KINDS,
         BTN_ADMIN_LOYALTY_SUB,
         BTN_ADMIN_MARKETING_SUB,
     )
@@ -397,7 +387,6 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_settings_more", "دکمه‌های ادمین — قوانین و پشتیبانی در تنظیمات", BTN_ADMIN_SETTINGS_MORE),
         ("btn_adm_backup_sub", "دکمه‌های ادمین — بکاپ و پیام همگانی", BTN_ADMIN_BACKUP_BROADCAST),
         ("btn_adm_plans_sub", "دکمه‌های ادمین — پلن‌ها", BTN_ADMIN_PLANS_SUB),
-        ("btn_adm_plan_kinds", "دکمه‌های ادمین — نوع پلن نمایندگی", BTN_ADMIN_PLAN_KINDS),
         ("btn_adm_loy_sub", "دکمه‌های ادمین — باشگاه", BTN_ADMIN_LOYALTY_SUB),
         ("btn_adm_mkt_sub", "دکمه‌های ادمین — بازاریابی", BTN_ADMIN_MARKETING_SUB),
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),

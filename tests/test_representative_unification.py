@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
@@ -19,6 +19,7 @@ from app.services.org_principals import (
     create_principal,
     ensure_owner_principal,
 )
+from app.services.pasarguard import get_pg_for_principal as real_get_pg_for_principal
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
@@ -323,8 +324,6 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(decrypt_secret(child.pg_password_enc), _CHILD_PASSWORD)
             self.assertIsNotNone(child.reseller_profile_id)
             shop = await session.get(ResellerProfile, int(child.reseller_profile_id))
-            self.assertEqual(shop.pg_admin_username, "child_a1")
-            self.assertIsNone(shop.pg_admin_password_enc)
             self.assertIsNone(shop.web_username)
             self.assertEqual(int(child.bot_user_id), int(shop.user_id))
             user = await session.get(BotUser, int(shop.user_id))
@@ -535,7 +534,6 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_child_pg_client_not_owner_get_pg(self) -> None:
         _, a, _ = await self._seed()
-        from app.services.pasarguard import get_pg_for_principal, get_pg_for_reseller
 
         async with self.Session() as session:
             result = await provision_level2_child(
@@ -550,19 +548,20 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
             )
             await session.commit()
             child = result.principal
-            fake = object()
+            fake = AsyncMock()
+            fake._token = "t"
             with patch(
-                "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(return_value=fake),
-            ) as spy_principal, patch(
+                "app.services.pasarguard.PasarGuardClient",
+                return_value=fake,
+            ) as ctor, patch(
                 "app.services.pasarguard.get_pg",
                 return_value=self._platform,
             ) as spy_owner:
-                client = await get_pg_for_reseller(session, int(child.bot_user_id))
+                # setUp replaces the module attribute; call the real function imported at load time.
+                client = await real_get_pg_for_principal(session, principal_id=int(child.id))
             self.assertIs(client, fake)
-            self.assertTrue(spy_principal.await_count)
+            ctor.assert_called_once_with(username="own_client", password=_CHILD_PASSWORD)
             self.assertFalse(spy_owner.called)
-        _ = get_pg_for_principal
 
     async def test_l2_never_uses_owner_bot(self) -> None:
         from app.services.bot_l2_bind import bind_l2_bot_telegram
@@ -631,20 +630,17 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(int(shop_bot.id), int(child.id))
 
             shop = await session.get(ResellerProfile, int(child.reseller_profile_id))
-            fake_child = ParentPg()
             with patch(
                 "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(return_value=fake_child),
+                new=AsyncMock(side_effect=AssertionError("web password never touches the panel")),
             ), patch(
                 "app.services.pasarguard.get_pg",
-                return_value=self._platform,
-            ) as spy_owner:
-                await apply_reseller_panel_password(
-                    session, shop, "NewPass12!@ab", sync_pg=True
-                )
-            self.assertTrue(fake_child.modify_admin.await_count)
-            self.assertFalse(spy_owner.called)
+                side_effect=AssertionError("web password never touches the panel"),
+            ):
+                apply_reseller_panel_password(shop, "NewPass12!@ab")
+            self.assertTrue(shop.web_password_hash)
             self.assertFalse(self._platform.modify_admin.await_count)
+            self.assertFalse(self._parent_pg.modify_admin.await_count)
 
     def test_synthetic_telegram_id_is_not_authority(self) -> None:
         from app.services.platform_identity import (

@@ -148,14 +148,6 @@ class AutoApproveNoticeTests(NoticeTestCase):
         self.assertEqual(_callbacks(dispatch.await_args.kwargs["markup"]), [f"adm:users:view:{user.id}"])
         self.assertIn("شارژ کیف پول", dispatch.await_args.args[3])
 
-    async def test_an_agency_fee_has_no_service_button(self) -> None:
-        async with self.Session() as session:
-            user, order, payment = await self._seed(session, note="reseller_app:4")
-            order.service_id = None
-            await session.commit()
-            dispatch = await self._notify(session, payment)
-        self.assertEqual(_callbacks(dispatch.await_args.kwargs["markup"]), [f"adm:users:view:{user.id}"])
-
     async def test_the_void_button_is_offered_only_where_a_void_is_possible(self) -> None:
         cases = {
             "gateway payment": {"method": "psp"},

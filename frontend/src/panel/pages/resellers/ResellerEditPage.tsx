@@ -19,10 +19,8 @@ import { SelectInput, SubmitButton } from "../../ui/Fields";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable, LoadingBlock } from "../../ui/States";
 import { ColorTagPanel } from "./ColorTagDialog";
-import { CapacitySection, PgLimitsSection } from "./EditCapacity";
 import { nextStep } from "./editFields";
 import { EditProfileForm } from "./EditProfileForm";
-import { RotationRetry } from "./EditRotation";
 import { ResellerWalletSection } from "./EditWallet";
 import { roleLabel } from "./labels";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
@@ -60,10 +58,10 @@ function RoleSection({ data, onSettled }: { data: ResellerEdit; onSettled: (resu
 
 function deleteShop(data: ResellerEdit, onSettled: (result: ActionResult | null) => void): ReasonRequest {
   return {
-    title: "حذف نمایندگی (+ ادمین پاسارگارد)",
-    text: "نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود.",
+    title: "حذف نمایندگی",
+    text: "نمایندگی حذف شود؟ علت برای کاربر ارسال می‌شود.",
     reasonLabel: "علت حذف نمایندگی",
-    confirmLabel: "حذف نمایندگی و ادمین",
+    confirmLabel: "حذف نمایندگی",
     onConfirm: async (reason) => onSettled(await run(`/resellers/${data.user.id}/delete`, { reason })),
   };
 }
@@ -72,8 +70,8 @@ function deleteUser(data: ResellerEdit, onSettled: (result: ActionResult | null)
   const wallet = data.user.wallet_balance;
   const warning = wallet > 0 ? `هشدار: موجودی کیف پول ${toman(wallet)} از بین می‌رود. ` : "";
   return {
-    title: "حذف کامل (+ ادمین پاسارگارد)",
-    text: `${warning}کاربر کامل به‌همراه نمایندگی، ادمین پاسارگارد، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
+    title: "حذف کامل",
+    text: `${warning}کاربر کامل به‌همراه نمایندگی، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
     reasonLabel: "علت حذف کامل کاربر",
     confirmLabel: "حذف کامل",
     onConfirm: async (reason) => onSettled(await run(`/resellers/${data.user.id}/delete-user`, { reason })),
@@ -85,14 +83,14 @@ function DangerSections({ data, onSettled }: { data: ResellerEdit; onSettled: (r
   const wallet = data.user.wallet_balance;
   return (
     <>
-      <GlassSection title="حذف نمایندگی" description="پروفایل نماینده و ادمین پاسارگارد او حذف می‌شود و نقشش به «کاربر» برمی‌گردد. علت برای او در تلگرام فرستاده می‌شود.">
+      <GlassSection title="حذف نمایندگی" description="پروفایل نماینده حذف می‌شود و نقشش به «کاربر» برمی‌گردد. علت برای او در تلگرام فرستاده می‌شود.">
         <div>
           <Button variant="danger-soft" className="!h-12 !rounded-lg" onPress={() => setReason(deleteShop(data, onSettled))}>
             حذف نمایندگی
           </Button>
         </div>
       </GlassSection>
-      <GlassSection title="حذف کامل کاربر" description="حساب، نمایندگی، ادمین پاسارگارد و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.">
+      <GlassSection title="حذف کامل کاربر" description="حساب، نمایندگی و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.">
         {wallet > 0 ? (
           <p className="text-sm text-warning">
             موجودی کیف پول: {toman(wallet)} — با حذف کامل از بین می‌رود.
@@ -159,7 +157,7 @@ function EditBody({ id }: { id: number }) {
         icon="solar:pen-bold"
         tone="blue"
         title="ویرایش نماینده"
-        description="سقف، دسترسی و اتصال پاسارگارد"
+        description="نقش، دسترسی‌ها و کیف پول نماینده"
         actions={
           <Button variant="outline" className="!h-12 !rounded-lg" onPress={() => window.location.assign(LIST)}>
             <Icon name="solar:arrow-right-linear" size={20} />
@@ -176,9 +174,6 @@ function EditBody({ id }: { id: number }) {
             </GlassSection>
             <RoleSection key={data.user.role} data={data} onSettled={settled} />
             <EditProfileForm key={JSON.stringify(data.profile) + data.selected_perms.join()} data={data} onSettled={settled} />
-            <RotationRetry shopId={data.user.id} pending={data.profile.pg_password_rotation_pending} onSettled={settled} />
-            {data.pg_limits ? <PgLimitsSection limits={data.pg_limits} /> : null}
-            {data.pg_subscription ? <CapacitySection key={data.topup_nonce} shopId={data.user.id} sub={data.pg_subscription} onSettled={settled} /> : null}
             <ResellerWalletSection key={data.topup_nonce} shopId={data.user.id} balance={data.user.wallet_balance} nonce={data.topup_nonce} onSettled={settled} />
             <DangerSections data={data} onSettled={settled} />
           </div>

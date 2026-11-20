@@ -15,14 +15,14 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, Form, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.reseller_subscription_pages import shop_owner_context
 from app.api.spa_pages import spa_response
-from app.db.models import BotUser
+from app.db.models import BotUser, ResellerProfile
 from app.services.numbers import parse_int
 from app.services.payment_settlement import check_psp_payment, claim_psp_check_slot
 from app.services.redact import user_safe_error
@@ -45,6 +45,7 @@ WALLET = "/my-subscription/wallet"
 WALLET_API = "/api/panel/my-subscription/wallet"
 NO_STORE = {"Cache-Control": "private, no-store"}
 TOPUP_STARTED = "پرداخت ایجاد شد؛ دستور پرداخت را دنبال کنید"
+OWNER_ONLY = "این بخش فقط برای مالک فروشگاه است"
 _ID_MAX = 2**31 - 1
 
 
@@ -57,6 +58,21 @@ class TopupBody(BaseModel):
     method: str = Field("", max_length=32)
     dest_id: str = Field("", max_length=64)
     request_key: str = Field("", pattern=rf"^{TOPUP_REQUEST_KEY.pattern}$")
+
+
+async def shop_owner_context(session: AsyncSession, staff: dict) -> tuple[BotUser, ResellerProfile]:
+    """The shop owner's account and profile; staff sessions and other roles get a 403.
+
+    The profile need not be active: a deactivated owner can still see and charge the wallet.
+    """
+    if staff.get("role") != "reseller" or not staff.get("bot_user_id"):
+        raise HTTPException(403, OWNER_ONLY)
+    owner_id = int(staff["bot_user_id"])
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == owner_id))
+    owner = await session.get(BotUser, owner_id)
+    if profile is None or owner is None:
+        raise HTTPException(403, OWNER_ONLY)
+    return owner, profile
 
 
 def _back(path: str, *, ok: str = "", err: str = "") -> RedirectResponse:

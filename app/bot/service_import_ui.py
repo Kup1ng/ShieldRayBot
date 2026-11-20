@@ -15,7 +15,8 @@ EMPTY_LIST_HINT = "اگر سرویسی بیرون از ربات گرفته‌ا�
 
 
 def import_enabled(ui: Mapping[str, str] | None) -> bool:
-    return on((ui or {}).get(SETTING_KEY, "0"))
+    """Whether the add-existing entry shows: the platform's switch, never in a shop's bot."""
+    return current_shop_reseller_id() is None and on((ui or {}).get(SETTING_KEY, "0"))
 
 
 def add_existing_row(ui: dict | None) -> list[InlineKeyboardButton]:

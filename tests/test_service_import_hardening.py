@@ -102,14 +102,14 @@ class DetachNeedsTheSameRightAsDeleteTests(ImportCase):
             return await admin_delete_service(session, service, delete_pg=False, staff=staff)
 
     async def test_staff_without_the_panel_delete_right_cannot_detach(self):
-        with patch("app.services.pg_access.staff_user_actions", return_value={"delete": False}):
+        with patch("app.services.bot_user_admin.staff_user_actions", return_value={"delete": False}):
             with self.assertRaises(ValueError):
                 await self._detach({"role": "admin"})
         async with self.Session() as session:
             self.assertIsNotNone(await session.get(UserService, 903))
 
     async def test_staff_with_the_right_can_detach(self):
-        with patch("app.services.pg_access.staff_user_actions", return_value={"delete": True}):
+        with patch("app.services.bot_user_admin.staff_user_actions", return_value={"delete": True}):
             info = await self._detach({"role": "admin"})
         self.assertFalse(info["pg_deleted"])
         async with self.Session() as session:

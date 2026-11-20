@@ -201,9 +201,6 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
 
         self.assertNotIn("نمایندگان", [label for label, _ in sidebar("admin", owner=True)["shop"]])
         self.assertIn("نمایندگان", [label for label, _ in sidebar("admin", owner=True, manage_rep=True)["shop"]])
-        resellers = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        self.assertIn("_require_rep_mgmt", resellers)
-        self.assertIn("assert_staff_can_manage_representatives", resellers)
 
     def test_bot_home_uses_live_admin_keyboard(self) -> None:
         start = (ROOT / "app/bot/handlers/start.py").read_text(encoding="utf-8")
@@ -220,8 +217,6 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
         plans = template_with_includes("plans.html")
         self.assertIn("plan_limit_issues", plans)
         self.assertIn("pg_limit_snapshot", plans)
-        reseller = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        self.assertIn("_validate_reseller_capacity_inputs", reseller)
 
 
 class ResolveProbeUsesOwnClientTests(unittest.IsolatedAsyncioTestCase):

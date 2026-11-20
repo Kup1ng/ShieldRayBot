@@ -221,14 +221,14 @@ class ScopedPgUserStatsTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         with patch(
-            "app.services.pg_read.get_pg_for_reseller",
+            "app.services.pg_read.staff_pg_read_client",
             new=AsyncMock(return_value=pg),
         ):
             out = await build_reseller_pg_overview(
                 {
                     "pg_admin_username": "res1",
-                    "role": "reseller",
-                    "bot_user_id": 42,
+                    "role": "pg_staff",
+                    "pg_staff_id": 7,
                 },
                 session=MagicMock(),
             )
@@ -236,6 +236,16 @@ class ScopedPgUserStatsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(out.get("user_stats"))
         self.assertEqual(out["user_stats"]["active"], 1)
         self.assertEqual(out["user_stats"]["limited"], 1)
+
+    async def test_overview_is_never_ready_for_a_shop(self):
+        from app.services.pg_overview import build_reseller_pg_overview
+
+        out = await build_reseller_pg_overview(
+            {"pg_admin_username": "res1", "role": "reseller", "bot_user_id": 42},
+            session=MagicMock(),
+        )
+        self.assertFalse(out["ready"])
+        self.assertIsNone(out["user_stats"])
 
 
 if __name__ == "__main__":

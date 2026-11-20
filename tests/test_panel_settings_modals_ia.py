@@ -99,7 +99,6 @@ class DomainModalTemplateTests(unittest.TestCase):
         self.assertIn("تنظیمات نمایندگی", html)
         self.assertIn("show_reseller_apply", html)
         self.assertIn("reseller_panel_base_url", html)
-        self.assertIn("reseller_pg_panel_base_url", html)
         self.assertIn("/resellers/panel-url", html)
         from app.services.users import SETTING_GROUPS, keys_for_tab
 

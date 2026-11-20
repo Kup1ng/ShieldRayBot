@@ -195,8 +195,8 @@ _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
 
 _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("shop_overview", "نمای کلی فروشگاه", "/dashboard", "shield-check", _perm("dashboard"), _exact("/dashboard")),
-    # A shop owner's own package belongs with the shop, not with the account section.
-    _ItemSpec("my_subscription", "اشتراک من", "/my-subscription", "card",
+    # A shop owner's own platform wallet belongs with the shop, not with the account section.
+    _ItemSpec("my_subscription", "کیف پول من", "/my-subscription/wallet", "card",
               lambda v: v.is_reseller and not v.is_owner, _starts("/my-subscription")),
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",

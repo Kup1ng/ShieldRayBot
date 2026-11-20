@@ -299,7 +299,7 @@ async def _purge_one_order(
         if claimed.rowcount != 1:
             await rollback_quiet(session)
             return None
-        await release_unpaid_order_holds(session, order, reason="deleted by cleanup")
+        await release_unpaid_order_holds(session, order)
         statuses = [*statuses, OrderStatus.CANCELLED.value]
     busy = await session.scalar(
         select(Payment.id).where(Payment.order_id == order_id, _money_may_still_move(Payment.id)).limit(1)

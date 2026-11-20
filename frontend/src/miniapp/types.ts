@@ -12,8 +12,7 @@ export type ViewId =
   | "ticket"
   | "club"
   | "review"
-  | "ops"
-  | "subscription";
+  | "ops";
 
 export type NavItem = { id: ViewId; label: string; icon?: string };
 

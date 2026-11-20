@@ -33,7 +33,6 @@ from app.services.org_principals import (
     list_principals_for_bot_user,
 )
 from app.services.org_scope import visible_principal_ids
-from app.services.pg_panel_access import apply_pg_panel_access
 
 
 @dataclass(frozen=True)
@@ -526,6 +525,10 @@ async def _staff_for_owner(
     return staff
 
 
+def _principal_has_pg_credentials(principal: OrgPrincipal) -> bool:
+    return bool(principal.pg_password_enc or getattr(principal, "pg_api_key_enc", None))
+
+
 async def _staff_for_reseller_l1(
     session: AsyncSession,
     principal: OrgPrincipal,
@@ -534,8 +537,8 @@ async def _staff_for_reseller_l1(
 ) -> dict[str, Any]:
     from app.services.authz import resolve_shop_permissions_from_profile
     from app.services.org_principals import attach_org_principal_fields
-    from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
 
+    # A shop has no panel admin of its own: its staff session carries shop permissions only.
     visible = await visible_principal_ids(session, principal)
     perms = resolve_shop_permissions_from_profile(profile) or []
     staff: dict[str, Any] = {
@@ -543,36 +546,8 @@ async def _staff_for_reseller_l1(
         "bot_user_id": int(profile.user_id),
         "reseller_profile_id": int(profile.id),
         "permissions": list(perms),
+        "pg_credentials_ready": _principal_has_pg_credentials(principal),
     }
-    if profile.pg_admin_username:
-        staff["pg_admin_username"] = profile.pg_admin_username
-    pg_client = None
-    if profile.pg_admin_username:
-        try:
-            from app.services.pasarguard import get_pg_for_reseller
-
-            pg_client = await get_pg_for_reseller(session, int(profile.user_id))
-        except Exception:
-            pg_client = None
-    if pg_client is not None:
-        features, role, _admin = await resolve_acl_from_client(
-            pg_client, username=profile.pg_admin_username
-        )
-        staff = enrich_staff_pg_from_role(staff, features, role)
-        if isinstance(role, dict) and role.get("id") is not None:
-            try:
-                staff["pg_role_id"] = int(role["id"])
-            except (TypeError, ValueError):
-                pass
-    elif profile.pg_role_id:
-        staff["pg_role_id"] = int(profile.pg_role_id)
-    staff["pg_credentials_ready"] = bool(
-        profile.pg_admin_password_enc
-        or getattr(profile, "pg_api_key_enc", None)
-        or principal.pg_password_enc
-        or getattr(principal, "pg_api_key_enc", None)
-    )
-    staff = apply_pg_panel_access(staff, profile)
     return attach_org_principal_fields(
         staff, principal, visible_principal_ids=visible
     )
@@ -715,15 +690,10 @@ async def bot_staff_from_org_principal(
             return None
         staff["reseller_profile_id"] = int(profile.id)
         staff["bot_user_id"] = int(profile.user_id)
-        staff["pg_credentials_ready"] = bool(
-            profile.pg_admin_password_enc
-            or getattr(profile, "pg_api_key_enc", None)
-            or principal.pg_password_enc
-            or getattr(principal, "pg_api_key_enc", None)
-        )
+        staff["pg_credentials_ready"] = _principal_has_pg_credentials(principal)
         staff["web_owner"] = False
         staff["pg_is_owner"] = False
-        return apply_pg_panel_access(staff, profile)
+        return staff
 
     if depth != DEPTH_ONE:
         return None
@@ -854,7 +824,6 @@ async def bot_pg_client_for_resolution(
         PasarGuardError,
         get_pg,
         get_pg_for_principal,
-        get_pg_for_reseller,
     )
     from app.services.platform_identity import is_explicit_owner_staff
     from app.services.shop_scope import shop_owner_id
@@ -873,9 +842,11 @@ async def bot_pg_client_for_resolution(
             ),
             False,
         )
-    rid = shop_owner_id(staff)
-    if rid:
-        return await get_pg_for_reseller(session, int(rid)), False
+    # A shop has no panel admin; only a principal with its own credentials gets a client.
+    if shop_owner_id(staff) and (resolution.principal.pg_username or "").strip() and _principal_has_pg_credentials(
+        resolution.principal
+    ):
+        return await get_pg_for_principal(session, principal_id=int(resolution.principal.id)), False
     raise PasarGuardError(
         "کلاینت پاسارگارد برای این Principal Bot در دسترس نیست"
     )

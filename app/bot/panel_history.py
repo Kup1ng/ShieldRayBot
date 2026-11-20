@@ -49,7 +49,7 @@ VIEW_SCREENS: frozenset[str] = frozenset({
 VIEW_FAMILIES: tuple[str, ...] = (
     "nv:adm:plans:aud:", "nv:res:grp:",
     "adm:users:list:", "adm:users:view:", "adm:users:tag:", "adm:users:svcs:", "adm:users:svc:",
-    "adm:resellers:list:", "adm:resellers:view:", "adm:resellers:svcs:",
+    "adm:resellers:list:", "adm:resellers:view:",
     "adm:order:", "adm:cancel:view:", "adm:resapp:view:",
     "res:users:", "res:user:", "res:cancel:view:",
     "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",

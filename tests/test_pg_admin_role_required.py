@@ -1,28 +1,18 @@
 """New PasarGuard admins always carry a valid non-owner role when the panel defines roles.
 
-Recent PasarGuard rejects ``POST /api/admin`` without ``role_id``; making a bot user a
-reseller from the users page passes neither a plan nor a role.
+Recent PasarGuard rejects ``POST /api/admin`` without ``role_id``.
 """
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
-
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
-
-from app.db import Base
-from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.pg_admin_roles import (
     AdminRoleError,
     apply_admin_role,
     resolve_new_admin_role_id,
 )
-from app.services.resellers import grantable_reseller_plan, provision_reseller, reseller_plan_from_form
-from tests.pgtest import pg_engine
 
 OWNER_ROLE = {"id": 1, "name": "owner", "is_owner": True}
 SHOP_ROLE = {"id": 4, "name": "shop", "is_owner": False}
@@ -80,92 +70,6 @@ class ResolveRoleTests(unittest.IsolatedAsyncioTestCase):
     async def test_hostile_role_ids_are_ignored(self) -> None:
         roles = [{"id": True, "is_owner": False}, {"id": "abc"}, {"id": -3}, SHOP_ROLE]
         self.assertEqual(await resolve_new_admin_role_id(FakeRoleClient(roles), None), 4)
-
-
-class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.engine = pg_engine()
-        async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
-        async with self.Session() as session:
-            session.add(BotUser(id=5, telegram_id=5, referral_code="r5", role="user"))
-            await session.commit()
-
-    async def asyncTearDown(self) -> None:
-        await self.engine.dispose()
-        self._tmp.cleanup()
-
-    async def _provision(self, pg: FakeRoleClient) -> dict:
-        async with self.Session() as session:
-            user = await session.get(BotUser, 5)
-            with patch("app.services.pasarguard.get_pg", return_value=pg):
-                return await provision_reseller(session, user=user, create_pg_admin=True)
-
-    async def test_role_change_to_reseller_sends_the_only_shop_role(self) -> None:
-        pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE])
-        creds = await self._provision(pg)
-        payload = pg.create_admin.await_args.args[0]
-        self.assertEqual(payload["role_id"], 4)
-        self.assertNotIn("is_sudo", payload)
-        async with self.Session() as session:
-            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 5))
-        self.assertEqual(profile.pg_role_id, 4)
-        self.assertEqual(creds["pg_username"], profile.pg_admin_username)
-
-    async def test_ambiguous_roles_refuse_before_any_admin_is_created(self) -> None:
-        pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE, STAFF_ROLE])
-        with self.assertRaises(ValueError):
-            await self._provision(pg)
-        pg.create_admin.assert_not_awaited()
-        async with self.Session() as session:
-            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 5))
-        self.assertIsNone(profile)
-
-    async def test_a_chosen_package_supplies_the_role_when_the_panel_has_several(self) -> None:
-        pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE, STAFF_ROLE])
-        async with self.Session() as session:
-            session.add(ResellerPlan(
-                id=3, name="shop", price=0, plan_kind="subscription", pg_role_id=7, is_active=True,
-            ))
-            await session.commit()
-            plan = await grantable_reseller_plan(session, 3)
-            user = await session.get(BotUser, 5)
-            with patch("app.services.pasarguard.get_pg", return_value=pg):
-                await provision_reseller(session, user=user, plan=plan, create_pg_admin=True)
-        self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], 7)
-
-    async def test_inactive_or_addon_packages_cannot_be_granted(self) -> None:
-        async with self.Session() as session:
-            session.add(ResellerPlan(id=8, name="off", price=1, plan_kind="subscription", is_active=False))
-            session.add(ResellerPlan(id=9, name="addon", price=1, plan_kind="addon_volume", is_active=True))
-            await session.commit()
-            for plan_id in (8, 9, 404):
-                with self.assertRaises(ValueError):
-                    await grantable_reseller_plan(session, plan_id)
-
-    async def test_only_the_owner_may_pick_a_package_on_the_users_page(self) -> None:
-        owner = {"org_principal_id": 1, "org_depth": 0, "web_owner": True}
-        admins = (None, {"role": "admin"}, {"role": "admin", "org_principal_id": 2, "org_depth": 1})
-        async with self.Session() as session:
-            session.add(ResellerPlan(id=3, name="pro", price=0, plan_kind="subscription", is_active=True))
-            await session.commit()
-            self.assertEqual((await reseller_plan_from_form(session, owner, "3")).id, 3)
-            for staff in admins:
-                with self.assertRaises(ValueError):
-                    await reseller_plan_from_form(session, staff, "3")
-                self.assertIsNone(await reseller_plan_from_form(session, staff, ""))
-            for hostile in ("3.0", "-3", "٣", "3; drop"):
-                with self.assertRaises(ValueError):
-                    await reseller_plan_from_form(session, owner, hostile)
-
-    async def test_failed_create_is_not_retried_without_a_role(self) -> None:
-        pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE])
-        pg.create_admin.side_effect = TimeoutError("panel did not answer")
-        with self.assertRaises(ValueError):
-            await self._provision(pg)
-        self.assertEqual(pg.create_admin.await_count, 1)
 
 
 if __name__ == "__main__":

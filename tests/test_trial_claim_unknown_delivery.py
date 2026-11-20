@@ -46,8 +46,6 @@ class TrialDeliveryTestCase(unittest.IsolatedAsyncioTestCase):
         self.patches = [
             patch("app.services.users.get_all_settings", AsyncMock(return_value={})),
             patch("app.services.orders.get_pg", return_value=self.pg),
-            patch("app.services.orders._hold_delivery_volume", AsyncMock(return_value=None)),
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
         ]
         for p in self.patches:
             p.start()

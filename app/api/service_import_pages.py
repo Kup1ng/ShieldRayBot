@@ -18,7 +18,6 @@ from app.services.service_import_admin import import_scope, recent_attempts, sta
 STATUS_PATH = "/service-import/status"
 TEST_PATH = "/service-import/test"
 REQUESTS_PATH = "/service-import/requests"
-APPROVE_PERM = "service_import"
 NOTICE_TITLE = "➕ افزودن سرویس قبلی"
 APPROVED_NOTICE = "✅ درخواست شما تأیید شد و سرویس به «سرویس‌های من» اضافه شد."
 REJECTED_NOTICE = "درخواست افزودن سرویس شما تأیید نشد. برای اطلاعات بیشتر با پشتیبانی تماس بگیرید."
@@ -61,7 +60,7 @@ def register_service_import_pages(app: FastAPI, *, require_staff: Callable, get_
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
         try:
-            scope = import_scope(staff, APPROVE_PERM)
+            scope = import_scope(staff)
         except PermissionError:
             return JSONResponse(NO_ACCESS, status_code=403)
         return JSONResponse({"ok": True, "requests": await list_requests(session, scope)})
@@ -74,7 +73,7 @@ def register_service_import_pages(app: FastAPI, *, require_staff: Callable, get_
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
         try:
-            scope = import_scope(staff, APPROVE_PERM)
+            scope = import_scope(staff)
         except PermissionError:
             return JSONResponse(NO_ACCESS, status_code=403)
         if action not in {"approve", "reject"}:

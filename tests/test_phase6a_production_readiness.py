@@ -231,7 +231,7 @@ class AdapterCredentialPathTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
 
-    async def test_adapter_bind_does_not_copy_ciphertext(self) -> None:
+    async def test_shop_principal_has_no_panel_credentials(self) -> None:
         from app.services.pasarguard import PasarGuardError, get_pg_for_principal
 
         async with self.Session() as session:
@@ -249,8 +249,6 @@ class AdapterCredentialPathTests(unittest.IsolatedAsyncioTestCase):
                 web_username="shop_adp",
                 web_password_hash="h" * 24,
                 setup_completed_at=datetime.now(timezone.utc),
-                pg_admin_username="pg_shop_adp",
-                pg_admin_password_enc="gAAAA-not-copied-ciphertext",
             )
             session.add(profile)
             await session.flush()
@@ -259,7 +257,6 @@ class AdapterCredentialPathTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(principal)
             assert principal is not None
             self.assertEqual(int(principal.depth), 1)
-            self.assertTrue(profile.pg_admin_password_enc)
             self.assertFalse((principal.pg_password_enc or "").strip())
             with self.assertRaises(PasarGuardError):
                 await get_pg_for_principal(session, principal_id=int(principal.id))

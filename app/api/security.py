@@ -171,12 +171,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         if uerr:
             return _err(uerr)
 
-        pg_u = (profile.pg_admin_username or "").strip().lower()
-        if pg_u and cleaned != pg_u:
-            return _err(
-                "نام کاربری باید همان یوزر پاسارگارد باشد (ورود یکپارچه وب‌پنل و پاسارگارد)"
-            )
-
         if cleaned != (profile.web_username or ""):
             from app.services.pg_staff_access import access_by_web_username
 
@@ -198,7 +192,7 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         try:
             from app.services.resellers import apply_reseller_panel_password
 
-            await apply_reseller_panel_password(session, profile, new_pass, sync_pg=True)
+            apply_reseller_panel_password(profile, new_pass)
         except ValueError as e:
             return _err(str(e))
         await session.commit()
@@ -280,12 +274,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         cleaned, err = validate_web_username(new_username, lowercase=True)
         if err:
             return _err(err)
-        # Phase D / unified login: match /security/credentials — web == pg username.
-        pg_u = (profile.pg_admin_username or "").strip().lower()
-        if pg_u and cleaned != pg_u:
-            return _err(
-                "نام کاربری باید همان یوزر پاسارگارد باشد (ورود یکپارچه وب‌پنل و پاسارگارد)"
-            )
         clash = await session.execute(
             select(ResellerProfile).where(
                 ResellerProfile.web_username == cleaned,
@@ -358,7 +346,7 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         try:
             from app.services.resellers import apply_reseller_panel_password
 
-            await apply_reseller_panel_password(session, profile, new_password, sync_pg=True)
+            apply_reseller_panel_password(profile, new_password)
         except ValueError as e:
             return _err(str(e))
         await session.commit()

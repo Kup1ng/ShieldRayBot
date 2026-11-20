@@ -32,18 +32,13 @@ class StaffPgReadClientTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PgReadDenied):
             await staff_pg_read_client(None, {"role": "admin"})
 
-    async def test_reseller_uses_shop_client(self):
-        fake = object()
-        session = MagicMock()
-        with patch(
-            "app.services.pg_read.get_pg_for_reseller",
-            new=AsyncMock(return_value=fake),
-        ) as m:
-            client = await staff_pg_read_client(
-                session, {"role": "reseller", "bot_user_id": 9}
-            )
-        self.assertIs(client, fake)
-        m.assert_awaited_once_with(session, 9)
+    async def test_shop_staff_never_gets_a_panel_client(self):
+        with patch("app.services.pg_read.get_pg") as owner_client:
+            with self.assertRaises(PgReadDenied):
+                await staff_pg_read_client(
+                    MagicMock(), {"role": "reseller", "bot_user_id": 9}
+                )
+        owner_client.assert_not_called()
 
     async def test_pg_staff_denied_without_credentials(self):
         from app.services.pasarguard import PasarGuardError
@@ -98,10 +93,11 @@ class FilterFailClosedTests(unittest.TestCase):
             [],
         )
 
-    def test_none_allow_list_pass_when_trusted_reseller(self):
+    def test_none_allow_list_pass_when_trusted_pg_staff(self):
         staff = {
-            "role": "reseller",
-            "bot_user_id": 3,
+            "role": "pg_staff",
+            "pg_admin_username": "staff1",
+            "pg_credentials_ready": True,
             "pg_access": {},
         }
         self.assertTrue(trust_pg_list_scope(staff))
@@ -110,6 +106,10 @@ class FilterFailClosedTests(unittest.TestCase):
             filter_templates_for_staff(items, staff, trust_client_scope=True),
             items,
         )
+
+    def test_shop_staff_scope_is_not_trusted(self):
+        staff = {"role": "reseller", "bot_user_id": 3, "pg_access": {}}
+        self.assertFalse(trust_pg_list_scope(staff))
 
     def test_explicit_allow_list(self):
         staff = {

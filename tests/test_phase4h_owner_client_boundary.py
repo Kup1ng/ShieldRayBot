@@ -34,6 +34,7 @@ from app.services.org_principals import (
     get_active_owner,
     resolve_org_principal_for_staff,
 )
+from app.services.pasarguard import PasarGuardError
 from app.services.pg_access import map_pg_role_to_features
 from tests.pgtest import pg_engine
 
@@ -75,14 +76,10 @@ CATALOG_FULL = {
         "delete": True,
     },
 }
-OWN_ACCESS = {"allowed_template_ids": [10], "allowed_group_ids": [1]}
 
 
-def _role(permissions: dict, *, access: dict | None = OWN_ACCESS, is_owner: bool = False) -> dict:
-    out = {"id": 10, "name": "ignored", "is_owner": is_owner, "permissions": permissions}
-    if access is not None:
-        out["access"] = access
-    return out
+def _role(permissions: dict, *, is_owner: bool = False) -> dict:
+    return {"id": 10, "name": "ignored", "is_owner": is_owner, "permissions": permissions}
 
 
 def _fake_msg():
@@ -127,9 +124,6 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -176,8 +170,9 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             return_value=SimpleNamespace(admin_ids=set(ids)),
         )
 
-    def _l1_patches(self, permissions: dict, fake_pg, *, access: dict | None = OWN_ACCESS):
-        role = _role(permissions, access=access)
+    def _l1_patches(self, permissions: dict, fake_pg):
+        """A shop owner context: even a role resolver granting everything must not matter."""
+        role = _role(permissions)
         features = map_pg_role_to_features(role)
         return (
             patch(
@@ -192,10 +187,6 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg",
                 side_effect=AssertionError("L1 must not use Owner get_pg()"),
             ),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
             self._admin_ids(88001),
         )
 
@@ -206,7 +197,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
     # ----- 1 / 6 remaining Owner-only handlers -----
 
     async def test_1_l1_cannot_reach_owner_only_handlers(self) -> None:
-        from app.bot.handlers.admin import adm_resellers_add, adm_resellers_services
+        from app.bot.handlers.admin import adm_resellers_add
         from app.bot.handlers.admin_backup import backup_create
         from app.bot.handlers.admin_plans import trial_pick_tpl
         from app.bot.handlers.admin_settings import settings_sub
@@ -224,38 +215,29 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             patches = self._l1_patches(USERS_FULL, fake_pg)
 
             cb = SimpleNamespace(data="adm:backup:create", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await backup_create(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:plans:trial:tpl", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await trial_pick_tpl(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:st:sub:service:custom", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await settings_sub(cb, session, fx.ua)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:resellers:add", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await adm_resellers_add(
                     cb, MagicMock(), fx.ua, session=session
                 )
             self._assert_owner_denied(cb)
 
-            cb = SimpleNamespace(
-                data=f"adm:resellers:svcs:{fx.ua.id}",
-                answer=AsyncMock(),
-                message=None,
-            )
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
-                await adm_resellers_services(cb, session, fx.ua)
-            self._assert_owner_denied(cb)
-
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await open_admin_backup_hub(
                     msg, session, fx.ua, None, is_reseller_bot=False
                 )
@@ -280,19 +262,19 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 2 L1 never Owner get_pg -----
 
-    async def test_2_l1_never_receives_owner_get_pg(self) -> None:
+    async def test_2_shop_owner_never_receives_a_pg_client(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = object()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 resolution = await resolve_bot_principal_bridge(
                     session, db_user=fx.ua, is_reseller_bot=False
                 )
                 self.assertIsNotNone(resolution)
-                client, as_owner = await bot_pg_client_for_resolution(session, resolution)
-            self.assertIs(client, fake_pg)
-            self.assertFalse(as_owner)
+                # The patched ``get_pg`` raises if the owner client were handed out.
+                with self.assertRaises(PasarGuardError):
+                    await bot_pg_client_for_resolution(session, resolution)
 
     # ----- 3 platform PG overview -----
 
@@ -305,11 +287,11 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             cb = SimpleNamespace(data="adm:pg:stats", answer=AsyncMock(), message=None)
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await pg_stats(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await _soft_admin(
                     msg, session, fx.ua, "adm:pg:stats", None, is_reseller_bot=False
                 )
@@ -327,18 +309,18 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = AsyncMock()
             patches = self._l1_patches({**USERS_FULL, **CATALOG_FULL}, fake_pg)
             cb = SimpleNamespace(data="adm:plans:trial:tpl", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await trial_pick_tpl(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:plans:trial:grp", answer=AsyncMock(), message=None)
             state = SimpleNamespace(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await trial_pick_grp(cb, state, session, fx.ua)
             self._assert_owner_denied(cb)
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await open_admin_plans_hub(
                     msg, session, fx.ua, MagicMock(), is_reseller_bot=False
                 )
@@ -362,7 +344,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
             cb = SimpleNamespace(data="adm:resellers:add", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patch(
+            with patches[0], patches[1], patches[2], patches[3], patch(
                 "app.services.resellers.provision_reseller",
                 side_effect=AssertionError("provision must not run"),
             ):
@@ -372,7 +354,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             msg, _ = _fake_msg()
             msg.text = "123456789 15"
             state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patch(
+            with patches[0], patches[1], patches[2], patches[3], patch(
                 "app.services.resellers.provision_reseller",
                 side_effect=AssertionError("provision must not run"),
             ):
@@ -381,7 +363,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("مالک", msg.answer.await_args.args[0])
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await _soft_admin(
                     msg, session, fx.ua, "adm:resellers:add", None, is_reseller_bot=False
                 )
@@ -402,7 +384,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
             cb = SimpleNamespace(data="adm:backup:create", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patch(
+            with patches[0], patches[1], patches[2], patches[3], patch(
                 "app.services.backup.create_backup",
                 side_effect=AssertionError("backup create"),
             ):
@@ -410,7 +392,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self._assert_owner_denied(cb)
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await open_admin_backup_hub(
                     msg, session, fx.ua, None, is_reseller_bot=False
                 )
@@ -431,9 +413,6 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             with self._admin_ids(88001), patch(
                 "app.services.pasarguard.get_pg",
                 return_value=owner_pg,
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                side_effect=AssertionError("Owner must not use reseller client"),
             ), patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(
@@ -478,27 +457,17 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 8 migrated families still own client -----
 
-    async def test_8_l1_migrated_pg_paths_use_own_client(self) -> None:
+    async def test_8_shop_owner_is_denied_every_migrated_pg_family(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
-            fake_pg.get_users = AsyncMock(
-                return_value={
-                    "users": [
-                        {"id": 101, "username": "vpn_101", "admin": {"username": "pg_shopa"}}
-                    ]
-                }
-            )
+            fake_pg.get_users = AsyncMock(return_value={"users": []})
             fake_pg.get_nodes = AsyncMock(return_value=[])
-            fake_pg.get_user_templates_simple = AsyncMock(
-                return_value=[{"id": 10, "name": "tpl_a"}]
-            )
-            fake_pg.get_groups_simple = AsyncMock(
-                return_value=[{"id": 1, "name": "grp_a"}]
-            )
+            fake_pg.get_user_templates_simple = AsyncMock(return_value=[])
+            fake_pg.get_groups_simple = AsyncMock(return_value=[])
             perms = {**USERS_FULL, **NODES_FULL, **CATALOG_FULL}
             patches = self._l1_patches(perms, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 ugate = await authorize_bot_pg_user_op(
                     session, db_user=fx.ua, action="list", callback_data="adm:pg:users"
                 )
@@ -516,12 +485,13 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     action="list",
                     callback_data="adm:pg:template",
                 )
-            self.assertTrue(ugate.allowed, ugate.reason)
-            self.assertIs(ugate.pg_client, fake_pg)
-            self.assertTrue(ngate.allowed, ngate.reason)
-            self.assertIs(ngate.pg_client, fake_pg)
-            self.assertTrue(tgate.allowed, tgate.reason)
-            self.assertIs(tgate.pg_client, fake_pg)
+            for gate in (ugate, ngate, tgate):
+                self.assertFalse(gate.allowed)
+                self.assertEqual(gate.reason, "pg_permission_denied")
+                self.assertIsNone(gate.pg_client)
+            fake_pg.get_users.assert_not_called()
+            fake_pg.get_nodes.assert_not_called()
+            fake_pg.get_user_templates_simple.assert_not_called()
 
     # ----- 9 disabled Owner cannot reactivate -----
 
@@ -624,7 +594,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.ua,
@@ -651,7 +621,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             fake_pg = AsyncMock()
             patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=l2_user,
@@ -662,7 +632,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             from app.bot.handlers.reply_nav import open_pg_home
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3]:
                 await open_pg_home(
                     msg, session, l2_user, None, is_reseller_bot=False
                 )

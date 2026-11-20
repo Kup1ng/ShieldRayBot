@@ -113,8 +113,8 @@ class StaffFreeCheckoutTests(ShopFixture):
         order = await self.order(user_id=SHOP_ID, shop_id=OTHER_SHOP_ID)
         self.assertFalse(await self.may(SHOP_ID, order, shop_bot=SHOP_ID))
 
-    async def test_renewals_and_shop_capacity_orders_are_excluded(self) -> None:
-        for note in ("renew:5", "res_cap:1", "res_pkg:1", "reseller_app:1", "svc_addon:5"):
+    async def test_renewals_and_addon_orders_are_excluded(self) -> None:
+        for note in ("renew:5", "svc_addon:5"):
             order = await self.order(user_id=SHOP_ID, shop_id=SHOP_ID, note=note)
             self.assertFalse(await self.may(SHOP_ID, order, shop_bot=SHOP_ID), note)
 

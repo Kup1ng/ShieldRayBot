@@ -27,20 +27,7 @@ class PlanDetailKeyboardTests(unittest.TestCase):
         self.assertGreaterEqual(block.count("rows.append("), 2)
 
 
-class ResellerAddRoutingTests(unittest.TestCase):
-    def test_resplan_add_start_exact_modes_only(self):
-        """Bug: startswith(adm:resplan:add:) stole toggrp/grpdone → نامعتبر."""
-        self.assertIn(
-            'F.data == "adm:resplan:add:fixed"',
-            ADMIN_PLANS,
-        )
-        self.assertNotIn(
-            'F.data.startswith("adm:resplan:add:")',
-            ADMIN_PLANS,
-        )
-        self.assertIn("adm:resplan:add:toggrp:", ADMIN_PLANS)
-        self.assertIn("adm:resplan:add:grpdone", ADMIN_PLANS)
-
+class AddWizardTests(unittest.TestCase):
     def test_add_wizard_uses_ask_text_cancel(self):
         block = ADMIN_PLANS[
             ADMIN_PLANS.find("async def open_add_kind_action") : ADMIN_PLANS.find(
@@ -84,10 +71,6 @@ class ParityGapTests(unittest.TestCase):
         self.assertIn("adm:plan:edit:sort:", ADMIN)
         self.assertIn("adm:plan:edit:prefix:", ADMIN)
         self.assertIn("adm:plan:edit:suffix:", ADMIN)
-
-    def test_reseller_pg_flags(self):
-        self.assertIn("adm:resplan:flag:pgadmin:", ADMIN_PLANS)
-        self.assertIn("adm:resplan:flag:sharepg:", ADMIN_PLANS)
 
 
 class VersionTests(unittest.TestCase):

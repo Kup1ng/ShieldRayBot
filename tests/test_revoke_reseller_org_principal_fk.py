@@ -10,7 +10,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -60,7 +60,6 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             profile = ResellerProfile(
                 user_id=int(user.id),
-                pg_admin_username="rs_fk_pg",
                 is_active=True,
             )
             session.add(profile)
@@ -79,13 +78,11 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             pid = int(principal.id)
             profile_id = int(profile.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
-            with (
-                patch("app.services.pasarguard.get_pg", return_value=mock_pg),
-                patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),
+            with patch(
+                "app.services.pasarguard.get_pg",
+                side_effect=AssertionError("revoking a shop never calls the panel"),
             ):
-                info = await revoke_reseller(session, uid, delete_pg_admin=True)
+                info = await revoke_reseller(session, uid)
 
             self.assertEqual(info["user_id"], uid)
             self.assertIsNone(await session.get(ResellerProfile, profile_id))
@@ -126,12 +123,10 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             parent_profile = ResellerProfile(
                 user_id=int(parent_user.id),
-                pg_admin_username="rs_l1_pg",
                 is_active=True,
             )
             child_profile = ResellerProfile(
                 user_id=int(child_user.id),
-                pg_admin_username="rs_l2_pg",
                 is_active=True,
             )
             session.add_all([parent_profile, child_profile])
@@ -162,13 +157,11 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             l1_id = int(l1.id)
             l2_id = int(l2.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
-            with (
-                patch("app.services.pasarguard.get_pg", return_value=mock_pg),
-                patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),
+            with patch(
+                "app.services.pasarguard.get_pg",
+                side_effect=AssertionError("revoking a shop never calls the panel"),
             ):
-                await revoke_reseller(session, parent_uid, delete_pg_admin=True)
+                await revoke_reseller(session, parent_uid)
 
             self.assertIsNone(await session.get(ResellerProfile, parent_pid))
             self.assertIsNone(await session.get(ResellerProfile, child_pid))
@@ -217,7 +210,6 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             profile = ResellerProfile(
                 user_id=int(user.id),
-                pg_admin_username="rs_own_pg",
                 is_active=True,
             )
             session.add(profile)
@@ -246,10 +238,11 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             cust_id = int(customer.id)
             principal_id = int(principal.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
-            with patch("app.services.pasarguard.get_pg", return_value=mock_pg):
-                await revoke_reseller(session, uid, delete_pg_admin=False)
+            with patch(
+                "app.services.pasarguard.get_pg",
+                side_effect=AssertionError("revoking a shop never calls the panel"),
+            ):
+                await revoke_reseller(session, uid)
 
             cust = await session.get(BotUser, cust_id)
             self.assertIsNone(cust.owner_principal_id)

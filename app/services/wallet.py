@@ -106,12 +106,6 @@ def _payment_activity_reason(payment: Payment) -> str:
         return f"خرید عمده #{oid} ({max(1, qty)} سرویس · {method})"
     if note.startswith("renew:"):
         return f"تمدید سرویس #{oid} ({method})"
-    if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{oid} ({method})"
-    if note.startswith("res_cap:"):
-        return f"ظرفیت نمایندگی #{oid} ({method})"
-    if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{oid} ({method})"
     return f"خرید سفارش #{oid} ({method})"
 
 

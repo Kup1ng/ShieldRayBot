@@ -1075,8 +1075,6 @@ def reseller_access_card_keyboard(
     profile, ui: dict | None = None
 ) -> InlineKeyboardMarkup:
     """Links under the access card plus «بازگشت» to the reseller hub."""
-    from app.services.pg_admin_subscription import is_subscription_plan
-
     rows: list[list[InlineKeyboardButton]] = []
     if profile.bot_username:
         rows.append(
@@ -1086,11 +1084,6 @@ def reseller_access_card_keyboard(
                     url=f"https://t.me/{profile.bot_username}",
                 )
             ]
-        )
-    plan = getattr(profile, "plan", None)
-    if plan is not None and is_subscription_plan(plan):
-        rows.append(
-            [InlineKeyboardButton(text="🔄 تمدید سرویس", callback_data="res:renew")]
         )
     rows.append(_hub_back_row(ui, callback_data="nv:res:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1102,9 +1095,8 @@ def reseller_main_bot_hub_keyboard(
     *,
     show_pg: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Shop owner hub on the platform bot: access card, PasarGuard and capacity."""
+    """Shop owner hub on the platform bot: the access card and, for principals, PasarGuard."""
     from app.bot.keyboards import REPLY_ACTION_ADMIN_PG, REPLY_ACTION_CREDS
-    from app.bot.reply_keyboards import _reseller_capacity_entries
 
     buttons = [
         _ikb(
@@ -1125,16 +1117,6 @@ def reseller_main_bot_hub_keyboard(
                 style_id=REPLY_ACTION_ADMIN_PG, style_fallback="primary",
             )
         )
-    buttons.extend(
-        _ikb(
-            text,
-            callback_data=f"nv:res:ra:{key}",
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reseller_capacity_entries(profile, ui)
-    )
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1293,7 +1275,6 @@ def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
 def admin_plans_audience_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_PLANS_ADDONS,
-        REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
         REPLY_ACTION_ADM_PLANS_AUD_USERS,
         REPLY_ACTION_ADM_PLANS_CATEGORIES,
         _admin_plans_audience_entries,
@@ -1301,7 +1282,6 @@ def admin_plans_audience_hub_keyboard(ui: dict | None = None) -> InlineKeyboardM
 
     cb_map = {
         REPLY_ACTION_ADM_PLANS_AUD_USERS: "nv:adm:plans:aud:users",
-        REPLY_ACTION_ADM_PLANS_AUD_RESELLERS: "nv:adm:plans:aud:resellers",
         REPLY_ACTION_ADM_PLANS_CATEGORIES: "nv:adm:ra:adm_plans_categories",
         REPLY_ACTION_ADM_PLANS_ADDONS: "nv:adm:ra:adm_plans_addons",
     }
@@ -1374,12 +1354,7 @@ def admin_plans_add_type_hub_keyboard(
         )
         for key, text in _admin_plans_add_type_entries(audience, ui)
     ]
-    back = (
-        "nv:adm:plans:aud:resellers"
-        if audience == "resellers"
-        else "nv:adm:plans:aud:users"
-    )
-    return _pack_hub_keyboard(buttons, ui, back_callback=back)
+    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:plans:aud:users")
 
 
 @editable_screen("r.settings")
@@ -1482,7 +1457,6 @@ def services_list_keyboard(
     services: list,
     ui: dict | None = None,
     *,
-    reseller_capacity_label: str | None = None,
     allow_import: bool = False,
     page_index: int = 0,
 ) -> InlineKeyboardMarkup:
@@ -1491,9 +1465,7 @@ def services_list_keyboard(
     from app.bot.service_import_ui import add_existing_row
 
     page = services_page(services, page_index)
-    base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label
-    )
+    base = services_keyboard(page.items, ui)
     rows = list(base.inline_keyboard)
     if page.is_split:
         rows.append(pager_row(page, SERVICES_LIST_CALLBACK))

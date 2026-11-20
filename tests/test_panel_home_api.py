@@ -241,7 +241,7 @@ class HomeWidgetsTests(ApiHarness):
         self.assertFalse(body["kpi"]["sales_compare"])
         self.assertEqual(body["kpi"]["links"], {"payments": True, "tickets": False})
         self.assertEqual(body["portals"], {"bot": True})
-        self.assertEqual(body["tiles"][1]["href"], "/my-subscription")
+        self.assertIsNone(body["tiles"][1]["href"])
 
 
 async def seed_two_shops(session) -> None:
@@ -345,7 +345,7 @@ class InboxEndpointTests(ApiHarness):
         context = {
             "inbox_has": True, "inbox_hidden_by_dismiss": 2, "update": {"update_available": True, "version": "1.0", "remote_version": "1.1", "url": PANEL_SECRET},
             "ticket_alert": {"title": "<b>t</b>", "detail": "d", "href": "/tickets", "ticket_id": 7},
-            "shop_maintenance": True, "capacity_warn": False,
+            "shop_maintenance": True,
             "action_center": {"has_items": False, "entries": []}, "staff": {"password": "x"},
         }
         with patch("app.services.panel_inbox.build_inbox_context", AsyncMock(return_value=context)):
@@ -358,7 +358,7 @@ class InboxEndpointTests(ApiHarness):
         self.assertEqual(body["ticket_alert"]["title"], "<b>t</b>")
         self.assertNotIn("payg", body)
         self.assertTrue(body["shop_maintenance"])
-        self.assertFalse(body["capacity_warn"])
+        self.assertNotIn("capacity_warn", body)
 
     async def test_inbox_is_built_for_the_signed_in_staff_only(self) -> None:
         self.staff = shop(SHOP_A)

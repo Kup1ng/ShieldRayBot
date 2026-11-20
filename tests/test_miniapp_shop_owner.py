@@ -216,13 +216,12 @@ class OwnerCredsMenuTests(unittest.TestCase):
         from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 
         profile = sample_reseller_profile()
-        with patch("app.bot.reply_keyboards._reseller_capacity_entries", return_value=[]):
-            plain = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
-            owner = {
-                key
-                for key, _
-                in _reseller_submenu_entries(profile, show_owner_creds=True, ui={})
-            }
+        plain = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
+        owner = {
+            key
+            for key, _
+            in _reseller_submenu_entries(profile, show_owner_creds=True, ui={})
+        }
         self.assertNotIn(REPLY_ACTION_CREDS, plain)
         self.assertIn(REPLY_ACTION_CREDS, owner)
 

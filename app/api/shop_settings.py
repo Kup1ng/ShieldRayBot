@@ -187,10 +187,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 status_code=303,
             )
 
-        from app.services.service_import_config import PLATFORM_ONLY_KEYS
-
-        # Subscription paths and extra panel admins describe the one panel: Owner only.
-        known = keys_for_tab(tab) - PLATFORM_ONLY_KEYS - PLATFORM_ONLY_BTN_KEYS - PLATFORM_ONLY_SETTING_KEYS
+        known = keys_for_tab(tab) - PLATFORM_ONLY_BTN_KEYS - PLATFORM_ONLY_SETTING_KEYS
         if tab == "menu":
             known = known | {"menu_order"}
             known.discard("show_reseller_apply")
@@ -241,10 +238,6 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     from app.services.receipt_fingerprints import normalize_dup_policy
 
                     val = normalize_dup_policy(val)
-                if key.startswith("service_import_"):
-                    from app.services.service_import_config import normalize_setting_value
-
-                    val = normalize_setting_value(key, val)
                 payload[key] = val
 
         if tab == "daily_report":

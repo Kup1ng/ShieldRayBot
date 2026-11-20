@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,8 +88,6 @@ class UsersQuickUiTests(unittest.TestCase):
         ux = (ROOT / "app/services/ux20.py").read_text(encoding="utf-8")
         self.assertIn('filter_key="low_volume"', ux)
         self.assertIn("notified_traffic", ux)
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertIn("low_volume", macros)
 
     def test_bot_message_hooks(self):
         kb = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")

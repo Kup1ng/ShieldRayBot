@@ -127,9 +127,9 @@ class TermsWiringTests(unittest.TestCase):
         shop = Path("app/bot/handlers/shop.py").read_text()
         self.assertIn("prompt_terms_if_needed", shop)
         self.assertEqual(shop.count("prompt_terms_if_needed"), 8)  # import+call x4
-        res = Path("app/bot/handlers/reseller.py").read_text()
-        self.assertIn("buy_reseller", res)
-        self.assertIn("prompt_terms_if_needed", res)
+        apply = Path("app/bot/handlers/reseller_apply.py").read_text()
+        self.assertIn('TERMS_GATE = "buy_reseller"', apply)
+        self.assertIn("prompt_terms_if_needed", apply)
 
     def test_model_and_migration(self):
         models = Path("app/db/models.py").read_text()

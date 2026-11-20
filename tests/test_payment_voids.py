@@ -36,9 +36,11 @@ class FakePanel:
     def __init__(self):
         self.status = {500: "active", 501: "active", 502: "active"}
         self.writes = 0
+        self.reads = 0
         self.lose_response = False
 
     async def get_user_by_id(self, user_id):
+        self.reads += 1
         return {"id": user_id, "status": self.status[user_id]}
 
     async def set_disabled_by_id(self, user_id, disabled):
@@ -58,10 +60,9 @@ class VoidCase(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.session = self.Session()
         self.panel = FakePanel()
-        for target in ("get_pg", "get_pg_for_reseller"):
-            patcher = patch(f"app.services.payment_voids.{target}", AsyncMock(return_value=self.panel) if target.endswith("reseller") else (lambda: self.panel))
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patcher = patch("app.services.payment_voids.get_pg", lambda: self.panel)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.session.add_all([
             BotUser(id=2, telegram_id=1002, referral_code="shop2", role="reseller"),
             BotUser(id=3, telegram_id=1003, referral_code="shop3", role="reseller"),
@@ -194,6 +195,16 @@ class PaymentVoidTests(VoidCase):
         self.assertEqual((await self.session.get(Payment, 101)).status, "approved")
         self.assertEqual((await self.session.get(Payment, 100)).status, "approved")
         self.assertEqual(self.panel.writes, 0)
+
+    async def test_service_of_another_shop_is_refused_before_the_panel_is_called(self):
+        await self.session.execute(text("UPDATE user_services SET shop_id = 3 WHERE id = 21"))
+        await self.session.commit()
+        with self.assertRaises(ValueError):
+            await self.void()
+        self.assertEqual((self.panel.reads, self.panel.writes), (0, 0))
+        self.assertEqual(self.panel.status[501], "active")
+        self.assertEqual(await self.shop_balance(), 0)
+        self.assertFalse((await self.session.get(UserService, 21)).is_cancelled)
 
     async def test_only_approved_manual_payments_of_new_orders_can_be_voided(self):
         for payment_id in (105, 104, 103):

@@ -226,13 +226,14 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
 
 async def preview_renewal(session, *, user_id, service, plan) -> dict:
     from app.services.orders import _shop_reseller_id
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
 
     shop_id = _shop_reseller_id()
+    # Checks the service is this buyer's and this shop's before the panel is read.
     terms = await validate_renewal_selection(
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_id,
     )
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    pg = get_pg()
     result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), terms)
     result.pop("payload")
     quote = await quote_product(session, plan, shop_id=shop_id)

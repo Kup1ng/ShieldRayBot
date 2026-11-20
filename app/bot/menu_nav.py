@@ -83,14 +83,8 @@ async def user_has_services(session: AsyncSession, user_id: int) -> bool:
     return result.scalar_one_or_none() is not None
 
 
-async def user_sees_my_services(
-    session: AsyncSession,
-    db_user: BotUser,
-    *,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> bool:
-    """True when My Services should appear (VPN rows, reseller capacity, or the add-existing entry).
+async def user_sees_my_services(session: AsyncSession, db_user: BotUser) -> bool:
+    """True when My Services should appear (VPN rows or the add-existing entry).
 
     While «افزودن سرویس قبلی» is on the button is shown to everybody, because the add button
     lives inside it and a customer without services has no other way to reach it.
@@ -99,17 +93,7 @@ async def user_sees_my_services(
         return True
     from app.bot.service_import_ui import import_enabled
 
-    if import_enabled(await get_all_settings(session)):
-        return True
-    from app.services.reseller_access import load_reseller_my_service_profile
-
-    profile = await load_reseller_my_service_profile(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    return profile is not None
+    return import_enabled(await get_all_settings(session))
 
 
 async def _platform_admin_menu_flags(
@@ -204,12 +188,7 @@ async def build_main_reply_keyboard(
         )
         return markup, ui, role
     # Staff who own services see «سرویس‌های من» too, so every path builds the same menu.
-    has = await user_sees_my_services(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
+    has = await user_sees_my_services(session, db_user)
     show_creds = is_shop_owner_on_main_bot(db_user, is_reseller_bot=is_reseller_bot)
     owner_profile = None
     if show_creds and not as_user:

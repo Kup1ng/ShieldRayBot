@@ -32,9 +32,10 @@ from app.services.formatting import format_toman
 from app.services.cashback import reverse_after_refund
 from app.services.loyalty import reverse_order_points
 from app.services.orders import _order_note, _wallet_topup_already_credited, is_mutation_order_note
-from app.services.pasarguard import get_pg, get_pg_for_reseller, is_pg_not_found
+from app.services.pasarguard import get_pg, is_pg_not_found
 from app.services.payer_notify import notify_payer
 from app.services.support_button import support_markup
+from app.services.service_scope import assert_service_in_shop
 from app.services.shop_scope import payment_shop_id
 from app.services.wallet import credit_wallet, debit_wallet
 
@@ -208,11 +209,12 @@ async def _disable_panel_services(session: AsyncSession, void: PaymentVoid, orde
     service_ids = json.loads(void.service_ids)
     if not service_ids:
         return
-    pg = await get_pg_for_reseller(session, void.shop_id) if void.shop_id else get_pg()
+    pg = get_pg()
     services = list(await session.scalars(select(UserService).where(UserService.id.in_(service_ids))))
     for service in services:
         if service.bot_user_id != order.user_id or not service.pg_user_id:
             raise ValueError("مالکیت یا شناسهٔ پنل سرویس تغییر کرده است")
+        await assert_service_in_shop(session, service, int(void.shop_id) if void.shop_id else None)
         try:
             info = await pg.get_user_by_id(service.pg_user_id)
             if int(info.get("id") or 0) != service.pg_user_id:

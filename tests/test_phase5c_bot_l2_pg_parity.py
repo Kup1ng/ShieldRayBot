@@ -149,9 +149,6 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             web_username=uname,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{uname}",
-            pg_admin_password_enc="enc",
-            pg_role_id=10,
         )
         session.add(profile)
         await session.flush()
@@ -216,8 +213,6 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             web_username="l2a1shop",
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username="pg_a1",
-            pg_role_id=10,
         )
         sib_shop = ResellerProfile(
             user_id=int(sib_user.id),
@@ -225,8 +220,6 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             web_username="l2a2shop",
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username="pg_a2",
-            pg_role_id=10,
         )
         session.add_all([l2_shop, sib_shop])
         await session.flush()
@@ -304,10 +297,6 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=AssertionError("L2 must not use Owner get_pg()"),
             ),
             patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
-            ),
-            patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(return_value=fake_pg),
             ),
@@ -380,7 +369,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
 
     async def _auth_user(self, session, fx, *, action, perms, fake_pg, **kwargs):
         patches = self._l2_patches(perms, fake_pg)
-        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
             return await authorize_bot_pg_user_op(
                 session, db_user=fx.l2_user, action=action, **self._l2_kw(fx), **kwargs
             )
@@ -459,7 +448,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = self._fake_pg(fx)
             patches = self._l2_patches({**NODES_FULL, **HOSTS_FULL}, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 own = await authorize_bot_pg_object_op(
                     session, db_user=fx.l2_user, **self._l2_kw(fx), kind="nodes", action="read",
                     callback_data="adm:pg:n:31",
@@ -487,7 +476,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(host_foreign.allowed)
 
             view_p = self._l2_patches(NODES_VIEW, fake_pg)
-            with view_p[0], view_p[1], view_p[2], view_p[3], view_p[4], view_p[5], view_p[6]:
+            with view_p[0], view_p[1], view_p[2], view_p[3], view_p[4], view_p[5]:
                 mut = await authorize_bot_pg_object_op(
                     session, db_user=fx.l2_user, **self._l2_kw(fx), kind="nodes", action="delete",
                     callback_data="adm:pg:ndel:31",
@@ -504,7 +493,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = self._fake_pg(fx)
             patches = self._l2_patches(CATALOG_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 own_t = await authorize_bot_pg_catalog_op(
                     session, db_user=fx.l2_user, **self._l2_kw(fx), kind="templates", action="read",
                     callback_data="adm:pg:settpl:10",
@@ -527,7 +516,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(other_g.allowed)
 
             empty = self._l2_patches(CATALOG_FULL, fake_pg, access={})
-            with empty[0], empty[1], empty[2], empty[3], empty[4], empty[5], empty[6]:
+            with empty[0], empty[1], empty[2], empty[3], empty[4], empty[5]:
                 missing = await authorize_bot_pg_catalog_op(
                     session, db_user=fx.l2_user, **self._l2_kw(fx), kind="templates", action="read",
                     callback_data="adm:pg:settpl:10",
@@ -540,7 +529,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
                 fake_pg,
                 access={"allowed_template_ids": [], "allowed_group_ids": []},
             )
-            with closed[0], closed[1], closed[2], closed[3], closed[4], closed[5], closed[6]:
+            with closed[0], closed[1], closed[2], closed[3], closed[4], closed[5]:
                 empty_list = await authorize_bot_pg_catalog_op(
                     session, db_user=fx.l2_user, **self._l2_kw(fx), kind="templates", action="read",
                     callback_data="adm:pg:settpl:10",
@@ -552,7 +541,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = object()
             patches = self._l2_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 from app.services.bot_principal_identity import resolve_bot_principal_bridge
 
                 bridge = await resolve_bot_principal_bridge(
@@ -578,12 +567,9 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             patches = self._l2_patches(USERS_FULL, AsyncMock())
             with patches[0], patches[1], patches[2], patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(side_effect=RuntimeError("pg down")),
-            ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(side_effect=RuntimeError("pg down")),
-            ), patches[5], patches[6]:
+            ), patches[4], patches[5]:
                 gate = await authorize_bot_pg_user_op(
                     session, db_user=fx.l2_user, action="list",
                     callback_data="adm:pg:users",
@@ -621,7 +607,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fx = await self._fixtures(session)
             fake_pg = self._fake_pg(fx)
             patches = self._l2_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.l2_user,
@@ -660,7 +646,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             fake_pg = self._fake_pg(fx)
             patches = self._l2_patches(USERS_FULL, fake_pg)
             cb = SimpleNamespace(data="adm:backup:create", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 await backup_create(cb, fx.l2_user, session=session)
                 await pg_stats(
                     SimpleNamespace(data="adm:pg:stats", answer=AsyncMock(), message=None),
@@ -674,7 +660,7 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
                 bot=SimpleNamespace(),
                 text="x",
             )
-            with patches[6]:
+            with patches[5]:
                 await open_admin_backup_hub(msg, session, fx.l2_user, None, is_reseller_bot=False)
                 await open_admin_settings_hub(msg, session, fx.l2_user, None, is_reseller_bot=False)
                 await open_admin_broadcast_hub(msg, session, fx.l2_user, None, is_reseller_bot=False)
@@ -684,37 +670,27 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(is_migrated_pg_soft_callback("adm:pg:stats"))
         self.assertFalse(is_migrated_pg_soft_callback("adm:pg:admins"))
 
-    async def test_20_l1_behavior_unchanged(self) -> None:
+    async def test_20_l1_shop_has_no_panel_identity(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
             fake_pg = AsyncMock()
             fake_pg.get_users = AsyncMock(
                 return_value={"users": [_pg_user(202, "pg_shopa")]}
             )
-            role = _role(USERS_FULL)
-            features = map_pg_role_to_features(role)
             with patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=10),
-            ), patch(
-                "app.services.pg_access.resolve_reseller_pg_features",
-                new=AsyncMock(return_value=(features, role)),
-            ), patch(
                 "app.services.pasarguard.get_pg",
-                side_effect=AssertionError("L1 must not use Owner get_pg()"),
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=fake_pg),
+                return_value=fake_pg,
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
-                side_effect=AssertionError("L1 Bot still uses get_pg_for_reseller"),
+                side_effect=AssertionError("L1 Bot must not use a principal client"),
             ), self._admin_ids(66001):
                 gate = await authorize_bot_pg_user_op(
                     session, db_user=fx.ua, action="list",
                     callback_data="adm:pg:users",
                 )
-            self.assertTrue(gate.allowed, gate.reason)
-            self.assertIs(gate.pg_client, fake_pg)
+            self.assertFalse(gate.allowed)
+            self.assertIsNone(gate.pg_client)
+            fake_pg.get_users.assert_not_awaited()
 
     async def test_21_owner_behavior_unchanged(self) -> None:
         async with self.Session() as session:
@@ -724,9 +700,6 @@ class Phase5CBotL2PgParityTests(unittest.IsolatedAsyncioTestCase):
             with self._admin_ids(66001), patch(
                 "app.services.pasarguard.get_pg",
                 return_value=fake_pg,
-            ), patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                side_effect=AssertionError("Owner must not use reseller client"),
             ), patch(
                 "app.services.pasarguard.get_pg_for_principal",
                 side_effect=AssertionError("Owner must not use principal client"),

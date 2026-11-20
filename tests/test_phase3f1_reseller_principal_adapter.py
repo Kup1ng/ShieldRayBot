@@ -70,7 +70,6 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
             web_username=username,
             web_password_hash="x" * 24,
             setup_completed_at=datetime.now(timezone.utc),
-            pg_admin_username=f"pg_{username}",
         )
         session.add(profile)
         await session.flush()
@@ -81,7 +80,6 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
             {
                 "role": "reseller",
                 "bot_user_id": int(profile.user_id),
-                "pg_admin_username": profile.pg_admin_username,
             },
             principal,
             visible_principal_ids=visible,

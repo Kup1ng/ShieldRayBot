@@ -14,12 +14,11 @@ import { GlassSection, PageHeader } from "../../ui/Page";
 import { LoadingBlock, Loadable, Notice } from "../../ui/States";
 import { PlanEditForm } from "./PlanForms";
 import { LimitBoard } from "./PlanParts";
-import { ResellerPlanForm } from "./ResellerPlanForm";
-import type { PlanEdit, ResellerPlanEdit } from "./types";
+import type { PlanEdit } from "./types";
 
-/** The numeric id in `/plans/12/edit` (or `/resellers/plans/12/edit`), or null before the page knows its address. */
-export function planIdFromPath(path: string, prefix: "plans" | "resellers/plans"): number | null {
-  const match = new RegExp(`^/${prefix}/([0-9]+)/edit$`).exec(path);
+/** The numeric id in `/plans/12/edit`, or null before the page knows its address. */
+export function planIdFromPath(path: string): number | null {
+  const match = /^\/plans\/([0-9]+)\/edit$/.exec(path);
   return match ? Number(match[1]) : null;
 }
 
@@ -84,55 +83,6 @@ function PlanEditBody({ id }: { id: number }) {
 
 export function PlanEditPage() {
   const { path } = useLocation();
-  const id = planIdFromPath(path, "plans");
+  const id = planIdFromPath(path);
   return <PanelShell title="ویرایش پلن">{id === null ? <LoadingBlock rows={2} /> : <PlanEditBody id={id} />}</PanelShell>;
-}
-
-function ResellerPlanEditBody({ id }: { id: number }) {
-  const plan = useJson<ResellerPlanEdit>(`/api/panel/plans/reseller/${id}`);
-  useEntryFlash();
-  const back = "/plans?tab=resellers#reseller-plans";
-  return (
-    <>
-      <PageHeader icon="solar:pen-bold" title="ویرایش پلن نمایندگی" description="قیمت، ظرفیت، تمدید و دسترسی‌های این پلن نمایندگی" actions={<BackButton href={back} />} />
-      {plan.status === "error" && plan.message.includes("یافت نشد") ? (
-        <MissingPlan back={back} />
-      ) : (
-        <Loadable state={plan} rows={2}>
-          {(data) => (
-            <>
-              <LimitBoard limits={data.limits} heading="سقف ادمین اصلی" caption="ظرفیت این پلن از سقف زنده ادمین اصلی بیشتر نمی‌شود" />
-              <GlassSection>
-                <ResellerPlanForm
-                  mode="edit"
-                  plan={data.plan}
-                  groups={data.groups}
-                  pgRoles={data.pg_roles}
-                  featurePerms={data.feature_perms}
-                  selectedPerms={data.selected_perms}
-                  limits={data.limits}
-                  categories={data.categories}
-                  styleOptions={data.plan_style_options}
-                  packStyleOptions={data.pack_style_options}
-                  packConfig={data.pack_config.reseller}
-                  packs={data.packs}
-                  onDone={(result) => {
-                    stashFlash(result.message);
-                    followLocation(back);
-                  }}
-                  onCancel={() => window.location.assign(back)}
-                />
-              </GlassSection>
-            </>
-          )}
-        </Loadable>
-      )}
-    </>
-  );
-}
-
-export function ResellerPlanEditPage() {
-  const { path } = useLocation();
-  const id = planIdFromPath(path, "resellers/plans");
-  return <PanelShell title="ویرایش پلن نمایندگی">{id === null ? <LoadingBlock rows={2} /> : <ResellerPlanEditBody id={id} />}</PanelShell>;
 }

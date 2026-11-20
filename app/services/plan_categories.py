@@ -1,8 +1,7 @@
 """Shop-scoped plan categories — fail-closed like the sales-plan catalog.
 
 Categories are additive labels (not replacements for plan kinds like
-fixed/trial/custom). Each category targets an ``audience``:
-``users`` (sales ``Plan``) or ``resellers`` (``ResellerPlan`` packages).
+fixed/trial/custom). Every category labels sales ``Plan`` rows (audience ``users``).
 """
 
 from __future__ import annotations
@@ -10,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Plan, PlanCategory, ResellerPlan, ServiceAddonPack
+from app.db.models import Plan, PlanCategory, ServiceAddonPack
 from app.services.plans_catalog import (
     catalog_owner_id,
     require_catalog_owner_id,
@@ -18,8 +17,7 @@ from app.services.plans_catalog import (
 from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
 
 AUDIENCE_USERS = "users"
-AUDIENCE_RESELLERS = "resellers"
-VALID_AUDIENCES = frozenset({AUDIENCE_USERS, AUDIENCE_RESELLERS})
+VALID_AUDIENCES = frozenset({AUDIENCE_USERS})
 
 
 def normalize_audience(raw: str | None, *, default: str = AUDIENCE_USERS) -> str:
@@ -132,32 +130,6 @@ async def shop_categories_for_menu(
     return [c for c in cats if int(c.id) in used_ids]
 
 
-async def reseller_categories_for_menu(
-    session: AsyncSession,
-    *,
-    reseller_plans: list,
-) -> list[PlanCategory]:
-    """Active reseller-audience categories linked to ≥1 of the given plans.
-
-    Used by درخواست نمایندگی — same pattern as user shop categories.
-    Platform catalog only (owner_reseller_id IS NULL).
-    """
-    cats = await list_shop_categories(
-        session,
-        reseller_id=None,
-        active_only=True,
-        audience=AUDIENCE_RESELLERS,
-    )
-    if not cats:
-        return []
-    used_ids = {
-        int(p.category_id)
-        for p in reseller_plans
-        if getattr(p, "category_id", None) is not None
-    }
-    return [c for c in cats if int(c.id) in used_ids]
-
-
 def uncategorized_fixed_plans(fixed_plans: list[Plan]) -> list[Plan]:
     return [p for p in fixed_plans if getattr(p, "category_id", None) is None]
 
@@ -174,21 +146,6 @@ def plans_in_category(fixed_plans: list[Plan], category_id: int | None) -> list[
     return [
         p
         for p in fixed_plans
-        if getattr(p, "category_id", None) is not None and int(p.category_id) == cid
-    ]
-
-
-def uncategorized_reseller_plans(plans: list) -> list:
-    return [p for p in plans if getattr(p, "category_id", None) is None]
-
-
-def reseller_plans_in_category(plans: list, category_id: int | None) -> list:
-    if category_id is None:
-        return uncategorized_reseller_plans(plans)
-    cid = int(category_id)
-    return [
-        p
-        for p in plans
         if getattr(p, "category_id", None) is not None and int(p.category_id) == cid
     ]
 
@@ -266,9 +223,6 @@ async def create_category(
     if desc and len(desc) > 255:
         raise ValueError("توضیح خیلی طولانی است")
     aud = normalize_audience(audience)
-    # Only platform Owner may create reseller-audience labels (ResellerPlan packages).
-    if aud == AUDIENCE_RESELLERS and not is_platform_admin(staff):
-        raise ShopScopeError("برچسب نمایندگان فقط برای ادمین اصلی است")
     from app.services.button_styles import normalize_style
 
     # None = inherit; "" = white; primary/success/danger explicit
@@ -346,8 +300,6 @@ async def update_category(
         cat.is_active = bool(is_active)
     if audience is not None:
         aud = normalize_audience(audience)
-        if aud == AUDIENCE_RESELLERS and not is_platform_admin(staff):
-            raise ShopScopeError("برچسب نمایندگان فقط برای ادمین اصلی است")
         # Refuse audience flip when plans of the other type still reference it.
         if aud != normalize_audience(getattr(cat, "audience", None)):
             linked = await _linked_plan_names(session, cat)
@@ -465,33 +417,23 @@ async def delete_category(
     cat = await get_owned_category(session, category_id, staff)
     if not cat:
         raise ShopScopeError("دسته‌بندی یافت نشد")
-    aud = normalize_audience(getattr(cat, "audience", None))
-    if aud == AUDIENCE_RESELLERS:
-        detach = (
-            update(ResellerPlan)
-            .where(ResellerPlan.category_id == int(category_id))
-            .values(category_id=None)
-            .execution_options(synchronize_session=False)
+    pack_count = await _category_pack_count(session, cat)
+    if pack_count:
+        raise ValueError(
+            f"این برچسب {pack_count} بسته حجم/زمان دارد؛ ابتدا آن‌ها را به «عمومی» منتقل یا حذف کنید"
         )
-        await session.execute(detach)
+    # Detach plans in this shop only (defense-in-depth on owner_reseller_id).
+    detach = (
+        update(Plan)
+        .where(Plan.category_id == int(category_id))
+        .values(category_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    if cat.owner_reseller_id is None:
+        detach = detach.where(Plan.owner_reseller_id.is_(None))
     else:
-        pack_count = await _category_pack_count(session, cat)
-        if pack_count:
-            raise ValueError(
-                f"این برچسب {pack_count} بسته حجم/زمان دارد؛ ابتدا آن‌ها را به «عمومی» منتقل یا حذف کنید"
-            )
-        # Detach plans in this shop only (defense-in-depth on owner_reseller_id).
-        detach = (
-            update(Plan)
-            .where(Plan.category_id == int(category_id))
-            .values(category_id=None)
-            .execution_options(synchronize_session=False)
-        )
-        if cat.owner_reseller_id is None:
-            detach = detach.where(Plan.owner_reseller_id.is_(None))
-        else:
-            detach = detach.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
-        await session.execute(detach)
+        detach = detach.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
+    await session.execute(detach)
     await session.delete(cat)
     await session.commit()
 
@@ -547,25 +489,13 @@ async def category_map_for_plans(
 async def _linked_plan_names(
     session: AsyncSession, cat: PlanCategory, *, limit: int = 12
 ) -> list[str]:
-    aud = normalize_audience(getattr(cat, "audience", None))
-    names: list[str] = []
-    if aud == AUDIENCE_RESELLERS:
-        q = (
-            select(ResellerPlan.name)
-            .where(ResellerPlan.category_id == int(cat.id))
-            .order_by(ResellerPlan.sort_order, ResellerPlan.id)
-            .limit(limit)
-        )
-        names = [str(n) for n in (await session.execute(q)).scalars().all()]
+    q = select(Plan.name).where(Plan.category_id == int(cat.id))
+    if cat.owner_reseller_id is None:
+        q = q.where(Plan.owner_reseller_id.is_(None))
     else:
-        q = select(Plan.name).where(Plan.category_id == int(cat.id))
-        if cat.owner_reseller_id is None:
-            q = q.where(Plan.owner_reseller_id.is_(None))
-        else:
-            q = q.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
-        q = q.order_by(Plan.sort_order, Plan.id).limit(limit)
-        names = [str(n) for n in (await session.execute(q)).scalars().all()]
-    return names
+        q = q.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
+    q = q.order_by(Plan.sort_order, Plan.id).limit(limit)
+    return [str(n) for n in (await session.execute(q)).scalars().all()]
 
 
 async def category_plans_map(
@@ -590,8 +520,3 @@ def staff_shop_key(staff: dict | None) -> str:
     """Stable key for tests / logging."""
     rid = catalog_owner_id(staff)
     return "platform" if rid is None else f"shop:{rid}"
-
-
-def audience_label_fa(audience: str | None) -> str:
-    aud = normalize_audience(audience)
-    return "نمایندگان" if aud == AUDIENCE_RESELLERS else "کاربران"

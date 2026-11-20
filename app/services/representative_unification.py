@@ -122,9 +122,8 @@ async def attach_shop_package_to_principal(
 ) -> ResellerProfile:
     """Independent shop/bot package for a Representative or Sub-Representative.
 
-    PG secret stays on the Principal. Shop row points at the same PG username
-    so delivery uses ``get_pg_for_principal`` via the reseller client router.
-    Web login remains OrgPrincipalWebIdentity (no second username).
+    PG secret stays on the Principal; the shop delivers under the platform's main
+    admin like every shop. Web login remains OrgPrincipalWebIdentity (no second username).
     """
     try:
         depth = int(child.depth) if child is not None else -1
@@ -151,21 +150,17 @@ async def attach_shop_package_to_principal(
         profile = ResellerProfile(
             user_id=int(user.id),
             can_approve_receipts=False,
-            pg_admin_username=pg_username,
-            pg_admin_password_enc=None,
             web_username=None,
             web_password_hash=None,
             web_permissions=perms,
             bot_permissions=perms,
             is_active=True,
-            allow_volume_oversell=False,
         )
         session.add(profile)
         await session.flush()
     else:
         profile = existing
         profile.is_active = True
-        profile.pg_admin_username = pg_username
         profile.web_permissions = perms
         profile.bot_permissions = perms
         await session.flush()

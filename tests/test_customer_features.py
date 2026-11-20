@@ -96,8 +96,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([self.service, self.shop_service])
         await self.session.commit()
         self.panel = FakePanel()
-        self.patches = [patch("app.services.service_cancellations.get_pg", return_value=self.panel),
-                        patch("app.services.service_cancellations.get_pg_for_reseller", AsyncMock(return_value=self.panel))]
+        self.patches = [patch("app.services.service_cancellations.get_pg", return_value=self.panel)]
         for item in self.patches:
             item.start()
 

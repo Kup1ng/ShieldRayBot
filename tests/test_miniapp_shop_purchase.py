@@ -37,7 +37,6 @@ class ShopPurchaseTests(ShopFixture):
         self.delivered = AsyncMock(side_effect=lambda _session, order, *a, **k: order)
         for p in (
             patch("app.services.orders.fulfill_paid_order", self.delivered),
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
         ):
             p.start()
             self.patches.append(p)

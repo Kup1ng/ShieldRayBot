@@ -175,14 +175,17 @@ class UsersListTests(PanelUsersApiTestCase):
         self.assert_no_secrets(response.text)
 
     async def test_abilities_follow_the_staff_members_panel_rights(self) -> None:
+        # A shop has no panel role: every action is open on its own services, but reading or changing an
+        # existing service needs customer_services (assigning a new plan does not).
         plain = (await self.get_json("/api/panel/users"))["can"]
-        self.assertEqual(plain, {"manage": False, "provision": True, "edit_services": False, "pg_update": False})
-        # The panel role alone is not enough: changing a customer's services needs customer_services.
-        self.staff = shop_staff(SHOP_A, pg_user_actions={"update": True})
-        self.assertFalse((await self.get_json("/api/panel/users"))["can"]["edit_services"])
-        self.staff = shop_staff(SHOP_A, ["dashboard", "customer_services"], pg_user_actions={"update": True})
+        self.assertEqual(plain, {"manage": False, "provision": True, "edit_services": True, "pg_update": False})
+        self.assertEqual(self.staff["permissions"], ["dashboard"])
+        row = (await self.get_json("/api/panel/users"))["rows"][0]
+        self.assertEqual(row["bulk_ops"], [])
+        self.assertFalse(row["can_renew"])
+        self.staff = shop_staff(SHOP_A, ["dashboard", "customer_services"])
         body = await self.get_json("/api/panel/users")
-        self.assertTrue(body["can"]["edit_services"])
+        self.assertTrue(body["can"]["pg_update"])
         self.assertEqual(body["rows"][0]["bulk_ops"], ["renew"])
         self.assertTrue(body["rows"][0]["can_renew"])
 

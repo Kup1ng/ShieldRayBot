@@ -1,4 +1,4 @@
-"""The JSON of the customer edit screen: the one identity header, and what only the platform Owner is offered."""
+"""The JSON of the customer edit screen: the one identity header and the shop scoping."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.panel_users_api import register_panel_users_api
-from app.db.models import Base, BotUser, ResellerPlan
+from app.db.models import Base, BotUser
 from app.services.authz import authz_from_staff, can_shop
 from tests.pgtest import pg_engine
 
@@ -39,9 +39,6 @@ class UserEditPayloadTests(unittest.IsolatedAsyncioTestCase):
             BotUser(id=11, telegram_id=9011, username="shop_customer", full_name=HOSTILE_NAME, referral_code="c11",
                     reseller_id=SHOP_A),
             BotUser(id=1, telegram_id=9001, referral_code="c1", full_name="Platform customer", is_blocked=True),
-            ResellerPlan(id=1, name="پایه", is_active=True),
-            ResellerPlan(id=2, name="حجمی", is_active=True),
-            ResellerPlan(id=3, name="قدیمی", is_active=False),
         ])
         await self.session.commit()
 
@@ -76,17 +73,12 @@ class UserEditPayloadTests(unittest.IsolatedAsyncioTestCase):
     async def edit(self, user_id: int) -> httpx.Response:
         return await self.client.get(f"/api/panel/users/{user_id}/edit")
 
-    async def test_the_owner_is_offered_the_active_reseller_packages_by_name(self) -> None:
-        payload = (await self.edit(1)).json()
-        self.assertEqual(payload["reseller_plans"], [{"id": 1, "label": "پایه"}, {"id": 2, "label": "حجمی"}])
-
-    async def test_shop_staff_are_never_offered_reseller_packages(self) -> None:
-        self.staff = shop_staff(SHOP_A)
-        response = await self.edit(11)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["reseller_plans"], [])
-        for name in ("پایه", "حجمی"):
-            self.assertNotIn(name, response.text)
+    async def test_the_edit_screen_offers_no_reseller_packages(self) -> None:
+        for staff, user_id in ((OWNER.copy(), 1), (shop_staff(SHOP_A), 11)):
+            self.staff = staff
+            response = await self.edit(user_id)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("reseller_plans", response.json())
 
     async def test_the_edit_screen_carries_the_identity_header_fields(self) -> None:
         self.staff = shop_staff(SHOP_A)

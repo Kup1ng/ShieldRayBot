@@ -55,10 +55,6 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
         "btn_res_grp_account",
         (
             "reseller_creds",
-            "res_addon_packs",
-            "res_renew",
-            "res_buy_gb",
-            "res_buy_users",
             "res_reports",
             "res_stats",
         ),

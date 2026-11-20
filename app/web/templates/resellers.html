@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
+{% from "macros.html" import switch, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
 {% from "_ds.html" import ds_perm_groups %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}{% if owner_view %}نمایندگان{% else %}نمایندگان من{% endif %}{% endblock %}
@@ -47,56 +47,19 @@
         {% if using_custom_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_panel_url }}</code></span>{% endif %}
       </small>
     </label>
-    <label class="form-field">آدرس پنل پاسارگارد
-      <input name="reseller_pg_panel_base_url"
-             value="{{ custom_pg_panel_url or '' }}"
-             placeholder="{{ default_pg_panel_url }}"
-             dir="ltr" />
-      <small class="muted field-hint-stack url-in-use">
-        <span>
-          {% if using_custom_pg_panel_url %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %}
-          <code dir="ltr">{{ pg_panel_url or '—' }}</code>
-        </span>
-        {% if using_custom_pg_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_pg_panel_url or '— تنظیم نشده —' }}</code></span>{% endif %}
-      </small>
-    </label>
     <div class="actions">
       <button class="btn" type="submit">ذخیره تنظیمات</button>
-      {% if custom_panel_url or custom_pg_panel_url %}
+      {% if custom_panel_url %}
       <button class="btn btn-ghost" type="button"
-              data-clear-fields="reseller_panel_base_url,reseller_pg_panel_base_url"
+              data-clear-fields="reseller_panel_base_url"
               data-clear-and-submit>
-        بازگشت آدرس‌ها به پیش‌فرض
+        بازگشت آدرس به پیش‌فرض
       </button>
       {% endif %}
     </div>
   </form>
 </div>
 
-<div class="card settings-card">
-  <h2>همگام‌سازی ظرفیت از پاسارگارد</h2>
-  <p class="muted update-card-caption">
-    نمایندگانی که با پلن «ظرفیت فعلی» اعطا شده‌اند و ظرفیتشان صفر (نامحدود) ثبت شده، دوباره از سقف حجم و کاربر ادمین‌شان در پاسارگارد خوانده می‌شوند.
-    ظرفیتی که قبلاً درست ثبت شده تغییر نمی‌کند و چیزی در پاسارگارد نوشته نمی‌شود.
-  </p>
-  <form method="post" action="/resellers/repair-capacity" class="form-stack"
-        data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
-        data-confirm-title="همگام‌سازی ظرفیت"
-        data-confirm-label="همگام‌سازی">
-    <div class="actions">
-      <button class="btn btn-ghost" type="submit">همگام‌سازی ظرفیت</button>
-    </div>
-  </form>
-</div>
-{% endif %}
-
-{% if owner_view and oversold_shop_ids %}
-<div class="flash warn">
-  نمایندگانی که تخصیص حجمشان از سقف بیشتر است:
-  {% for sid in oversold_shop_ids %}
-  <a href="/resellers/{{ sid }}/edit">#{{ sid }}</a>{% if not loop.last %}، {% endif %}
-  {% endfor %}
-</div>
 {% endif %}
 
 <div class="card card-flush">
@@ -129,7 +92,7 @@
   {% if owner_view %}
   {{ table_bulk_bar('/resellers/bulk-action', [
     {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی «مینی‌اپ فروشگاه برای مشتریان» داده شود؟ نماینده‌ای که دسترسی‌هایش عمداً خالی است تغییر نمی‌کند و مینی‌اپ تا وقتی خود نماینده روشنش نکند باز نمی‌شود.', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
-    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
+    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
   {% endif %}
@@ -143,8 +106,6 @@
         <th class="col-hide-sm" data-sort-type="num">تلگرام</th>
         <th class="col-hide-sm" data-sort-type="text">نقش</th>
         <th data-sort-type="text">وضعیت</th>
-        <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین کاربر" data-list-sort-dir="descending" data-list-sort-order="1">کاربران</th>
-        <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین مصرف" data-list-sort-dir="descending" data-list-sort-order="2">حجم</th>
         <th class="col-hide-sm" data-sort-type="text">وب</th>
         <th class="col-hide-sm" data-sort-type="text">ربات</th>
         <th class="col-hide-sm" data-sort-type="text">راه‌اندازی</th>
@@ -157,20 +118,15 @@
     </thead>
     <tbody>
     {% for u, p in rows %}
-      {% set usage = (reseller_usage or {}).get(u.id) or {} %}
       <tr{% if owner_view %} data-bulk-ops="grant_miniapp,delete_reseller,delete_user"{% endif %}>
         {% if owner_view %}{{ table_select_cell(u.id) }}{% endif %}
         <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
           <div class="cell-name">
             <span class="cell-name-primary">
               {% set tag = color_tag_meta(u.color_tag) if color_tag_meta is defined else none %}
-              {% set oversold = owner_view and oversold_shop_ids and u.id in oversold_shop_ids %}
               {{ user_card_link(u.id if owner_view else none, u.full_name or u.username or '—', 'resellers', title=true, context='این نماینده') }}
               <span class="li-only li-id" dir="ltr">({{ u.telegram_id }})</span>
               {% if tag %}<span class="badge badge-risk-tag li-hide" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
-              {% if oversold %}
-              <span class="badge rejected li-hide">تجاوز از سقف حجم</span>
-              {% endif %}
             </span>
           </div>
         </td>
@@ -182,10 +138,8 @@
         </td>
         <td class="li-only-cell li-sub">
           {#- On phones line two: the tags that matter, the bot and the users used. -#}
-          {% if oversold %}<span class="li-only badge rejected">تجاوز از سقف حجم</span>{% endif %}
           {% if tag and tag.key != color_tag_meta(none).key %}<span class="li-only badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
           {% if p.bot_username %}<span class="li-only"><bdi dir="ltr">@{{ p.bot_username }}</bdi></span>{% endif %}
-          <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
         </td>
         <td class="li-badge" data-sort-value="{% if p.is_active %}1{% else %}0{% endif %}">
           {% if p.is_active %}
@@ -193,17 +147,6 @@
           {% else %}
           <span class="badge warn">غیرفعال</span>
           {% endif %}
-        </td>
-        <td class="mono reseller-quota-cell" title="مصرف / سقف کاربران" data-sort-value="{{ usage.get('users_used') if usage.get('users_used') is not none else usage.get('users_text') or '' }}">
-          <span class="reseller-quota-line" dir="ltr">{{ usage.get('users_text') or '—' }}</span>
-        </td>
-        <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}" data-sort-value="{{ usage.get('traffic_used') if usage.get('traffic_used') is not none else usage.get('traffic_text') or '' }}">
-          <div class="reseller-quota byte-stack">
-            <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '—' }}</span>
-            {% if usage.get('lifetime_text') %}
-            <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
-            {% endif %}
-          </div>
         </td>
         <td class="mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
         <td class="mono col-hide-sm" data-sort-value="{{ p.bot_username or '' }}"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
@@ -216,8 +159,8 @@
                     data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
                     data-edit-title="ویرایش نماینده #{{ u.id }}">ویرایش</button>
             <form method="post" action="/resellers/{{ u.id }}/delete"
-                  data-confirm="نمایندگی حذف شود؟ ادمین پاسارگارد متصل هم حذف می‌شود و علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید."
-                  data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
+                  data-confirm="نمایندگی حذف شود؟ علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید."
+                  data-confirm-title="حذف نمایندگی"
                   data-confirm-danger="1"
                   data-confirm-reason="1"
                   data-confirm-reason-label="علت حذف نمایندگی"
@@ -227,8 +170,8 @@
               <button class="btn btn-sm btn-danger" type="submit">حذف نمایندگی</button>
             </form>
             <form method="post" action="/resellers/{{ u.id }}/delete-user"
-                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر، نمایندگی، ادمین پاسارگارد، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
-                  data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
+                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر، نمایندگی، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
+                  data-confirm-title="حذف کامل"
                   data-confirm-danger="1"
                   {% if (u.wallet_balance or 0) > 0 %}data-confirm-warn="1"{% endif %}
                   data-confirm-reason="1"
@@ -247,7 +190,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=(12 if owner_view else 11)) }}
+      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=(10 if owner_view else 9)) }}
     {% endfor %}
     </tbody>
   </table>
@@ -264,40 +207,12 @@
         <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
-    <p class="muted">بعد از ثبت، اطلاعات ورود در تلگرام فرستاده می‌شود. حالت پرداخت از پلن نمایندگی و دسترسی‌های پاسارگارد از نقش انتخاب‌شده می‌آید.</p>
+    <p class="muted">بعد از ثبت، اطلاعات ورود وب‌پنل در تلگرام فرستاده می‌شود.</p>
     <form method="post" action="/resellers" class="form-stack ds-body">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
-      {% if not reseller_plans %}
-      <div class="flash warn">هنوز پلن نمایندگی فعالی ندارید — ابتدا از بخش پلن‌ها یک پلن نماینده بسازید.</div>
-      {% endif %}
-      <div class="form-row">
-        <div>
-          <label class="form-field">آیدی عددی تلگرام
-            
-            <input name="telegram_id" type="number" required dir="ltr" />
+      <label class="form-field">آیدی عددی تلگرام
+        <input name="telegram_id" type="number" required dir="ltr" />
         <small class="muted">مثال: 123456789</small>
-          </label>
-        </div>
-        <div>
-          <label class="form-field">نقش پاسارگارد
-            
-            <select name="pg_role_id">
-              <option value="">— از پلن —</option>
-              {% for r in pg_roles %}
-              <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
-              {% endfor %}
-            </select>
-        <small class="muted">خالی = نقش تعریف‌شده در پلن؛ در غیر این صورت این نقش جایگزین می‌شود</small>
-          </label>
-        </div>
-      </div>
-      <label class="form-field">پلن نمایندگی
-        <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
-          <option value="">— انتخاب پلن —</option>
-          {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{{ p.name }}</option>
-          {% endfor %}
-        </select>
       </label>
 
       {% if color_tags is defined and color_tags %}
@@ -311,14 +226,6 @@
 
       </div></section>
 
-      <section class="ds-sec">
-        <div class="ds-sec-head"><h3 class="ds-sec-title">پاسارگارد</h3></div>
-        <div class="ds-card"><div class="ui-switch-list">
-          {{ switch('create_pg_admin', 'ساخت ادمین پاسارگارد', checked=true, help='برای مالکیت کاربران لازم است — حتی اگر لینک پنل ارسال نشود') }}
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند') }}
-          {% if owner_view %}{{ oversell_create_switch() }}{% endif %}
-        </div></div>
-      </section>
 
       {# Same groups as the representative plan; a new representative starts with every permission on, as before. #}
       <section class="ds-sec">
@@ -329,7 +236,7 @@
         </div>
       </section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit" {% if not reseller_plans %}disabled{% endif %}>ذخیره و ارسال اطلاعات</button>
+        <button class="btn" type="submit">ذخیره و ارسال اطلاعات</button>
 
       </div></div>
     </form>

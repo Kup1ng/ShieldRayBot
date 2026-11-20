@@ -15,14 +15,11 @@ from app.db.models import (
     DeliveryFailure,
     Order,
     Payment,
-    ResellerApplication,
-    ResellerPlan,
     ShopWallet,
     WalletTransaction,
 )
 from app.services.shop_scope import ShopScopeError
 from app.services.stuck_order_resolution import (
-    APPLICATION_APPROVED,
     MUTATION_MAY_BE_APPLIED,
     NOT_STUCK,
     cancel_and_refund,
@@ -57,14 +54,6 @@ class StuckCase(RoutesHarness):
                 Order(id=15, user_id=1, amount=0, status="delivering", updated_at=OLD),
                 Order(id=16, user_id=1, amount=7000, status="paid", note="renew:9",
                       service_mutation_pending=True, updated_at=OLD),
-                Order(id=17, user_id=1, amount=8000, status="paid", note="reseller_app:1", updated_at=OLD),
-                Order(id=18, user_id=1, amount=9000, status="paid", note="reseller_app:2", updated_at=OLD),
-            ])
-            session.add(ResellerPlan(id=1, name="rp"))
-            await session.flush()
-            session.add_all([
-                ResellerApplication(id=1, user_id=1, plan_id=1, status="awaiting_approval"),
-                ResellerApplication(id=2, user_id=1, plan_id=1, status="approved"),
             ])
             await session.flush()
             session.add_all([
@@ -73,8 +62,6 @@ class StuckCase(RoutesHarness):
                 Payment(order_id=12, user_id=1, amount=1, method="card", status="approved"),
                 Payment(order_id=14, user_id=1, amount=4000, method="card", status="approved"),
                 Payment(order_id=16, user_id=1, amount=7000, method="card", status="approved"),
-                Payment(order_id=17, user_id=1, amount=8000, method="card", status="approved"),
-                Payment(order_id=18, user_id=1, amount=9000, method="card", status="approved"),
                 Payment(order_id=10, user_id=1, amount=999, method="card", status="rejected"),
                 DeliveryFailure(order_id=10, error="x"),
             ])
@@ -156,18 +143,6 @@ class RefundTests(StuckCase):
         orders, balance, _s, txs, _f = await self.state()
         self.assertEqual((orders[16], balance, txs), ("paid", 1000, 0))
 
-    async def test_an_application_order_is_refunded_and_its_application_closed(self):
-        result = await self.run_action(cancel_and_refund, OWNER, 17)
-        self.assertEqual(result.refunded, 8000)
-        async with self.Session() as session:
-            self.assertEqual((await session.get(ResellerApplication, 1)).status, "cancelled")
-
-    async def test_an_approved_application_is_not_refunded(self):
-        with self.assertRaises(ValueError) as ctx:
-            await self.run_action(cancel_and_refund, OWNER, 18)
-        self.assertEqual(str(ctx.exception), APPLICATION_APPROVED)
-        self.assertEqual((await self.state())[1], 1000)
-
     async def test_an_order_with_nothing_paid_is_closed_without_a_credit(self):
         result = await self.run_action(cancel_and_refund, OWNER, 15)
         self.assertEqual(result.refunded, 0)
@@ -196,18 +171,16 @@ class ManualDeliveryTests(StuckCase):
 
 class CloseWithoutRefundTests(StuckCase):
     async def test_any_stuck_order_is_closed_once_without_moving_money(self):
-        for order_id in (10, 14, 16, 17, 18):
+        for order_id in (10, 14, 16):
             result = await self.run_action(close_without_refund, OWNER, order_id)
             self.assertEqual(result.refunded, 0)
         orders, balance, _s, txs, failures = await self.state()
-        self.assertEqual([orders[i] for i in (10, 14, 16, 17, 18)], ["cancelled"] * 5)
+        self.assertEqual([orders[i] for i in (10, 14, 16)], ["cancelled"] * 3)
         self.assertEqual((balance, txs, failures), (1000, 0, 0))
         with self.assertRaises(ValueError):
             await self.run_action(close_without_refund, OWNER, 10)
         async with self.Session() as session:
             self.assertFalse((await session.get(Order, 16)).service_mutation_pending)
-            self.assertEqual((await session.get(ResellerApplication, 1)).status, "cancelled")
-            self.assertEqual((await session.get(ResellerApplication, 2)).status, "approved")
 
     async def test_another_shop_cannot_close_it(self):
         with self.assertRaises(ShopScopeError):
@@ -218,7 +191,7 @@ class CloseWithoutRefundTests(StuckCase):
 class ReasonTests(StuckCase):
     async def test_each_kind_gets_its_own_reason_and_refund_flag(self):
         async with self.Session() as session:
-            orders = list((await session.scalars(select(Order).where(Order.id.in_([10, 14, 15, 16, 17, 18])))).all())
+            orders = list((await session.scalars(select(Order).where(Order.id.in_([10, 14, 15, 16])))).all())
             reasons = await describe_stuck_orders(session, orders)
         self.assertEqual(reasons[10].kind, "خرید سرویس")
         self.assertIn("ساخته نشد", reasons[10].reason)
@@ -228,9 +201,6 @@ class ReasonTests(StuckCase):
         self.assertTrue(reasons[14].can_refund)
         self.assertIn("نامعلوم", reasons[16].reason)
         self.assertFalse(reasons[16].can_refund)
-        self.assertEqual(reasons[17].kind, "درخواست نمایندگی")
-        self.assertIn("منتظر تأیید", reasons[17].reason)
-        self.assertFalse(reasons[18].can_refund)
 
 
 class StillStuckTests(StuckCase):

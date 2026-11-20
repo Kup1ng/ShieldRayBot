@@ -22,7 +22,6 @@ from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 
 PAGE_SIZE = 50
 MAX_SEARCH_LENGTH = 64
-RESELLER_APP_NOTE_PREFIX = "reseller_app:"
 
 TrialFilter = Literal["all", "buyers", "non_buyers"]
 FILTER_LABELS: dict[str, str] = {
@@ -85,13 +84,12 @@ def _shop_order_clause(order: type[Order], shop_id: int | None) -> ColumnElement
 
 
 def _purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[bool]:
-    """A delivered paid order of this shop that is not a trial and not an agency fee."""
+    """A delivered paid order of this shop that is not a trial."""
     trial_plan = exists(select(Plan.id).where(Plan.id == order.plan_id, Plan.is_trial.is_(True)))
     return and_(
         _shop_order_clause(order, shop_id),
         order.status == "delivered",
         order.amount > 0,
-        or_(order.note.is_(None), ~order.note.like(f"{RESELLER_APP_NOTE_PREFIX}%")),
         ~trial_plan,
     )
 

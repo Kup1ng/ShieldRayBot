@@ -59,12 +59,9 @@ class CredentialsCopyableTests(unittest.TestCase):
     def test_urls_are_code(self):
         text = format_credentials_message(
             {
-                "unified_credentials": True,
-                "panel_username": "shop_abc",
-                "panel_password": "Secret1!",
+                "web_username": "shop_abc",
+                "web_password": "Secret1!",
                 "panel_url": "https://panel.example",
-                "pg_panel_url": "https://pg.example",
-                "share_pg_panel_url": True,
             }
         )
         self.assertIn("<code>https://panel.example</code>", text)

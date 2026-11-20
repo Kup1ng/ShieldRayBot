@@ -54,6 +54,8 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         svc = SimpleNamespace(
             id=1,
             pg_user_id=9,
+            shop_id=None,
+            shop_needs_review=False,
             plan=SimpleNamespace(duration_days=30),
             quota_expire_at=None,
             quota_data_limit_bytes=None,
@@ -94,7 +96,7 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(parse_expire(-1))
 
     def test_parse_expire_accepts_datetime_for_stored_quota(self):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timezone
 
         from app.services.formatting import format_expire_short, parse_expire
 
