@@ -306,10 +306,12 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        if not (is_platform_admin(staff) or can_shop(authz_from_staff(staff), "shop_settings")):
+        owner = is_platform_admin(staff)
+        rid = None if owner else shop_owner_id(staff)
+        # A non-Owner without a shop of its own must never import into the platform's settings and plans.
+        if not owner and (rid is None or not can_shop(authz_from_staff(staff), "shop_settings")):
             return RedirectResponse("/home", status_code=303)
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
-        back = "/settings?tab=backup&" if is_platform_admin(staff) else "/shop-settings?"
+        back = "/settings?tab=backup&" if owner else "/shop-settings?"
         try:
             raw = await file.read(MAX_SHOP_BUNDLE_BYTES + 1)
             if len(raw) > MAX_SHOP_BUNDLE_BYTES:
