@@ -42,7 +42,7 @@ class ShopConfirmTests(unittest.IsolatedAsyncioTestCase):
         self.extend = AsyncMock(side_effect=slow_extend)
         for name, value in (
             ("get_owned_service", AsyncMock(return_value=MagicMock())),
-            ("shop_bot_panel_staff", AsyncMock(return_value={"role": "reseller"})),
+            ("shop_panel_staff", MagicMock(return_value={"role": "reseller"})),
             ("admin_extend_service", self.extend),
             ("service_snapshot", AsyncMock()),
             ("snapshot_telegram_lines", MagicMock(return_value="")),

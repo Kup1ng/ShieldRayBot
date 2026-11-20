@@ -1,4 +1,4 @@
-"""Tests for PasarGuard role→feature mapping and staff web access helpers."""
+"""Tests for PasarGuard role→feature mapping and the owner sidebar order."""
 
 from __future__ import annotations
 
@@ -54,14 +54,6 @@ class SidebarMenuOrderTests(unittest.TestCase):
         self.assertEqual(nav["shop"][0][1], "/dashboard")
         self.assertNotIn("تیکت‌ها", labels(nav["shop"]))
         self.assertEqual(labels(nav["system"]), ["داشبورد", "مرکز اقدام", "تنظیمات سیستم"])
-
-
-class PgStaffAccessServiceTests(unittest.TestCase):
-
-    def test_model_exists(self):
-        from app.db.models import PgStaffAccess
-
-        self.assertEqual(PgStaffAccess.__tablename__, "pg_staff_access")
 
 
 if __name__ == "__main__":

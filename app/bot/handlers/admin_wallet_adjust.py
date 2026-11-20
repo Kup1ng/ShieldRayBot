@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
-from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
+from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin import (
     AdminStates,
     _answer_users_nav,
@@ -135,7 +135,6 @@ async def adm_users_wallet_debit_ask(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:w(credit|debit):\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_wallet_ask(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):

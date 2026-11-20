@@ -96,33 +96,19 @@ async def user_sees_my_services(session: AsyncSession, db_user: BotUser) -> bool
     return import_enabled(await get_all_settings(session))
 
 
-async def _platform_admin_menu_flags(
-    session: AsyncSession,
+async def _platform_admin_pg_features(
     db_user: BotUser,
     *,
     is_reseller_bot: bool = False,
-) -> tuple[frozenset[str], bool]:
-    """Live PG menu keys + representative-create flag for platform admin keyboards."""
-    from app.bot.auth import (
-        bot_migrated_pg_features,
-        is_bot_owner_principal,
-        platform_can_manage_representatives,
-    )
+) -> frozenset[str]:
+    """Live PG menu keys of the Owner's main admin for the admin keyboards."""
+    from app.bot.auth import bot_migrated_pg_features
 
-    feats: frozenset[str] = frozenset()
-    can_reps = False
     try:
-        if await is_bot_owner_principal(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        ):
-            feats = await bot_migrated_pg_features(
-                session, db_user, is_reseller_bot=is_reseller_bot
-            )
-            can_reps = await platform_can_manage_representatives()
+        return await bot_migrated_pg_features(db_user, is_reseller_bot=is_reseller_bot)
     except Exception:
-        feats = frozenset()
-        can_reps = False
-    return feats, can_reps
+        logger.warning("platform admin PG menu keys unavailable", exc_info=True)
+        return frozenset()
 
 
 async def admin_hub_reply_keyboard(
@@ -135,12 +121,8 @@ async def admin_hub_reply_keyboard(
     """Live admin hub keyboard — same flags as ``build_main_reply_keyboard``."""
     if ui is None:
         ui = await get_all_settings(session)
-    pg_feats, can_reps = await _platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
-    return kb.admin_reply_keyboard(
-        ui, pg_features=pg_feats, can_manage_representatives=can_reps
-    )
+    pg_feats = await _platform_admin_pg_features(db_user, is_reseller_bot=is_reseller_bot)
+    return kb.admin_reply_keyboard(ui, pg_features=pg_feats)
 
 
 async def build_main_reply_keyboard(
@@ -170,22 +152,7 @@ async def build_main_reply_keyboard(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-        can_add = False
-        if profile is not None:
-            from app.services.representative_unification import (
-                shop_bot_can_manage_representatives,
-            )
-
-            can_add = await shop_bot_can_manage_representatives(
-                session,
-                db_user,
-                is_reseller_bot=True,
-                reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
-            )
-        markup = kb.reseller_hub_main_keyboard(
-            profile, ui, can_add_representative=can_add
-        )
+        markup = kb.reseller_hub_main_keyboard(profile, ui)
         return markup, ui, role
     # Staff who own services see «سرویس‌های من» too, so every path builds the same menu.
     has = await user_sees_my_services(session, db_user)
@@ -198,11 +165,8 @@ async def build_main_reply_keyboard(
         if owner_profile is not None and not owner_profile.is_active:
             owner_profile = None
     pg_feats: frozenset[str] | set[str] | None = None
-    can_reps = True
     if role == "admin" and not as_user:
-        pg_feats, can_reps = await _platform_admin_menu_flags(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
+        pg_feats = await _platform_admin_pg_features(db_user, is_reseller_bot=is_reseller_bot)
     from app.services.users import on as _setting_on
 
     # Apply CTA is for normal customers only. Admins/resellers already staff;
@@ -222,7 +186,6 @@ async def build_main_reply_keyboard(
         show_reseller_apply=show_apply,
         profile=owner_profile,
         pg_features=pg_feats,
-        can_manage_representatives=can_reps,
     )
     return markup, ui, role
 

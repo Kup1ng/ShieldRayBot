@@ -1,4 +1,4 @@
-"""Setup wizard PG access audit + Hybrid Owner representative gate."""
+"""Setup wizard PG access audit and the Owner menu surfaces."""
 
 from __future__ import annotations
 
@@ -7,18 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from app.bot.keyboards import admin_reply_keyboard, main_reply_keyboard
-from app.services.identity_chrome import hierarchy_identity
-from app.services.pg_access import (
-    public_pg_access_audit,
-    staff_from_platform_caps,
-    staff_has_pg_admins_create,
-)
-from app.services.principal_provisioning import owner_has_pg_admin_create_capability
-from app.services.representative_unification import (
-    assert_staff_can_manage_representatives,
-    staff_can_manage_representatives,
-    RepresentativeUnifyError,
-)
+from app.services.pg_access import public_pg_access_audit
 from tests.template_source import template_with_includes
 
 
@@ -59,8 +48,6 @@ class PublicPgAccessAuditTests(unittest.TestCase):
         self.assertFalse(audit["pg_is_owner"])
         self.assertEqual(audit["username"], "shopadmin")
         self.assertEqual(audit["role_name"], "Seller")
-        self.assertFalse(audit["can_create_admin"])
-        self.assertFalse(audit["can_manage_representatives"])
         self.assertTrue(audit["shop_full"])
         labels = {f["label"] for f in audit["features"]}
         self.assertIn("کاربران", labels)
@@ -83,7 +70,6 @@ class PublicPgAccessAuditTests(unittest.TestCase):
             }
         )
         self.assertTrue(audit["pg_is_owner"])
-        self.assertTrue(audit["can_manage_representatives"])
         keys = {f["key"] for f in audit["features"]}
         self.assertIn("pg_admins", keys)
         self.assertIn("pg_users", keys)
@@ -93,66 +79,7 @@ class PublicPgAccessAuditTests(unittest.TestCase):
             {"ok": False, "error": "bad login", "username": "x"}
         )
         self.assertFalse(audit["ok"])
-        self.assertFalse(audit["can_manage_representatives"])
         self.assertEqual(audit["features"], [])
-
-    def test_admins_create_on_limited_role(self) -> None:
-        caps = _limited_caps()
-        caps["role"]["permissions"]["admins"] = {"create": True}
-        audit = public_pg_access_audit(caps)
-        self.assertTrue(audit["can_create_admin"])
-        self.assertTrue(audit["can_manage_representatives"])
-        staff = staff_from_platform_caps(caps)
-        self.assertTrue(staff_has_pg_admins_create(staff))
-
-
-class HybridOwnerRepGateTests(unittest.TestCase):
-    def _owner(self, **extra) -> dict:
-        base = {
-            "role": "admin",
-            "web_owner": True,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_principal_id": 1,
-            "org_status": "active",
-        }
-        base.update(extra)
-        return base
-
-    def test_true_owner_can_manage(self) -> None:
-        staff = self._owner(pg_is_owner=True)
-        self.assertTrue(owner_has_pg_admin_create_capability(staff))
-        self.assertTrue(staff_can_manage_representatives(staff))
-        assert_staff_can_manage_representatives(staff)
-
-    def test_unenriched_owner_keeps_sudo_default(self) -> None:
-        staff = self._owner()
-        self.assertTrue(owner_has_pg_admin_create_capability(staff))
-        self.assertTrue(staff_can_manage_representatives(staff))
-
-    def test_hybrid_without_create_denied(self) -> None:
-        staff = self._owner(
-            pg_is_owner=False,
-            pg_actions={"admins": {"create": False}},
-            pg_role={"permissions": {"users": {"create": True}}},
-        )
-        self.assertFalse(owner_has_pg_admin_create_capability(staff))
-        self.assertFalse(staff_can_manage_representatives(staff))
-        ident = hierarchy_identity(staff)
-        self.assertFalse(ident["can_manage_representatives"])
-        with self.assertRaises(RepresentativeUnifyError) as ctx:
-            assert_staff_can_manage_representatives(staff)
-        self.assertEqual(ctx.exception.code, "pg_capability_denied")
-
-    def test_hybrid_with_create_allowed(self) -> None:
-        staff = self._owner(
-            pg_is_owner=False,
-            pg_actions={"admins": {"create": True}},
-        )
-        self.assertTrue(staff_can_manage_representatives(staff))
-        ident = hierarchy_identity(staff)
-        self.assertTrue(ident["can_manage_representatives"])
-        self.assertFalse(ident["can_add_representative"])
 
 
 class WizardAndKeyboardSurfaceTests(unittest.TestCase):
@@ -163,7 +90,6 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
         self.assertIn("X-Requested-With", html)
         self.assertIn("setup-probe", html)
         self.assertIn("pg_audit", html)
-        self.assertIn("can_manage_representatives", html)
         self.assertNotIn("flash_warn", html)
         self.assertIn('name="pg_password" type="password" value=""', html)
 
@@ -175,32 +101,31 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
         self.assertNotIn("pg_warn", src)
         self.assertIn("setup_pg_access_audit", src)
 
-    def test_admin_keyboard_hides_resellers_when_denied(self) -> None:
+    def test_admin_keyboards_always_offer_resellers_inside_people_group(self) -> None:
         from app.bot.keyboards import admin_people_reply_keyboard
 
         ui = {"btn_adm_orders": "سفارش", "btn_adm_payments": "پرداخت", "btn_adm_tickets": "تیکت",
               "btn_adm_plans": "پلن", "btn_adm_users": "کاربران", "btn_adm_pg": "پاسارگارد",
               "btn_adm_settings": "تنظیمات", "btn_adm_broadcast": "پیام", "btn_adm_preview": "پیش‌نمایش",
               "btn_back": "بازگشت", "btn_menu_home": "خانه"}
-        # Hub always shows «افراد»; ACL hides نمایندگان inside the people group
-        hub_hidden = [b.text for row in admin_reply_keyboard(ui, can_manage_representatives=False).keyboard for b in row]
-        hub_shown = [b.text for row in admin_reply_keyboard(ui, can_manage_representatives=True).keyboard for b in row]
-        self.assertIn("👤 افراد", hub_hidden)
-        self.assertIn("👤 افراد", hub_shown)
-        hidden = [b.text for row in admin_people_reply_keyboard(ui, can_manage_representatives=False).keyboard for b in row]
-        shown = [b.text for row in admin_people_reply_keyboard(ui, can_manage_representatives=True).keyboard for b in row]
-        self.assertNotIn("🤝 نمایندگان", hidden)
-        self.assertIn("🤝 نمایندگان", shown)
-        main_hidden = [b.text for row in main_reply_keyboard("admin", ui=ui, can_manage_representatives=False).keyboard for b in row]
-        self.assertNotIn("🤝 نمایندگان", main_hidden)
+        hub = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
+        people = [b.text for row in admin_people_reply_keyboard(ui).keyboard for b in row]
+        main = [b.text for row in main_reply_keyboard("admin", ui=ui).keyboard for b in row]
+        self.assertIn("👤 افراد", hub)
+        self.assertIn("🤝 نمایندگان", people)
+        self.assertNotIn("🤝 نمایندگان", main)
         # The admin main menu only carries the entry to the admin hub.
-        self.assertIn("🛠 پنل ادمین", main_hidden)
+        self.assertIn("🛠 پنل ادمین", main)
 
-    def test_sidebar_owner_resellers_uses_capability(self) -> None:
+    def test_sidebar_resellers_entry_is_owner_only(self) -> None:
         from tests.sidebar_view import sidebar
 
-        self.assertNotIn("نمایندگان", [label for label, _ in sidebar("admin", owner=True)["shop"]])
-        self.assertIn("نمایندگان", [label for label, _ in sidebar("admin", owner=True, manage_rep=True)["shop"]])
+        owner_shop = [label for label, _ in sidebar("admin", owner=True)["shop"]]
+        admin_shop = [label for label, _ in sidebar("admin", owner=False)["shop"]]
+        reseller_shop = [label for section in sidebar("reseller", perms=("dashboard",)).values() for label, _ in section]
+        self.assertIn("نمایندگان", owner_shop)
+        self.assertNotIn("نمایندگان", admin_shop)
+        self.assertNotIn("نمایندگان", reseller_shop)
 
     def test_bot_home_uses_live_admin_keyboard(self) -> None:
         start = (ROOT / "app/bot/handlers/start.py").read_text(encoding="utf-8")
@@ -290,8 +215,6 @@ class LimitedAdminSelfLoginTests(unittest.IsolatedAsyncioTestCase):
         from app.services.pg_access import (
             clear_platform_pg_capability_cache,
             resolve_platform_pg_capabilities,
-            staff_from_platform_caps,
-            staff_has_pg_admins_create,
         )
 
         clear_platform_pg_capability_cache()
@@ -330,8 +253,6 @@ class LimitedAdminSelfLoginTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(caps["pg_is_owner"])
         self.assertIn("pg_users", caps["features"])
         self.assertNotIn("pg_admins", caps["features"])
-        staff = staff_from_platform_caps(caps)
-        self.assertFalse(staff_has_pg_admins_create(staff))
         fake_client.get_admin.assert_not_awaited()
 
     async def test_token_ok_stubs_admin_when_self_and_directory_fail(self) -> None:

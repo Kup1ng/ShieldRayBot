@@ -201,19 +201,10 @@ async def _safe_pg_health():
 
 async def _staff_wallet_card(session: AsyncSession, staff: dict) -> dict | None:
     """Shop wallet for the signed-in staff BotUser, if one is linked."""
-    from app.db.models import BotUser, OrgPrincipal
+    from app.db.models import BotUser
     from app.services.formatting import format_toman
 
     uid = staff.get("bot_user_id")
-    if not uid:
-        pid = staff.get("org_principal_id")
-        if pid:
-            try:
-                principal = await session.get(OrgPrincipal, int(pid))
-            except Exception:
-                principal = None
-            if principal is not None and principal.bot_user_id:
-                uid = principal.bot_user_id
     if not uid and is_platform_admin(staff):
         from app.config import get_settings
 

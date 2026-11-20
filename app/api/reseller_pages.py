@@ -3,7 +3,6 @@ from __future__ import annotations
 """Reseller applications and shop management pages."""
 
 import logging
-import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -25,7 +24,6 @@ from app.services.miniapp_shop import (
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 from app.services.reseller_panel_edit import load_shop
-from app.services.reseller_panel_list import SHOP_FORBIDDEN, SHOP_OK, load_scoped_shop
 from app.services.support_button import support_markup
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
@@ -92,24 +90,9 @@ def _feature_perms_from_form(form) -> str:
     return normalize_feature_perms(join_perms(selected) or DEFAULT_FEATURE_PERMS)
 
 
-def register_reseller_pages(app, *, render, require_admin, get_db, require_staff=None):
-    staff_dep = require_staff or require_admin
-
+def register_reseller_pages(app, *, render, require_admin, get_db):
     @app.get("/resellers", response_class=HTMLResponse)
-    async def resellers_page(
-        staff: dict = Depends(staff_dep),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_live_parent_for_child,
-        )
-        from fastapi import HTTPException
-
-        try:
-            await assert_live_parent_for_child(session, staff)
-        except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden") from None
+    async def resellers_page(staff: dict = Depends(require_admin)):
         return spa_response("resellers")
 
     @app.post("/resellers/panel-url")
@@ -186,66 +169,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             status_code=303,
         )
 
-    @app.post("/resellers/create-child")
-    async def reseller_create_child(
-        request: Request,
-        staff: dict = Depends(staff_dep),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.platform_identity import is_explicit_owner_staff
-        from app.services.principal_child_provisioning import (
-            ChildProvisionError,
-            Level2ProvisionRequest,
-            provision_level2_child,
-        )
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_live_parent_for_child,
-        )
-        from fastapi import HTTPException
-
-        if is_explicit_owner_staff(staff):
-            raise HTTPException(status_code=403, detail="forbidden")
-        try:
-            await assert_live_parent_for_child(session, staff)
-        except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden") from None
-        form = await request.form()
-        _ = form.get("parent_id")
-        _ = form.get("depth")
-        _ = form.get("principal_id")
-        _ = form.get("reseller_profile_id")
-        try:
-            role_raw = str(form.get("pg_role_id") or "").strip()
-            await provision_level2_child(
-                session,
-                staff,
-                Level2ProvisionRequest(
-                    pg_username=str(form.get("pg_username") or ""),
-                    pg_password=str(form.get("pg_password") or ""),
-                    pg_role_id=int(role_raw) if role_raw.isdigit() else None,
-                    idempotency_key=str(form.get("idempotency_key") or "")
-                    or f"web-child-{uuid.uuid4()}",
-                    note=str(form.get("note") or "") or None,
-                    parent_id=form.get("parent_id"),
-                    depth=form.get("depth"),
-                ),
-            )
-            # Provisioning only flushes; without this the new principal vanished with the session
-            # while its PasarGuard admin already existed.
-            await session.commit()
-        except ChildProvisionError as exc:
-            return RedirectResponse(f"/resellers?err={_q(exc.message)}", status_code=303)
-        except Exception:
-            return RedirectResponse(
-                f"/resellers?err={_q('ساخت نماینده ناموفق بود')}",
-                status_code=303,
-            )
-        return RedirectResponse(
-            f"/resellers?ok={_q('نماینده ساخته شد')}",
-            status_code=303,
-        )
-
     @app.get("/resellers/{user_id}/edit", response_class=HTMLResponse)
     async def reseller_edit_page(
         user_id: int,
@@ -259,25 +182,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
     @app.get("/resellers/{user_id}/color-tag", response_class=HTMLResponse)
     async def reseller_color_tag_page(
         user_id: int,
-        staff: dict = Depends(staff_dep),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_live_parent_for_child,
-        )
-        from fastapi import HTTPException
-
-        # Same live-parent gate as GET /resellers (no weaker color-tag bypass).
-        try:
-            await assert_live_parent_for_child(session, staff)
-        except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden") from None
-
-        user, _profile, status = await load_scoped_shop(session, staff, user_id)
-        if status == SHOP_FORBIDDEN:
-            raise HTTPException(status_code=403, detail="forbidden")
-        if status != SHOP_OK or user is None:
+        if await load_shop(session, user_id) is None:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
         # The risk-tag picker is a dialog of the list page, not a page of its own.
         return RedirectResponse("/resellers", status_code=303)
@@ -286,34 +194,20 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
     async def reseller_color_tag_save(
         user_id: int,
         request: Request,
-        staff: dict = Depends(staff_dep),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        """Set color tag on a reseller BotUser within actor scope."""
+        """Set the color tag on a reseller BotUser (owner only)."""
         from app.services.color_tags import apply_color_tag
-        from app.services.platform_identity import is_explicit_owner_staff
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_live_parent_for_child,
-        )
-        from fastapi import HTTPException
-
-        # Same live-parent gate as GET /resellers (no weaker color-tag bypass).
-        try:
-            await assert_live_parent_for_child(session, staff)
-        except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden") from None
 
         form = await request.form()
-        user, _profile, status = await load_scoped_shop(session, staff, user_id)
-        if status == SHOP_FORBIDDEN:
-            return RedirectResponse("/home", status_code=303)
-        if status != SHOP_OK or user is None:
+        loaded = await load_shop(session, user_id)
+        if loaded is None:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
-        apply_color_tag(user, str(form.get("color_tag") or ""))
+        apply_color_tag(loaded[0], str(form.get("color_tag") or ""))
         await session.commit()
         referer = str(request.headers.get("referer") or "")
-        if is_explicit_owner_staff(staff) and "/edit" in referer:
+        if "/edit" in referer:
             return _redirect_reseller_edit(user_id, ok="تگ ریسک ذخیره شد")
         return RedirectResponse(
             f"/resellers?ok={_q('تگ ریسک ذخیره شد')}",

@@ -16,7 +16,7 @@ from app.services.orders import cancel_order, reject_payment
 from app.services.plans_catalog import list_catalog_plans
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 
 
 class CustomPlanCleanupTests(unittest.IsolatedAsyncioTestCase):

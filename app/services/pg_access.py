@@ -182,64 +182,6 @@ def acl_from_admin_payload(admin: dict | None) -> tuple[list[str], dict | None, 
     return list(features or []), role, False
 
 
-async def resolve_acl_from_client(
-    client: Any, *, username: str | None = None
-) -> tuple[list[str], dict | None, dict | None]:
-    """Live ACL for the token holder: current admin nested role, then role-id fallback."""
-    admin: dict | None = None
-    try:
-        current = await client.get_current_admin()
-        if isinstance(current, dict) and current:
-            admin = current
-    except Exception:
-        admin = None
-    if not isinstance(admin, dict):
-        admin = None
-    features, role, _owner = acl_from_admin_payload(admin)
-    if _role_is_present(role):
-        return list(features or []), role, admin
-    uname = (username or "").strip()
-    if not uname and isinstance(admin, dict):
-        uname = str(admin.get("username") or "").strip()
-    role_id = None
-    if isinstance(admin, dict):
-        for key in ("role_id", "admin_role_id"):
-            if admin.get(key) is not None:
-                try:
-                    role_id = int(admin[key])
-                    break
-                except (TypeError, ValueError):
-                    pass
-        nested = _nested_role(admin)
-        if role_id is None and isinstance(nested, dict) and nested.get("id") is not None:
-            try:
-                role_id = int(nested["id"])
-            except (TypeError, ValueError):
-                role_id = None
-    if role_id is None and uname:
-        try:
-            from app.services.pg_staff_access import resolve_pg_role_id_for_admin
-
-            live = await resolve_pg_role_id_for_admin(uname, client=client)
-            if live:
-                role_id = int(live)
-        except Exception:
-            role_id = None
-    if role_id:
-        features, role = await resolve_reseller_pg_features(role_id, client=client)
-        if _admin_looks_like_pg_owner(admin, role):
-            features = full_pg_owner_features()
-            if isinstance(role, dict):
-                role = dict(role)
-                role["is_owner"] = True
-            else:
-                role = {"is_owner": True, "id": role_id}
-        elif admin_is_limited(admin):
-            role = role_as_enforced(admin, role)
-            features = map_pg_role_to_features(role)
-    return list(features or []), role, admin
-
-
 PG_ADMINS_PAGE = "pg_admins"
 
 
@@ -793,8 +735,7 @@ async def resolve_reseller_pg_features(
     """Fetch role from PasarGuard and return (feature_keys, raw_role).
 
     Cached ~3 minutes per client identity via ``pg_read_cache`` so two shops never
-    share an answer. ``client`` must be the caller-allowed PG client
-    (Principal/parent/reseller/staff). Omitting ``client`` uses Owner ``get_pg()``.
+    share an answer. Omitting ``client`` uses the main admin's ``get_pg()``.
     """
     from app.services.pg_read_cache import (
         CAPABILITY_PROBE_MAX_AGE_SEC,
@@ -930,8 +871,6 @@ def public_pg_access_audit(caps: Mapping[str, Any] | None) -> dict[str, Any]:
         "role_name": None,
         "account_label": "نامشخص",
         "features": [],
-        "can_create_admin": False,
-        "can_manage_representatives": False,
         "shop_full": True,
         "limits": [],
         "notes": [],
@@ -941,7 +880,6 @@ def public_pg_access_audit(caps: Mapping[str, Any] | None) -> dict[str, Any]:
 
     staff = staff_from_platform_caps(caps)
     pg_is_owner = bool(staff.get("pg_is_owner"))
-    can_create = pg_is_owner or staff_has_pg_admins_create(staff)
     role = staff.get("pg_role") if isinstance(staff.get("pg_role"), dict) else None
     admin = caps.get("admin") if isinstance(caps.get("admin"), dict) else None
     role_name = None
@@ -1007,49 +945,10 @@ def public_pg_access_audit(caps: Mapping[str, Any] | None) -> dict[str, Any]:
             "مالک کامل پاسارگارد" if pg_is_owner else "حساب محدود پاسارگارد"
         ),
         "features": features,
-        "can_create_admin": can_create,
-        "can_manage_representatives": can_create,
         "shop_full": True,
         "limits": limits_rows,
         "notes": _audit_notes(caps, feature_keys=feature_keys, pg_is_owner=pg_is_owner),
     }
-
-
-def _staff_has_pg_admins_action(staff: Mapping[str, Any] | None, action: str) -> bool:
-    """True only for an actual PasarGuard ``admins.<action>`` — not page visibility."""
-    if not staff:
-        return False
-    actions = staff.get("pg_actions")
-    if isinstance(actions, Mapping):
-        for key in ("admins", "admin"):
-            block = actions.get(key)
-            if isinstance(block, Mapping) and _action_allowed(block.get(action)):
-                return True
-    role = staff.get("pg_role")
-    if isinstance(role, Mapping):
-        raw = role.get("permissions")
-        if isinstance(raw, Mapping):
-            for key in ("admins", "admin"):
-                block = raw.get(key)
-                if isinstance(block, Mapping) and _action_allowed(block.get(action)):
-                    return True
-    return False
-
-
-def staff_has_pg_admins_create(staff: Mapping[str, Any] | None) -> bool:
-    """True only for actual PasarGuard ``admins.create`` — not page visibility."""
-    return _staff_has_pg_admins_action(staff, "create")
-
-
-def staff_may_delete_pg_admin(staff: Mapping[str, Any] | None) -> bool:
-    """PasarGuard owner, or a role with ``admins.delete``.
-
-    Deleting an admin also revokes its shop here, so it is checked before anything changes
-    rather than left for PasarGuard to refuse after the shop is gone.
-    """
-    if not staff:
-        return False
-    return bool(staff.get("pg_is_owner")) or _staff_has_pg_admins_action(staff, "delete")
 
 
 def enrich_staff_pg_from_role(user: dict, features: list[str], role: dict | None) -> dict:
@@ -1077,34 +976,14 @@ def enrich_staff_pg_from_role(user: dict, features: list[str], role: dict | None
 
 
 def staff_pg_action(staff: dict, resource: str, action: str) -> bool:
-    """True when staff may perform the exact PG action on a resource.
-
-    Phase 2C/3D: Level-1 and Level-2 Principals also pass local-safety
-    (never Owner-grade ops) and fail closed when PG identity/capabilities
-    are not ready.
-    """
+    """True when staff may perform the exact PG action on a resource."""
     from app.services.authz import authz_from_staff, can_pg_action
-    from app.services.principal_pg_authz import (
-        is_level1_principal_staff,
-        local_safety_allows_pg_action,
-        principal_pg_authz_ready,
-    )
 
-    if is_level1_principal_staff(staff) and not principal_pg_authz_ready(staff):
-        return False
-    if is_level1_principal_staff(staff) and not local_safety_allows_pg_action(
-        staff, resource, action
-    ):
-        return False
     return can_pg_action(authz_from_staff(staff), resource, action)
 
 
 def staff_user_actions(staff: dict) -> dict[str, bool]:
     from app.services.authz import authz_from_staff, can_pg_user_action
-    from app.services.principal_pg_authz import (
-        is_level1_principal_staff,
-        local_safety_allows_pg_action,
-    )
 
     ctx = authz_from_staff(staff)
     keys = (
@@ -1117,9 +996,4 @@ def staff_user_actions(staff: dict) -> dict[str, bool]:
         "disable",
         "enable",
     )
-    out = {k: can_pg_user_action(ctx, k) for k in keys}
-    if is_level1_principal_staff(staff):
-        for k in list(out.keys()):
-            if out[k] and not local_safety_allows_pg_action(staff, "users", k):
-                out[k] = False
-    return out
+    return {k: can_pg_user_action(ctx, k) for k in keys}

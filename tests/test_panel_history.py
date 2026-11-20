@@ -6,7 +6,7 @@ The flow tests drive the real bot through ``tests.chat_sim`` and read the back b
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from app.bot.panel_history import (
     HISTORY_DEPTH,
@@ -88,7 +88,6 @@ class PlatformHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(panel_history.clear)
         for target, value in (
             ("app.bot.middlewares._rate_limited", MagicMock(return_value=False)),
-            ("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=True)),
         ):
             patcher = patch(target, value)
             patcher.start()
@@ -169,7 +168,7 @@ class ShopHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.sim = ChatSim(5401)
         await self.sim.start_shop(staff=True)
         self.addAsyncCleanup(self.sim.stop)
-        patcher = patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False))
+        patcher = patch("app.bot.auth.is_bot_owner", return_value=False)
         patcher.start()
         self.addCleanup(patcher.stop)
         async with self.sim.Session() as session:

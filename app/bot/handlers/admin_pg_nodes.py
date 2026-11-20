@@ -62,15 +62,13 @@ async def _pg_object_gate(
     action: str,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
     callback=None,
     message=None,
     object_id: int | None = None,
     callback_data: str | None = None,
     notify: bool = True,
 ):
-    """Principal + AuthzContext + object-scope gate (not ``_is_admin``)."""
+    """Owner + AuthzContext + object-scope gate (not ``_is_admin``)."""
     from app.services.bot_pg_object_authz import authorize_bot_pg_object_op
 
     data = callback_data
@@ -84,8 +82,6 @@ async def _pg_object_gate(
         callback_data=data,
         object_id=object_id,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
     if not gate.allowed and notify:
         if callback is not None:
@@ -96,7 +92,7 @@ async def _pg_object_gate(
 
 
 def _unused_owner_client_import_anchor():
-    """Source contract: this module still references get_pg(); live Owner client is the Principal bridge."""
+    """Source contract: this module still references get_pg(); the live client comes from the Owner identity gate."""
     return get_pg()
 
 
@@ -231,16 +227,13 @@ async def pg_nodes(
     state: FSMContext | None = None,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="list",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -257,16 +250,13 @@ async def pg_node_detail(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="read",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -291,16 +281,13 @@ async def pg_recon(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="reconnect",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
@@ -319,16 +306,13 @@ async def pg_recon_all(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="reconnect",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None:
@@ -346,16 +330,13 @@ async def pg_node_sync(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="reconnect",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
@@ -374,16 +355,13 @@ async def pg_node_reset_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -414,16 +392,13 @@ async def pg_node_reset(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
@@ -453,8 +428,6 @@ async def pg_node_toggle(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_object_authz import sanitize_pg_object_write_payload
 
@@ -463,8 +436,7 @@ async def pg_node_toggle(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
@@ -495,16 +467,13 @@ async def pg_node_del_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="delete",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -535,16 +504,13 @@ async def pg_node_delete(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="delete",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
@@ -561,8 +527,7 @@ async def pg_node_delete(
         action="list",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
         notify=False,
     )
@@ -580,16 +545,13 @@ async def pg_node_create_start(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -627,8 +589,6 @@ async def pg_node_create_name(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -643,8 +603,7 @@ async def pg_node_create_name(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed:
@@ -678,8 +637,6 @@ async def pg_node_create_address(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -694,8 +651,7 @@ async def pg_node_create_address(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed:
@@ -729,8 +685,6 @@ async def pg_node_create_port(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -745,8 +699,7 @@ async def pg_node_create_port(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed:
@@ -783,16 +736,13 @@ async def pg_node_create_conn(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_object_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         callback=callback,
     )
     if not gate.allowed:
@@ -838,8 +788,6 @@ async def pg_node_create_core(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -854,8 +802,7 @@ async def pg_node_create_core(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed:
@@ -891,8 +838,6 @@ async def pg_node_create_api_key(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -907,8 +852,7 @@ async def pg_node_create_api_key(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed:
@@ -940,8 +884,6 @@ async def pg_node_create_server_ca(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_object_authz import (
         list_scoped_pg_objects,
@@ -961,8 +903,7 @@ async def pg_node_create_server_ca(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+       
         message=message,
     )
     if not gate.allowed or gate.pg_client is None:

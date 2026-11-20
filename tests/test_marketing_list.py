@@ -17,7 +17,7 @@ from app.services.marketing_nav import (
 )
 from app.services.panel_nav import MARKETING_LIST_HREF, build_sidebar, viewer_from_context
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 SHOP_DISCOUNTS_ONLY = {"role": "reseller", "permissions": ["catalog_discounts"], "bot_user_id": 5}
 SHOP_NOTHING = {"role": "reseller", "permissions": [], "bot_user_id": 6}
 
@@ -48,7 +48,7 @@ class MarketingListServiceTests(unittest.TestCase):
         self.assertEqual(set(SECTION_ICONS), keys)
 
     def test_the_sidebar_entry_opens_the_list_and_stays_active_on_a_section(self) -> None:
-        viewer = viewer_from_context(OWNER, {}, is_owner=True, marketing_sections=marketing_sections(OWNER))
+        viewer = viewer_from_context(OWNER, is_owner=True, marketing_sections=marketing_sections(OWNER))
         for path in (MARKETING_LIST_HREF, "/catalog-discounts"):
             items = {i.key: i for s in build_sidebar(viewer, path=path) for i in s.items}
             self.assertEqual(items["marketing"].href, MARKETING_LIST_HREF)

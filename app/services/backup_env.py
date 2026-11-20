@@ -31,16 +31,16 @@ SERVER_LOCAL_KEYS = (
 )
 # Columns encrypted with WEB_SECRET (fixed allow-list: the names go into SQL).
 ENCRYPTED_COLUMNS = (
-    ("pg_staff_access", "pg_admin_password_enc"),
-    ("pg_staff_access", "pg_api_key_enc"),
-    ("org_principals", "pg_password_enc"),
-    ("org_principals", "pg_api_key_enc"),
+    ("reseller_profiles", "bot_token"),
+    ("connection_monitor_states", "subscription_token_enc"),
 )
 SAMPLE_PER_COLUMN = 5
+# Fernet tokens start with this prefix (see ``secret_box.looks_encrypted_secret``).
+ENCRYPTED_PREFIX = "gAAAA"
 UNREADABLE_SECRETS_WARNING = (
-    "رمزها و کلیدهای پاسارگارد ذخیره‌شده با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
+    "توکن‌های ذخیره‌شده (ربات نمایندگان و کاربر تست وضعیت اتصال) با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
     "اگر بکاپ از سرور دیگری است، همان بکاپ را با گزینهٔ «بازیابی .env» دوباره ریستور کنید؛ "
-    "وگرنه رمز یا کلید API ادمین‌های پاسارگارد را دوباره ثبت کنید."
+    "وگرنه توکن ربات هر نماینده و کاربر تست وضعیت اتصال را دوباره ثبت کنید."
 )
 
 _ASSIGNMENT = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
@@ -101,7 +101,10 @@ def write_private_file(path: Path, text: str) -> None:
 
 
 def stored_secrets_readable(database_url: str, web_secret: str) -> bool | None:
-    """True if stored secrets decrypt with ``web_secret``, False if none do, None if there are none."""
+    """True if stored secrets decrypt with ``web_secret``, False if none do, None if there are none.
+
+    Only values that look encrypted are sampled: a legacy plaintext bot token says nothing about the key.
+    """
     from sqlalchemy import create_engine, inspect, text
 
     from app.db.engine_url import to_sync_url
@@ -116,8 +119,8 @@ def stored_secrets_readable(database_url: str, web_secret: str) -> bool | None:
                 if table not in tables:
                     continue
                 rows = conn.execute(
-                    text(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL AND "{column}" <> \'\' LIMIT :n'),
-                    {"n": SAMPLE_PER_COLUMN},
+                    text(f'SELECT "{column}" FROM "{table}" WHERE "{column}" LIKE :prefix LIMIT :n'),
+                    {"prefix": f"{ENCRYPTED_PREFIX}%", "n": SAMPLE_PER_COLUMN},
                 )
                 samples += [str(value) for (value,) in rows]
     finally:

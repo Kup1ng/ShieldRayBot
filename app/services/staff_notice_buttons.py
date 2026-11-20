@@ -12,7 +12,6 @@ from app.services.notice_links import notice_markup
 
 PLATFORM_DASHBOARD = ("📊 داشبورد", "adm:dash")
 SHOP_PANEL = ("🤝 پنل نماینده", "nv:res:home")
-RESELLERS_HUB = ("🤝 نمایندگان", "nv:adm:resellers")
 PASARGUARD_HUB = ("🖥 پاسارگارد", "nv:adm:pg")
 RESELLER_CARD_LABEL = "🤝 نماینده"
 
@@ -29,11 +28,6 @@ def platform_report_markup() -> InlineKeyboardMarkup:
 
 def shop_panel_markup() -> InlineKeyboardMarkup:
     return _one(SHOP_PANEL)
-
-
-def subordinate_report_markup(*, shop: bool) -> InlineKeyboardMarkup:
-    """The digest of a parent's direct shops: the platform resellers hub, or the shop's own panel."""
-    return _one(SHOP_PANEL if shop else RESELLERS_HUB)
 
 
 def pasarguard_markup() -> InlineKeyboardMarkup:

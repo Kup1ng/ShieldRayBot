@@ -26,10 +26,7 @@ class ShopOwnerIdTests(unittest.TestCase):
     def _owner(self, **extra):
         staff = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
             "bot_user_id": 99,
         }
         staff.update(extra)
@@ -94,10 +91,7 @@ class CatalogIsolationTests(unittest.TestCase):
     def _owner(self):
         return {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
     def test_catalog_owner_id(self):

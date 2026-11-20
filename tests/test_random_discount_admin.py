@@ -17,7 +17,7 @@ from app.services.marketing_nav import RANDOM_DISCOUNTS, marketing_sections
 from app.services.resellers import DEFAULT_FEATURE_PERMS, feature_perm_groups
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 2, "permissions": ["random_discounts"]}
 
 

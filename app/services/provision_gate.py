@@ -1,8 +1,7 @@
-"""Shared Provision Gate: PasarGuard role quota for staff that act with their own panel identity.
+"""Shared Provision Gate: PasarGuard role quota for a limited main admin.
 
-Every create or renewal that a PasarGuard staff member or principal makes through their own
-panel admin passes through here, so their role limits (volume, duration, user count) are
-enforced the same way on the web and in the bot. Shop deliveries run under the platform's main
+Every create or renewal the Owner makes through a limited main admin passes through here, so
+its role limits (volume, duration, user count) are enforced the same way on the web and in the bot. Shop deliveries run under the platform's main
 admin and are bounded by the shop's own catalog, so they are not gated here.
 """
 
@@ -40,7 +39,7 @@ async def assert_provision_create(
     from_template: bool = False,
     quantity: int = 1,
 ) -> None:
-    """Gate for a staff member creating users with their own panel identity."""
+    """Gate for the Owner creating users through the main admin."""
     if staff is None:
         return
     try:

@@ -112,9 +112,7 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             if uerr:
                 return _err(uerr)
 
-            # Avoid colliding with reseller / pg_staff web usernames (case-insensitive)
-            from app.db.models import PgStaffAccess
-
+            # Avoid colliding with reseller web usernames (case-insensitive)
             res_rows = (
                 await session.execute(
                     select(ResellerProfile.web_username).where(
@@ -124,15 +122,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             ).scalars().all()
             if any((u or "").lower() == cleaned.lower() for u in res_rows):
                 return _err("این نام کاربری قبلاً برای یک نماینده گرفته شده")
-            staff_rows = (
-                await session.execute(
-                    select(PgStaffAccess.web_username).where(
-                        PgStaffAccess.web_username.is_not(None)
-                    )
-                )
-            ).scalars().all()
-            if any((u or "").lower() == cleaned.lower() for u in staff_rows):
-                return _err("این نام کاربری قبلاً برای دسترسی وب ادمین پاسارگارد گرفته شده")
 
             try:
                 if cleaned != stored_user:
@@ -172,8 +161,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             return _err(uerr)
 
         if cleaned != (profile.web_username or ""):
-            from app.services.pg_staff_access import access_by_web_username
-
             clash = await session.execute(
                 select(ResellerProfile).where(
                     ResellerProfile.web_username == cleaned,
@@ -181,8 +168,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
                 )
             )
             if clash.scalar_one_or_none():
-                return _err("این نام کاربری قبلاً گرفته شده")
-            if await access_by_web_username(session, cleaned):
                 return _err("این نام کاربری قبلاً گرفته شده")
             admin_u = (load_web_admin().get("username") or "").strip().lower()
             if cleaned == admin_u:
@@ -227,8 +212,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             if err:
                 return _err(err)
             # Same collision guards as /security/credentials (Owner rename).
-            from app.db.models import PgStaffAccess
-
             res_rows = (
                 await session.execute(
                     select(ResellerProfile.web_username).where(
@@ -238,15 +221,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             ).scalars().all()
             if any((u or "").lower() == cleaned.lower() for u in res_rows):
                 return _err("این نام کاربری قبلاً برای یک نماینده گرفته شده")
-            staff_rows = (
-                await session.execute(
-                    select(PgStaffAccess.web_username).where(
-                        PgStaffAccess.web_username.is_not(None)
-                    )
-                )
-            ).scalars().all()
-            if any((u or "").lower() == cleaned.lower() for u in staff_rows):
-                return _err("این نام کاربری قبلاً برای دسترسی وب ادمین پاسارگارد گرفته شده")
             try:
                 saved = change_web_admin_username(cleaned)
                 update_env_keys({"WEB_ADMIN_USER": saved})
@@ -281,10 +255,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             )
         )
         if clash.scalar_one_or_none():
-            return _err("این نام کاربری قبلاً گرفته شده")
-        from app.services.pg_staff_access import access_by_web_username
-
-        if await access_by_web_username(session, cleaned):
             return _err("این نام کاربری قبلاً گرفته شده")
         admin_u = (load_web_admin().get("username") or "").strip().lower()
         if cleaned == admin_u:

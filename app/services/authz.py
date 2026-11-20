@@ -1,19 +1,20 @@
-"""Unified authorization decision layer (Phase C0 / D4 / Hybrid Owner PG).
+"""Unified authorization decision layer.
 
 Web, Bot, and API must ask the same allow/deny questions here.
 Shop feature keys use ``web_permissions`` (``bot_permissions`` is a mirrored
 column only — never read for decisions).
 
-Hybrid / legacy:
-- ``role==admin`` keeps full *shop feature* allow via ``can_shop`` (SAFE LEGACY
-  UI/menu parity — C0). Cross-tenant / platform catalog uses
-  ``shop_scope.is_platform_admin`` → explicit Owner Principal (Phase 1G).
-- Org hierarchy Owner is explicit Principal depth 0 only (Phase 1B).
-- PasarGuard pages/actions use mapped ``pg_permissions`` / action matrices
-  (fail-closed when empty). Enrichment lives in ``pg_access``.
+Who exists:
+- The Owner: the web-admin login or an ``ADMIN_IDS`` Telegram admin on the main
+  bot. Cross-shop and platform authority comes from ``is_explicit_owner_staff``.
+- Shops: ``role=reseller`` sessions and their shop staff, limited by
+  ``FEATURE_PERMS`` and by the shop id.
+- Any other role string (including roles of removed account kinds that an old
+  session or bot identity may still carry) maps to ``UNKNOWN`` and gets nothing.
 
-Phase 1B: Principal fields + ``authorize()`` foundation. Missing principal or
-scope never falls back to global org scope. PG role *names* do not affect scope.
+``role==admin`` keeps full *shop feature* allow via ``can_shop`` (menu parity).
+PasarGuard pages/actions use the mapped ``pg_permissions`` / action matrices of
+the main admin (fail-closed when empty). Enrichment lives in ``pg_access``.
 
 See ``docs/PHASE_D4_IDENTITY_MATRIX.md`` and ``app.services.platform_identity``.
 """
@@ -26,12 +27,11 @@ from typing import Any, Mapping
 
 
 class PrincipalKind(str, Enum):
-    """Logical principal. Explicit Owner uses principal depth 0 (Phase 1B)."""
+    """Kind of signed-in actor."""
 
     OWNER = "owner"
     PLATFORM_ADMIN = "platform_admin"
     RESELLER = "reseller"
-    PG_STAFF = "pg_staff"
     UNKNOWN = "unknown"
 
 
@@ -49,12 +49,6 @@ class AuthzContext:
     pg_user_actions: Mapping[str, bool] = field(default_factory=dict)
     pg_writes: Mapping[str, bool] = field(default_factory=dict)
     pg_access: Mapping[str, Any] = field(default_factory=dict)
-    # Phase 1B — server-attached OrgPrincipal (never trust client cookies)
-    principal_id: int | None = None
-    parent_id: int | None = None
-    depth: int | None = None
-    principal_status: str | None = None
-    visible_principal_ids: frozenset[int] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -66,18 +60,14 @@ class AuthDecision:
 def principal_kind_from_role(role: str | None) -> PrincipalKind:
     """Map session/bot role string → PrincipalKind.
 
-    ``role=admin`` alone is PLATFORM_ADMIN, not Org Owner.
-    ``role=principal`` is a Level-1 OrgPrincipal web identity (Phase 2B).
+    ``role=admin`` alone is PLATFORM_ADMIN, not the Owner. Any role that is not
+    ``admin`` or ``reseller`` (including removed ones) is UNKNOWN.
     """
     r = (role or "").strip()
     if r == "admin":
         return PrincipalKind.PLATFORM_ADMIN
     if r == "reseller":
         return PrincipalKind.RESELLER
-    if r == "pg_staff":
-        return PrincipalKind.PG_STAFF
-    if r == "principal":
-        return PrincipalKind.RESELLER  # depth-1 org member; not Owner/platform
     return PrincipalKind.UNKNOWN
 
 
@@ -89,37 +79,11 @@ def is_platform_admin(ctx: AuthzContext) -> bool:
     }
 
 
-def is_explicit_org_owner(ctx: AuthzContext) -> bool:
-    """True only with an active depth-0 Owner principal on the context."""
-    if ctx.principal_id is None or ctx.depth != 0:
-        return False
-    if ctx.parent_id is not None:
-        return False
-    if (ctx.principal_status or "") != "active":
-        return False
-    return True
-
-
 def is_explicit_owner_staff(staff: Mapping[str, Any] | None) -> bool:
-    """Staff-dict Owner check — never ``role=admin`` alone (C2)."""
+    """Staff-dict Owner check — never ``role=admin`` alone."""
     from app.services.platform_identity import is_explicit_owner_staff as _fn
 
     return _fn(staff)
-
-
-def has_active_org_principal(ctx: AuthzContext) -> bool:
-    if ctx.principal_id is None or ctx.depth is None:
-        return False
-    if (ctx.principal_status or "") != "active":
-        return False
-    if ctx.depth < 0 or ctx.depth > 2:
-        return False
-    return True
-
-
-def has_org_global_scope(ctx: AuthzContext) -> bool:
-    """Organization-wide visibility — explicit Owner principal only."""
-    return is_explicit_org_owner(ctx) and bool(ctx.visible_principal_ids)
 
 
 def can_shop(ctx: AuthzContext, key: str) -> bool:
@@ -163,46 +127,50 @@ def _positive_int(value: Any) -> int | None:
     return n if n > 0 else None
 
 
-def _optional_int(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
+def _owner_denial(ctx: AuthzContext) -> AuthDecision | None:
+    if ctx.kind is not PrincipalKind.OWNER:
+        return AuthDecision(False, "not_owner")
+    return None
 
 
-def authorize(
-    *,
-    authenticated: bool,
-    ctx: AuthzContext,
-    resource_principal_id: int | None,
-    pg_permission_ok: bool,
-    local_safety_ok: bool = True,
-) -> AuthDecision:
-    """Central Phase 1B formula (foundation).
-
-    AUTHENTICATED ∧ ACTIVE_PRINCIPAL ∧ RESOURCE_IN_SCOPE
-    ∧ PASARGUARD_PERMISSION ∧ LOCAL_SAFETY_POLICY
-
-    Missing principal or empty/unknown scope → deny (never global fallback).
-    Callers supply ``pg_permission_ok`` from existing capability matrices;
-    PG role *names* are not consulted here.
-    """
-    if not authenticated:
+def authorize_pg_page(staff: Mapping[str, Any] | None, page_key: str) -> AuthDecision:
+    """PasarGuard page gate: the Owner whose main admin holds the page capability."""
+    if not staff:
         return AuthDecision(False, "unauthenticated")
-    if not has_active_org_principal(ctx):
-        return AuthDecision(False, "inactive_or_missing_principal")
-    if not ctx.visible_principal_ids:
-        return AuthDecision(False, "missing_scope")
-    from app.services.org_scope import principal_in_scope
-
-    if not principal_in_scope(ctx.visible_principal_ids, resource_principal_id):
-        return AuthDecision(False, "resource_out_of_scope")
-    if not pg_permission_ok:
+    ctx = authz_from_staff(staff)
+    denied = _owner_denial(ctx)
+    if denied is not None:
+        return denied
+    if not can_pg_page(ctx, (page_key or "").strip()):
         return AuthDecision(False, "pg_permission_denied")
-    if not local_safety_ok:
-        return AuthDecision(False, "local_safety_denied")
+    return AuthDecision(True, "ok")
+
+
+def authorize_pg_action(
+    staff: Mapping[str, Any] | None, resource: str, action: str
+) -> AuthDecision:
+    """PasarGuard action gate: the Owner whose main admin holds the exact action."""
+    if not staff:
+        return AuthDecision(False, "unauthenticated")
+    ctx = authz_from_staff(staff)
+    denied = _owner_denial(ctx)
+    if denied is not None:
+        return denied
+    if not can_pg_action(ctx, resource, action):
+        return AuthDecision(False, "pg_permission_denied")
+    return AuthDecision(True, "ok")
+
+
+def authorize_pg_user_action(staff: Mapping[str, Any] | None, action: str) -> AuthDecision:
+    """PasarGuard user-action gate (read, create, disable, …) for the Owner."""
+    if not staff:
+        return AuthDecision(False, "unauthenticated")
+    ctx = authz_from_staff(staff)
+    denied = _owner_denial(ctx)
+    if denied is not None:
+        return denied
+    if not can_pg_user_action(ctx, action):
+        return AuthDecision(False, "pg_permission_denied")
     return AuthDecision(True, "ok")
 
 
@@ -217,18 +185,10 @@ def authz_from_staff(staff: Mapping[str, Any] | None) -> AuthzContext:
         return AuthzContext(kind=PrincipalKind.UNKNOWN, role="")
     role = str(staff.get("role") or "")
     kind = principal_kind_from_role(role)
-    depth = _optional_int(staff.get("org_depth"))
-    principal_id = _optional_int(staff.get("org_principal_id"))
-    parent_id = _optional_int(staff.get("org_parent_id"))
-    principal_status = (
-        str(staff.get("org_status")).strip() if staff.get("org_status") is not None else None
-    )
-    if (
-        principal_id
-        and depth == 0
-        and parent_id is None
-        and (principal_status or "active") == "active"
-    ):
+    if kind is PrincipalKind.UNKNOWN:
+        # A removed or unknown role (an old session or bot identity) gets no permission of any kind.
+        return AuthzContext(kind=kind, role=role)
+    if is_explicit_owner_staff(staff):
         kind = PrincipalKind.OWNER
     shop_owner: int | None = None
     if role == "reseller":
@@ -238,11 +198,6 @@ def authz_from_staff(staff: Mapping[str, Any] | None) -> AuthzContext:
         pg_role_id = int(pg_role) if pg_role is not None else None
     except (TypeError, ValueError):
         pg_role_id = None
-    raw_visible = staff.get("org_visible_principal_ids") or []
-    try:
-        visible = frozenset(int(x) for x in raw_visible)
-    except (TypeError, ValueError):
-        visible = frozenset()
     return AuthzContext(
         kind=kind,
         role=role,
@@ -258,11 +213,6 @@ def authz_from_staff(staff: Mapping[str, Any] | None) -> AuthzContext:
         pg_user_actions=dict(staff.get("pg_user_actions") or {}),
         pg_writes=dict(staff.get("pg_writes") or {}),
         pg_access=dict(staff.get("pg_access") or {}),
-        principal_id=principal_id,
-        parent_id=parent_id,
-        depth=depth,
-        principal_status=principal_status,
-        visible_principal_ids=visible,
     )
 
 

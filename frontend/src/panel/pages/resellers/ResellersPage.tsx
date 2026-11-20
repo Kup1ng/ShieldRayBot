@@ -62,7 +62,7 @@ function deleteShopRequest(row: ResellerRow, refresh: () => void): ReasonRequest
 }
 
 function deleteUserRequest(row: ResellerRow, refresh: () => void): ReasonRequest {
-  const wallet = row.wallet_balance ?? 0;
+  const wallet = row.wallet_balance;
   const warning = wallet > 0 ? `هشدار: موجودی کیف پول ${toman(wallet)} از بین می‌رود. ` : "";
   return {
     title: "حذف کامل",
@@ -153,13 +153,13 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
       </div>
       {data.rows.length ? (
         <>
-          <ResellersTable rows={data.rows} ownerView={data.owner_view} selected={keys} onSelect={setKeys} handlers={handlers} />
+          <ResellersTable rows={data.rows} selected={keys} onSelect={setKeys} handlers={handlers} />
           <PagerBar pager={data.pager} noun="نماینده" onPage={(page) => query.set({ page: page > 1 ? String(page) : null })} />
         </>
       ) : (
         <EmptyBlock icon="solar:users-group-rounded-linear" title="نماینده‌ای نیست" description={data.q || data.color ? "برای این جستجو یا فیلتر نماینده‌ای پیدا نشد." : undefined} />
       )}
-      {data.owner_view ? <BulkBar selected={ids.length} buttons={bulkButtons} onClear={() => setKeys(new Set())} label="عملیات گروهی نمایندگان" /> : null}
+      <BulkBar selected={ids.length} buttons={bulkButtons} onClear={() => setKeys(new Set())} label="عملیات گروهی نمایندگان" />
       <ReasonDialog request={reason} onClose={() => setReason(null)} />
     </GlassSection>
   );
@@ -173,8 +173,8 @@ function Content({ data, reload }: { data: ResellerList; reload: () => void }) {
       <PageHeader
         icon="solar:users-group-rounded-bold"
         tone="blue"
-        title={data.owner_view ? "نمایندگان" : "نمایندگان من"}
-        description={data.owner_view ? "فروشگاه‌های نماینده و دسترسی‌هایشان" : "نمایندگانی که زیر مجموعهٔ شما هستند"}
+        title="نمایندگان"
+        description="فروشگاه‌های نماینده و دسترسی‌هایشان"
         actions={
           <Button className="button--ink !h-12 !rounded-lg px-6 text-sm" onPress={() => setCreating(true)}>
             <Icon name="solar:add-circle-linear" size={20} />
@@ -182,8 +182,8 @@ function Content({ data, reload }: { data: ResellerList; reload: () => void }) {
           </Button>
         }
       />
-      {data.owner_view ? <SectionTabs label="نمایندگی" items={RESELLER_TABS} active="list" /> : null}
-      {data.owner_view ? <OwnerCards /> : null}
+      <SectionTabs label="نمایندگی" items={RESELLER_TABS} active="list" />
+      <OwnerCards />
       <ListSection data={data} reload={reload} onTag={setTagTarget} />
       <CreateDialog open={creating} onClose={() => setCreating(false)} onDone={reload} />
       <ColorTagDialog userId={tagTarget?.user_id ?? null} name={tagTarget?.name ?? ""} onClose={() => setTagTarget(null)} onDone={reload} />

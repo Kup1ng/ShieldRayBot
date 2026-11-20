@@ -24,7 +24,7 @@ from tests.pgtest import pg_engine
 NOW = datetime(2026, 10, 17, 9, 0, tzinfo=timezone.utc)
 SHOP = 5
 OTHER_SHOP = 6
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None}
+OWNER = {"role": "admin", "web_owner": True}
 
 
 def order(user_id: int, amount: int, days_ago: int, *, shop: int | None = None, status: str = "delivered") -> Order:

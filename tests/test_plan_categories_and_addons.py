@@ -39,10 +39,7 @@ def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
         # Explicit Owner principal (is_platform_admin / is_explicit_owner_staff)
         s.update(
             {
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
                 "pg_is_owner": True,
             }
         )

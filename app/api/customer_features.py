@@ -58,12 +58,7 @@ def register_customer_features(app, *, render, require_staff, get_db):
     ):
         scope = feature_scope(staff, "orders")
         form = await request.form()
-        actor = str(
-            staff.get("org_principal_id")
-            or staff.get("username")
-            or staff.get("bot_user_id")
-            or "operator"
-        )[:128]
+        actor = str(staff.get("username") or staff.get("bot_user_id") or "operator")[:128]
         try:
             if action == "approve":
                 feature_scope(staff, "payments")

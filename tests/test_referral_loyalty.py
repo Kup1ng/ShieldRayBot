@@ -663,10 +663,7 @@ class LoyaltyStaticContractTests(unittest.TestCase):
         owner = {
             "role": "admin",
             "permissions": [],
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         paths = {section.href.split("?")[0] for section in marketing_sections(owner)}
         self.assertIn("/loyalty", paths)
@@ -721,10 +718,7 @@ class LoyaltyStaticContractTests(unittest.TestCase):
 
         owner = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         self.assertIsNone(_shop_scope(owner))
         with self.assertRaises(ValueError):

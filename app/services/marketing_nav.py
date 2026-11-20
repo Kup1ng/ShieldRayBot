@@ -97,7 +97,7 @@ def _can_open_funnel(staff: Mapping[str, Any]) -> bool:
 
 
 def _can_open_broadcast(staff: Mapping[str, Any]) -> bool:
-    """Same rule as ``require_admin``: ``role=admin`` plus an explicit Owner principal."""
+    """Same rule as ``require_admin``: ``role=admin`` plus the server-attached Owner marker."""
     return staff.get("role") == "admin" and is_explicit_owner_staff(dict(staff))
 
 

@@ -30,7 +30,6 @@ def role_label_fa(role: str | None) -> str:
         "user": "کاربر",
         "reseller": "نماینده",
         "admin": "مدیر",
-        "pg_staff": "ادمین پاسارگارد",
     }.get(key, key or "—")
 
 

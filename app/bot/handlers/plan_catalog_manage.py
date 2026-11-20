@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.nav_input import finish_text_step
 from app.bot import keyboards as kb
-from app.bot.auth import resolve_bot_principal_bridge
+from app.bot.auth import owner_enriched_staff
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser
 from app.services.redact import user_safe_error
@@ -51,7 +51,7 @@ async def resolve_catalog_staff(
 ) -> dict | None:
     """Staff dict for catalog writes — fail closed when scope/perm missing."""
     if is_reseller_bot:
-        from app.services.reseller_access import load_reseller_actor
+        from app.services.reseller_access import load_reseller_actor, shop_panel_staff
         from app.services.resellers import has_bot_perm
 
         owner_id, profile = await load_reseller_actor(
@@ -62,26 +62,10 @@ async def resolve_catalog_staff(
         )
         if not owner_id or not profile or not has_bot_perm(profile, "plans"):
             return None
-        bridge = await resolve_bot_principal_bridge(
-            session,
-            db_user,
-            is_reseller_bot=True,
-            reseller_owner_id=reseller_owner_id,
-        )
-        if bridge and bridge.staff:
-            return bridge.staff
-        # Fail closed fallback: shop-scoped staff without Principal bridge.
-        return {
-            "role": "reseller",
-            "bot_user_id": int(owner_id),
-        }
+        return shop_panel_staff(profile)
 
-    bridge = await resolve_bot_principal_bridge(
-        session, db_user, is_reseller_bot=False
-    )
-    if not bridge or not bridge.staff or not staff_is_platform_admin(bridge.staff):
-        return None
-    return bridge.staff
+    staff = await owner_enriched_staff(db_user)
+    return staff if staff is not None and staff_is_platform_admin(staff) else None
 
 
 async def _remember_surface(

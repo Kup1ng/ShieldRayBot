@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -72,10 +73,7 @@ class PlatformIdentityHelperTests(unittest.TestCase):
             web_admin(
                 {
                     "role": "admin",
-                    "org_principal_id": 1,
-                    "org_depth": 0,
-                    "org_parent_id": None,
-                    "org_status": "active",
+                    "web_owner": True,
                 }
             )
         )
@@ -142,7 +140,7 @@ class RoleBoundaryTests(unittest.TestCase):
     def test_owner_kind_unused_for_session_admin(self):
         # Q1 A: session admin maps to PLATFORM_ADMIN, not OWNER
         self.assertEqual(principal_kind_from_role("admin"), PrincipalKind.PLATFORM_ADMIN)
-        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.PG_STAFF)
+        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.UNKNOWN)
         self.assertEqual(principal_kind_from_role("reseller"), PrincipalKind.RESELLER)
 
     def test_feature_perm_keys_stable(self):
@@ -182,12 +180,16 @@ class NoBotPgContracts(unittest.TestCase):
 
 class NoOwnerFallbackContracts(unittest.TestCase):
 
-    def test_pg_read_staff_fail_closed(self):
-        src = _read("app/services/pg_read.py")
-        self.assertIn("get_pg_for_staff", src)
-        self.assertIn("PgReadDenied", src)
-        # Must not quietly fall back to get_pg for pg_staff
-        self.assertNotIn('role == "pg_staff"\n        return get_pg()', src)
+    def test_pg_read_removed_role_fail_closed(self):
+        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+
+        async def attempt() -> None:
+            with patch("app.services.pg_read.get_pg") as owner_client:
+                with self.assertRaises(PgReadDenied):
+                    await staff_pg_read_client(None, {"role": "pg_staff", "pg_admin_username": "s1"})
+                owner_client.assert_not_called()
+
+        asyncio.run(attempt())
 
 
 class UiAndDocsContracts(unittest.TestCase):
@@ -204,7 +206,6 @@ class UiAndDocsContracts(unittest.TestCase):
     def test_matrix_doc_exists(self):
         text = _read("docs/PHASE_D4_IDENTITY_MATRIX.md")
         self.assertIn("pg_staff", text)
-        self.assertIn("web-only", text)
         self.assertIn("ADMIN_IDS", text)
 
     def test_bot_permissions_mirror_documented(self):

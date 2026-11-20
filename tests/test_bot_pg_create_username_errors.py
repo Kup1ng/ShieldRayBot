@@ -52,8 +52,6 @@ def _allowed_gate(fake_pg):
             "role": "admin",
             "web_owner": True,
             "pg_is_owner": True,
-            "org_principal_id": 1,
-            "org_depth": 0,
             "pg_admin_username": "owner",
             "pg_access": {"allowed_template_ids": [5], "allowed_group_ids": [1]},
         },

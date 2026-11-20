@@ -7,7 +7,6 @@ from collections.abc import Callable
 from fastapi import Depends, FastAPI, Query
 from fastapi.responses import JSONResponse
 
-from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_sections
 from app.services.panel_nav import viewer_from_context
 from app.services.panel_search import panel_search
@@ -25,7 +24,6 @@ def register_panel_search_pages(app: FastAPI, *, require_staff: Callable) -> Non
     ) -> JSONResponse:
         viewer = viewer_from_context(
             staff,
-            hierarchy_identity(staff),
             is_owner=is_explicit_owner_staff(staff),
             marketing_sections=marketing_sections(staff),
         )

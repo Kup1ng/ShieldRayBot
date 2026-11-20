@@ -1,8 +1,6 @@
 """The web owner sees «ادمین‌ها» when the connected PasarGuard role may read admins.
 
-Covers the platform probe, the sidebar, the owner hint on the PasarGuard overview, and the two
-places where a non-owner role must not be treated like a PasarGuard owner: the orphan purge and
-admin deletion.
+Covers the platform probe, the sidebar and the owner hint on the PasarGuard overview.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from app.services.pg_access import (
     enrich_platform_admin_staff,
     map_pg_role_to_features,
     resolve_platform_pg_capabilities,
-    staff_may_delete_pg_admin,
     with_platform_admins_page,
 )
 
@@ -36,10 +33,6 @@ def _owner_staff(**extra: object) -> dict:
     staff = {
         "role": "admin",
         "web_owner": True,
-        "org_principal_id": 1,
-        "org_depth": 0,
-        "org_parent_id": None,
-        "org_status": "active",
         "pg_capabilities_ok": True,
         "pg_is_owner": False,
         "pg_permissions": ["pg_overview", "pg_users"],
@@ -127,16 +120,6 @@ class OtherAccountsStayOwnerOnlyTests(unittest.TestCase):
     def test_overview_is_added_when_admins_is_the_only_right(self):
         role = {"is_owner": False, "permissions": {"admins": {"read": True}}}
         self.assertEqual(with_platform_admins_page([], role), ["pg_overview", "pg_admins"])
-
-
-class DeleteAdminTests(unittest.TestCase):
-    def test_delete_right_follows_owner_flag_or_admins_delete(self):
-        self.assertTrue(staff_may_delete_pg_admin({"pg_is_owner": True}))
-        self.assertTrue(staff_may_delete_pg_admin({"pg_is_owner": False, "pg_role": _role(admins=dict(FULL))}))
-        self.assertFalse(
-            staff_may_delete_pg_admin({"pg_is_owner": False, "pg_role": _role(admins={"read": True})})
-        )
-        self.assertFalse(staff_may_delete_pg_admin(None))
 
 
 if __name__ == "__main__":

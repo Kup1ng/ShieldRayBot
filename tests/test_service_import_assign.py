@@ -40,8 +40,7 @@ from tests.test_service_import_settings_tab import TabHarness
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
 
 OWNER = {
-    "role": "admin", "username": "owner", "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active",
+    "role": "admin", "username": "owner", "web_owner": True,
 }
 SHOP = {"role": "reseller", "bot_user_id": 5, "username": "shop", "permissions": ["customer_services", "service_import_assign"]}
 OTHER_SHOP = {**SHOP, "bot_user_id": 9}

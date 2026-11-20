@@ -147,7 +147,6 @@ class DeleteBotUserSourceGuards(unittest.TestCase):
             "LuckyWheelUserState",
             "RewardRedemption",
             "LoyaltyDiscountEntitlement",
-            "OrgPrincipal",
             "PlanCategory",
             "ServiceAddonPack",
         ):

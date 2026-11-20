@@ -319,8 +319,7 @@ class AdminDeleteChoiceTests(ImportCase):
             async with self.Session() as session:
                 yield session
 
-        owner = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0,
-                 "org_parent_id": None, "org_status": "active"}
+        owner = {"role": "admin", "permissions": [], "web_owner": True}
         app = FastAPI()
         register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: owner, get_db=get_db)
         with patch("app.services.bot_user_admin.admin_delete_service", AsyncMock(return_value={})) as delete:
@@ -365,7 +364,7 @@ class AdminDeleteChoiceTests(ImportCase):
 
         callback = _callback(callback_data)
         user = BotUser(id=99, telegram_id=99, role="admin")
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)):
+        with patch("app.bot.auth.is_bot_owner", return_value=True):
             async with self.Session() as session:
                 with patch("app.services.bot_user_admin.admin_delete_service", AsyncMock(return_value={})) as delete:
                     extra = {"state": ReasonedState(callback_data if reason else None)} if handler == "adm_users_service_delete" else {}

@@ -29,7 +29,7 @@ Add `user_services.shop_id` (nullable `ForeignKey("bot_users.id")`, indexed). `N
 Rejected alternatives:
 
 - **One `bot_users` row per (telegram_id, shop).** Cleanest model, but `telegram_id` is unique and referenced by auth, referral, wallet and admin identity. Splitting rows is a data migration with no safe rollback.
-- **Reuse `user_services.owner_principal_id`.** It is the Phase 1E principal dimension and is itself backfilled from the sticky `BotUser.reseller_id` (`resource_principal.py`), so it carries the same error and its `NULL` means "unknown", not "platform".
+- **Reuse an owner-id column derived from `BotUser.reseller_id`.** It would carry the same error as the sticky `reseller_id` and its `NULL` would mean "unknown", not "platform" (the old `owner_principal_id` column was of this kind and has been removed).
 - **Keep deriving the shop from the order remark.** Works only for `order:N`; imported, linked and manually created services have no order.
 
 Where the shop is known at creation (all three creation sites):
@@ -77,7 +77,6 @@ Rejected: an `EXISTS` over orders and services as the membership rule. It cannot
 | Platform admin in the platform bot | Platform services only. Shop customers and shop services are denied. |
 | Owner in the web panel | Own scope (`/users`, orders, payments) is the platform. Owner may still use `/pg/users` for the whole panel, but a delete there requires a reason, is logged, and detaches only through the same scoped helper. Owner may not reach shop customers or shop wallets through `delete-user`, broadcast or payment approval. |
 | Resellers' own personal account | Treated as a customer of the platform. The shop panel never lists it. From a shop bot it sees only services of that shop. |
-| L1 and L2 principals | Unchanged; scope stays by their linked shop. |
 
 ## 7. Pull requests
 

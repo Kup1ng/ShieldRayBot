@@ -169,8 +169,7 @@ class BotUsersMenuTests(unittest.TestCase):
         def staff(users: dict) -> dict:
             role = {"is_owner": False, "permissions": {"users": users}}
             return {
-                "role": "admin", "web_owner": True, "org_principal_id": 1, "org_depth": 0,
-                "org_parent_id": None, "org_status": "active", "org_visible_principal_ids": [1],
+                "role": "admin", "web_owner": True,
                 "pg_capabilities_ok": True,
                 "pg_permissions": map_pg_role_to_features(role), "pg_user_actions": role_user_actions(role),
             }

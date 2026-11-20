@@ -19,7 +19,7 @@ from app.services import panel_system
 from app.services.users import set_setting
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 7, "permissions": ["shop_settings"]}
 
 BOT_TOKEN = "123456:BOT-TOKEN-SECRET-VALUE"

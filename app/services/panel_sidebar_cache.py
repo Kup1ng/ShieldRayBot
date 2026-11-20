@@ -18,11 +18,6 @@ def sidebar_cache_key(staff: dict[str, Any] | None) -> str:
         return "admin"
     if role == "reseller":
         return f"reseller:{int(user.get('bot_user_id') or 0)}"
-    if role == "pg_staff":
-        return f"pg_staff:{int(user.get('pg_staff_id') or 0)}"
-    if role == "principal":
-        pid = user.get("org_principal_id") or user.get("principal_id") or 0
-        return f"principal:{int(pid)}"
     return f"staff:{role}"
 
 

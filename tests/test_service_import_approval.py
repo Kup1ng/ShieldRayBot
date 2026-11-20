@@ -329,7 +329,7 @@ class EndpointTests(TabHarness):
     async def test_unknown_actions_and_other_roles_are_turned_away(self):
         ids = await self.ids()
         self.assertEqual((await self.call(OWNER_SESSION, "POST", f"/service-import/requests/{ids[None]}/delete")).status_code, 404)
-        principal = {"role": "principal", "org_principal_id": 2, "org_depth": 1}
+        principal = {"role": "principal"}
         self.assertEqual((await self.call(principal, "GET", "/service-import/requests")).status_code, 303)
 
     async def test_the_tab_offers_the_mode_and_the_requests_endpoint_answers_the_owner(self):

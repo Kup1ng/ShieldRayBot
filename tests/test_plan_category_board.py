@@ -96,8 +96,7 @@ class PlanBoardTests(unittest.TestCase):
 
 
 def _admin() -> dict:
-    return {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-            "org_status": "active", "pg_is_owner": True}
+    return {"role": "admin", "web_owner": True, "pg_is_owner": True}
 
 
 def _reseller(shop: int) -> dict:

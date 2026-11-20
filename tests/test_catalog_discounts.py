@@ -41,7 +41,7 @@ from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 2, "permissions": ["catalog_discounts"]}
 OTHER_SHOP = {**SHOP, "bot_user_id": 3}
 

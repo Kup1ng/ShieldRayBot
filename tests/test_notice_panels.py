@@ -7,7 +7,7 @@ The flow tests drive the real bot through ``tests.chat_sim``: a staff notice is 
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -167,7 +167,7 @@ class ShopNoticeTests(_NoticeFlow):
         await self.sim.start_shop(staff=True)
         self.addAsyncCleanup(self.sim.stop)
         for target, value in (
-            ("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False)),
+            ("app.bot.auth.is_bot_owner", MagicMock(return_value=False)),
         ):
             patcher = patch(target, value)
             patcher.start()

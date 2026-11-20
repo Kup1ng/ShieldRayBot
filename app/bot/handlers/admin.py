@@ -13,11 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
-from app.bot.auth import (
-    platform_can_manage_representatives,
-    require_bot_owner_handler,
-    require_platform_rep_mgmt,
-)
+from app.bot.auth import require_bot_owner_handler
 from app.config import get_settings
 from app.db.models import (
     BotUser,
@@ -1681,15 +1677,11 @@ def _plan_link_markup(staff: dict | None) -> InlineKeyboardMarkup:
 async def _platform_catalog_staff(
     session: AsyncSession, db_user: BotUser
 ) -> dict | None:
-    from app.bot.auth import resolve_bot_principal_bridge
+    from app.bot.auth import owner_enriched_staff
     from app.services.shop_scope import is_platform_admin as staff_is_platform_admin
 
-    bridge = await resolve_bot_principal_bridge(
-        session, db_user, is_reseller_bot=False
-    )
-    if not bridge or not bridge.staff or not staff_is_platform_admin(bridge.staff):
-        return None
-    return bridge.staff
+    staff = await owner_enriched_staff(db_user)
+    return staff if staff is not None and staff_is_platform_admin(staff) else None
 
 async def _show_plan_category_picker(
     target: CallbackQuery,
@@ -2596,8 +2588,6 @@ async def _staff_message_target(
     session: AsyncSession, user_id: int, card: str
 ) -> tuple[BotUser | None, str | None]:
     if card == MSG_CARD_RESELLER:
-        if not await platform_can_manage_representatives():
-            return None, feedback.REPRESENTATIVES_DISABLED
         user = await session.get(BotUser, int(user_id))
         if user is None or user.role != Role.RESELLER.value:
             return user, "نماینده یافت نشد"
@@ -2621,7 +2611,6 @@ async def adm_users_message_start(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:msg:\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_message_start(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -3754,7 +3743,6 @@ async def adm_users_unreseller_reason(
 
 @router.callback_query(F.data == "adm:resellers")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -3781,7 +3769,6 @@ RESELLERS_PAGE_SIZE = 10
 
 @router.callback_query(F.data.startswith("adm:resellers:list:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -3835,7 +3822,6 @@ async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_
 
 @router.callback_query(F.data == "adm:resellers:search")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_search_start(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -3856,7 +3842,6 @@ async def adm_resellers_search_start(callback: CallbackQuery, state: FSMContext,
 
 @router.message(AdminStates.reseller_search)
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_search(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -3933,7 +3918,6 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
 
 @router.callback_query(F.data.startswith("adm:resellers:view:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_view(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -3951,7 +3935,6 @@ async def adm_resellers_view(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:tag:\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_tag_picker(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -3983,7 +3966,6 @@ async def adm_resellers_tag_picker(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:tagset:\d+:[a-z]+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_tag_set(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -4023,7 +4005,6 @@ async def adm_resellers_tag_set(
 
 @router.callback_query(F.data == "adm:resellers:add")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_add(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4049,7 +4030,6 @@ async def adm_resellers_add(callback: CallbackQuery, state: FSMContext, db_user:
 
 @router.callback_query(F.data == "adm:resapp:list")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4107,7 +4087,6 @@ def _reseller_application_text(app) -> str:
 
 @router.callback_query(F.data.startswith("adm:resapp:view:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4129,7 +4108,6 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
 
 @router.callback_query(F.data.startswith("adm:resapp:ok:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4175,7 +4153,6 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
 
 @router.callback_query(F.data.startswith("adm:resapp:no:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4211,7 +4188,6 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
 
 @router.message(AdminStates.make_reseller)
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def make_res(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):

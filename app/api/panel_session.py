@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.services.csrf import CSRF_COOKIE, ensure_csrf_token
-from app.services.identity_chrome import hierarchy_identity
+from app.services.identity_chrome import staff_identity
 from app.services.marketing_nav import marketing_sections
 from app.services.panel_brand import DEFAULT_BRAND
 from app.services.panel_menu import panel_nav
@@ -57,7 +57,7 @@ def _version_payload(staff: dict, *, is_owner: bool) -> dict[str, Any] | None:
 
 
 def session_payload(request: Request, staff: dict) -> dict[str, Any]:
-    identity = hierarchy_identity(staff) or {}
+    identity = staff_identity(staff)
     is_owner = bool(is_explicit_owner_staff(staff))
     try:
         marketing = marketing_sections(staff)
@@ -70,11 +70,9 @@ def session_payload(request: Request, staff: dict) -> dict[str, Any]:
             "role": str(staff.get("role") or ""),
             "kind": identity.get("kind"),
             "label": identity.get("label"),
-            "pg_role_name": identity.get("pg_role_name") if identity.get("show_pg_role") else None,
-            "chips": list(identity.get("chips") or []),
         },
         "is_owner": is_owner,
-        "nav": panel_nav(staff, identity=identity, is_owner=is_owner, marketing=marketing),
+        "nav": panel_nav(staff, is_owner=is_owner, marketing=marketing),
         "alerts": {
             "tickets": int(getattr(request.state, "panel_tickets_unread", 0) or 0),
             "inbox": bool(getattr(request.state, "panel_inbox_alert", False)),

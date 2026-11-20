@@ -279,7 +279,7 @@ async def _rename(turn: _Turn, kind: str | None, row_id: int, message: Message) 
 
 @owner_router.callback_query(F.data.startswith("edr:a:"))
 async def owner_rows(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:
-    # The owner-principal middleware on this router already admitted the actor.
+    # The owner middleware on this router already admitted the actor.
     actor = EditorActor(user_id=int(db_user.id), shop_id=None)
     await _handle(callback, session, db_user, state, actor, is_reseller_bot=False, reseller_owner_id=None)
 

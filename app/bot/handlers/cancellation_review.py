@@ -71,7 +71,7 @@ async def review_scope(
         return all(has_bot_perm(profile, key) for key in permissions), owner_id
     if is_reseller_bot:
         return False, None
-    return await require_bot_owner(session, db_user, is_reseller_bot=False, notify=False), None
+    return await require_bot_owner(db_user, is_reseller_bot=False, notify=False), None
 
 
 def _list_back(shop_id: int | None) -> str:

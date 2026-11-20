@@ -315,10 +315,9 @@ async def build_reseller_pg_overview(
     *,
     session=None,
 ) -> dict[str, Any]:
-    """Metrics for a staff member's own PG admin account (reseller or pg_staff).
+    """Metrics for the main PG admin account.
 
     C1: list/user stats and role metadata use the tenant-safe read client.
-    L1/L2 never fall back to Owner ``get_pg()`` for admin/role lookup.
     """
     owner = str(staff.get("pg_admin_username") or "").strip()
     out: dict[str, Any] = {

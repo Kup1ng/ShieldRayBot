@@ -141,7 +141,7 @@ class AdminPointsAdjustHarness(unittest.IsolatedAsyncioTestCase):
 
     @asynccontextmanager
     async def _owner_gate(self):
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)):
+        with patch("app.bot.auth.is_bot_owner", return_value=True):
             with patch("app.bot.handlers.admin_points_adjust._is_admin", return_value=True):
                 yield
 

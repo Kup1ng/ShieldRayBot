@@ -7,9 +7,10 @@ Create Date: 2026-08-04
 Creates the full application schema via SQLAlchemy metadata and adds the
 referral partial unique index required for wallet race protection.
 
-The models no longer define the reseller package tables and columns that 0118 dropped, but
-revisions 0002-0117 still expect them, so they are created here in their last shape (0118's
-downgrade) and the history replays on an empty database; 0118 removes them again.
+The models no longer define the reseller package tables and columns that 0118 dropped, nor the
+principal and PasarGuard staff tables and columns that 0119 dropped, but earlier revisions still
+expect them, so they are created here in their last shape (the downgrades of 0118 and 0119) and
+the history replays on an empty database; 0118 and 0119 remove them again.
 """
 
 from __future__ import annotations
@@ -36,14 +37,24 @@ REFERRAL_INDEX = (
 )
 
 
-RETIRED_PACKAGE_REVISION = "0118_drop_reseller_packages"
+# Revisions that dropped what the models no longer define; their downgrades rebuild it here.
+RETIRED_SCHEMA_REVISIONS = ("0118_drop_reseller_packages", "0119_drop_principals")
 # Fixed allow-list: the names go into DROP TABLE.
-RETIRED_PACKAGE_TABLES = ("reseller_plan_extra_packs", "pg_admin_subscriptions", "volume_holds", "reseller_plans")
+RETIRED_TABLES = (
+    "reseller_plan_extra_packs",
+    "pg_admin_subscriptions",
+    "volume_holds",
+    "reseller_plans",
+    "org_principal_web_identities",
+    "org_principal_provisions",
+    "org_principals",
+    "pg_staff_access",
+)
 
 
-def _create_retired_package_schema() -> None:
-    path = Path(__file__).with_name(f"{RETIRED_PACKAGE_REVISION}.py")
-    spec = importlib.util.spec_from_file_location(RETIRED_PACKAGE_REVISION, path)
+def _create_retired_schema(revision_name: str) -> None:
+    path = Path(__file__).with_name(f"{revision_name}.py")
+    spec = importlib.util.spec_from_file_location(revision_name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -53,7 +64,8 @@ def _create_retired_package_schema() -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     Base.metadata.create_all(bind=bind)
-    _create_retired_package_schema()
+    for revision_name in RETIRED_SCHEMA_REVISIONS:
+        _create_retired_schema(revision_name)
     # Partial unique index is not declared on the ORM model (SQLite/PG both support it).
     op.execute(sa.text(REFERRAL_INDEX))
 
@@ -61,7 +73,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     op.execute(sa.text("DROP INDEX IF EXISTS uq_wallet_referral_reason"))
-    for table in RETIRED_PACKAGE_TABLES:
+    for table in RETIRED_TABLES:
         # CASCADE also drops the foreign keys that model tables still hold to them.
         op.execute(sa.text(f"DROP TABLE IF EXISTS {table} CASCADE"))
     Base.metadata.drop_all(bind=bind)

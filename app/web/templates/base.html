@@ -74,7 +74,6 @@
   {# Owner-gated chrome: sticky role=admin alone must not unlock Owner nav #}
   {% set is_owner = is_owner if is_owner is defined else (identity.kind == 'owner' if identity is defined and identity else false) %}
   {% set is_reseller = staff.role == 'reseller' %}
-  {% set is_pg_staff = staff.role == 'pg_staff' %}
   {% set ident = identity if identity is defined and identity else {} %}
   <div class="shell">
     {# Phone header: logo, brand and version, and the panel search. The menu opens from «منو» in the bottom bar. #}
@@ -154,7 +153,7 @@
       <nav class="side-nav" data-side-nav>
         {% set nav_dots = {'inbox_alert': inbox_alert, 'tickets_unread': tickets_unread, 'cancel_alert': cancel_alert} %}
         {# Environments built outside the panel app (template unit tests) have no registry global. #}
-        {% set nav_sections = panel_sidebar(staff, ident, is_owner, marketing_sections if marketing_sections is defined else (), path, request.query_params.get('tab') or '') if panel_sidebar is defined else () %}
+        {% set nav_sections = panel_sidebar(staff, is_owner, marketing_sections if marketing_sections is defined else (), path, request.query_params.get('tab') or '') if panel_sidebar is defined else () %}
         {% for section in nav_sections %}
         <div class="nav-section is-collapsed nav-section-{{ section.tone }}" data-nav-mode="{{ section.key }}" id="nav-panel-{{ section.key }}">
           <button type="button" class="nav-label nav-label-{{ section.tone }} nav-label-toggle" data-nav-collapse="{{ section.key }}" aria-expanded="false">
@@ -183,24 +182,10 @@
           <div class="side-foot-identity">
             {% if ident.kind == 'owner' %}
             <span class="role-tag role-tag-owner">مالک</span>
-            {% elif ident.kind == 'l1' or ident.kind == 'l2' %}
-            <span class="role-tag role-tag-principal">{{ ident.label }}</span>
-            {% if ident.show_pg_role and ident.pg_role_name %}
-            <span class="identity-pg-role">نقش پاسارگارد: {{ ident.pg_role_name }}</span>
-            {% endif %}
-            {% if ident.chips %}
-            <span class="identity-chips">
-              {% for chip in ident.chips %}
-              <span class="identity-chip">{{ chip }}</span>
-              {% endfor %}
-            </span>
-            {% endif %}
             {% elif is_owner %}
             <span class="role-tag role-tag-admin">ادمین</span>
             {% elif is_reseller %}
             <span class="role-tag role-tag-reseller">نماینده</span>
-            {% elif is_pg_staff %}
-            <span class="role-tag role-tag-pg">ادمین پاسارگارد</span>
             {% elif ident.label %}
             <span class="role-tag">{{ ident.label }}</span>
             {% endif %}
@@ -248,10 +233,9 @@
         {# Page flashes stay above the title. When an edit/domain/catalog modal
            is reopening, the same message is shown inside the modal instead. #}
         {% set _domain_modal_open = open_supports_modal or open_loyalty_settings or (open_finance_settings|default('')|string|length > 0) %}
-        {% set _principal_modal_open = open_detail|default(false) %}
-        {% set _catalog_modal_open = open_categories|default(false) %}
-        {% if flash_ok and not open_edit and not _domain_modal_open and not _principal_modal_open and not _catalog_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-        {% if flash_err and not open_edit and not _domain_modal_open and not _principal_modal_open and not _catalog_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+                {% set _catalog_modal_open = open_categories|default(false) %}
+        {% if flash_ok and not open_edit and not _domain_modal_open and not _catalog_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_err and not open_edit and not _domain_modal_open and not _catalog_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
         {% include "_pg_connection_notice.html" %}
         {% block content %}{% endblock %}
       </div>

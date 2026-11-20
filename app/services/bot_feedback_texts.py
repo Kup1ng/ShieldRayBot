@@ -20,7 +20,6 @@ ACTION_NOT_ALLOWED_REPLY = "اجازهٔ انجام این کار را ندار�
 SYSTEM_OWNER_REQUIRED = "این کار فقط با دسترسی مالک سیستم ممکن است"
 RESELLER_ACCESS_NOT_FOUND = "دسترسی نمایندگی شما پیدا نشد. با پشتیبانی تماس بگیرید."
 NO_SHOP_SETTINGS_ACCESS = "دسترسی تنظیمات فروشگاه ندارید."
-REPRESENTATIVES_DISABLED = "قابلیت ساخت نماینده برای این حساب فعال نیست"
 PREVIEW_ONLY_ON_SHOP_BOT = "پیش‌نمایش فقط روی ربات فروشگاه شما فعال است."
 PG_ADMIN_NOT_SET = "حساب ادمین پاسارگارد تنظیم نشده است"
 BOT_TOKEN_NOT_SET = "توکن ربات ثبت نشده است"

@@ -25,8 +25,8 @@ MAX_ID = 2**31 - 1
 REASON_MAX = 255
 LABEL_MAX = 128
 
-# Web sessions of a shop's own owner (the reseller login, or its Level-1 principal identity).
-SHOP_OWNER_ROLES = frozenset({"reseller", "principal"})
+# Web sessions of a shop's own owner (the reseller login).
+SHOP_OWNER_ROLES = frozenset({"reseller"})
 
 ACTOR_PLATFORM_OWNER = "platform_owner"
 ACTOR_SHOP_OWNER = "shop_owner"

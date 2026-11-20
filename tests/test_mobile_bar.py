@@ -31,12 +31,10 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import get_setting
 from tests.pgtest import pg_engine
 
-OWNER_VIEW = NavViewer(role="admin", perms=frozenset(), is_owner=True,
-                       can_add_representative=False, can_manage_representatives=True)
-SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "plans", "tickets"}), is_owner=False, can_add_representative=True, can_manage_representatives=False)
+OWNER_VIEW = NavViewer(role="admin", perms=frozenset(), is_owner=True)
+SHOP_VIEW = NavViewer(role="reseller", perms=frozenset({"dashboard", "orders", "plans", "tickets"}), is_owner=False)
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-         "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 SHOP_STAFF = {"role": "reseller", "permissions": ["shop_settings", "dashboard"], "bot_user_id": 10}
 
 

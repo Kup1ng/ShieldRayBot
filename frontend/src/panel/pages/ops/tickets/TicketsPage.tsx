@@ -109,7 +109,7 @@ function PanelTickets({ rows, owner, limit, onOpen, reload }: { rows: PanelTicke
                       <span dir="auto" className="text-muted">
                         {row.opener_label || "—"}
                       </span>
-                      {row.opener_role === "reseller" ? <StatusChip color="accent">نماینده</StatusChip> : row.opener_role === "pg_staff" ? <StatusChip color="default">ادمین فرعی</StatusChip> : null}
+                      {row.opener_role === "reseller" ? <StatusChip color="accent">نماینده</StatusChip> : null}
                     </Table.Cell>
                   ) : null}
                   <Table.Cell>

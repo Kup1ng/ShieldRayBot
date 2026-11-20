@@ -43,9 +43,9 @@ class ServiceRulesTests(unittest.TestCase):
         self.assertTrue(res["is_opener"])
         self.assertEqual(res["reseller_user_id"], 9)
 
-        staff = actor_from_staff({"role": "pg_staff", "pg_staff_id": 3, "username": "sub"})
-        self.assertTrue(staff["is_opener"])
-        self.assertEqual(staff["pg_staff_id"], 3)
+        for removed_role in ("pg_staff", "principal"):
+            with self.subTest(role=removed_role), self.assertRaises(PermissionError):
+                actor_from_staff({"role": removed_role, "username": "sub"})
 
     def test_normalize_priority_status(self):
         from app.services.panel_tickets import normalize_priority, normalize_status

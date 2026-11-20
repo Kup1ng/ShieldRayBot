@@ -33,7 +33,7 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
     ResellerGroup(
         "customers",
         "btn_res_grp_customers",
-        ("res_users", "res_add_rep"),
+        ("res_users",),
     ),
     ResellerGroup(
         "shop",

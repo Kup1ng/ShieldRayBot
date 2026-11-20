@@ -37,7 +37,7 @@ def register_automation_review_pages(app, *, require_staff, get_db) -> None:
     ):
         scope = review_scope(staff)
         form = await request.form()
-        actor = str(staff.get("org_principal_id") or staff.get("username") or staff.get("bot_user_id") or "operator")[:128]
+        actor = str(staff.get("username") or staff.get("bot_user_id") or "operator")[:128]
         try:
             await clear_review(
                 session,

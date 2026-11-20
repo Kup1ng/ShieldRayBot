@@ -30,7 +30,7 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "roles": {
         "title": "نقش‌ها و دسترسی‌ها",
-        "summary": "مالک، نماینده و نمایندهٔ زیرمجموعه چه چیزی می‌بینند.",
+        "summary": "مالک و نماینده چه چیزی می‌بینند.",
         "slug": "roles",
         "panel": "/home",
         "roles": list(ROLE_ALL),

@@ -70,7 +70,6 @@ def _system_section(*, is_owner: bool) -> NavSection:
 def _shop_section(
     staff: Mapping[str, Any],
     *,
-    identity: Mapping[str, Any],
     is_owner: bool,
     marketing: Sequence[Any],
 ) -> NavSection:
@@ -87,9 +86,7 @@ def _shop_section(
         items.append(NavItem("users", "/users", "کاربران", "solar:users-group-rounded-linear", ["/users"]))
     elif "dashboard" in perms:
         items.append(NavItem("users", "/users", "مشتریان", "solar:users-group-rounded-linear", ["/users"]))
-    if not is_owner and identity.get("can_add_representative"):
-        items.append(NavItem("resellers", "/resellers", "نمایندگان من", "solar:user-hand-up-linear", ["/resellers"]))
-    if is_owner and identity.get("can_manage_representatives"):
+    if is_owner:
         items.append(NavItem("resellers", "/resellers", "نمایندگان", "solar:user-hand-up-linear", ["/resellers"]))
     if is_admin or "orders" in perms or "payments" in perms:
         items.append(
@@ -108,7 +105,7 @@ def _shop_section(
         items.append(NavItem("marketing", str(first), "بازاریابی و وفاداری", "solar:gift-linear", prefixes))
     if _can_open_service_cleanup(staff):
         items.append(NavItem("service-cleanup", "/service-cleanup", "پاکسازی سرویس‌ها", "solar:trash-bin-trash-linear", ["/service-cleanup"]))
-    if is_owner or role in ("reseller", "principal"):
+    if is_owner or is_reseller:
         items.append(NavItem("staff-actions", "/staff-actions", "گزارش کارکنان", "solar:document-text-linear", ["/staff-actions"]))
     if is_owner or "shop_settings" in perms:
         href = "/settings" if is_owner else "/shop-settings"
@@ -125,7 +122,6 @@ def _pg_section() -> NavSection:
 def panel_nav(
     staff: Mapping[str, Any],
     *,
-    identity: Mapping[str, Any],
     is_owner: bool,
     marketing: Sequence[Any] = (),
 ) -> list[dict[str, Any]]:
@@ -135,7 +131,7 @@ def panel_nav(
     has_bot = role == "admin" or bool(perms) or role == "reseller"
     sections = [_system_section(is_owner=is_owner)]
     if has_bot:
-        sections.append(_shop_section(staff, identity=identity, is_owner=is_owner, marketing=marketing))
+        sections.append(_shop_section(staff, is_owner=is_owner, marketing=marketing))
     if is_owner:
         sections.append(_pg_section())
     return [asdict(section) for section in sections if section.items]

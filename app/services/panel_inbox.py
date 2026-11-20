@@ -96,7 +96,7 @@ async def build_inbox_context(
         ticket_alert = None
 
     # NOTE: shop_owner_id() returns None both for the platform admin AND for a
-    # non-admin session with no shop (e.g. pg_staff). Those two must never be
+    # non-admin session with no shop (e.g. a broken reseller session). Those two must never be
     # conflated — a scopeless non-admin must get empty/default data, never the
     # platform-wide settings/action-center (see app.services.shop_scope docstring).
     admin_scope = is_platform_admin(staff)

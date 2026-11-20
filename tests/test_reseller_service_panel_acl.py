@@ -16,7 +16,7 @@ from tests.reason_support import ReasonedState
 from app.bot.handlers import reseller_customer_services as handler
 from app.db.models import Base, BotUser, Plan, ResellerProfile, Role, UserService
 from app.services import bot_feedback_texts as feedback
-from app.services import bot_principal_identity as identity
+from app.services.reseller_access import shop_panel_staff
 from tests.pgtest import pg_engine
 
 SHOP_ID = 2
@@ -118,7 +118,7 @@ class ShopBotServiceScopeTests(unittest.IsolatedAsyncioTestCase):
         return MagicMock(data=data, answer=AsyncMock(), message=MagicMock())
 
     def with_panel_staff(self, staff: dict | None):
-        return patch.object(handler, "shop_bot_panel_staff", AsyncMock(return_value=staff))
+        return patch.object(handler, "shop_panel_staff", return_value=staff)
 
     def with_main_panel(self):
         """The main panel client every shop works through, with its lookup observable."""
@@ -265,25 +265,17 @@ class ShopBotServiceScopeTests(unittest.IsolatedAsyncioTestCase):
         self.assert_panel_untouched()
 
 
-class ShopBotPanelStaffTests(unittest.IsolatedAsyncioTestCase):
-    async def test_staff_comes_from_this_shops_principal(self) -> None:
-        profile = MagicMock(id=7, user_id=SHOP_ID)
-        resolution = MagicMock(staff=shop_staff())
-        bridge = AsyncMock(return_value=resolution)
-        with patch.object(identity, "resolve_bot_principal_bridge", bridge):
-            staff = await identity.shop_bot_panel_staff(MagicMock(), profile=profile, db_user=MagicMock())
+class ShopPanelStaffTests(unittest.TestCase):
+    def test_active_shop_gets_only_its_own_shop_id_and_permissions(self) -> None:
+        profile = ResellerProfile(id=7, user_id=SHOP_ID, is_active=True, web_permissions="dashboard,customer_services")
+        staff = shop_panel_staff(profile)
 
-        self.assertEqual(staff, resolution.staff)
-        self.assertIsNot(staff, resolution.staff)
-        kwargs = bridge.await_args.kwargs
-        self.assertTrue(kwargs["is_reseller_bot"])
-        self.assertEqual(kwargs["reseller_profile_id"], 7)
-        self.assertEqual(kwargs["reseller_owner_id"], SHOP_ID)
+        self.assertEqual(staff["role"], "reseller")
+        self.assertEqual(staff["bot_user_id"], SHOP_ID)
+        self.assertEqual(staff["reseller_profile_id"], 7)
+        self.assertEqual(set(staff["permissions"]), {"dashboard", "customer_services"})
+        self.assertFalse(any(key.startswith("pg_") for key in staff), "a shop has no panel role of its own")
 
-    async def test_no_staff_without_a_resolved_principal(self) -> None:
-        with patch.object(identity, "resolve_bot_principal_bridge", AsyncMock(return_value=None)):
-            staff = await identity.shop_bot_panel_staff(
-                MagicMock(), profile=MagicMock(id=7, user_id=SHOP_ID), db_user=MagicMock()
-            )
-
-        self.assertIsNone(staff)
+    def test_no_staff_for_an_inactive_or_missing_shop(self) -> None:
+        self.assertIsNone(shop_panel_staff(None))
+        self.assertIsNone(shop_panel_staff(ResellerProfile(id=7, user_id=SHOP_ID, is_active=False)))

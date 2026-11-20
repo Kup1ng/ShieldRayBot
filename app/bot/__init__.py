@@ -45,8 +45,8 @@ class _BlockPlatformAdminOnResellerBot(BaseMiddleware):
 
 
 
-class _RequireBotOwnerPrincipal(BaseMiddleware):
-    """H4 — admin routers require explicit Owner Principal (not role alone).
+class _RequireBotOwner(BaseMiddleware):
+    """Admin routers require the explicit Owner (not role alone).
 
     Shop bots are already blocked by ``_BlockPlatformAdminOnResellerBot``.
     Callback/message tampering by non-Owner candidates is denied here.
@@ -60,13 +60,12 @@ class _RequireBotOwnerPrincipal(BaseMiddleware):
     ) -> Any:
         if data.get("is_reseller_bot"):
             return None
-        from app.bot.auth import bot_admin_settings_in_flow, is_bot_owner_principal
+        from app.bot.auth import bot_admin_settings_in_flow, is_bot_owner
 
         if await bot_admin_settings_in_flow(event, data):
             return await handler(event, data)
 
-        ok = await is_bot_owner_principal(
-            data.get("session"),
+        ok = is_bot_owner(
             data.get("db_user"),
             is_reseller_bot=bool(data.get("is_reseller_bot")),
         )
@@ -147,7 +146,6 @@ def bot_routers() -> list[Router]:
         reseller_apply,
         reseller_hub,
         reseller_plans,
-        reseller_reps,
         reseller_customer_tools,
         reseller_customer_services,
         reseller_settings,
@@ -234,7 +232,6 @@ def bot_routers() -> list[Router]:
         psp_check.router,
         reseller.router,
         reseller_apply.router,
-        reseller_reps.router,
         reseller_customer_tools.router,
         reseller_customer_services.router,
         reseller_plans.router,
@@ -299,7 +296,7 @@ def create_dispatcher() -> Dispatcher:
 
 
     block = _BlockPlatformAdminOnResellerBot()
-    owner_gate = _RequireBotOwnerPrincipal()
+    owner_gate = _RequireBotOwner()
     for r in (
         admin.router,
         admin_points_adjust.router,
@@ -318,7 +315,7 @@ def create_dispatcher() -> Dispatcher:
         r.callback_query.middleware(block)
         r.message.middleware(owner_gate)
         r.callback_query.middleware(owner_gate)
-    # Phase 4G — migrated PG families: shop-bot block only (Principal gate inside handlers).
+    # PasarGuard families: shop-bot block only (the Owner gate runs inside the handlers).
     for r in (
         admin_pg_users.router,
         admin_pg_nodes.router,

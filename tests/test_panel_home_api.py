@@ -27,8 +27,8 @@ from app.services.panel_home_payload import (
 from tests.pgtest import pg_engine
 
 OWNER = {
-    "role": "admin", "id": 1, "username": "root", "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active", "permissions": [], "pg_permissions": ["pg_nodes"],
+    "role": "admin", "id": 1, "username": "root", "web_owner": True,
+    "permissions": [], "pg_permissions": ["pg_nodes"],
 }
 SHOP_A = 5
 SHOP_B = 6

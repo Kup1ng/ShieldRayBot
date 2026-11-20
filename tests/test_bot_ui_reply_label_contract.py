@@ -93,12 +93,7 @@ SCENARIOS: tuple[NavScenario, ...] = (
     NavScenario("admin.preview", "admin", nav.NAV_USER_PREVIEW, ("reply.main.admin_preview",)),
     NavScenario("admin.hub", "admin", nav.NAV_ADMIN, ("reply.admin.hub",)),
     NavScenario("admin.ops", "admin", nav.NAV_ADMIN_OPS, ("reply.admin.ops",)),
-    NavScenario(
-        "admin.people",
-        "admin",
-        nav.NAV_ADMIN_PEOPLE,
-        ("reply.admin.people", "reply.admin.people_without_representatives"),
-    ),
+    NavScenario("admin.people", "admin", nav.NAV_ADMIN_PEOPLE, ("reply.admin.people",)),
     NavScenario("admin.product", "admin", nav.NAV_ADMIN_PRODUCT, ("reply.admin.product",)),
     NavScenario("admin.marketing", "admin", nav.NAV_ADMIN_MARKETING, ("reply.admin.marketing",)),
     NavScenario("admin.system", "admin", nav.NAV_ADMIN_SYSTEM, ("reply.admin.system",)),
@@ -178,12 +173,6 @@ async def _press(scenario: NavScenario, text: str) -> str | None:
         )
         stack.enter_context(
             patch("app.services.resellers.get_reseller_profile", AsyncMock(return_value=profile))
-        )
-        stack.enter_context(
-            patch(
-                "app.services.representative_unification.shop_bot_can_manage_representatives",
-                AsyncMock(return_value=True),
-            )
         )
         result = await reply_nav.ReplyMenuTextFilter()(
             message,

@@ -147,7 +147,6 @@ export type SetupAudit = {
   role_name: string;
   features: string[];
   limits: { label: string; value: string }[];
-  can_manage_representatives: boolean;
 };
 
 export type SetupData = {

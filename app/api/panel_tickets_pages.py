@@ -1,4 +1,4 @@
-"""Internal panel ticketing pages: reseller / pg_staff ↔ platform admin."""
+"""Internal panel ticketing pages: reseller ↔ platform admin."""
 
 from __future__ import annotations
 
@@ -94,9 +94,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         priority: str = Form("normal"),
         attachment: UploadFile | None = File(None),
     ):
-        if staff.get("role") not in {"reseller", "pg_staff"}:
+        if staff.get("role") != "reseller":
             return RedirectResponse(
-                "/tickets?err=" + quote("فقط نماینده / ادمین فرعی می‌تواند تیکت بسازد"),
+                "/tickets?err=" + quote("فقط نماینده می‌تواند تیکت بسازد"),
                 status_code=303,
             )
         try:

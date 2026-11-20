@@ -73,7 +73,7 @@ class GroupHubBackHomeTests(unittest.TestCase):
 
         for kb_fn in (
             admin_ops_hub_keyboard,
-            lambda ui: admin_people_hub_keyboard(ui, can_manage_representatives=True),
+            admin_people_hub_keyboard,
             lambda ui: admin_product_hub_keyboard(ui, pg_features=frozenset({"pg_users"})),
             admin_system_hub_keyboard,
         ):

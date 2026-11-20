@@ -72,10 +72,6 @@ class BuildMainReplyTenancyTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=(5, profile)),
             ),
             patch(
-                "app.services.representative_unification.shop_bot_can_manage_representatives",
-                new=AsyncMock(return_value=False),
-            ),
-            patch(
                 "app.bot.menu_nav.get_all_settings",
                 new=AsyncMock(return_value=ui),
             ),
@@ -162,8 +158,8 @@ class BuildMainReplyTenancyTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value="admin"),
             ),
             patch(
-                "app.bot.menu_nav._platform_admin_menu_flags",
-                new=AsyncMock(return_value=(frozenset(), True)),
+                "app.bot.menu_nav._platform_admin_pg_features",
+                new=AsyncMock(return_value=frozenset()),
             ),
             patch(
                 "app.bot.menu_nav.user_has_services",

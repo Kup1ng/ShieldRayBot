@@ -17,24 +17,22 @@ export type RowHandlers = {
   onDeleteUser: (row: ResellerRow) => void;
 };
 
-/** What the row's menu offers: the owner manages the shop, a representative only tags it. */
-export function rowActions(row: ResellerRow, ownerView: boolean, h: RowHandlers): MenuAction[] {
-  const tag: MenuAction = { id: "tag", label: "تگ ریسک", icon: "solar:tag-linear", onAction: () => h.onTag(row) };
-  if (!ownerView) return [tag];
+/** What the row's menu offers the owner. */
+export function rowActions(row: ResellerRow, h: RowHandlers): MenuAction[] {
   return [
     { id: "edit", label: "ویرایش", icon: "solar:pen-linear", onAction: () => h.onEdit(row) },
-    tag,
+    { id: "tag", label: "تگ ریسک", icon: "solar:tag-linear", onAction: () => h.onTag(row) },
     { id: "delete_shop", label: "حذف نمایندگی", icon: "solar:trash-bin-minimalistic-linear", danger: true, onAction: () => h.onDeleteShop(row) },
     { id: "delete_user", label: "حذف کاربر", icon: "solar:user-cross-linear", danger: true, onAction: () => h.onDeleteUser(row) },
   ];
 }
 
-function NameCell({ row, ownerView }: { row: ResellerRow; ownerView: boolean }) {
+function NameCell({ row }: { row: ResellerRow }) {
   const name = row.name || "—";
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <UserNameLink userId={ownerView ? row.user_id : null} name={name} page="resellers" />
+        <UserNameLink userId={row.user_id} name={name} page="resellers" />
         <span className="text-xs text-muted md:hidden">
           (<Ltr>{row.telegram_id}</Ltr>)
         </span>
@@ -65,13 +63,11 @@ function Check({ label }: { label: string }) {
 
 export function ResellersTable({
   rows,
-  ownerView,
   selected,
   onSelect,
   handlers,
 }: {
   rows: ResellerRow[];
-  ownerView: boolean;
   selected: Selection;
   onSelect: (keys: Selection) => void;
   handlers: RowHandlers;
@@ -79,13 +75,11 @@ export function ResellersTable({
   return (
     <Table>
       <Table.ScrollContainer>
-        <Table.Content aria-label="نمایندگان" className="min-w-[640px]" selectionMode={ownerView ? "multiple" : "none"} selectedKeys={selected} onSelectionChange={onSelect}>
+        <Table.Content aria-label="نمایندگان" className="min-w-[640px]" selectionMode="multiple" selectedKeys={selected} onSelectionChange={onSelect}>
           <Table.Header>
-            {ownerView ? (
-              <Table.Column className="w-10 pe-0">
-                <Check label="انتخاب همهٔ نمایندگان" />
-              </Table.Column>
-            ) : null}
+            <Table.Column className="w-10 pe-0">
+              <Check label="انتخاب همهٔ نمایندگان" />
+            </Table.Column>
             <Table.Column isRowHeader>کاربر</Table.Column>
             <Table.Column className="hidden md:table-cell">تلگرام</Table.Column>
             <Table.Column className="hidden md:table-cell">نقش</Table.Column>
@@ -103,13 +97,11 @@ export function ResellersTable({
               const setup = SETUP_LABELS[row.setup];
               return (
                 <Table.Row key={row.user_id} id={row.user_id}>
-                  {ownerView ? (
-                    <Table.Cell className="pe-0">
-                      <Check label={`انتخاب ${row.name || fa(row.user_id)}`} />
-                    </Table.Cell>
-                  ) : null}
+                  <Table.Cell className="pe-0">
+                    <Check label={`انتخاب ${row.name || fa(row.user_id)}`} />
+                  </Table.Cell>
                   <Table.Cell>
-                    <NameCell row={row} ownerView={ownerView} />
+                    <NameCell row={row} />
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell">
                     <Ltr>{row.telegram_id}</Ltr>
@@ -126,7 +118,7 @@ export function ResellersTable({
                   <Table.Cell className="hidden xl:table-cell">{row.bot_username ? <Ltr>@{row.bot_username}</Ltr> : "—"}</Table.Cell>
                   <Table.Cell className="hidden xl:table-cell">{setup ? <StatusChip color={setup.color}>{setup.label}</StatusChip> : "—"}</Table.Cell>
                   <Table.Cell>
-                    <RowMenu label={`عملیات ${row.name || fa(row.user_id)}`} actions={rowActions(row, ownerView, handlers)} />
+                    <RowMenu label={`عملیات ${row.name || fa(row.user_id)}`} actions={rowActions(row, handlers)} />
                   </Table.Cell>
                 </Table.Row>
               );

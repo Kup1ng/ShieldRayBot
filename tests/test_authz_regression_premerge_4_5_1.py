@@ -80,22 +80,6 @@ class RoleMatrixAuthz(unittest.TestCase):
         self.assertFalse(ua["update"])
         self.assertFalse(ua["delete"])
 
-    def test_pg_staff_limited_permissions_denied(self):
-        staff = {
-            "role": "pg_staff",
-            "pg_admin_username": "s1",
-            "pg_writes": {"groups": True},
-            "pg_actions": {
-                "groups": {"create": False, "update": True, "delete": False},
-                "hosts": {"create": False, "update": False, "delete": False},
-            },
-            "pg_user_actions": {"create": False, "update": False, "delete": False},
-        }
-        self.assertFalse(staff_pg_action(staff, "groups", "create"))
-        self.assertTrue(staff_pg_action(staff, "groups", "update"))
-        self.assertFalse(staff_pg_action(staff, "hosts", "delete"))
-        self.assertFalse(staff_user_actions(staff)["create"])
-
 
 class RtlPayloadSafety(unittest.TestCase):
     def test_panel_js_digit_normalize_targets_number_inputs_only(self):

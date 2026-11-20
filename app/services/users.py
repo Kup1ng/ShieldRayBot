@@ -1029,7 +1029,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_loy_ref_text": "📝 متن دعوت",
     "btn_res_dash": "🏠 خانه نماینده",
     "btn_res_users": "👥 مشتریان من",
-    "btn_res_add_rep": "➕ افزودن نماینده",
     "btn_res_reports": "📈 گزارش‌ها",
     "btn_res_stats": "📊 آمار",
     "btn_res_plans": "💎 پلن‌های فروش",
@@ -1180,8 +1179,6 @@ DEFAULT_SETTINGS = {
     "admin_daily_report_last": "",
     "admin_daily_report_template": "",
     "admin_daily_report_metrics": "",
-    "subordinate_report_enabled": "1",
-    "subordinate_report_last": "",
     "backup_schedule_enabled": "1",
     "backup_schedule_hour": "3",
     "backup_include_env_scheduled": "0",
@@ -1517,12 +1514,6 @@ SETTING_GROUPS = {
             "ارسال گزارش روزانه در تلگرام",
             "toggle",
             "هر روز در ساعت مشخص‌شده، خلاصهٔ روز کامل قبل (تقویم تهران) فرستاده می‌شود",
-        ),
-        (
-            "subordinate_report_enabled",
-            "گزارش نمایندگان زیرمجموعه",
-            "toggle",
-            "همان ساعت، خلاصهٔ عملکرد هر نمایندهٔ مستقیم (کاربر، خرید، فروش، حجم) برایتان فرستاده می‌شود.",
         ),
         (
             "admin_daily_report_hour",
@@ -2326,7 +2317,6 @@ async def delete_bot_user(
         LuckyWheelPrize,
         LuckyWheelSpin,
         LuckyWheelUserState,
-        OrgPrincipal,
         PaymentSettlement,
         PointsRule,
         PointsTransaction,
@@ -2337,12 +2327,6 @@ async def delete_bot_user(
         TermsAcceptance,
     )
 
-    await session.execute(
-        update(BotUser).where(BotUser.id == user_id).values(owner_principal_id=None)
-    )
-    await session.execute(
-        update(OrgPrincipal).where(OrgPrincipal.bot_user_id == user_id).values(bot_user_id=None)
-    )
     await session.execute(
         update(PaymentSettlement)
         .where(PaymentSettlement.shop_owner_id == user_id)

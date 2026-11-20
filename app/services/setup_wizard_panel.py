@@ -68,7 +68,6 @@ async def _access_audit() -> dict[str, Any] | None:
         "role_name": str(audit.get("role_name") or ""),
         "features": [str(feature.get("label") or "") for feature in audit.get("features") or []],
         "limits": [{"label": str(row.get("label") or ""), "value": str(row.get("value") or "")} for row in audit.get("limits") or []],
-        "can_manage_representatives": bool(audit.get("can_manage_representatives")),
     }
 
 

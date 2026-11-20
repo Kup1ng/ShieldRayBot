@@ -16,7 +16,6 @@ from app.services.staff_notice_buttons import (
     platform_report_markup,
     reseller_card_markup,
     shop_panel_markup,
-    subordinate_report_markup,
 )
 from tests.chat_sim import ChatSim
 
@@ -30,7 +29,6 @@ class ButtonTests(unittest.TestCase):
         expected = {
             "adm:dash": platform_report_markup(),
             "nv:res:home": shop_panel_markup(),
-            "nv:adm:resellers": subordinate_report_markup(shop=False),
             "nv:adm:pg": pasarguard_markup(),
             "adm:resellers:view:12": reseller_card_markup(12),
         }
@@ -38,10 +36,6 @@ class ButtonTests(unittest.TestCase):
             with self.subTest(screen=screen):
                 (data,) = _callbacks(markup)
                 self.assertEqual(opened_screen(data), screen)
-
-    def test_a_shops_digest_opens_the_shops_own_panel(self) -> None:
-        (data,) = _callbacks(subordinate_report_markup(shop=True))
-        self.assertEqual(opened_screen(data), "nv:res:home")
 
 
 class SendPathTests(unittest.IsolatedAsyncioTestCase):

@@ -36,7 +36,7 @@ ISSUE_FALLBACK = "این کانفیگ فعلاً قابل تست نیست."
 async def owner_monitor_access(session: AsyncSession, staff: dict) -> MonitorAccess:
     """The staff member's monitoring rights; ValueError unless they are the explicit Owner."""
     access = MonitorAccess(authz_from_staff(staff), True)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     await session.commit()
     return access
 

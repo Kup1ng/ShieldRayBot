@@ -25,7 +25,14 @@ from app.services.pg_quota import (
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = 1024**3
-LIMITED_STAFF = {"role": "pg_staff", "pg_admin_username": "staff1", "pg_role_id": 3}
+# A hybrid Owner: its configured panel account is a limited admin, so quotas apply.
+LIMITED_STAFF = {
+    "role": "admin",
+    "web_owner": True,
+    "pg_is_owner": False,
+    "pg_admin_username": "staff1",
+    "pg_role_id": 3,
+}
 
 
 class NodesAclIsolationTests(unittest.TestCase):
@@ -155,7 +162,10 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_pg_link_fail_closed(self):
         with self.assertRaises(PgQuotaError) as ctx:
-            await assert_can_create_user({"role": "pg_staff", "pg_role_id": 3}, data_limit=1 * GB)
+            await assert_can_create_user(
+                {"role": "admin", "web_owner": True, "pg_is_owner": False, "pg_role_id": 3},
+                data_limit=1 * GB,
+            )
         self.assertIn("پاسارگارد", str(ctx.exception))
 
     async def test_template_path_still_checks_max_users(self):
@@ -200,16 +210,16 @@ class ShopAclVsPgAclTests(unittest.TestCase):
         self.assertTrue(shop_feature_allowed(key="plans", profile=profile))
         self.assertTrue(shop_feature_allowed(key="dashboard", profile=profile))
 
-    def test_pg_staff_has_empty_shop(self):
+    def test_removed_pg_staff_role_gets_no_shop_or_panel_access(self):
         ctx = authz_from_staff(
             {
                 "role": "pg_staff",
-                "permissions": [],
+                "permissions": ["plans"],
                 "pg_permissions": ["pg_overview", "pg_users", "pg_nodes"],
             }
         )
         self.assertFalse(can_shop(ctx, "plans"))
-        self.assertTrue(can_pg_page(ctx, "pg_nodes"))
+        self.assertFalse(can_pg_page(ctx, "pg_nodes"))
 
 
 class DeliveryPathWiringTests(unittest.TestCase):

@@ -74,9 +74,8 @@ class ResellerSearchTests(ResellerSearchCase):
 
 
 class OwnerStepTests(ResellerSearchCase):
-    async def run_handler(self, handler, *args, manage=True, owner=True):
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=owner)), \
-                patch("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=manage)), \
+    async def run_handler(self, handler, *args, owner=True):
+        with patch("app.bot.auth.is_bot_owner", return_value=owner), \
                 patch.object(admin, "_is_admin", return_value=True):
             return await handler(*args)
 
@@ -111,8 +110,8 @@ class OwnerStepTests(ResellerSearchCase):
         _, finish, _ = await self.search("sara shop")
         self.assertIn("adm:resellers:view:3", buttons(finish.await_args.kwargs["inline"]))
 
-    async def test_a_non_owner_or_disabled_representative_management_searches_nothing(self):
-        for kwargs in ({"owner": False}, {"manage": False}):
+    async def test_a_non_owner_searches_nothing(self):
+        for kwargs in ({"owner": False},):
             message = AsyncMock()
             message.text = "ali"
             with patch.object(admin, "_reseller_card", AsyncMock()) as card, \

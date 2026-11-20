@@ -1,12 +1,13 @@
 """The web panel has no PasarGuard management pages: only the owner's panel connection entry is left.
 
-PasarGuard staff and principal web logins existed only to open those pages, so they no longer
-sign in, and a session cookie issued for them before is turned away.
+PasarGuard staff and principal web logins are gone, so they no longer sign in, and a session
+cookie issued for them before is turned away: it is never upgraded to the owner or to a shop.
 """
 
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import httpx
@@ -15,19 +16,28 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import app as app_module
 from app.db import Base
-from app.db.models import PgStaffAccess
+from app.db.models import BotUser, ResellerProfile
 from app.services.setup_wizard import ensure_web_secret
 from app.services.web_auth import hash_password
 from tests.pgtest import pg_engine
 
 SESSION_VERSION = "session-version"
 OWNER_SESSION = {
-    "role": "admin", "sv": SESSION_VERSION, "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active",
+    "role": "admin", "sv": SESSION_VERSION, "web_owner": True,
 }
 PG_STAFF_SESSION = {"role": "pg_staff", "username": "pgadmin", "pg_permissions": ["pg_users", "pg_overview"]}
 PRINCIPAL_SESSION = {"role": "principal", "username": "level1", "web_identity_id": 1, "pg_permissions": ["pg_users"]}
+# Old cookies that also carry every field the removed hierarchy used to grant authority with.
+GRANDIOSE_PRINCIPAL_SESSION = {
+    **PRINCIPAL_SESSION, "web_owner": True, "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
+    "org_status": "active", "org_visible_principal_ids": [1], "bot_user_id": 7, "permissions": ["dashboard"],
+}
+GRANDIOSE_PG_STAFF_SESSION = {
+    **PG_STAFF_SESSION, "web_owner": True, "pg_is_owner": True, "pg_staff_id": 1, "permissions": ["dashboard"],
+}
 STAFF_PASSWORD = "Staff-Password-123"
+SHOP_USER_ID = 7
+SHOP_PASSWORD_HASH = hash_password(STAFF_PASSWORD)
 REMOVED_PAGES = (
     "/pg", "/pg/users", "/pg/admins", "/pg/nodes", "/pg/groups", "/pg/hosts", "/pg/templates", "/pg/inbounds",
     "/api/panel/pg", "/api/panel/pg/users", "/api/panel/pg/admins", "/api/panel/pg/nodes",
@@ -42,9 +52,11 @@ class RemovedPasarGuardPagesTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         Session = async_sessionmaker(self.engine, expire_on_commit=False)
         async with Session() as session:
-            session.add(PgStaffAccess(
-                pg_username="pgadmin", web_username="pgadmin", web_password_hash=hash_password(STAFF_PASSWORD),
-                is_active=True,
+            session.add(BotUser(id=SHOP_USER_ID, telegram_id=707, referral_code="shop7", role="reseller"))
+            await session.flush()
+            session.add(ResellerProfile(
+                user_id=SHOP_USER_ID, web_username="shop7", web_password_hash=SHOP_PASSWORD_HASH,
+                setup_completed_at=datetime.now(timezone.utc), is_active=True, web_permissions="dashboard",
             ))
             await session.commit()
         for target, value in (
@@ -81,12 +93,33 @@ class RemovedPasarGuardPagesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(response.status_code, {404, 405}, path)
 
     async def test_a_pasarguard_staff_or_principal_session_is_signed_out(self) -> None:
-        for payload in (PG_STAFF_SESSION, PRINCIPAL_SESSION):
+        for payload in (PG_STAFF_SESSION, PRINCIPAL_SESSION, GRANDIOSE_PRINCIPAL_SESSION, GRANDIOSE_PG_STAFF_SESSION):
             for path in ("/home", "/api/panel/session", "/security"):
                 response = await self.client.get(path, headers=self.headers(payload))
                 self.assertEqual(response.status_code, 303, (payload["role"], path))
                 self.assertTrue(response.headers["location"].startswith("/login"), (payload["role"], path))
                 self.assertIn('session=""', response.headers.get("set-cookie", ""), (payload["role"], path))
+
+    async def test_the_removed_role_never_reaches_an_owner_only_page(self) -> None:
+        for payload in (GRANDIOSE_PRINCIPAL_SESSION, GRANDIOSE_PG_STAFF_SESSION):
+            for path in ("/resellers", "/api/panel/resellers", "/settings", "/api/panel/resellers/applications"):
+                response = await self.client.get(path, headers=self.headers(payload))
+                self.assertEqual(response.status_code, 303, (payload["role"], path))
+                self.assertTrue(response.headers["location"].startswith("/login"), (payload["role"], path))
+
+    async def test_a_shop_cookie_claiming_the_owner_marker_is_still_only_a_shop(self) -> None:
+        cookie_payload = {
+            "role": "reseller", "bot_user_id": SHOP_USER_ID, "username": "shop7", "web_owner": True,
+            "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active",
+            "pv": SHOP_PASSWORD_HASH[:24], "permissions": ["dashboard"],
+        }
+        response = await self.client.get("/api/panel/session", headers=self.headers(cookie_payload))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["is_owner"])
+        self.assertEqual(response.json()["staff"]["kind"], "reseller")
+        for path in ("/resellers", "/api/panel/resellers"):
+            owner_only = await self.client.get(path, headers=self.headers(cookie_payload))
+            self.assertIn(owner_only.status_code, {303, 403}, path)
 
     async def test_pasarguard_staff_credentials_no_longer_open_a_session(self) -> None:
         response = await self.client.post(

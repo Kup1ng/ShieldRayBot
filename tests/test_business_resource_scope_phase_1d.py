@@ -49,10 +49,7 @@ class BusinessScopePureTests(unittest.TestCase):
     def _owner(self, **extra):
         staff = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         staff.update(extra)
         return staff
@@ -163,10 +160,7 @@ class LoyaltyShopScopeTests(unittest.TestCase):
 
         owner = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         self.assertIsNone(_shop_scope(owner))
         with self.assertRaises(ValueError):
@@ -266,10 +260,7 @@ class RetryDeliveryRouteTests(unittest.IsolatedAsyncioTestCase):
             staff = {
                 "role": "admin",
                 "permissions": ["orders"],
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             with patch(
                 "app.api.ux20_pages.retry_delivery", new=AsyncMock()
@@ -287,10 +278,7 @@ class RetryDeliveryRouteTests(unittest.IsolatedAsyncioTestCase):
             staff = {
                 "role": "admin",
                 "permissions": ["orders"],
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             with patch(
                 "app.api.ux20_pages.retry_delivery", new=AsyncMock()
@@ -353,10 +341,7 @@ class UserWalletRouteScopeTests(unittest.IsolatedAsyncioTestCase):
             user = await self._user(session, reseller_id=None, telegram_id=101)
             staff = {
                 "role": "admin",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             with patch("app.api.user_pages.spa_response", return_value="shell"):
                 resp = await self.edit_route.endpoint(user_id=user.id, staff=staff, session=session)
@@ -368,10 +353,7 @@ class UserWalletRouteScopeTests(unittest.IsolatedAsyncioTestCase):
             user = await self._user(session, reseller_id=55, telegram_id=303)
             staff = {
                 "role": "admin",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             with patch("app.api.user_pages.spa_response", return_value="shell") as shell:
                 resp = await self.edit_route.endpoint(user_id=user.id, staff=staff, session=session)
@@ -384,10 +366,7 @@ class UserWalletRouteScopeTests(unittest.IsolatedAsyncioTestCase):
             user = await self._user(session, reseller_id=55, telegram_id=202)
             staff = {
                 "role": "admin",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
 
             class _Form(dict):
@@ -456,10 +435,7 @@ class LoyaltyAdjustRouteTests(unittest.IsolatedAsyncioTestCase):
             staff = {
                 "role": "admin",
                 "username": "owner",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             with patch(
                 "app.api.loyalty_pages.admin_adjust_points", new=AsyncMock()

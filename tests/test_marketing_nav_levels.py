@@ -43,7 +43,7 @@ class NavLevelCase(unittest.IsolatedAsyncioTestCase):
         await nav.set_nav_level(self.state, nav.NAV_ADMIN, push=False)
         self.user = BotUser(telegram_id=1)
         patches = [
-            patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)),
+            patch("app.bot.auth.is_bot_owner", return_value=True),
             patch.object(marketing_tools, "panel_page_url", return_value=None),
         ]
         for p in patches:
@@ -137,7 +137,7 @@ class RestoreGateTests(NavLevelCase):
                 async with self.Session() as session:
                     await nav.set_nav_level(self.state, nav.NAV_ADMIN, push=False)
                     message = _message()
-                    with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=owner)):
+                    with patch("app.bot.auth.is_bot_owner", return_value=owner):
                         await marketing_tools.open_admin_marketing_panel(
                             nav.NAV_ADMIN_GIFTS, message, session, self.user, self.state,
                             push=False, is_reseller_bot=reseller_bot,

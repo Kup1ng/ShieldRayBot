@@ -23,10 +23,6 @@ from app.services.users import DEFAULT_SETTINGS, SETTINGS_TABS
 OWNER = {
     "role": "admin",
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
     "web_owner": True,
 }
 SHOP_WITH_RIGHT = {"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": 5}

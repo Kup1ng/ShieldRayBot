@@ -30,14 +30,13 @@ from app.services.finance_reports import build_finance_report
 from app.services.formatting import format_money, format_number
 from app.services.home_overview import admin_customer_counts, bot_dashboard_summary, bot_panel_summary, reseller_shop_summary
 from app.services.loyalty import overview_metrics
-from app.services.subordinate_report import SubordinateShop, collect_subordinate_stats
 from app.services.ux20 import funnel_summary
 from app.services.shop_scope import ShopScopeError
 from app.services.numbers import to_fa_digits
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 
 
 def shop_staff(shop_id: int, *, has_permission: bool = True) -> dict[str, Any]:
@@ -180,14 +179,6 @@ class DemoUserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(totals["orders_total"], 0)
         await set_demo_user(self.session, shop_staff(10), 11, is_demo=False)
         self.assertEqual((await _scoped_totals(self.session, reseller_id=10))["revenue_total"], 700)
-
-    async def test_subordinate_report_excludes_demo_customers_orders_and_services(self) -> None:
-        shops = [SubordinateShop(principal_id=10, reseller_profile_id=10, reseller_user_id=10, display_name="Shop", is_active=True)]
-        row = (await collect_subordinate_stats(self.session, shops))[0]
-        self.assertEqual(row.users_total, 1)
-        self.assertEqual(row.services_total, 1)
-        self.assertEqual(row.orders_new, 2)
-        self.assertEqual(row.revenue_today, 100)
 
     async def test_payment_reports_follow_transaction_shop_for_shared_customers(self) -> None:
         self.session.add(Order(id=500, user_id=11, reseller_id=20, amount=50, status="awaiting_approval"))

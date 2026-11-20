@@ -9,7 +9,7 @@ from aiogram.filters import BaseFilter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.auth import resolve_bot_owner_principal
+from app.bot.auth import owner_bot_staff
 from app.bot.keyboards import back_button
 from app.db.models import BotUser
 from app.services.authz import authz_from_staff
@@ -20,7 +20,6 @@ from app.services.connection_status_texts import (
     LEGACY_MONITOR_TEXTS, MONITOR_TEXT_DEFAULTS, OLDER_ADMIN_LABELS, REASON_LABELS, STATUS_LABELS as STATUS_LABELS, connection_check_time,
 )
 from app.services.formatting import format_number
-from app.services.org_principals import attach_org_principal_fields
 from app.services.safe_format import safe_format
 from app.services.users import get_all_settings
 
@@ -42,10 +41,9 @@ class MonitorAdminLabel(BaseFilter):
 
 
 async def bot_monitor_access(session: AsyncSession, user: BotUser, *, is_reseller_bot: bool) -> MonitorAccess:
-    principal = await resolve_bot_owner_principal(session, user, is_reseller_bot=is_reseller_bot)
-    if principal is None:
+    staff = owner_bot_staff(user, is_reseller_bot=is_reseller_bot)
+    if staff is None:
         raise ValueError(MONITOR_ACCESS_DENIED)
-    staff = attach_org_principal_fields({"role": "admin"}, principal)
     return MonitorAccess(authz_from_staff(staff), not is_reseller_bot)
 
 

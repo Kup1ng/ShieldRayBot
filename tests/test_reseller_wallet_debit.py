@@ -195,7 +195,7 @@ class UserPageResellerWalletTests(unittest.IsolatedAsyncioTestCase):
             async with self.db.Session() as session:
                 yield session
 
-        owner = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "username": "owner"}
+        owner = {"role": "admin", "web_owner": True, "username": "owner"}
         app = FastAPI()
         register_user_pages(app, render=None, require_admin=lambda: owner, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")

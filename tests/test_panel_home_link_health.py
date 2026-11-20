@@ -8,8 +8,7 @@ from app.services.panel_home_payload import home_widgets_payload, link_health_pa
 from app.services.pg_link_reconnect import PG_LINK_RECONNECT_PERMISSION
 
 OWNER = {
-    "role": "admin", "username": "root", "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active", "permissions": [],
+    "role": "admin", "username": "root", "web_owner": True, "permissions": [],
 }
 LEGACY_ADMIN = {"role": "admin", "username": "legacy", "permissions": [PG_LINK_RECONNECT_PERMISSION]}
 SHOP = {"role": "reseller", "bot_user_id": 5, "username": "shop5", "permissions": [PG_LINK_RECONNECT_PERMISSION, "dashboard"]}

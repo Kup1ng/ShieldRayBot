@@ -117,7 +117,7 @@ class OpenMarketingHubTests(unittest.IsolatedAsyncioTestCase):
         state = AsyncMock()
         present = AsyncMock()
         with (
-            patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=owner)),
+            patch("app.bot.auth.is_bot_owner", return_value=owner),
             patch("app.bot.handlers.nav_marketing.get_all_settings", AsyncMock(return_value=dict(DEFAULT_SETTINGS))),
             patch("app.bot.nav_inline.present_nav_panel", present),
             patch("app.bot.handlers.nav_marketing.nav.set_nav_level", AsyncMock()) as set_level,

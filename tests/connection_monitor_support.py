@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
-from app.db.models import BotUser, OrgPrincipal
+from app.db.models import BotUser
 from app.services.authz import authz_from_staff
 from app.services.connection_monitor_access import MonitorAccess
 from app.services.connection_monitor_subscription import subscription_entries
@@ -19,8 +19,7 @@ from tests.pgtest import pg_engine
 
 
 OWNER_STAFF = {
-    "role": "admin", "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active",
+    "role": "admin", "web_owner": True,
 }
 
 
@@ -49,8 +48,6 @@ class MonitorDatabaseCase(unittest.IsolatedAsyncioTestCase):
                 BotUser(id=3, telegram_id=103, referral_code="shop3", role="reseller"),
                 BotUser(id=4, telegram_id=104, referral_code="customer1", reseller_id=2),
                 BotUser(id=5, telegram_id=105, referral_code="customer2", reseller_id=3),
-                OrgPrincipal(id=1, depth=0, status="active"),
-                OrgPrincipal(id=2, parent_id=1, depth=1, status="active"),
             ])
             await session.commit()
 

@@ -15,7 +15,6 @@ from app.db.models import ConnectionMonitorState, ConnectionMonitorTarget, UserS
 from app.services.connection_monitor_access import (
     MONITOR_ACCESS_DENIED,
     MonitorAccess,
-    active_monitor_owner,
     require_monitor_owner,
 )
 from app.services.db_safe import rollback_quiet
@@ -39,7 +38,7 @@ class MonitorSettings:
 
 
 async def monitor_settings(session: AsyncSession, access: MonitorAccess) -> MonitorSettings:
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     query = select(ConnectionMonitorState).where(
         ConnectionMonitorState.reseller_id.is_(None), ConnectionMonitorState.probe_id == LOCAL_PROBE_ID,
     ).limit(1)
@@ -49,7 +48,7 @@ async def monitor_settings(session: AsyncSession, access: MonitorAccess) -> Moni
             async with session.begin_nested():
                 await session.execute(insert(ConnectionMonitorState).from_select(
                     ["reseller_id", "probe_id"],
-                    select(literal(None, Integer), literal(LOCAL_PROBE_ID)).where(active_monitor_owner(access)),
+                    select(literal(None, Integer), literal(LOCAL_PROBE_ID)),
                 ))
         except IntegrityError:
             # Only the competing initial insert is rolled back by the savepoint.
@@ -81,7 +80,7 @@ async def set_monitor_account(session: AsyncSession, access: MonitorAccess, *, u
         raise MonitorAccountError("customer_account")
     result = await session.execute(update(ConnectionMonitorState).where(
         ConnectionMonitorState.id == settings.id, ConnectionMonitorState.reseller_id.is_(None),
-        active_monitor_owner(access), ~customer_account,
+        ~customer_account,
     ).values(
         pg_user_id=user_id, pg_username=username, subscription_token_enc=encrypted,
         account_revision=hashlib.sha256(f"{user_id}:{token}".encode()).hexdigest(), enabled=False,
@@ -89,10 +88,6 @@ async def set_monitor_account(session: AsyncSession, access: MonitorAccess, *, u
     ))
     if result.rowcount != 1:
         await rollback_quiet(session)
-        try:
-            await require_monitor_owner(session, access)
-        finally:
-            await session.rollback()
         raise MonitorAccountError("account_changed")
     await session.execute(update(ConnectionMonitorTarget).where(
         ConnectionMonitorTarget.reseller_id.is_(None),

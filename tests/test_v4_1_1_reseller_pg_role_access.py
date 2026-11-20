@@ -10,45 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLimitedRoleOverview(unittest.IsolatedAsyncioTestCase):
-    def _own_client(self, admin):
-        client = MagicMock()
-        client.get_admin = AsyncMock(return_value=admin)
-        client.get_users = AsyncMock(return_value={"users": []})
-        client.get_admin_role = AsyncMock(return_value=(admin or {}).get("role"))
-        return client
-
-    async def test_panel_staff_overview_uses_own_client_without_owner_get_pg(self):
+    async def test_removed_pg_staff_role_has_no_panel_overview(self):
         from app.services.pg_overview import build_reseller_pg_overview
 
-        role = {"id": 9, "name": "limited", "permissions": {"users": {"read": True}}}
-        own = self._own_client(
-            {"username": "limited_res", "total_users": 2, "used_traffic": 1024, "status": "active", "role": role}
-        )
-        with (
-            patch("app.services.pg_read.get_pg_for_staff", new=AsyncMock(return_value=own)),
-            patch(
-                "app.services.pg_overview.get_pg",
-                side_effect=AssertionError("limited staff must not use Owner get_pg()"),
-            ),
-        ):
-            out = await build_reseller_pg_overview(
-                {"pg_admin_username": "limited_res", "role": "pg_staff", "pg_staff_id": 3, "pg_role_id": 9},
-                session=MagicMock(),
-            )
-        self.assertTrue(out["ready"], out.get("error"))
-        self.assertIsNone(out.get("error"))
-        self.assertEqual(out["users"]["used"], 2)
-
-    async def test_overview_fail_closed_when_own_admin_unavailable(self):
-        from app.services.pg_overview import build_reseller_pg_overview
-
-        own = self._own_client(None)
-        with (
-            patch("app.services.pg_read.get_pg_for_staff", new=AsyncMock(return_value=own)),
-            patch(
-                "app.services.pg_overview.get_pg",
-                side_effect=AssertionError("limited staff must not use Owner get_pg()"),
-            ),
+        with patch(
+            "app.services.pg_overview.get_pg",
+            side_effect=AssertionError("a removed role must not use Owner get_pg()"),
         ):
             out = await build_reseller_pg_overview(
                 {"pg_admin_username": "limited_res", "role": "pg_staff", "pg_staff_id": 3, "pg_role_id": 9},

@@ -24,11 +24,10 @@ from tests.pgtest import pg_engine
 SESSION_VERSION = "session-version"
 PASSWORD_HASH = "h" * 40
 OWNER_SESSION = {
-    "role": "admin", "sv": SESSION_VERSION, "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active",
+    "role": "admin", "sv": SESSION_VERSION, "web_owner": True,
 }
 SHOP_SESSION = {"role": "reseller", "bot_user_id": 5, "pv": PASSWORD_HASH[:24]}
-PRINCIPAL_SESSION = {"role": "principal", "org_principal_id": 2, "org_depth": 1}
+PRINCIPAL_SESSION = {"role": "principal"}
 PG_STAFF_SESSION = {"role": "pg_staff", "username": "someone"}
 
 UPDATE_ROUTES = (

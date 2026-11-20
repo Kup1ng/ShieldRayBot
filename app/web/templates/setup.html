@@ -188,10 +188,6 @@
         </div>
         {% endif %}
         <ul class="setup-audit-flags">
-          <li class="{% if pg_audit.can_manage_representatives %}is-yes{% else %}is-no{% endif %}">
-            {% if pg_audit.can_manage_representatives %}ساخت نماینده / ادمین مجاز است
-            {% else %}ساخت نماینده و ادمین دیگر مجاز نیست{% endif %}
-          </li>
           <li class="is-yes">فروشگاه این نصب کامل است (پلن، سفارش، تنظیمات)</li>
         </ul>
         {% for note in pg_audit.notes or [] %}

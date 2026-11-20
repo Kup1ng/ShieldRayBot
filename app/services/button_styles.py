@@ -238,7 +238,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_grp_account", "label": "گروه حساب من", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_dash", "label": "خانه نماینده", "group": "منوی نماینده", "default": "success"},
     {"id": "res_users", "label": "مشتریان نماینده", "group": "منوی نماینده", "default": "success"},
-    {"id": "res_add_rep", "label": "افزودن نماینده", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_reports", "label": "گزارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_stats", "label": "آمار", "group": "منوی نماینده", "default": "success"},
     {"id": "res_orders", "label": "سفارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},

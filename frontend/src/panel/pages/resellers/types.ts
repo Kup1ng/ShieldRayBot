@@ -18,13 +18,11 @@ export type ResellerRow = {
   bot_username: string | null;
   web_username: string | null;
   setup: SetupState;
-  /** Only the platform owner gets it (for the warning before a full delete). */
-  wallet_balance: number | null;
+  /** For the warning before a full delete. */
+  wallet_balance: number;
 };
 
 export type ResellerList = {
-  owner_view: boolean;
-  can_create: "owner" | "child";
   q: string;
   color: string;
   color_tags: RiskTag[];
@@ -32,17 +30,10 @@ export type ResellerList = {
   pager: Pager;
 };
 
-export type RoleOption = { id: number; name: string; is_owner: boolean };
-
-export type OwnerCreateOptions = {
-  mode: "owner";
+export type CreateOptions = {
   feature_perms: { key: string; label: string }[];
   color_tags: RiskTag[];
 };
-
-export type ChildCreateOptions = { mode: "child"; roles: RoleOption[] };
-
-export type CreateOptions = OwnerCreateOptions | ChildCreateOptions;
 
 export type PanelSettings = {
   panel_url: string;

@@ -34,16 +34,8 @@ ALLOWED_ALERT_KEYS = frozenset(
 
 def staff_dismiss_key(staff: dict) -> str:
     """Stable per-staff key for persisted inbox dismissals."""
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        pid = 0
-    if pid > 0:
-        return f"op:{pid}"[:128]
     role = str(staff.get("role") or "")
-    if staff.get("pg_staff_id"):
-        uid = f"pgs{staff.get('pg_staff_id')}"
-    elif staff.get("bot_user_id"):
+    if staff.get("bot_user_id"):
         uid = f"b{staff.get('bot_user_id')}"
     elif staff.get("username"):
         uid = str(staff.get("username"))
@@ -63,27 +55,13 @@ def staff_dismiss_key_candidates(staff: dict) -> list[str]:
 
     add(staff_dismiss_key(staff))
     role = str(staff.get("role") or "")
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        pid = 0
     username = str(staff.get("username") or "").strip()
-    if pid > 0:
-        add(f"op:{pid}")
-        add(f"{role}:p{pid}")
-        add(f"{role}:{pid}")
     if username:
         add(f"{role}:{username}")
-    for uid in (
-        staff.get("bot_user_id"),
-        staff.get("pg_staff_id"),
-        staff.get("id"),
-    ):
+    for uid in (staff.get("bot_user_id"), staff.get("id")):
         if uid is None or uid == "":
             continue
         add(f"{role}:{uid}")
-        if staff.get("pg_staff_id") and uid == staff.get("pg_staff_id"):
-            add(f"{role}:pgs{uid}")
         if staff.get("bot_user_id") and uid == staff.get("bot_user_id"):
             add(f"{role}:b{uid}")
     return keys

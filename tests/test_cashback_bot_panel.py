@@ -172,7 +172,7 @@ class OwnerCashbackHandlerTests(CashbackDbCase):
             )
             state = AsyncMock()
             state.get_data = AsyncMock(return_value={})
-            with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)):
+            with patch("app.bot.auth.is_bot_owner", return_value=True):
                 with patch.object(cashback_tools, "panel_page_url", return_value=None):
                     await cashback_tools.owner_set_rule(
                         callback, session=session, db_user=BotUser(telegram_id=1, role=Role.ADMIN.value), state=state

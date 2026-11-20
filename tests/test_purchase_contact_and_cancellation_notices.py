@@ -400,7 +400,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
 
         async def auth() -> dict[str, object]:
-            return {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+            return {"role": "admin", "web_owner": True}
 
         register_customer_features(
             app, render=lambda *a, **k: HTMLResponse(""), require_staff=auth, get_db=db

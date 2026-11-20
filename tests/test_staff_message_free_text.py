@@ -79,7 +79,7 @@ def _owner() -> BotUser:
     return BotUser(id=1, telegram_id=6127326933, full_name="Support Team", username="pg_support")
 
 
-async def _send_dm_as_owner(target: BotUser, card: str, *, can_manage_reps: bool = True):
+async def _send_dm_as_owner(target: BotUser, card: str):
     state = _state()
     await state.set_state(AdminStates.user_message)
     await state.update_data(msg_user_id=int(target.id), msg_card=card)
@@ -96,13 +96,6 @@ async def _send_dm_as_owner(target: BotUser, card: str, *, can_manage_reps: bool
     with ExitStack() as stack:
         stack.enter_context(patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)))
         stack.enter_context(patch.object(admin, "_is_admin", return_value=True))
-        stack.enter_context(
-            patch.object(
-                admin,
-                "platform_can_manage_representatives",
-                AsyncMock(return_value=can_manage_reps),
-            )
-        )
         stack.enter_context(patch.object(admin, "_reseller_card", reseller_card))
         stack.enter_context(patch.object(admin, "_user_card", user_card))
         stack.enter_context(patch.object(admin, "finish_text_step", finish))
@@ -145,13 +138,6 @@ class ResellerMessageTests(unittest.TestCase):
         reseller_card.assert_not_awaited()
         self.assertEqual(message.finish.await_args.kwargs["text"], "نماینده یافت نشد")
         message.answer.assert_not_awaited()
-
-    def test_reseller_message_denied_when_representative_management_is_off(self) -> None:
-        send_dm, reseller_card, _, _ = asyncio.run(
-            _send_dm_as_owner(_reseller(), admin.MSG_CARD_RESELLER, can_manage_reps=False)
-        )
-        send_dm.assert_not_awaited()
-        reseller_card.assert_not_awaited()
 
 
 class StaffDmSenderLineTests(unittest.TestCase):

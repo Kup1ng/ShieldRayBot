@@ -46,7 +46,7 @@ SHA-256 آرشیو و فایل اجرایی جداگانه در `connection_moni
 CI هر دو معماری را با نصب‌کننده آماده و startup/cleanup مصنوعی را بررسی می‌کند؛ live relay
 همچنان خارج از این تأیید است. فایل‌های license و README همراه binary حفظ می‌شوند.
 
-ورودی نگاشت، فهرست کامل هاست‌های همان principal، `inbounds/details` و خروجی native
+ورودی نگاشت، فهرست کامل هاست‌های همان ادمین اصلی، `inbounds/details` و خروجی native
 Xray حساب اختصاصی تست اتصال است. API جزئیات inbound برای VLESS اطلاعات Reality/TLS را
 ندارد؛ بنابراین بازسازی آن از فیلدهای حدسی انجام نمی‌شود. قرارداد پنل بر اساس
 [schema هاست](https://github.com/PasarGuard/panel/blob/b56ffe369f542152c52c69733205baeaf3f6e4cd/app/models/host.py)،

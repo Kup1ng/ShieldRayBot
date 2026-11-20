@@ -66,7 +66,7 @@ class TicketStatus(str, Enum):
 
 
 class PanelTicketStatus(str, Enum):
-    """Internal panel tickets (reseller / pg_staff ↔ platform admin)."""
+    """Internal panel tickets (reseller ↔ platform admin)."""
 
     OPEN = "open"  # منتظر پاسخ صاحب
     IN_PROGRESS = "in_progress"  # در حال بررسی
@@ -100,10 +100,6 @@ class BotUser(Base):
     referral_shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     reseller_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("bot_users.id"), nullable=True, index=True
-    )
-    # Phase 1E — nullable; NULL ≠ global. Prefer over reseller_id when set.
-    owner_principal_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=True, index=True
     )
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), index=True)
@@ -270,10 +266,6 @@ class Order(Base):
     plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True, index=True)
     reseller_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("bot_users.id"), nullable=True, index=True
-    )
-    # Phase 1E — nullable; NULL ≠ global. Prefer over reseller_id when set.
-    owner_principal_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=True, index=True
     )
     amount: Mapped[int] = mapped_column(Integer)
     discount_amount: Mapped[int] = mapped_column(Integer, default=0)
@@ -484,10 +476,6 @@ class UserService(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
     plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True)
-    # Phase 1E — nullable; shop tenant via BotUser.reseller_id until set.
-    owner_principal_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=True, index=True
-    )
     pg_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     pg_username: Mapped[str] = mapped_column(String(128))
     cancellation_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
@@ -763,10 +751,6 @@ class Ticket(Base):
     reseller_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("bot_users.id"), nullable=True, index=True
     )
-    # Phase 1E — nullable; NULL ≠ global. Prefer over reseller_id when set.
-    owner_principal_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=True, index=True
-    )
     subject: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(32), default=TicketStatus.OPEN.value, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -791,7 +775,7 @@ class TicketMessage(Base):
 
 
 class PanelTicket(Base):
-    """Web-panel support thread: reseller / pg_staff → platform admin (owner)."""
+    """Web-panel support thread: reseller → platform admin (owner)."""
 
     __tablename__ = "panel_tickets"
 
@@ -803,13 +787,10 @@ class PanelTicket(Base):
     priority: Mapped[str] = mapped_column(
         String(32), default=PanelTicketPriority.NORMAL.value, index=True
     )
-    # opener_role: "reseller" | "pg_staff"
+    # opener_role: "reseller" (older rows may still say "pg_staff")
     opener_role: Mapped[str] = mapped_column(String(32), index=True)
     opener_reseller_user_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("bot_users.id"), nullable=True, index=True
-    )
-    opener_pg_staff_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("pg_staff_access.id"), nullable=True, index=True
     )
     opener_label: Mapped[str] = mapped_column(String(128), default="")
     # True when owner replied and opener has not viewed since
@@ -832,7 +813,7 @@ class PanelTicketMessage(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     ticket_id: Mapped[int] = mapped_column(ForeignKey("panel_tickets.id"), index=True)
-    # sender_role: "admin" | "reseller" | "pg_staff"
+    # sender_role: "admin" | "reseller" (older rows may still say "pg_staff")
     sender_role: Mapped[str] = mapped_column(String(32))
     sender_label: Mapped[str] = mapped_column(String(128), default="")
     body: Mapped[str] = mapped_column(Text, default="")
@@ -1089,124 +1070,6 @@ class ShopWallet(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
     reseller_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
     balance: Mapped[int] = mapped_column(Integer, default=0)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-
-class PgStaffAccess(Base):
-    """Web-panel login for an existing PasarGuard admin (owner-granted)."""
-
-    __tablename__ = "pg_staff_access"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    pg_username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
-    web_username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
-    web_password_hash: Mapped[str] = mapped_column(String(255))
-    # Phase C5: encrypted PasarGuard password (same secret_box as resellers)
-    pg_admin_password_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Fernet ciphertext of a PasarGuard admin API key (X-Api-Key). Preferred over password when set.
-    pg_api_key_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-
-class OrgPrincipal(Base):
-    """Hierarchy SoT: Owner (depth 0) → depth-1 → depth-2. Not derived from role names."""
-
-    __tablename__ = "org_principals"
-    __table_args__ = (
-        UniqueConstraint("reseller_profile_id", name="uq_org_principals_reseller_profile"),
-        UniqueConstraint("pg_staff_id", name="uq_org_principals_pg_staff"),
-        # At most one depth-0 / parent_id NULL row (active or disabled).
-        Index(
-            "uq_org_principals_single_owner",
-            "depth",
-            unique=True,
-            postgresql_where=text("depth = 0 AND parent_id IS NULL"),
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    parent_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=True, index=True
-    )
-    depth: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    status: Mapped[str] = mapped_column(String(32), default="active", index=True)
-    pg_username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
-    # Phase 2C: encrypted PasarGuard password for this Principal's own PG identity
-    # (never Owner env credentials). Used for tenant-safe PG client selection.
-    pg_password_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Fernet ciphertext of a PasarGuard admin API key (X-Api-Key). Preferred over password when set.
-    pg_api_key_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    reseller_profile_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("reseller_profiles.id"), nullable=True
-    )
-    pg_staff_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("pg_staff_access.id"), nullable=True
-    )
-    bot_user_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True, index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-
-class OrgPrincipalProvision(Base):
-    """Idempotency ledger for Level-1 Principal provisioning (Phase 2A).
-
-    Does not store Owner PG credentials. Records completed provisions so retries
-    return the same Principal instead of minting duplicates.
-    """
-
-    __tablename__ = "org_principal_provisions"
-    __table_args__ = (
-        UniqueConstraint("idempotency_key", name="uq_org_principal_provision_idem"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
-    principal_id: Mapped[int] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=False, index=True
-    )
-    pg_username: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_by_principal_id: Mapped[int] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=False, index=True
-    )
-    status: Mapped[str] = mapped_column(String(32), default="completed", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class OrgPrincipalWebIdentity(Base):
-    """Independent Web login for a Level-1 OrgPrincipal (Phase 2B).
-
-    Resolves server-side to ``principal_id``. Does not store PG passwords or
-    Owner credentials. Cookie sessions may carry ``web_identity_id`` only as a
-    lookup key — hierarchy fields are never trusted from the client.
-    """
-
-    __tablename__ = "org_principal_web_identities"
-    __table_args__ = (
-        UniqueConstraint("principal_id", name="uq_org_principal_web_identity_principal"),
-        UniqueConstraint("web_username", name="uq_org_principal_web_identity_username"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    principal_id: Mapped[int] = mapped_column(
-        ForeignKey("org_principals.id"), nullable=False, index=True
-    )
-    web_username: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    web_password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

@@ -75,14 +75,14 @@ class TestMergeRestoredEnv:
 
 
 class TestStoredSecretsReadable:
-    def _db(self, token: str | None) -> str:
+    def _db(self, token: str | None, *, table: str = "reseller_profiles", column: str = "bot_token") -> str:
         schema = new_schema()
         engine = pg_sync_engine(schema=schema)
         try:
             with engine.begin() as conn:
-                conn.execute(text("CREATE TABLE pg_staff_access (pg_admin_password_enc TEXT, pg_api_key_enc TEXT)"))
+                conn.execute(text(f"CREATE TABLE {table} ({column} TEXT)"))
                 if token is not None:
-                    conn.execute(text("INSERT INTO pg_staff_access VALUES (:token, NULL)"), {"token": token})
+                    conn.execute(text(f"INSERT INTO {table} VALUES (:token)"), {"token": token})
         finally:
             engine.dispose()
         return sync_url(schema)
@@ -97,6 +97,14 @@ class TestStoredSecretsReadable:
 
     def test_nothing_stored_means_nothing_to_warn_about(self):
         assert backup_env.stored_secrets_readable(self._db(None), "new") is None
+
+    def test_a_legacy_plaintext_bot_token_says_nothing_about_the_key(self):
+        assert backup_env.stored_secrets_readable(self._db("123456:legacy-plain-token"), "new") is None
+
+    def test_the_connection_monitor_token_is_checked_too(self):
+        token = Fernet(_hkdf_fernet_key(b"old")).encrypt(b"sub-token").decode()
+        url = self._db(token, table="connection_monitor_states", column="subscription_token_enc")
+        assert backup_env.stored_secrets_readable(url, "new") is False
 
     def test_legacy_key_still_counts(self):
         token = Fernet(_legacy_fernet_key(b"kept")).encrypt(b"x").decode()

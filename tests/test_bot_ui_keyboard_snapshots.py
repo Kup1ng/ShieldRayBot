@@ -111,9 +111,6 @@ def _reply_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "reply.admin.hub": lambda: rk.admin_reply_keyboard(ui),
         "reply.admin.ops": lambda: rk.admin_ops_reply_keyboard(ui),
         "reply.admin.people": lambda: rk.admin_people_reply_keyboard(ui),
-        "reply.admin.people_without_representatives": lambda: rk.admin_people_reply_keyboard(
-            ui, can_manage_representatives=False
-        ),
         "reply.admin.product": lambda: rk.admin_product_reply_keyboard(ui),
         "reply.admin.marketing": lambda: rk.admin_marketing_reply_keyboard(ui),
         "reply.admin.system": lambda: rk.admin_system_reply_keyboard(ui),
@@ -225,9 +222,6 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         ),
         "hub.admin.ops": lambda: hubs.admin_ops_hub_keyboard(ui, pending_payments=3, pending_tickets=1),
         "hub.admin.people": lambda: hubs.admin_people_hub_keyboard(ui),
-        "hub.admin.people_without_representatives": lambda: hubs.admin_people_hub_keyboard(
-            ui, can_manage_representatives=False
-        ),
         "hub.admin.product": lambda: hubs.admin_product_hub_keyboard(ui),
         "hub.admin.marketing": lambda: hubs.admin_marketing_hub_keyboard(ui),
         "hub.admin.system": lambda: hubs.admin_system_hub_keyboard(ui),
@@ -246,9 +240,9 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.admin.plans_audience_users": lambda: hubs.admin_plans_audience_keyboard("users", ui),
         "hub.admin.plans_add_users": lambda: hubs.admin_plans_add_type_hub_keyboard("users", ui),
         "hub.reseller.manage": lambda: hubs.reseller_manage_hub_keyboard(
-            profile, ui, can_add_representative=True, pending_payments=2, pending_tickets=1
+            profile, ui, pending_payments=2, pending_tickets=1
         ),
-        "hub.reseller.main_bot": lambda: hubs.reseller_main_bot_hub_keyboard(profile, ui, show_pg=True),
+        "hub.reseller.main_bot": lambda: hubs.reseller_main_bot_hub_keyboard(profile, ui),
         "hub.reseller.access_card": lambda: hubs.reseller_access_card_keyboard(profile, ui),
         "hub.reseller.settings": lambda: hubs.reseller_settings_hub_keyboard(ui),
         "hub.reseller.plans": lambda: hubs.reseller_plans_hub_keyboard(ui),

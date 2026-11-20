@@ -1,22 +1,21 @@
 """Bot PG node/host authorization (shared with Web Authz).
 
-Telegram identity → OrgPrincipal → AuthzContext → live PG capability
-→ object scope (pg_object_scope) → local safety → action.
+Telegram identity (the Owner on the main bot) → AuthzContext → live PG capability
+→ object scope (pg_object_scope) → action.
 
 Nodes and hosts often have no explicit owner field. Ownership is proven only
 when:
 
-- the Principal is a full PG owner, or
-- an owner username on the payload matches the Principal's PG username, or
-- the object id appears in this Principal's own PG list.
+- the main admin is a full PG owner, or
+- an owner username on the payload matches the main admin's PG username, or
+- the object id appears in the main admin's own PG list.
 
 Missing owner / missing metadata is never treated as global ownership.
 
-Callback/message data may carry a resource id only. Hierarchy / PG identity
-fields are ignored and treated as tamper → DENY.
+Callback/message data may carry a resource id only. Identity fields are
+ignored and treated as tamper → DENY.
 
-Shop bots are isolated. Bound L2 uses the same node/host gate as L1 with
-self-only object scope and ``get_pg_for_principal(L2.id)``.
+Shop bots are isolated.
 
 Host authorization uses the same gate as nodes so list/read/mutate can be
 tested and reused without inventing new permission names or a second RBAC.
@@ -31,24 +30,17 @@ from typing import Any, Literal, Mapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
-from app.services.authz import AuthDecision
-from app.services.bot_principal_identity import (
-    BotPrincipalResolution,
-    bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
+from app.services.authz import AuthDecision, authorize_pg_action, authorize_pg_page
+from app.services.bot_pg_identity import (
+    BotPgIdentity,
+    bot_pg_client_for_identity,
+    callback_carries_identity_tamper,
     resolve_bot_pg_family_identity,
 )
 from app.services.pg_object_scope import (
     assert_owned_host,
     assert_owned_node,
     pg_object_in_staff_scope,
-)
-from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
-    authorize_pg_action,
-    authorize_pg_page,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
 )
 from app.services import bot_feedback_texts as feedback
 
@@ -75,31 +67,13 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "delete": (_NODE_DELASK_RE, _NODE_DEL_RE),
 }
 
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-    "principal_id",
-    "depth=",
-)
-
 _CLIENT_OWNER_KEYS = (
     "admin",
     "owner",
     "owner_username",
     "admin_username",
-    "org_principal_id",
     "parent_id",
-    "org_parent_id",
-    "org_depth",
     "web_owner",
-    "org_scope",
     "principal_id",
     "pg_username",
 )
@@ -108,16 +82,13 @@ _USER_MESSAGES = {
     "unauthenticated": feedback.NOT_ADMIN,
     "shop_bot_isolated": feedback.NOT_ADMIN,
     "identity_tamper": feedback.ACTION_NOT_ALLOWED,
-    "inactive_or_missing_principal": feedback.NOT_ADMIN,
-    "missing_principal": feedback.NOT_ADMIN,
+    "not_owner": feedback.NOT_ADMIN,
     "pg_permission_denied": feedback.ACTION_NOT_ALLOWED,
-    "pg_capabilities_unavailable": feedback.ACTION_NOT_ALLOWED,
     "resource_out_of_scope": feedback.ACTION_NOT_ALLOWED,
     "resource_not_found": feedback.ACTION_NOT_ALLOWED,
     "pg_outage": feedback.ACTION_NOT_ALLOWED,
     "local_safety_denied": feedback.ACTION_NOT_ALLOWED,
     "invalid_resource": feedback.ACTION_NOT_ALLOWED,
-    "missing_scope": feedback.ACTION_NOT_ALLOWED,
     "unsupported_kind": feedback.ACTION_NOT_ALLOWED,
 }
 
@@ -127,7 +98,7 @@ class BotPgObjectGate:
     allowed: bool
     reason: str
     user_message: str
-    resolution: BotPrincipalResolution | None = None
+    resolution: BotPgIdentity | None = None
     staff: dict[str, Any] | None = None
     pg_object: dict[str, Any] | None = None
     pg_client: Any = None
@@ -138,7 +109,7 @@ class BotPgObjectGate:
 def _deny(
     reason: str,
     *,
-    resolution: BotPrincipalResolution | None = None,
+    resolution: BotPgIdentity | None = None,
     kind: str = "",
 ) -> BotPgObjectGate:
     return BotPgObjectGate(
@@ -148,16 +119,6 @@ def _deny(
         resolution=resolution,
         kind=kind,
     )
-
-
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    """True when callback tries to inject principal / PG identity fields."""
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
 
 
 def parse_pg_object_callback_id(
@@ -181,22 +142,13 @@ def parse_pg_object_callback_id(
 
 
 def sanitize_pg_object_write_payload(payload: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Drop client-supplied owner/scope fields — Principal identity is server-side."""
+    """Drop client-supplied owner/scope fields — identity is server-side."""
     if not isinstance(payload, dict):
         return {}
     out = dict(payload)
     for key in _CLIENT_OWNER_KEYS:
         out.pop(key, None)
     return out
-
-
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
 
 
 def _capability_decision(
@@ -221,18 +173,13 @@ async def _resolve_identity(
     *,
     db_user: BotUser | None,
     is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
     callback_data: str | None,
-) -> BotPgObjectGate | BotPrincipalResolution:
+) -> BotPgObjectGate | BotPgIdentity:
     if session is None or db_user is None:
         return _deny("unauthenticated")
     got = await resolve_bot_pg_family_identity(
-        session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         identity_tamper=callback_carries_identity_tamper(callback_data),
     )
     if isinstance(got, str):
@@ -275,8 +222,6 @@ async def authorize_bot_pg_object_op(
     callback_data: str | None = None,
     object_id: int | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ) -> BotPgObjectGate:
     """Authorize a Bot node/host operation (collection or ID-based)."""
     if kind not in {"nodes", "hosts"}:
@@ -286,17 +231,13 @@ async def authorize_bot_pg_object_op(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
     if isinstance(ident, BotPgObjectGate):
         return ident
     resolution = ident
 
-    staff = _prepare_staff(resolution)
-    if staff is None:
-        return _deny("pg_capabilities_unavailable", resolution=resolution, kind=kind)
+    staff = dict(resolution.staff)
 
     cap = _capability_decision(staff, kind=kind, action=action)
     if not cap.allowed:
@@ -312,7 +253,7 @@ async def authorize_bot_pg_object_op(
         )
 
     try:
-        pg_client, as_owner = await bot_pg_client_for_resolution(session, resolution)
+        pg_client, as_owner = bot_pg_client_for_identity(resolution)
     except Exception:
         return _deny("pg_outage", resolution=resolution, kind=kind)
 
@@ -322,7 +263,7 @@ async def authorize_bot_pg_object_op(
 
     collection = action in _COLLECTION_ACTIONS
     if action == "reconnect" and oid is None:
-        # Collection reconnect-all uses the Principal's own client (no ID).
+        # Collection reconnect-all uses the main admin's client (no ID).
         if callback_data in {None, "", "adm:pg:nreconall"}:
             collection = True
         else:
@@ -384,7 +325,7 @@ async def list_scoped_pg_objects(
     *,
     kind: BotPgObjectKind | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch via the Principal's own client, then keep only in-scope objects."""
+    """Fetch via the main admin's client, then keep only in-scope objects."""
     if not gate.allowed or gate.pg_client is None or gate.staff is None:
         return []
     use_kind = str(kind or gate.kind or "")

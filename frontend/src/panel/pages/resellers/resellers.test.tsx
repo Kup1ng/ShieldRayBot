@@ -18,7 +18,7 @@ import { CreateDialog } from "./CreateDialogs";
 import { ReasonDialog } from "./ReasonDialog";
 import { rowActions } from "./ResellersTable";
 import { shopsText } from "./ShopReviewPage";
-import type { ApplicationRow, OwnerCreateOptions, ResellerRow } from "./types";
+import type { ApplicationRow, CreateOptions, ResellerRow } from "./types";
 
 beforeEach(() => {
   action.mockReset();
@@ -46,11 +46,7 @@ const HANDLERS = { onEdit: vi.fn(), onTag: vi.fn(), onDeleteShop: vi.fn(), onDel
 
 describe("reseller row actions", () => {
   it("offers the owner the whole menu", () => {
-    expect(rowActions(ROW, true, HANDLERS).map((a) => a.id)).toEqual(["edit", "tag", "delete_shop", "delete_user"]);
-  });
-
-  it("offers a representative only the risk tag", () => {
-    expect(rowActions(ROW, false, HANDLERS).map((a) => a.id)).toEqual(["tag"]);
+    expect(rowActions(ROW, HANDLERS).map((a) => a.id)).toEqual(["edit", "tag", "delete_shop", "delete_user"]);
   });
 });
 
@@ -101,7 +97,7 @@ describe("applications", () => {
 });
 
 describe("owner create dialog", () => {
-  const options: OwnerCreateOptions = { mode: "owner", feature_perms: [{ key: "orders", label: "سفارش‌ها" }], color_tags: [{ key: "green", title: "مطمئن" }] };
+  const options: CreateOptions = { feature_perms: [{ key: "orders", label: "سفارش‌ها" }], color_tags: [{ key: "green", title: "مطمئن" }] };
 
   it("grants a shop with the telegram id, tag and permissions only", async () => {
     const user = userEvent.setup();

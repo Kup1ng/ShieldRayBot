@@ -65,12 +65,6 @@ def _seed_sqlite(db_path: Path) -> str:
         )
         conn.execute(
             text(
-                "INSERT INTO pg_staff_access (pg_username, web_username, web_password_hash, is_active) "
-                "VALUES ('pgadmin1', 'staff1', '$2b$12$abc', 1)"
-            )
-        )
-        conn.execute(
-            text(
                 "INSERT INTO orders (user_id, plan_id, amount, discount_amount, quantity, status) "
                 "VALUES (1, 1, 10000, 0, 1, 'pending')"
             )
@@ -126,7 +120,8 @@ def test_alembic_upgrade_and_downgrade_postgres():
         }
         assert "bot_users" in tables
         assert "reseller_profiles" in tables
-        assert "pg_staff_access" in tables
+        assert "wallet_transactions" in tables
+        assert "pg_staff_access" not in tables
         assert "alembic_version" in tables
         idx = {
             r[0]

@@ -41,10 +41,6 @@ class AdmResellersEditInPlaceTests(unittest.IsolatedAsyncioTestCase):
                 return_value=True,
             ),
             patch(
-                "app.bot.auth.platform_can_manage_representatives",
-                AsyncMock(return_value=True),
-            ),
-            patch(
                 "app.bot.handlers.reply_nav.open_admin_resellers_hub",
                 new_callable=AsyncMock,
             ) as open_hub,

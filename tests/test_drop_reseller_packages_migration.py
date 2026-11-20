@@ -11,7 +11,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 
-from app.db.alembic_runner import alembic_config, downgrade_one, upgrade_head
+from app.db.alembic_runner import alembic_config, current_revision, downgrade_one, upgrade_head
 from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -218,9 +218,16 @@ class DropResellerPackagesMigrationTests(unittest.TestCase):
         self.assertEqual(self.migration.down_revision, "0117_drop_reseller_payg")
 
 
+def _head() -> str:
+    heads = list(ScriptDirectory.from_config(alembic_config()).get_heads())
+    assert len(heads) == 1, heads
+    return heads[0]
+
+
 class DropResellerPackagesHeadTests(unittest.TestCase):
-    def test_it_is_the_single_head(self) -> None:
-        self.assertEqual(list(ScriptDirectory.from_config(alembic_config()).get_heads()), [REVISION])
+    def test_it_is_in_the_single_line_of_history(self) -> None:
+        script = ScriptDirectory.from_config(alembic_config())
+        self.assertIn(REVISION, {rev.revision for rev in script.iterate_revisions(_head(), "base")})
 
     def test_a_fresh_database_upgrades_twice_steps_back_and_upgrades_again(self) -> None:
         schema = ensure_schema(new_schema())
@@ -233,6 +240,9 @@ class DropResellerPackagesHeadTests(unittest.TestCase):
             self.assertFalse(PACKAGE_TABLES & set(sa.inspect(conn).get_table_names()))
             self.assertFalse(PROFILE_COLUMNS & _columns(conn, "reseller_profiles"))
             self.assertFalse(APPLICATION_COLUMNS & _columns(conn, "reseller_applications"))
+        # Step back revision by revision until the package removal itself is undone.
+        while current_revision(url) != REVISION:
+            downgrade_one(url)
         downgrade_one(url)
         with engine.connect() as conn:
             self.assertTrue(PACKAGE_TABLES <= set(sa.inspect(conn).get_table_names()))
@@ -240,7 +250,7 @@ class DropResellerPackagesHeadTests(unittest.TestCase):
         upgrade_head(url)
         with engine.connect() as conn:
             version = set(conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-            self.assertEqual(version, {REVISION})
+            self.assertEqual(version, {_head()})
             self.assertFalse(PACKAGE_TABLES & set(sa.inspect(conn).get_table_names()))
 
 

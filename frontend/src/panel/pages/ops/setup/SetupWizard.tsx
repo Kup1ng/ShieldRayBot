@@ -322,7 +322,6 @@ function AuditCard({ audit }: { audit: SetupAudit }) {
         </dl>
       ) : null}
       <ul className="flex flex-col gap-1 text-sm">
-        <li className={audit.can_manage_representatives ? "text-success" : "text-muted"}>{audit.can_manage_representatives ? "ساخت نماینده / ادمین مجاز است" : "ساخت نماینده و ادمین دیگر مجاز نیست"}</li>
         <li className="text-success">فروشگاه این نصب کامل است (پلن، سفارش، تنظیمات)</li>
       </ul>
     </div>

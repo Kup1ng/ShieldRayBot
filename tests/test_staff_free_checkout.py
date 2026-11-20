@@ -119,16 +119,12 @@ class StaffFreeCheckoutTests(ShopFixture):
             self.assertFalse(await self.may(SHOP_ID, order, shop_bot=SHOP_ID), note)
 
     async def test_platform_owner_may_take_a_platform_order_only(self) -> None:
-        owner = MagicMock()
-        with (
-            patch.object(free, "resolve_bot_org_principal", AsyncMock(return_value=owner)),
-            patch.object(free, "is_owner_principal", return_value=True),
-        ):
+        with patch.object(free, "is_bot_owner", return_value=True):
             self.assertTrue(await self.may(11, await self.order(user_id=11, shop_id=None), shop_bot=None))
             self.assertFalse(await self.may(11, await self.order(user_id=11, shop_id=SHOP_ID), shop_bot=None))
 
     async def test_a_non_owner_on_the_platform_bot_is_refused(self) -> None:
-        with patch.object(free, "resolve_bot_org_principal", AsyncMock(return_value=None)):
+        with patch.object(free, "is_bot_owner", return_value=False):
             self.assertFalse(await self.may(10, await self.order(user_id=10, shop_id=None), shop_bot=None))
 
     async def test_claim_zeroes_the_amount_and_records_one_free_payment(self) -> None:

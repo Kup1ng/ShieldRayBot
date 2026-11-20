@@ -57,7 +57,7 @@ class DashboardRenderTests(unittest.TestCase):
         from app.api.home_pages import kpi_links
 
         self.assertEqual(kpi_links({"role": "admin", "permissions": []}), {"payments": True, "tickets": True})
-        shop_staff = {"role": "reseller_staff", "bot_user_id": 9, "reseller_id": 5, "permissions": ["tickets"]}
+        shop_staff = {"role": "reseller", "bot_user_id": 9, "reseller_id": 5, "permissions": ["tickets"]}
         self.assertEqual(kpi_links(shop_staff), {"payments": False, "tickets": True})
         self.assertEqual(kpi_links(None), {"payments": False, "tickets": False})
 

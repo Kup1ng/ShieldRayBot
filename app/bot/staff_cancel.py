@@ -203,7 +203,6 @@ async def reopen_pg_users(
             st,
             push=False,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         )
 
     await answer_staff_nav(
@@ -309,7 +308,6 @@ async def reopen_reseller_plans(
             st,
             push=False,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         )
 
     await answer_staff_nav(

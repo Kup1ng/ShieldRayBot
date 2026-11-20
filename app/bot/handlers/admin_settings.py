@@ -132,7 +132,7 @@ async def _ensure_settings_actor(
     """Owner gate for settings handlers.
 
     Inside owner-gated reply navigation (``NAV_ADMIN_SETTINGS``), skip the
-    redundant Principal re-check that false-denied the real Owner. Outside that
+    redundant Owner re-check that false-denied the real Owner. Outside that
     flow, enforce the same Owner gate as other admin routers.
     """
     event = callback or message
@@ -150,7 +150,6 @@ async def _ensure_settings_actor(
             return False
         return True
     return await require_bot_owner(
-        session,
         db_user,
         is_reseller_bot=is_reseller_bot,
         callback=callback,
@@ -400,7 +399,6 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
-                ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، UTC)", "number"),
             ]),
         ],

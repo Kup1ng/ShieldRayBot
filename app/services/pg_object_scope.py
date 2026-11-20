@@ -3,7 +3,7 @@
 Does not invent ownership metadata. Non-Owner unknown ownership → deny.
 Full PG owner (``pg_is_owner``) retains platform object access.
 
-Object checks always use the Principal's own PG client — never authorize
+Object checks always use the main admin's PG client — never authorize
 solely because a shared/Owner client could fetch the ID.
 """
 
@@ -78,7 +78,7 @@ async def load_scoped_pg_object(
 ) -> dict | None:
     """Load one PG object via ``pg`` then enforce object scope (M2).
 
-    ``pg`` must already be the Principal's client (never silently swap to Owner).
+    ``pg`` must already be the main admin's client.
     """
     if not staff or int(object_id) <= 0:
         return None

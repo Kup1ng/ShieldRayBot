@@ -49,7 +49,7 @@ LEGACY_SETTINGS_TABS = frozenset({"settings", "rules", "rewards", "tiers", "whee
 def _shop_scope(staff: dict) -> int | None:
     """Platform admin → None (platform shop). Reseller → bot_user_id.
 
-    Scopeless staff (pg_staff / broken reseller) raises — never platform fallthrough.
+    Scopeless staff (unknown role / broken reseller) raises — never platform fallthrough.
     """
     try:
         return resolve_shop_scope_id(staff)

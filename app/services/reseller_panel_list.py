@@ -1,13 +1,12 @@
 """Data of the reseller list, its create forms, risk-tag picker and the application queue for the React panel.
 
 The functions repeat what the server-rendered ``/resellers`` and ``/resellers/applications`` pages
-showed: the platform owner sees every shop, a representative only the shops under it, and nothing
-here returns a password, API key, token or hash.
+showed: only the platform owner manages shops, and nothing here returns a password, API key,
+token or hash.
 """
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,9 +29,6 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
-from app.services.pasarguard import get_pg_for_principal
-from app.services.platform_identity import is_explicit_owner_staff
-from app.services.representative_unification import descendant_shop_profile_ids
 from app.services.resellers import (
     FEATURE_PERMS,
     get_reseller_panel_base_url,
@@ -42,13 +38,9 @@ from app.services.setup_wizard import default_panel_base_url
 from app.services.user_search import clean_handle
 from app.services.users import get_setting
 
-logger = logging.getLogger(__name__)
-
 # Shops read before the search and risk-tag filters; a platform with more shops than this narrows by search.
 LIST_SCAN_LIMIT = 2000
 SETTING_ON = frozenset({"1", "true", "yes", "on"})
-MODE_OWNER = "owner"
-MODE_CHILD = "child"
 # What each application status lets the reviewer do.
 APPLICATION_OPS = {"awaiting_approval": ["approve", "reject"]}
 
@@ -62,22 +54,6 @@ class ListQuery:
     @classmethod
     def parse(cls, color: str | None, q: str | None, page: str | None) -> ListQuery:
         return cls(color=normalize_color_filter(color), q=normalize_search_q(q), page=parse_list_page(page))
-
-
-SHOP_OK = "ok"
-SHOP_MISSING = "missing"
-SHOP_FORBIDDEN = "forbidden"
-
-
-async def load_scoped_shop(session: AsyncSession, staff: dict, user_id: int) -> tuple[BotUser | None, ResellerProfile | None, str]:
-    """A shop owner and profile inside the staff member's scope, with why it is not returned otherwise."""
-    user = await session.get(BotUser, int(user_id))
-    profile = (await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == int(user_id)))).scalar_one_or_none()
-    if user is None or profile is None:
-        return None, None, SHOP_MISSING
-    if not is_explicit_owner_staff(staff) and int(profile.id) not in await descendant_shop_profile_ids(session, staff):
-        return None, None, SHOP_FORBIDDEN
-    return user, profile, SHOP_OK
 
 
 def _tag(user: BotUser) -> dict[str, str]:
@@ -95,16 +71,13 @@ def _setup_of(profile: ResellerProfile) -> str:
     return "no_bot" if profile.web_username else "none"
 
 
-async def _scan_rows(session: AsyncSession, staff: dict, *, owner_view: bool) -> list[tuple[BotUser, ResellerProfile]]:
+async def _scan_rows(session: AsyncSession) -> list[tuple[BotUser, ResellerProfile]]:
     query = (
         select(BotUser, ResellerProfile)
         .join(ResellerProfile, ResellerProfile.user_id == BotUser.id)
         .order_by(ResellerProfile.id.desc())
         .limit(LIST_SCAN_LIMIT)
     )
-    if not owner_view:
-        allowed = await descendant_shop_profile_ids(session, staff)
-        query = query.where(ResellerProfile.id.in_(tuple(allowed) or (0,)))
     return [(user, profile) for user, profile in (await session.execute(query)).all()]
 
 
@@ -128,7 +101,7 @@ def _filter_rows(rows: list[tuple[BotUser, ResellerProfile]], query: ListQuery) 
     )
 
 
-def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool) -> dict[str, Any]:
+def _row(user: BotUser, profile: ResellerProfile) -> dict[str, Any]:
     return {
         "user_id": int(user.id),
         "name": user.full_name or user.username or "",
@@ -139,25 +112,22 @@ def _row(user: BotUser, profile: ResellerProfile, *, owner_view: bool) -> dict[s
         "bot_username": profile.bot_username,
         "web_username": profile.web_username,
         "setup": _setup_of(profile),
-        # The warning before deleting a user with money on the wallet is for the platform owner only.
-        "wallet_balance": int(user.wallet_balance or 0) if owner_view else None,
+        # The warning before deleting a user with money on the wallet.
+        "wallet_balance": int(user.wallet_balance or 0),
     }
 
 
-async def list_payload(session: AsyncSession, staff: dict, query: ListQuery) -> dict[str, Any]:
-    """One page of shops the staff member may see, with the filters echoed back."""
-    owner_view = is_explicit_owner_staff(staff)
-    rows = _filter_rows(await _scan_rows(session, staff, owner_view=owner_view), query)
+async def list_payload(session: AsyncSession, query: ListQuery) -> dict[str, Any]:
+    """One page of shops, with the filters echoed back."""
+    rows = _filter_rows(await _scan_rows(session), query)
     size = DEFAULT_LIST_PAGE_SIZE
     pager = build_list_pager(page=query.page, page_size=size, fetched=len(rows), total=len(rows))
     visible = rows[list_offset(pager["page"], size) :][:size]
     return {
-        "owner_view": owner_view,
-        "can_create": MODE_OWNER if owner_view else MODE_CHILD,
         "q": query.q,
         "color": query.color or "",
         "color_tags": _picker_tags(),
-        "rows": [_row(user, profile, owner_view=owner_view) for user, profile in visible],
+        "rows": [_row(user, profile) for user, profile in visible],
         "pager": pager,
     }
 
@@ -166,34 +136,9 @@ def _picker_tags() -> list[dict[str, str]]:
     return [{"key": tag["key"], "title": tag["title_fa"]} for tag in color_tags_for_ui()]
 
 
-def _role_option(role: Any) -> dict[str, Any] | None:
-    if not isinstance(role, dict) or role.get("id") is None:
-        return None
-    try:
-        return {"id": int(role["id"]), "name": str(role.get("name") or role["id"]), "is_owner": bool(role.get("is_owner"))}
-    except (TypeError, ValueError):
-        return None
-
-
-async def _child_roles(session: AsyncSession, staff: dict) -> list[dict[str, Any]]:
-    """The representative's own live roles, never the platform owner's."""
-    try:
-        principal_id = int(staff.get("org_principal_id") or 0)
-        if principal_id <= 0:
-            return []
-        roles = await (await get_pg_for_principal(session, principal_id=principal_id)).get_admin_roles()
-    except Exception:  # the form shows an empty role list and cannot be submitted
-        logger.warning("representative roles unavailable", exc_info=True)
-        return []
-    return [option for option in map(_role_option, roles or []) if option and not option["is_owner"]]
-
-
-async def create_options_payload(session: AsyncSession, staff: dict) -> dict[str, Any]:
-    """What the create form needs: the owner's permission switches, or a representative's panel roles."""
-    if not is_explicit_owner_staff(staff):
-        return {"mode": MODE_CHILD, "roles": await _child_roles(session, staff)}
+def create_options_payload() -> dict[str, Any]:
+    """What the create form needs: the owner's permission switches and risk tags."""
     return {
-        "mode": MODE_OWNER,
         "feature_perms": [{"key": key, "label": label} for key, label in FEATURE_PERMS],
         "color_tags": _picker_tags(),
     }

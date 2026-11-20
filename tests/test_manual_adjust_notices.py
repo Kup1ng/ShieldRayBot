@@ -88,8 +88,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         from app.db.models import BotUser
 
         staff = {
-            "role": "admin", "username": "root", "org_principal_id": 1,
-            "org_depth": 0, "org_parent_id": None, "org_status": "active",
+            "role": "admin", "username": "root", "web_owner": True,
         }
 
         async def get_db():
@@ -120,8 +119,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         from app.services.formatting import format_toman
 
         staff = {
-            "role": "admin", "username": "root", "org_principal_id": 1,
-            "org_depth": 0, "org_parent_id": None, "org_status": "active",
+            "role": "admin", "username": "root", "web_owner": True,
         }
 
         async def get_db():

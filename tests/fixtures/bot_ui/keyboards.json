@@ -387,24 +387,6 @@
     ],
     "kind": "inline"
   },
-  "hub.admin.people_without_representatives": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "nv:adm:users",
-          "style": "success",
-          "text": "👥 کاربران"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:home",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
   "hub.admin.pg": {
     "inline_keyboard": [
       [
@@ -859,11 +841,6 @@
         {
           "callback_data": "nv:res:ra:reseller_creds",
           "text": "🔐 اطلاعات ورود پنل و ربات"
-        },
-        {
-          "callback_data": "nv:adm:pg",
-          "style": "success",
-          "text": "🖥 پاسارگارد"
         }
       ],
       [
@@ -3181,29 +3158,6 @@
         {
           "style": "success",
           "text": "🤝 نمایندگان"
-        }
-      ],
-      [
-        {
-          "text": "⬅️ بازگشت"
-        },
-        {
-          "text": "🏠 منوی اصلی"
-        }
-      ]
-    ],
-    "kind": "reply",
-    "one_time_keyboard": false,
-    "resize_keyboard": true
-  },
-  "reply.admin.people_without_representatives": {
-    "input_field_placeholder": "افراد…",
-    "is_persistent": false,
-    "keyboard": [
-      [
-        {
-          "style": "success",
-          "text": "👥 کاربران"
         }
       ],
       [

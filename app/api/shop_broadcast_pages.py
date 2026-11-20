@@ -55,9 +55,7 @@ def _redirect(*, ok: str = "", err: str = "") -> RedirectResponse:
 
 
 def _actor(staff: dict) -> str:
-    return str(
-        staff.get("username") or staff.get("bot_user_id") or staff.get("org_principal_id") or "shop"
-    )[:128]
+    return str(staff.get("username") or staff.get("bot_user_id") or "shop")[:128]
 
 
 def history_row(row: BroadcastLog) -> dict[str, object]:

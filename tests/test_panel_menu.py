@@ -6,11 +6,11 @@ import unittest
 
 from app.services.panel_menu import panel_nav
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 
 
 def _item_ids(staff: dict, *, is_owner: bool = False) -> list[str]:
-    sections = panel_nav(staff, identity={}, is_owner=is_owner)
+    sections = panel_nav(staff, is_owner=is_owner)
     return [item["id"] for section in sections for item in section["items"]]
 
 
@@ -33,7 +33,7 @@ class ServiceCleanupItemTests(unittest.TestCase):
 class PasarGuardSectionTests(unittest.TestCase):
     def test_owner_sees_only_the_panel_connection_entry(self) -> None:
         owner = {**OWNER, "pg_permissions": ["pg_overview", "pg_users", "pg_admins", "pg_nodes"]}
-        sections = {s["id"]: s for s in panel_nav(owner, identity={}, is_owner=True)}
+        sections = {s["id"]: s for s in panel_nav(owner, is_owner=True)}
         pg = sections["pg"]
         self.assertEqual(pg["label"], "پنل پاسارگارد")
         self.assertEqual([(i["label"], i["href"]) for i in pg["items"]], [("اتصال پنل", "/settings?tab=bot")])
@@ -44,7 +44,7 @@ class PasarGuardSectionTests(unittest.TestCase):
             ({**OWNER, "pg_permissions": pg_perms}, True),
             ({"role": "reseller", "bot_user_id": 2, "permissions": ["dashboard"], "pg_permissions": pg_perms}, False),
         ):
-            sections = panel_nav(staff, identity={}, is_owner=is_owner)
+            sections = panel_nav(staff, is_owner=is_owner)
             hrefs = [item["href"] for section in sections for item in section["items"]]
             with self.subTest(role=staff["role"]):
                 self.assertFalse([h for h in hrefs if h == "/pg" or h.startswith("/pg/")])

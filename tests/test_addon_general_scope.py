@@ -28,10 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OWNER = {
     "role": "admin",
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 
 

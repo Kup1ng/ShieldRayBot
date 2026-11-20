@@ -34,7 +34,7 @@ def _redirect(*, ok: str = "", err: str = "") -> RedirectResponse:
 
 
 def _actor(staff: dict) -> str:
-    return str(staff.get("org_principal_id") or staff.get("username") or staff.get("bot_user_id") or "operator")
+    return str(staff.get("username") or staff.get("bot_user_id") or "operator")
 
 
 def register_payment_void_pages(app, *, require_staff, get_db) -> None:

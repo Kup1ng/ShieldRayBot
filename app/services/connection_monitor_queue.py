@@ -8,7 +8,7 @@ from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConnectionMonitorState, ConnectionMonitorTarget
-from app.services.connection_monitor_access import MonitorAccess, active_monitor_owner, require_monitor_owner
+from app.services.connection_monitor_access import MonitorAccess, require_monitor_owner
 from app.services.connection_monitor_claims import eligible_monitor_account
 from app.services.connection_monitor_settings import LOCAL_PROBE_ID
 from app.services.connection_monitor_snapshots import stored_utc
@@ -20,7 +20,7 @@ QUEUE_UNAVAILABLE = "تست هنوز آماده نیست یا درخواست ق�
 QUEUE_RUNTIME_PENDING = "هنوز اولین بررسی کامل نشده یا اطلاعات پنل به‌روز نیست؛ کمی بعد دوباره تلاش کنید."
 
 
-def _target_queue_filters(access: MonitorAccess, *, target_id: int, now: datetime) -> tuple[object, ...]:
+def _target_queue_filters(*, target_id: int, now: datetime) -> tuple[object, ...]:
     return (
         ConnectionMonitorTarget.id == target_id,
         ConnectionMonitorTarget.reseller_id.is_(None),
@@ -30,7 +30,6 @@ def _target_queue_filters(access: MonitorAccess, *, target_id: int, now: datetim
         ConnectionMonitorTarget.manual_pending.is_(False),
         or_(ConnectionMonitorTarget.manual_available_at.is_(None), ConnectionMonitorTarget.manual_available_at <= now),
         or_(ConnectionMonitorTarget.claim_until.is_(None), ConnectionMonitorTarget.claim_until <= now),
-        active_monitor_owner(access),
     )
 
 
@@ -44,7 +43,7 @@ async def _manual_queue_rejection(session: AsyncSession, access: MonitorAccess, 
         ConnectionMonitorState.enabled.is_(True), ConnectionMonitorState.pg_user_id.is_not(None),
         ConnectionMonitorState.subscription_token_enc.is_not(None), ConnectionMonitorState.account_revision != "",
         eligible_monitor_account(),
-    )).where(*_target_queue_filters(access, target_id=target_id, now=now)).limit(1))).first()
+    )).where(*_target_queue_filters(target_id=target_id, now=now)).limit(1))).first()
     if row is None:
         return QUEUE_UNAVAILABLE
     synced_at = stored_utc(row[0])
@@ -57,7 +56,7 @@ async def queue_manual_check(session: AsyncSession, access: MonitorAccess, *, ta
     require_aware(now)
     if type(target_id) is not int or not 1 <= target_id <= 2147483647:
         raise ValueError(QUEUE_UNAVAILABLE)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     ready = exists(select(ConnectionMonitorState.id).where(
         ConnectionMonitorState.reseller_id.is_(None), ConnectionMonitorState.probe_id == LOCAL_PROBE_ID,
         ConnectionMonitorState.enabled.is_(True), ConnectionMonitorState.catalog_synced_at > now - FRESHNESS,
@@ -66,7 +65,7 @@ async def queue_manual_check(session: AsyncSession, access: MonitorAccess, *, ta
         ConnectionMonitorState.account_revision != "", eligible_monitor_account(),
     ))
     result = await session.execute(update(ConnectionMonitorTarget).where(
-        *_target_queue_filters(access, target_id=target_id, now=now), ready,
+        *_target_queue_filters(target_id=target_id, now=now), ready,
     ).values(manual_pending=True, manual_available_at=now + MANUAL_COOLDOWN, next_check_at=now))
     if result.rowcount != 1:
         await session.rollback()

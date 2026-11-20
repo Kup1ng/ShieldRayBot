@@ -364,7 +364,7 @@ async def nv_cancel_input(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     if entry.owner_only and not await require_bot_owner(
-        session, db_user, is_reseller_bot=is_reseller_bot, callback=callback
+        db_user, is_reseller_bot=is_reseller_bot, callback=callback
     ):
         return
     await callback.answer()

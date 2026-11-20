@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.bot.handlers import reseller, reseller_hub, reseller_reps
+from app.bot.handlers import reseller, reseller_hub
 from app.bot.nav_inline import reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.bot.reply_keyboards import _reseller_submenu_entries
 from app.bot.reseller_hub_groups import RESELLER_GROUPS, back_callback_for
@@ -43,7 +42,7 @@ class PanelLayoutTests(unittest.TestCase):
 
     def test_every_panel_entry_has_a_group(self) -> None:
         grouped = {action for group in RESELLER_GROUPS for action in group.actions}
-        entries = _reseller_submenu_entries(sample_reseller_profile(), can_add_representative=True, ui={})
+        entries = _reseller_submenu_entries(sample_reseller_profile(), ui={})
         self.assertEqual({key for key, _text in entries} - grouped, set())
 
 
@@ -75,7 +74,6 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         hub = reseller_hub.ResellerHub(
             profile=MagicMock(),
             ui={},
-            can_add_representative=False,
             show_owner_creds=False,
             queue=PendingCounts(),
         )
@@ -105,16 +103,6 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.bot.handlers.reply_nav.open_reseller_home", AsyncMock()) as home:
             await reseller_hub.nv_res_group(callback, MagicMock(), MagicMock(), AsyncMock(), is_reseller_bot=False)
         self.assertFalse(home.await_args.kwargs["is_reseller_bot"])
-
-
-class AddRepresentativeCancelTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancel_returns_to_the_customers_group(self) -> None:
-        callback = MagicMock(answer=AsyncMock(), from_user=SimpleNamespace(id=9))
-        callback.message = MagicMock(chat=SimpleNamespace(id=9), answer=AsyncMock())
-        with patch.object(reseller_reps, "replay_screen", AsyncMock(return_value=True)) as replay:
-            await reseller_reps.rrep_cancel(callback, AsyncMock())
-        self.assertEqual(replay.await_args.kwargs["data"], "nv:res:grp:customers")
-        callback.message.answer.assert_not_awaited()
 
 
 if __name__ == "__main__":

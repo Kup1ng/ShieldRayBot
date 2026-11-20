@@ -86,7 +86,7 @@ async def init_db() -> None:
         has_alembic = await conn.run_sync(lambda c: _alembic_version_exists(c))
 
     if has_tables and not has_alembic:
-        # A database created before Alembic: stamp head only if Phase 1–3 objects exist.
+        # A database created before Alembic: stamp head only if the core tables exist.
         log.warning("Existing database without alembic_version — stamping Alembic head")
         async with engine.begin() as conn:
             await conn.run_sync(_assert_ready_to_stamp_head)
@@ -113,28 +113,16 @@ async def init_db() -> None:
     log.info("init_db done · dialect=%s", _engine_info.dialect)
 
 
+# Core tables a database must already hold before it may be stamped as current.
+REQUIRED_HEAD_TABLES = ("reseller_profiles", "user_services", "orders", "payments")
+
+
 def _missing_alembic_head_schema(sync_conn) -> list[str]:
-    """Return required Phase 1–3 objects that are absent (never invent data)."""
+    """Return required tables that are absent (never invent data)."""
     from sqlalchemy import inspect
 
     insp = inspect(sync_conn)
-    missing: list[str] = []
-    if not insp.has_table("org_principals"):
-        missing.append("org_principals")
-        return missing
-    cols = {c["name"] for c in insp.get_columns("org_principals")}
-    if "pg_password_enc" not in cols:
-        missing.append("org_principals.pg_password_enc")
-    if "pg_api_key_enc" not in cols:
-        missing.append("org_principals.pg_api_key_enc")
-    if not insp.has_table("org_principal_provisions"):
-        missing.append("org_principal_provisions")
-    if not insp.has_table("org_principal_web_identities"):
-        missing.append("org_principal_web_identities")
-    idx_names = {ix.get("name") for ix in insp.get_indexes("org_principals")}
-    if "uq_org_principals_bot_user_id" not in idx_names:
-        missing.append("uq_org_principals_bot_user_id")
-    return missing
+    return [name for name in REQUIRED_HEAD_TABLES if not insp.has_table(name)]
 
 
 def _assert_ready_to_stamp_head(sync_conn) -> None:

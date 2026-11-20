@@ -59,13 +59,13 @@ class BotFlowCase(AssignCase):
         self.screens: list[tuple[str, Any]] = []
         self.deleted: list[Any] = []
 
-        async def bridge(_session, _user, *, is_reseller_bot):
-            return SimpleNamespace(staff=self.staff) if self.staff else None
+        async def owner_staff(_user, *, is_reseller_bot=False):
+            return self.staff
 
         async def shop_actor(_session, _user, *, is_reseller_bot, reseller_owner_id):
             return (5, self.shop_profile) if self.staff else (None, None)
 
-        async def shop_staff(_session, *, profile, db_user):
+        def shop_staff(_profile):
             return self.staff
 
         async def edit(_message, text, reply_markup=None, **_kw):
@@ -83,9 +83,9 @@ class BotFlowCase(AssignCase):
 
         self.ask_reason = AsyncMock()
         for target, value in (
-            ("resolve_bot_principal_bridge", bridge),
+            ("owner_enriched_staff", owner_staff),
             ("load_reseller_actor", shop_actor),
-            ("shop_bot_panel_staff", shop_staff),
+            ("shop_panel_staff", shop_staff),
             ("safe_edit_text", edit),
             ("finish_text_step", finish),
             ("ask_text", asked),

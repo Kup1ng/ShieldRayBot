@@ -6,11 +6,11 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from connection_monitor_support import MonitorDatabaseCase
 
-from app.db.models import ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal, UserService
+from app.db.models import ConnectionMonitorState, ConnectionMonitorTarget, UserService
 from app.services.connection_monitor_settings import (
     monitor_settings,
     reveal_monitor_token,
@@ -138,21 +138,6 @@ class MonitorSettingsTests(MonitorDatabaseCase):
             rows = (await session.scalars(select(ConnectionMonitorTarget).order_by(ConnectionMonitorTarget.id).limit(2))).all()
             self.assertEqual((rows[0].generation, rows[0].endpoint_count, rows[0].is_public, rows[0].claim_token), ("", 0, False, None))
             self.assertEqual((rows[1].generation, rows[1].is_public), ("shop-generation", True))
-
-    async def test_owner_revoked_during_network_wait_cannot_mutate_account(self) -> None:
-        async def revoke(_username: str) -> dict[str, object]:
-            async with self.Session() as other:
-                await other.execute(update(OrgPrincipal).where(OrgPrincipal.id == 1).values(status="disabled"))
-                await other.commit()
-            return panel_account()
-
-        self.panel.get_user_by_username.side_effect = revoke
-        async with self.Session() as session:
-            with self.assertRaises(ValueError):
-                await set_monitor_account(session, self.access, username="monitor-only")
-            self.assertFalse(session.in_transaction())
-        async with self.Session() as session:
-            self.assertIsNone((await session.scalar(select(ConnectionMonitorState))).pg_user_id)
 
     async def test_customer_accounts_in_either_shop_are_excluded_without_changing_the_service(self) -> None:
         for customer in (4, 5):

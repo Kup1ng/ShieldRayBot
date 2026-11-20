@@ -1,7 +1,7 @@
 """«🎨 رنگ دکمه‌ها» in the bot settings: browse catalog groups and pick a color.
 
 ``owner_router`` serves the platform owner and is registered behind the
-owner-principal middleware; ``shop_router`` serves a shop owner for their own
+owner middleware; ``shop_router`` serves a shop owner for their own
 shop. Rules live in ``app.services.button_color_editor``; these handlers only
 parse callbacks, check the actor, call it and render.
 
@@ -267,7 +267,7 @@ async def _show(callback: CallbackQuery, view: tuple[str, InlineKeyboardMarkup])
 # Literal prefixes (_CALLBACK_ROOT) keep the handlers visible to the callback contract check.
 @owner_router.callback_query(F.data.startswith("bcl:a:"))
 async def owner_colors(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
-    # The owner-principal middleware on this router already admitted the actor.
+    # The owner middleware on this router already admitted the actor.
     request = parse_request(callback.data)
     if request is None:
         await callback.answer(feedback.INVALID, show_alert=True)

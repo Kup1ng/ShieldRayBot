@@ -30,7 +30,7 @@ from app.services.secret_box import seal_bot_token
 from tests.pgtest import pg_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B, CUSTOMER, PLATFORM_CUSTOMER = 10, 20, 11, 1
 SHOP_A_TOKEN, SHOP_B_TOKEN, PLATFORM_TOKEN = "1010:shop-a-secret", "2020:shop-b-secret", "9999:platform-secret"
 JPEG = b"\xff\xd8\xff\xe0" + b"photo-bytes"

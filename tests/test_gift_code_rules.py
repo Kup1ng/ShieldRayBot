@@ -439,10 +439,7 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         staff = {
             "role": "admin",
             "id": 1,
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
         async def get_db():
@@ -514,8 +511,7 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         from fastapi import FastAPI
         from app.api.ux20_pages import register_ux20_pages
 
-        staff = {"role": "admin", "id": 1, "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-                 "org_status": "active"}
+        staff = {"role": "admin", "id": 1, "web_owner": True}
 
         async def get_db():
             async with self.Session() as session:

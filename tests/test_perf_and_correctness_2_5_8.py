@@ -138,11 +138,6 @@ class PanelLoadingTests(unittest.TestCase):
         src = Path("app/services/setup_wizard.py").read_text(encoding="utf-8")
         self.assertIn("_SETUP_COMPLETE_CACHED", src)
 
-    def test_pg_gate_ttl_cache(self):
-        src = Path("app/services/pg_staff_access.py").read_text(encoding="utf-8")
-        self.assertIn("_PG_GATE_CACHE", src)
-        self.assertIn("_PG_GATE_TTL_SEC", src)
-
     def test_qr_offloaded_to_thread(self):
         src = Path("app/services/delivery.py").read_text(encoding="utf-8")
         self.assertIn("asyncio.to_thread", src)

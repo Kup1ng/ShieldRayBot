@@ -64,17 +64,15 @@ class AdminHubKeyboardTests(unittest.TestCase):
         self.assertIn("adm:pg:stats", data)
         self.assertIn("nv:adm:product", data)
 
-    def test_people_hides_resellers_when_disabled(self):
+    def test_people_hub_always_lists_resellers_for_the_owner(self):
         from app.bot.nav_inline import admin_people_hub_keyboard
 
         data = [
             b.callback_data
-            for row in admin_people_hub_keyboard(
-                {}, can_manage_representatives=False
-            ).inline_keyboard
+            for row in admin_people_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertNotIn("nv:adm:resellers", data)
+        self.assertIn("nv:adm:resellers", data)
         self.assertIn("nv:adm:users", data)
         self.assertNotIn("nv:adm:loy", data)
 

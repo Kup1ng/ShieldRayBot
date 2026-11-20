@@ -373,9 +373,9 @@ def render(request: Request, name: str, context: dict | None = None, status_code
     ctx.setdefault("guide_topics", topics)
     if ctx.get("staff") and "identity" not in ctx:
         try:
-            from app.services.identity_chrome import hierarchy_identity
+            from app.services.identity_chrome import staff_identity
 
-            ctx["identity"] = hierarchy_identity(ctx.get("staff"))
+            ctx["identity"] = staff_identity(ctx.get("staff"))
         except Exception:
             ctx["identity"] = {}
     if ctx.get("staff") and "is_owner" not in ctx:
@@ -619,7 +619,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             from sqlalchemy import select
 
             from app.db.models import ResellerProfile
-            from app.services.resellers import setup_is_complete
+            from app.services.resellers import WEB_ACCESS_DISABLED_MSG, setup_is_complete
 
             bot_user_id = user.get("bot_user_id")
             if not bot_user_id:
@@ -629,9 +629,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
             profile = result.scalar_one_or_none()
             if not profile or not profile.is_active or not setup_is_complete(profile):
-                from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
-
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
+                raise NotAuthenticated(login_error=WEB_ACCESS_DISABLED_MSG)
             # Password change invalidates older cookies
             pwd = (profile.web_password_hash or "")[:24]
             if pwd and user.get("pv") != pwd:
@@ -648,47 +646,17 @@ def create_api_app(lifespan=None) -> FastAPI:
             # A shop has no panel admin: its session never carries PasarGuard capabilities.
             for key in SHOP_SESSION_DROPPED_PG_KEYS:
                 user.pop(key, None)
-            # Principal from the server-loaded ResellerProfile only.
-            # Cookie org_principal_id / parent / depth / scope are not selectors.
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                bind_reseller_profile_principal,
-            )
-            from app.services.org_scope import visible_principal_ids
-
-            user.pop("org_principal_id", None)
-            user.pop("org_parent_id", None)
-            user.pop("org_depth", None)
-            user.pop("org_visible_principal_ids", None)
+            # The cookie never selects shop scope or Owner status: both come from
+            # the server-loaded profile / credential check.
             user.pop("web_owner", None)
             user["reseller_profile_id"] = int(profile.id)
-            principal = await bind_reseller_profile_principal(session, profile)
-            if principal is None:
-                raise NotAuthenticated()
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
         elif user.get("role") == "admin":
-            # Hybrid Owner: shop stays full; PG menus/actions follow env PG role.
-            # C2/1G: bind Web Owner session to explicit Org Owner principal (not role alone).
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                resolve_org_principal_for_staff,
-            )
-            from app.services.org_scope import visible_principal_ids
+            # The Owner: shop stays full; PG menus/actions follow the main admin's PG role.
             from app.services.pg_access import enrich_platform_admin_staff
 
             user = await enrich_platform_admin_staff(dict(user))
-            # Valid admin cookie is always web_admin.json-bound (sv check above).
+            # A valid admin cookie is always web_admin.json-bound (sv check above).
             user["web_owner"] = True
-            principal = await resolve_org_principal_for_staff(session, user)
-            if principal is None:
-                raise NotAuthenticated()
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
         # Skip unread COUNT on mutations / JSON polls that never render the sidebar.
         try:
             from app.services.panel_tickets import should_skip_unread_count, sidebar_unread_count
@@ -756,7 +724,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         from app.services.platform_identity import is_explicit_owner_staff
 
         user = await require_staff(request, session)
-        # C2: role=admin alone is not Owner — require attached Owner principal.
+        # role=admin alone is not the Owner — require the server-attached marker.
         if user.get("role") != "admin" or not is_explicit_owner_staff(user):
             raise NotAdmin()
         return user
@@ -1314,18 +1282,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.shop_settings import register_shop_settings
     from app.api.user_pages import register_user_pages
 
-    register_reseller_pages(
-        app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db
-    )
-    from app.api.principal_pages import register_principal_pages
-
-    register_principal_pages(
-        app,
-        render=render,
-        require_admin=require_admin,
-        require_staff=require_staff,
-        get_db=get_db,
-    )
+    register_reseller_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_user_pages(
         app,
         render=render,
@@ -1487,7 +1444,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
-    register_panel_resellers_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_resellers_api(app, require_admin=require_admin, get_db=get_db)
     register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
@@ -1942,7 +1899,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             display = load_web_admin()["username"]
         else:
             # Reseller web credentials (self-serve wizard only — no referral-code login)
-            from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
+            from app.services.resellers import WEB_ACCESS_DISABLED_MSG
 
             result = await session.execute(
                 select(BotUser, ResellerProfile)
@@ -1962,7 +1919,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                         return render(
                             request,
                             "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
+                            {"error": WEB_ACCESS_DISABLED_MSG, "username": typed_user},
                             status_code=403,
                         )
                     if not setup_is_complete(profile):

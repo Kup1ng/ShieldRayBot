@@ -22,13 +22,12 @@ from app.services.panel_nav import (
 )
 
 def viewer(role: str = "admin", *, perms: tuple[str, ...] = (), owner: bool = False,
-           add_rep: bool = False, manage_rep: bool = False, marketing: tuple[str, ...] = ()) -> NavViewer:
-    return NavViewer(role=role, perms=frozenset(perms), is_owner=owner, can_add_representative=add_rep,
-                     can_manage_representatives=manage_rep, marketing_hrefs=marketing)
+           marketing: tuple[str, ...] = ()) -> NavViewer:
+    return NavViewer(role=role, perms=frozenset(perms), is_owner=owner, marketing_hrefs=marketing)
 
 
-OWNER = viewer(owner=True, manage_rep=True, marketing=("/loyalty?tab=overview", "/broadcast"))
-RESELLER = viewer("reseller", perms=("dashboard", "orders", "plans", "tickets", "shop_settings"), add_rep=True,
+OWNER = viewer(owner=True, marketing=("/loyalty?tab=overview", "/broadcast"))
+RESELLER = viewer("reseller", perms=("dashboard", "orders", "plans", "tickets", "shop_settings"),
                   marketing=("/catalog-discounts",))
 
 
@@ -53,9 +52,9 @@ class SidebarPerRoleTests(unittest.TestCase):
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
         self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت"])
-        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "کیف پول من", "مشتریان", "نمایندگان من"])
+        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "کیف پول من", "مشتریان", "مالی"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
-        for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
+        for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "نمایندگان من", "تنظیمات ربات", "تست اتصال سرویس"):
             self.assertNotIn(owner_only, nav["system"] + nav["shop"])
 
     def test_missing_permission_hides_the_item(self) -> None:

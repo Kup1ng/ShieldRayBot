@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.auth import require_bot_owner, resolve_bot_principal_bridge
+from app.bot.auth import owner_enriched_staff
 from app.db.models import BotUser
-from app.services.reseller_access import load_reseller_actor
+from app.services.reseller_access import load_reseller_actor, shop_panel_staff
 from app.services.resellers import has_bot_perm
 from app.services.shop_scope import is_platform_admin
 
@@ -28,11 +28,6 @@ async def resolve_feature_staff(
     if owner_id and profile:
         if not has_bot_perm(profile, permission):
             return None
-        bridge = await resolve_bot_principal_bridge(
-            session, db_user, is_reseller_bot=True, reseller_owner_id=reseller_owner_id
-        )
-        return bridge.staff if bridge and bridge.staff else {"role": "reseller", "bot_user_id": int(owner_id)}
-    if is_reseller_bot or not await require_bot_owner(session, db_user, is_reseller_bot=False, notify=False):
-        return None
-    bridge = await resolve_bot_principal_bridge(session, db_user, is_reseller_bot=False)
-    return bridge.staff if bridge and bridge.staff and is_platform_admin(bridge.staff) else None
+        return shop_panel_staff(profile)
+    staff = await owner_enriched_staff(db_user, is_reseller_bot=is_reseller_bot)
+    return staff if staff is not None and is_platform_admin(staff) else None

@@ -19,12 +19,9 @@ class LegacyUsernameRouteParityTests(unittest.TestCase):
                 "async def security_change_password_legacy"
             )
         ]
-        self.assertIn("PgStaffAccess", legacy)
+        self.assertIn("ResellerProfile.web_username", legacy)
         self.assertIn("این نام کاربری قبلاً برای یک نماینده گرفته شده", legacy)
-        self.assertIn(
-            "این نام کاربری قبلاً برای دسترسی وب ادمین پاسارگارد گرفته شده",
-            legacy,
-        )
+        self.assertNotIn("PgStaffAccess", legacy)
 
 
 if __name__ == "__main__":

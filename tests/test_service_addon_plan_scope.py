@@ -288,10 +288,7 @@ class ReplacePlanScopedPacksFormTests(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.staff = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
             "pg_is_owner": True,
         }
 

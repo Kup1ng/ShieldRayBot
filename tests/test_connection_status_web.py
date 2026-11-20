@@ -20,7 +20,7 @@ from connection_monitor_support import MonitorDatabaseCase, OWNER_STAFF, subscri
 from app.api.app import create_api_app, render
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.panel_ops_api import register_panel_ops_api
-from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal, UserService
+from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, UserService
 from app.services.connection_monitor_settings import set_monitor_account
 from app.services.connection_monitor_preferences import pause_monitor_target, save_monitor_preferences
 from app.services.connection_monitor_access import MonitorAccess
@@ -263,10 +263,10 @@ class MonitorWebTests(MonitorDatabaseCase):
             target = await session.get(ConnectionMonitorTarget, target_id)
             self.assertEqual((target.test_enabled, target.is_public, target.public_name), (False, False, ""))
 
-    async def test_reseller_customer_legacy_admin_and_disabled_owner_cannot_read_or_mutate(self) -> None:
+    async def test_reseller_customer_legacy_admin_and_removed_roles_cannot_read_or_mutate(self) -> None:
         for staff in ({"role": "reseller", "bot_user_id": 2, "permissions": ["connection_status_manage"]},
                       {"role": "user", "bot_user_id": 4}, {"role": "admin"},
-                      {**OWNER_STAFF, "org_status": "disabled"}):
+                      {"role": "principal", "web_owner": True}, {"role": "pg_staff", "web_owner": True}):
             self.staff.clear()
             self.staff.update(staff)
             for path, data in (("/connection-status/account", {"username": "monitor-only"}),
@@ -353,19 +353,6 @@ class MonitorWebTests(MonitorDatabaseCase):
             self.assertIsNone(await session.get(ConnectionMonitorTarget, target_id))
             self.assertEqual(len((await session.scalars(select(ConnectionMonitorSnapshot))).all()), 0)
         self.assertEqual((await self.status())["targets"], [])
-
-    async def test_web_rechecks_owner_after_the_panel_request(self) -> None:
-        async def revoke(_username: str) -> dict[str, object]:
-            async with self.Session() as session:
-                owner = await session.get(OrgPrincipal, 1)
-                owner.status = "disabled"
-                await session.commit()
-            return self.panel.get_user_by_id.return_value
-        self.panel.get_user_by_username.side_effect = revoke
-        response = await self.client.post("/connection-status/account", data={"username": "monitor-only"})
-        self.assertIn("error=", response.headers["location"])
-        async with self.Session() as session:
-            self.assertIsNone((await session.scalar(select(ConnectionMonitorState))).pg_user_id)
 
     async def test_customer_test_user_is_rejected_with_an_actionable_error(self) -> None:
         async with self.Session() as session:

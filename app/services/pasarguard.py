@@ -140,13 +140,6 @@ def _retire_http_client(client: httpx.AsyncClient) -> None:
     _schedule_close(client.aclose)
 
 
-async def _close_unshared_client(client: PasarGuardClient) -> None:
-    try:
-        await client.close()
-    except (httpx.HTTPError, OSError, RuntimeError):
-        logger.debug("closing an unused PasarGuard client failed", exc_info=True)
-
-
 @dataclass(frozen=True, slots=True)
 class WireGuardResponse:
     """What the panel answered for a subscription's WireGuard files."""
@@ -916,9 +909,9 @@ class PasarGuardClient:
         404 from every lookup path) from *unreachable* (any network/timeout/
         5xx error along the way).
 
-        Callers (e.g. the pg_staff web-access gate) must never treat a
+        Callers must never treat a
         temporary PasarGuard outage as proof the admin was deleted — doing so
-        would permanently revoke a legitimate staff member's web access just
+        would wrongly act on a legitimate admin just
         because PasarGuard was briefly down. Returns ``(gate, admin)`` where
         ``gate`` is one of ``"ok"``, ``"missing"``, ``"unreachable"``.
 
@@ -1284,22 +1277,6 @@ def as_list(data: Any, *keys: str) -> list[dict]:
 
 
 _pg: Optional[PasarGuardClient] = None
-# staff cache: (staff_row_id, pg_username) — never username alone (sibling isolation)
-_pg_staff_cache: dict[tuple[int, str], PasarGuardClient] = {}
-# Level-1 OrgPrincipal cache: (principal_id, pg_username) — never share with Owner
-_pg_principal_cache: dict[tuple[int, str], PasarGuardClient] = {}
-
-
-def _cached_client_ready(client: Any) -> bool:
-    """True when a cached client can authorize (API key or Bearer).
-
-    Accepts real ``PasarGuardClient`` and test doubles that only expose ``_token``.
-    """
-    if client is None:
-        return False
-    if hasattr(client, "is_auth_ready"):
-        return bool(client.is_auth_ready)
-    return bool(getattr(client, "_token", None) or getattr(client, "_api_key", None))
 
 
 def get_pg() -> PasarGuardClient:
@@ -1312,14 +1289,11 @@ def get_pg() -> PasarGuardClient:
 
 def reset_pg() -> None:
     """Drop cached clients (after PG_BASE_URL / credentials change)."""
-    global _pg, _pg_staff_cache, _pg_principal_cache
-    for client in (_pg, *_pg_staff_cache.values(), *_pg_principal_cache.values()):
-        _retire_client(client)
+    global _pg
+    _retire_client(_pg)
     _validated_targets.clear()
     _discovered_api_bases.clear()
     _pg = None
-    _pg_staff_cache = {}
-    _pg_principal_cache = {}
     reset_read_circuits()
     try:
         from app.services.pg_access import clear_platform_pg_capability_cache
@@ -1327,194 +1301,6 @@ def reset_pg() -> None:
         clear_platform_pg_capability_cache()
     except Exception:
         logger.debug("reset_pg: capability cache clear failed", exc_info=True)
-
-
-def invalidate_pg_principal_cache(principal_id: int | None) -> None:
-    """Drop cached PG clients for one OrgPrincipal (e.g. after disable).
-
-    Does not touch Owner env client or sibling Principal caches.
-    """
-    if principal_id is None:
-        return
-    try:
-        pid = int(principal_id)
-    except (TypeError, ValueError):
-        return
-    if pid <= 0:
-        return
-    for stale_key in [k for k in _pg_principal_cache if k[0] == pid]:
-        _retire_client(_pg_principal_cache.pop(stale_key, None))
-
-
-async def _authenticate_and_cache(
-    cache: dict[tuple[int, str], PasarGuardClient],
-    cache_key: tuple[int, str],
-    client: PasarGuardClient,
-) -> PasarGuardClient:
-    """Log the new client in, then make it the only cached client for its owner row.
-
-    Entries of the same row under another PasarGuard username are dropped so a
-    re-linked shop or staff member can never act under the previous identity.
-    """
-    try:
-        await client.ensure_token()
-    except BaseException:
-        # A client that never authenticated is not shared yet; free its sockets now.
-        await _close_unshared_client(client)
-        raise
-    for stale_key in [key for key in cache if key[0] == cache_key[0] and key != cache_key]:
-        _retire_client(cache.pop(stale_key, None))
-    previous = cache.get(cache_key)
-    if previous is not None and previous is not client:
-        _retire_client(previous)
-    cache[cache_key] = client
-    return client
-
-
-async def get_pg_for_staff(
-    session, *, pg_username: str | None = None, staff_id: int | None = None
-) -> PasarGuardClient:
-    """PasarGuard client for a pg_staff row — never owner token (Phase C5 / 1F).
-
-    Requires encrypted API key or password on ``PgStaffAccess``.
-    Priority: API key → password.
-    Cache key is ``(staff_id, username)`` so sibling principals never share a
-    client even if usernames collide after re-grant.
-    """
-    from sqlalchemy import select
-
-    from app.db.models import PgStaffAccess
-    from app.services.secret_box import decrypt_secret
-
-    row: PgStaffAccess | None = None
-    if staff_id is not None:
-        row = await session.get(PgStaffAccess, int(staff_id))
-    elif pg_username:
-        from sqlalchemy import func
-
-        uname = str(pg_username).strip().lower()
-        row = (
-            await session.execute(
-                select(PgStaffAccess).where(
-                    func.lower(PgStaffAccess.pg_username) == uname
-                )
-            )
-        ).scalar_one_or_none()
-    if not row or not row.is_active:
-        raise PasarGuardError(
-            "دسترسی ادمین پاسارگارد فعال نیست. "
-            "علت محتمل: حساب غیرفعال شده یا ردیف دسترسی حذف شده. "
-            "راه حل: با ادمین اصلی تماس بگیرید."
-        )
-    uname = (row.pg_username or "").strip().lower()
-    sid = int(row.id)
-    cache_key = (sid, uname)
-    cached = _pg_staff_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-    api_key = decrypt_secret(getattr(row, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(username=row.pg_username, api_key=api_key)
-        api_key = ""
-        return await _authenticate_and_cache(_pg_staff_cache, cache_key, client)
-    password = decrypt_secret(row.pg_admin_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد برای این حساب ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: اعطای ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: با ادمین اصلی تماس بگیرید."
-        )
-    client = PasarGuardClient(username=row.pg_username, password=password)
-    password = ""
-    return await _authenticate_and_cache(_pg_staff_cache, cache_key, client)
-
-
-async def get_pg_for_principal(
-    session,
-    *,
-    principal_id: int | None = None,
-    pg_username: str | None = None,
-) -> PasarGuardClient:
-    """PasarGuard client for a Level-1 or Level-2 OrgPrincipal — never Owner env token.
-
-    Requires ``OrgPrincipal.pg_username`` plus ``pg_api_key_enc`` or ``pg_password_enc``
-    on *this* row. Priority: API key → password.
-    Selector is ``principal_id`` only. ``pg_username`` is ignored and must not
-    choose a sibling/parent row.
-
-    Cache key is ``(principal_id, username)`` so parent/siblings never share clients.
-
-    Level-2 uses its own stored credential only. Missing identity, inactive parent,
-    or decrypt failure → fail closed. Never falls back to Owner env credentials,
-    parent Level-1 credentials, or sibling caches.
-    """
-    from app.db.models import OrgPrincipal
-    from app.services.secret_box import decrypt_secret
-
-    _ = pg_username  # not a selector — principal_id is required
-    row: OrgPrincipal | None = None
-    if principal_id is not None:
-        try:
-            pid = int(principal_id)
-        except (TypeError, ValueError):
-            pid = 0
-        if pid > 0:
-            row = await session.get(OrgPrincipal, pid)
-    if row is None or str(row.status) != "active":
-        raise PasarGuardError(
-            "Principal فعال با هویت پاسارگارد یافت نشد. "
-            "علت محتمل: Principal حذف/غیرفعال شده. "
-            "راه حل: با ادمین اصلی تماس بگیرید."
-        )
-    try:
-        depth = int(row.depth)
-    except (TypeError, ValueError):
-        depth = -1
-    if depth not in (1, 2):
-        raise PasarGuardError(
-            "فقط Principal سطح ۱ یا ۲ می‌تواند کلاینت اختصاصی پاسارگارد داشته باشد"
-        )
-    if depth == 2:
-        parent_id = getattr(row, "parent_id", None)
-        if parent_id is None:
-            raise PasarGuardError(
-                "والد Principal سطح ۲ نامعتبر است — دسترسی رد شد"
-            )
-        parent = await session.get(OrgPrincipal, int(parent_id))
-        if (
-            parent is None
-            or str(parent.status) != "active"
-            or int(getattr(parent, "depth", -1) or -1) != 1
-        ):
-            raise PasarGuardError(
-                "والد Principal سطح ۲ غیرفعال است — دسترسی رد شد"
-            )
-    uname = (row.pg_username or "").strip()
-    if not uname:
-        raise PasarGuardError(
-            "هویت پاسارگارد برای این Principal تعریف نشده — دسترسی رد شد"
-        )
-    pid = int(row.id)
-    cache_key = (pid, uname.lower())
-    cached = _pg_principal_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-    api_key = decrypt_secret(getattr(row, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(username=uname, api_key=api_key)
-        api_key = ""
-        return await _authenticate_and_cache(_pg_principal_cache, cache_key, client)
-    password = decrypt_secret(row.pg_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد Principal ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: provisioning ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی کلید API یا رمز Principal را ثبت کند."
-        )
-    client = PasarGuardClient(username=uname, password=password)
-    # Local plaintext reference must not outlive token acquisition.
-    password = ""
-    return await _authenticate_and_cache(_pg_principal_cache, cache_key, client)
 
 
 def public_pg_api_base() -> str:

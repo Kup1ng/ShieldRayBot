@@ -32,7 +32,6 @@ from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile, UserService
 from app.services import bot_feedback_texts as feedback
-from app.services.bot_principal_identity import shop_bot_panel_staff
 from app.services.bot_user_admin import (
     CUSTOMER_SERVICES_PERMISSION,
     MAX_EXTEND_DAYS,
@@ -49,7 +48,7 @@ from app.services.chat_records import keep_sent
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import PasarGuardError
 from app.services.redact import user_safe_error
-from app.services.reseller_access import load_reseller_actor
+from app.services.reseller_access import load_reseller_actor, shop_panel_staff
 from app.services.resellers import has_bot_perm
 from app.services.service_import import admin_delete_pg_flag, is_external_service
 from app.services.shop_membership import is_shop_customer
@@ -251,14 +250,9 @@ async def _resolve_target(
     )
 
 
-async def _panel_staff(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    target: ShopServiceTarget,
-) -> dict | None:
+async def _panel_staff(callback: CallbackQuery, target: ShopServiceTarget) -> dict | None:
     """The shop's panel role for a service change; answers the callback when it is missing."""
-    staff = await shop_bot_panel_staff(session, profile=target.profile, db_user=db_user)
+    staff = shop_panel_staff(target.profile)
     if staff is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
     return staff
@@ -465,7 +459,7 @@ async def res_user_service_renew(
             if plan is None:
                 await callback.answer("پلن این سرویس مشخص نیست", show_alert=True)
                 return
-            staff = await _panel_staff(callback, session, db_user, target)
+            staff = await _panel_staff(callback, target)
             if staff is None:
                 return
             await admin_renew_service(session, svc, plan=plan, reset_traffic=True, staff=staff)
@@ -577,7 +571,7 @@ async def res_user_service_delete(
             shop_id=target.owner_id,
         )
         detach_only = is_external_service(svc) and not explicit_pg
-        staff = await _panel_staff(callback, session, db_user, target)
+        staff = await _panel_staff(callback, target)
         if staff is None:
             return
         await admin_delete_service(
@@ -702,7 +696,7 @@ async def _adj_confirm(
                 service_id=target.service_id,
                 shop_id=target.owner_id,
             )
-            staff = await _panel_staff(callback, session, db_user, target)
+            staff = await _panel_staff(callback, target)
             if staff is None:
                 await state.update_data(**{adj_key: {"days": days, "gb": gb}})
                 return None

@@ -307,8 +307,7 @@ def _rand_username(prefix: str = "res") -> str:
 
 
 async def _unique_web_username(session: AsyncSession, prefix: str = "web") -> str:
-    """Unique web panel username, never one a shop, a staff login or the Owner already uses."""
-    from app.db.models import PgStaffAccess
+    """Unique web panel username, never one a shop or the Owner already uses."""
     from app.services.web_auth import load_web_admin
 
     admin_u = (load_web_admin().get("username") or "").strip().lower()
@@ -320,11 +319,6 @@ async def _unique_web_username(session: AsyncSession, prefix: str = "web") -> st
             select(ResellerProfile).where(ResellerProfile.web_username == uname)
         )
         if clash.scalar_one_or_none() is not None:
-            continue
-        clash_staff = await session.execute(
-            select(PgStaffAccess).where(PgStaffAccess.web_username == uname)
-        )
-        if clash_staff.scalar_one_or_none() is not None:
             continue
         return uname
     return f"{prefix}_{secrets.token_hex(6)}"
@@ -396,15 +390,13 @@ async def make_reseller(
         profile.setup_token_expires = None
 
     await session.flush()
-    from app.services.org_principals import bind_reseller_profile_principal
-
-    # Fresh install: map this shop to its depth-1 Principal now (idempotent).
-    await bind_reseller_profile_principal(session, profile)
     await session.commit()
     await session.refresh(profile)
     return profile
 
 
+# Shown on login and on a live session when the shop's web access is switched off.
+WEB_ACCESS_DISABLED_MSG = "دسترسی وب‌پنل برای شما فعال نیست. با ادمین اصلی تماس بگیرید."
 ALREADY_RESELLER = "این کاربر از قبل نماینده فعال دارد"
 APPLICATION_NOTE_MAX = 500
 
@@ -632,13 +624,6 @@ async def complete_reseller_setup(
         )
         if clash.scalar_one_or_none():
             raise ValueError("این نام کاربری قبلاً گرفته شده")
-        from app.db.models import PgStaffAccess
-
-        clash_staff = await session.execute(
-            select(PgStaffAccess).where(PgStaffAccess.web_username == uname)
-        )
-        if clash_staff.scalar_one_or_none():
-            raise ValueError("این نام کاربری قبلاً برای دسترسی وب ادمین پاسارگارد گرفته شده")
         if not password_hash:
             raise ValueError("رمز عبور الزامی است")
         profile.web_username = uname
@@ -767,8 +752,6 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "admin_daily_report_hour",
         "admin_daily_report_template",
         "admin_daily_report_metrics",
-        "subordinate_report_enabled",
-        "subordinate_report_last",
     )
     added = False
     for key in seed_keys:
@@ -782,11 +765,6 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         elif key == "admin_daily_report_enabled":
             # Shops opt in — do not spam by default.
             value = "0"
-        elif key == "subordinate_report_enabled":
-            # L1 shops opt in for L2 digests.
-            value = "0"
-        elif key == "subordinate_report_last":
-            value = ""
         elif key not in DEFAULT_SETTINGS:
             continue
         else:
@@ -807,86 +785,6 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
             clear_settings_cache(rid)
         except Exception:
             logger.debug("seed_reseller_shop_settings: ignored failure", exc_info=True)
-
-
-def _synthetic_telegram_id(pg_username: str, *, salt: int = 0) -> int:
-    """Stable negative Telegram id for shop owners linked to an existing PG admin.
-
-    Uses CRC32 for backward-compatible ids. Optional *salt* disambiguates rare
-    collisions without reshuffling existing mappings (salt=0 preserves legacy).
-
-    Phase D4: these ids are internal — ``is_synthetic_telegram_id`` / notify
-    paths must not treat them as real Telegram users.
-    """
-    import hashlib
-    import zlib
-
-    key = (pg_username or "").strip().lower()
-    if salt:
-        # Disambiguation path only — never used for first mapping of a username
-        digest = hashlib.sha256(f"{key}:{salt}".encode("utf-8")).digest()
-        h = int.from_bytes(digest[:8], "big")
-        return -2_100_000_000_000_000 - (h % 900_000_000_000)
-    h = zlib.crc32(key.encode("utf-8")) & 0xFFFFFFFF
-    return -2_100_000_000_000_000 - (h % 900_000_000_000)
-
-
-async def _unique_referral(session: AsyncSession) -> str:
-    from app.services.users import _referral_code
-
-    for _ in range(20):
-        code = _referral_code()
-        exists = (
-            await session.execute(select(BotUser).where(BotUser.referral_code == code))
-        ).scalar_one_or_none()
-        if not exists:
-            return code
-    return _referral_code() + secrets.token_hex(2).upper()
-
-
-async def _synthetic_id_taken_by_other(session: AsyncSession, user: BotUser, pg_username: str) -> bool:
-    """True when ``user`` already stands for a different panel admin (a rare CRC32 collision)."""
-    from app.db.models import OrgPrincipal
-
-    linked = await session.scalar(
-        select(OrgPrincipal.pg_username).where(OrgPrincipal.bot_user_id == int(user.id)).limit(1)
-    )
-    other = (linked or "").strip().lower()
-    return bool(other) and other != (pg_username or "").strip().lower()
-
-
-async def get_or_create_pg_linked_bot_user(
-    session: AsyncSession, pg_username: str
-) -> BotUser:
-    """BotUser that owns the shop profile of a principal's PasarGuard identity."""
-    tg_id = _synthetic_telegram_id(pg_username)
-    user = (
-        await session.execute(select(BotUser).where(BotUser.telegram_id == tg_id))
-    ).scalar_one_or_none()
-    if user is not None and not await _synthetic_id_taken_by_other(session, user, pg_username):
-        return user
-    if user is not None:
-        for salt in range(1, 32):
-            cand = _synthetic_telegram_id(pg_username, salt=salt)
-            clash = (
-                await session.execute(select(BotUser).where(BotUser.telegram_id == cand))
-            ).scalar_one_or_none()
-            if clash is None:
-                tg_id = cand
-                break
-        else:
-            raise RuntimeError("امکان تخصیص شناسه پایدار برای ادمین پاسارگارد نیست")
-
-    user = BotUser(
-        telegram_id=tg_id,
-        username=None,
-        full_name=f"PG admin {pg_username}",
-        role=Role.RESELLER.value,
-        referral_code=await _unique_referral(session),
-    )
-    session.add(user)
-    await session.flush()
-    return user
 
 
 def bot_needs_setup(profile: ResellerProfile | None) -> bool:
@@ -994,56 +892,13 @@ async def revoke_reseller(
     Does not delete the BotUser row and never calls the panel: the shop's services stay on the
     main admin and move to the platform with its customers.
     """
-    return await _revoke_reseller_tree(session, user_id, seen=set(), commit=commit, reason=reason)
-
-
-async def _revoke_reseller_tree(
-    session: AsyncSession,
-    user_id: int,
-    *,
-    seen: set[int],
-    commit: bool,
-    reason: str | None,
-) -> dict:
-    """Revoke one shop and, recursively, the shops under it.
-
-    Before deleting ``ResellerProfile``, purges the linked OrgPrincipal tree
-    (children, web identities, provisions, owner_principal_id refs) so the
-    ``org_principals.reseller_profile_id`` FK cannot block the delete.
-    Descendant shop profiles are revoked recursively (no remount as L1).
-    """
     user = await session.get(BotUser, user_id)
     if not user:
         raise ValueError("کاربر یافت نشد")
     profile = await get_reseller_profile(session, user_id)
     if not profile:
         raise ValueError("این کاربر نماینده نیست")
-
     profile_id = int(profile.id)
-    if profile_id in seen:
-        return {"user_id": user_id, "telegram_id": user.telegram_id, "reason": (reason or "").strip() or None}
-    seen.add(profile_id)
-
-    # OrgPrincipal.reseller_profile_id FK — purge tree before profile delete.
-    from app.services.org_principals import purge_principal_for_reseller_profile
-
-    purge_info = await purge_principal_for_reseller_profile(session, profile_id)
-
-    # Cascade: child shops under this principal must not remount as L1.
-    for child_profile_id in purge_info.detached_reseller_profile_ids:
-        if int(child_profile_id) == profile_id or int(child_profile_id) in seen:
-            continue
-        child_profile = await session.get(ResellerProfile, int(child_profile_id))
-        if child_profile is None:
-            continue
-        child_uid = int(getattr(child_profile, "user_id", 0) or 0)
-        if child_uid <= 0 or child_uid == int(user_id):
-            continue
-        try:
-            await _revoke_reseller_tree(session, child_uid, seen=seen, commit=False, reason=reason)
-        except ValueError:
-            # Profile may already be gone / not a reseller — continue.
-            logger.debug("revoke_reseller: sub-shop %s already gone", child_uid, exc_info=True)
 
     await session.execute(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)

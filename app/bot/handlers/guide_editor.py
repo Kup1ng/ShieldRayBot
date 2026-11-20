@@ -1,7 +1,7 @@
 """«آموزش اتصال» editor in the bot: title, text, photos and videos, links, audience, order.
 
 ``owner_router`` serves the platform owner on the main bot and is registered behind the
-owner-principal middleware; ``shop_router`` serves a shop owner for their own shop only. The
+owner middleware; ``shop_router`` serves a shop owner for their own shop only. The
 rules live in ``app.services.connection_guides``; these handlers parse, check the actor, call
 it and render.
 
@@ -547,7 +547,7 @@ _OWNER = Actor(audience="a", reseller_id=None)
 
 @owner_router.callback_query(F.data.startswith("gde:a:"))
 async def owner_guides(callback: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
-    # The owner-principal middleware on this router already admitted the actor.
+    # The owner middleware on this router already admitted the actor.
     await handle_callback(callback, session, state, _OWNER)
 
 

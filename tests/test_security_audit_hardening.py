@@ -71,7 +71,7 @@ class PgActionMatrixTests(unittest.TestCase):
         self.assertFalse(actions["templates"]["delete"])
         self.assertFalse(actions["nodes"]["reconnect"])
 
-        staff = {"role": "pg_staff", "pg_actions": actions}
+        staff = {"role": "reseller", "pg_actions": actions}
         self.assertTrue(staff_pg_action(staff, "templates", "create"))
         self.assertFalse(staff_pg_action(staff, "templates", "delete"))
         self.assertFalse(staff_pg_action(staff, "nodes", "reconnect"))

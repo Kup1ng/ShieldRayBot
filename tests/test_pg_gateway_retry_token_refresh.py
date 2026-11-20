@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import httpx
 
-from app.services import pasarguard
 from app.services import pg_read_resilience as resilience
 from app.services.pasarguard import PasarGuardClient, jwt_expires_within
 
@@ -132,11 +131,10 @@ class TokenRenewalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await client.ensure_token(), fresh)
         self.assertEqual(logins, [])
 
-    async def test_cached_shop_client_without_its_password_is_rebuilt_in_time(self) -> None:
+    async def test_client_without_a_password_keeps_using_its_current_token(self) -> None:
         client, logins = await self._client(token=_jwt(time.time() + 30), password=None)
         self.assertFalse(client.is_auth_ready)
-        self.assertFalse(pasarguard._cached_client_ready(client))
-        # Without a password the current token is still used until the cache replaces the client.
+        # Without a password there is nothing to log in with, so the current token is kept.
         await client.ensure_token()
         self.assertEqual(logins, [])
 

@@ -23,7 +23,7 @@ from app.services.automation_review import (
 )
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_STAFF = {"role": "reseller", "bot_user_id": 2, "permissions": ["orders"]}
 
 

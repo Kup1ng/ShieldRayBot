@@ -23,10 +23,6 @@ OWNER_PRINCIPAL = {
     "role": "admin",
     "web_owner": True,
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
 }
 
 

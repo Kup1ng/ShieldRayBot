@@ -184,7 +184,7 @@ class Viewer:
 def viewer_of(staff: dict) -> Viewer:
     """Platform owner: the platform shop with every link. Shop staff: their shop, by permission.
 
-    Anyone else (a bare admin session without the owner principal) gets no shop: fail closed.
+    Anyone else (a bare admin session without the owner marker) gets no shop: fail closed.
     """
     if is_platform_admin(staff):
         return Viewer(

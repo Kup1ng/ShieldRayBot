@@ -307,17 +307,8 @@ def register_bulk_pages(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_staff_can_manage_representatives,
-        )
         from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
         from app.services.table_bulk_ext import bulk_reseller_app_action
-
-        try:
-            assert_staff_can_manage_representatives(staff)
-        except RepresentativeUnifyError:
-            return redirect_bulk("/resellers/applications", err="اجازه ندارید")
 
         form = await request.form()
         action = str(form.get("action") or "").strip()
@@ -346,10 +337,6 @@ def register_bulk_pages(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_staff_can_manage_representatives,
-        )
         from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
         from app.services.table_bulk_ext import (
             bulk_delete_reseller_users,
@@ -370,10 +357,6 @@ def register_bulk_pages(
             if result.granted_profile_ids:
                 schedule_shop_menu_sync(result.granted_profile_ids)
             return redirect_bulk(return_to, **grant_summary(result))
-        try:
-            assert_staff_can_manage_representatives(staff)
-        except RepresentativeUnifyError:
-            return redirect_bulk("/resellers", err="اجازه ندارید")
         from app.services.delete_reason import delete_reason_too_short, extract_delete_reason
 
         reason = extract_delete_reason(form)

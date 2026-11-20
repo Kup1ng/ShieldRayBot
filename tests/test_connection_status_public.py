@@ -12,7 +12,7 @@ from sqlalchemy import Connection, event, select
 from connection_monitor_support import MonitorDatabaseCase
 
 from app.bot.connection_status_public_ui import CATALOG_STALE_NOTICE, public_status_text
-from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal, UserService
+from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, UserService
 from app.services.connection_status import PublicConnectionPage, public_connection_page
 from app.services.users import DEFAULT_SETTINGS, reset_shop_reseller_id, set_shop_reseller_id
 
@@ -105,17 +105,12 @@ class PublicConnectionTests(MonitorDatabaseCase):
         self.assertEqual(entry.status, "unknown")
         self.assertIsNone(entry.checked_at)
 
-    async def test_disabled_runtime_or_revoked_owner_hides_publication(self) -> None:
+    async def test_disabled_runtime_hides_publication(self) -> None:
         async with self.Session() as session:
             state = await session.scalar(select(ConnectionMonitorState).where(ConnectionMonitorState.reseller_id.is_(None)))
             state.enabled = False
             await session.commit()
         self.assertEqual((await self.page()).entries, ())
-        async with self.Session() as session:
-            owner = await session.get(OrgPrincipal, 1)
-            owner.status = "disabled"
-            await session.commit()
-        self.assertEqual((await self.page(2)).entries, ())
 
     async def test_monitoring_account_reused_by_a_legacy_customer_is_hidden_immediately(self) -> None:
         async with self.Session() as session:

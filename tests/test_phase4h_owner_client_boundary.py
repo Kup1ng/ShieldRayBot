@@ -1,4 +1,4 @@
-"""Phase 4H — remaining Owner get_pg() boundary + disabled-Owner auth."""
+"""Phase 4H — the Owner alone receives the main panel client; a shop owner never does."""
 
 from __future__ import annotations
 
@@ -7,79 +7,26 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from sqlalchemy import select
+from contextlib import ExitStack
+
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
 import app.db.models  # noqa: F401
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
+from app.db.models import BotUser, ResellerProfile, Role
 from app.bot.auth import (
     OWNER_REQUIRED_MESSAGE,
-    is_bot_owner_principal,
+    is_bot_owner,
     is_migrated_pg_soft_callback,
 )
 from app.services.bot_pg_catalog_pilot import authorize_bot_pg_catalog_op
 from app.services.bot_pg_object_pilot import authorize_bot_pg_object_op
 from app.services.bot_pg_user_pilot import authorize_bot_pg_user_op
-from app.services.bot_principal_identity import (
-    bot_pg_client_for_resolution,
-    resolve_bot_org_principal,
-    resolve_bot_principal_bridge,
+from app.services.bot_pg_identity import (
+    bot_pg_client_for_identity,
+    resolve_bot_pg_family_identity,
 )
-from app.services.org_principals import (
-    OrgPrincipalError,
-    bind_reseller_profile_principal,
-    create_principal,
-    ensure_owner_principal,
-    get_active_owner,
-    resolve_org_principal_for_staff,
-)
-from app.services.pasarguard import PasarGuardError
-from app.services.pg_access import map_pg_role_to_features
 from tests.pgtest import pg_engine
-
-
-USERS_FULL = {
-    "users": {
-        "read": True,
-        "read_simple": True,
-        "create": True,
-        "update": True,
-        "delete": True,
-        "reset_usage": True,
-        "revoke_sub": True,
-    }
-}
-NODES_FULL = {
-    "nodes": {
-        "read": True,
-        "read_simple": True,
-        "create": True,
-        "update": True,
-        "delete": True,
-        "reconnect": True,
-    }
-}
-CATALOG_FULL = {
-    "templates": {
-        "read": True,
-        "read_simple": True,
-        "create": True,
-        "update": True,
-        "delete": True,
-    },
-    "groups": {
-        "read": True,
-        "read_simple": True,
-        "create": True,
-        "update": True,
-        "delete": True,
-    },
-}
-
-
-def _role(permissions: dict, *, is_owner: bool = False) -> dict:
-    return {"id": 10, "name": "ignored", "is_owner": is_owner, "permissions": permissions}
 
 
 def _fake_msg():
@@ -130,7 +77,6 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
         return user, profile
 
     async def _fixtures(self, session):
-        owner_p = await ensure_owner_principal(session)
         owner_user = BotUser(
             telegram_id=88001,
             role=Role.ADMIN.value,
@@ -145,23 +91,14 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
         session.add(sticky)
         ua, pa = await self._shop(session, tid=88010, code="a4h", uname="shopa")
         ub, pb = await self._shop(session, tid=88020, code="b4h", uname="shopb")
-        pa_p = await bind_reseller_profile_principal(session, pa)
-        pb_p = await bind_reseller_profile_principal(session, pb)
-        l2 = await create_principal(
-            session, parent_id=int(pa_p.id), depth=2, pg_username="pg_a1"
-        )
         await session.commit()
         return SimpleNamespace(
-            owner_p=owner_p,
             owner_user=owner_user,
             sticky=sticky,
             ua=ua,
             pa=pa,
-            pa_p=pa_p,
             ub=ub,
             pb=pb,
-            pb_p=pb_p,
-            l2=l2,
         )
 
     def _admin_ids(self, *ids: int):
@@ -170,25 +107,21 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             return_value=SimpleNamespace(admin_ids=set(ids)),
         )
 
-    def _l1_patches(self, permissions: dict, fake_pg):
-        """A shop owner context: even a role resolver granting everything must not matter."""
-        role = _role(permissions)
-        features = map_pg_role_to_features(role)
+    def _shop_patches(self):
+        """A shop owner context: the Owner's panel client must never be handed out."""
         return (
             patch(
-                "app.services.pg_staff_access.resolve_pg_role_id_for_admin",
-                new=AsyncMock(return_value=10),
-            ),
-            patch(
-                "app.services.pg_access.resolve_reseller_pg_features",
-                new=AsyncMock(return_value=(features, role)),
-            ),
-            patch(
                 "app.services.pasarguard.get_pg",
-                side_effect=AssertionError("L1 must not use Owner get_pg()"),
+                side_effect=AssertionError("a shop owner must not use Owner get_pg()"),
             ),
             self._admin_ids(88001),
         )
+
+    def _enter(self, patches):
+        stack = ExitStack()
+        for p in patches:
+            stack.enter_context(p)
+        return stack
 
     def _assert_owner_denied(self, cb) -> None:
         cb.answer.assert_awaited()
@@ -196,7 +129,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 1 / 6 remaining Owner-only handlers -----
 
-    async def test_1_l1_cannot_reach_owner_only_handlers(self) -> None:
+    async def test_1_shop_owner_cannot_reach_owner_only_handlers(self) -> None:
         from app.bot.handlers.admin import adm_resellers_add
         from app.bot.handlers.admin_backup import backup_create
         from app.bot.handlers.admin_plans import trial_pick_tpl
@@ -211,33 +144,32 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
+            patches = self._shop_patches()
 
             cb = SimpleNamespace(data="adm:backup:create", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await backup_create(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:plans:trial:tpl", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await trial_pick_tpl(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:st:sub:service:custom", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await settings_sub(cb, session, fx.ua)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:resellers:add", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await adm_resellers_add(
                     cb, MagicMock(), fx.ua, session=session
                 )
             self._assert_owner_denied(cb)
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await open_admin_backup_hub(
                     msg, session, fx.ua, None, is_reseller_bot=False
                 )
@@ -260,38 +192,33 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(is_migrated_pg_soft_callback("adm:plans"))
         self.assertFalse(is_migrated_pg_soft_callback("adm:resellers:add"))
 
-    # ----- 2 L1 never Owner get_pg -----
+    # ----- 2 a shop owner never gets the Owner client -----
 
-    async def test_2_shop_owner_never_receives_a_pg_client(self) -> None:
+    async def test_2_shop_owner_never_receives_a_pg_identity(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = object()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3]:
-                resolution = await resolve_bot_principal_bridge(
-                    session, db_user=fx.ua, is_reseller_bot=False
+            with self._enter(self._shop_patches()):
+                got = await resolve_bot_pg_family_identity(
+                    db_user=fx.ua, is_reseller_bot=False, identity_tamper=False
                 )
-                self.assertIsNotNone(resolution)
-                # The patched ``get_pg`` raises if the owner client were handed out.
-                with self.assertRaises(PasarGuardError):
-                    await bot_pg_client_for_resolution(session, resolution)
+            # The patched ``get_pg`` raises if the owner client were handed out.
+            self.assertEqual(got, "not_owner")
 
     # ----- 3 platform PG overview -----
 
-    async def test_3_l1_cannot_reach_platform_pg_overview(self) -> None:
+    async def test_3_shop_owner_cannot_reach_platform_pg_overview(self) -> None:
         from app.bot.handlers.admin import pg_stats
         from app.bot.handlers.reply_nav import _soft_admin
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
             cb = SimpleNamespace(data="adm:pg:stats", answer=AsyncMock(), message=None)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3]:
+            patches = self._shop_patches()
+            with self._enter(patches):
                 await pg_stats(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await _soft_admin(
                     msg, session, fx.ua, "adm:pg:stats", None, is_reseller_bot=False
                 )
@@ -300,27 +227,26 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 4 platform plan / role picker -----
 
-    async def test_4_l1_cannot_reach_platform_plan_role_picker(self) -> None:
+    async def test_4_shop_owner_cannot_reach_platform_plan_role_picker(self) -> None:
         from app.bot.handlers.admin_plans import trial_pick_grp, trial_pick_tpl
         from app.bot.handlers.reply_nav import _soft_admin, open_admin_plans_hub
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches({**USERS_FULL, **CATALOG_FULL}, fake_pg)
+            patches = self._shop_patches()
             cb = SimpleNamespace(data="adm:plans:trial:tpl", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await trial_pick_tpl(cb, fx.ua, session=session)
             self._assert_owner_denied(cb)
 
             cb = SimpleNamespace(data="adm:plans:trial:grp", answer=AsyncMock(), message=None)
             state = SimpleNamespace(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await trial_pick_grp(cb, state, session, fx.ua)
             self._assert_owner_denied(cb)
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await open_admin_plans_hub(
                     msg, session, fx.ua, MagicMock(), is_reseller_bot=False
                 )
@@ -335,16 +261,15 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 5 reseller provisioning -----
 
-    async def test_5_l1_cannot_reach_reseller_provisioning(self) -> None:
+    async def test_5_shop_owner_cannot_reach_reseller_provisioning(self) -> None:
         from app.bot.handlers.admin import adm_resellers_add, make_res
         from app.bot.handlers.reply_nav import _soft_admin
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
+            patches = self._shop_patches()
             cb = SimpleNamespace(data="adm:resellers:add", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patch(
+            with self._enter(patches), patch(
                 "app.services.resellers.provision_reseller",
                 side_effect=AssertionError("provision must not run"),
             ):
@@ -354,7 +279,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             msg, _ = _fake_msg()
             msg.text = "123456789 15"
             state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
-            with patches[0], patches[1], patches[2], patches[3], patch(
+            with self._enter(patches), patch(
                 "app.services.resellers.provision_reseller",
                 side_effect=AssertionError("provision must not run"),
             ):
@@ -363,7 +288,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("مالک", msg.answer.await_args.args[0])
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await _soft_admin(
                     msg, session, fx.ua, "adm:resellers:add", None, is_reseller_bot=False
                 )
@@ -371,7 +296,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     # ----- 6 backup / settings / broadcast (explicit) -----
 
-    async def test_6_l1_cannot_reach_backup_settings_broadcast(self) -> None:
+    async def test_6_shop_owner_cannot_reach_backup_settings_broadcast(self) -> None:
         from app.bot.handlers.admin_backup import backup_create
         from app.bot.handlers.reply_nav import (
             open_admin_backup_hub,
@@ -381,10 +306,9 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
+            patches = self._shop_patches()
             cb = SimpleNamespace(data="adm:backup:create", answer=AsyncMock(), message=None)
-            with patches[0], patches[1], patches[2], patches[3], patch(
+            with self._enter(patches), patch(
                 "app.services.backup.create_backup",
                 side_effect=AssertionError("backup create"),
             ):
@@ -392,7 +316,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self._assert_owner_denied(cb)
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await open_admin_backup_hub(
                     msg, session, fx.ua, None, is_reseller_bot=False
                 )
@@ -425,35 +349,14 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             ):
-                resolution = await resolve_bot_principal_bridge(
-                    session, db_user=fx.owner_user, is_reseller_bot=False
+                identity = await resolve_bot_pg_family_identity(
+                    db_user=fx.owner_user, is_reseller_bot=False, identity_tamper=False
                 )
-                self.assertIsNotNone(resolution)
-                client, as_owner = await bot_pg_client_for_resolution(session, resolution)
+                self.assertNotIsInstance(identity, str)
+                client, as_owner = bot_pg_client_for_identity(identity)
+                self.assertTrue(is_bot_owner(fx.owner_user, is_reseller_bot=False))
             self.assertIs(client, owner_pg)
             self.assertTrue(as_owner)
-            with self._admin_ids(88001):
-                self.assertTrue(
-                    await is_bot_owner_principal(
-                        session, fx.owner_user, is_reseller_bot=False
-                    )
-                )
-
-    async def test_7b_web_owner_same_org_principal_as_bot(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            web = await resolve_org_principal_for_staff(
-                session, {"role": "admin", "web_owner": True}
-            )
-            with self._admin_ids(88001):
-                bot = await resolve_bot_org_principal(
-                    session, db_user=fx.owner_user, is_reseller_bot=False
-                )
-            self.assertIsNotNone(web)
-            self.assertIsNotNone(bot)
-            assert web is not None and bot is not None
-            self.assertEqual(int(web.id), int(bot.id))
-            self.assertEqual(int(web.id), int(fx.owner_p.id))
 
     # ----- 8 migrated families still own client -----
 
@@ -465,9 +368,8 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             fake_pg.get_nodes = AsyncMock(return_value=[])
             fake_pg.get_user_templates_simple = AsyncMock(return_value=[])
             fake_pg.get_groups_simple = AsyncMock(return_value=[])
-            perms = {**USERS_FULL, **NODES_FULL, **CATALOG_FULL}
-            patches = self._l1_patches(perms, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3]:
+            patches = self._shop_patches()
+            with self._enter(patches):
                 ugate = await authorize_bot_pg_user_op(
                     session, db_user=fx.ua, action="list", callback_data="adm:pg:users"
                 )
@@ -487,131 +389,34 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 )
             for gate in (ugate, ngate, tgate):
                 self.assertFalse(gate.allowed)
-                self.assertEqual(gate.reason, "pg_permission_denied")
+                self.assertEqual(gate.reason, "not_owner")
                 self.assertIsNone(gate.pg_client)
             fake_pg.get_users.assert_not_called()
             fake_pg.get_nodes.assert_not_called()
             fake_pg.get_user_templates_simple.assert_not_called()
-
-    # ----- 9 disabled Owner cannot reactivate -----
-
-    async def test_9_disabled_owner_stays_disabled_on_normal_auth(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            fx.owner_p.status = "disabled"
-            await session.commit()
-
-            with self.assertRaises(OrgPrincipalError) as ctx:
-                await ensure_owner_principal(session)
-            self.assertIn("not active", str(ctx.exception).lower())
-
-            await session.refresh(fx.owner_p)
-            self.assertEqual(fx.owner_p.status, "disabled")
-            self.assertIsNone(await get_active_owner(session))
-
-            owners = list(
-                (
-                    await session.execute(
-                        select(OrgPrincipal).where(OrgPrincipal.depth == 0)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            self.assertEqual(len(owners), 1)
-
-            with self._admin_ids(88001):
-                self.assertIsNone(
-                    await resolve_bot_org_principal(
-                        session, db_user=fx.owner_user, is_reseller_bot=False
-                    )
-                )
-                self.assertFalse(
-                    await is_bot_owner_principal(
-                        session, fx.owner_user, is_reseller_bot=False
-                    )
-                )
-
-            web = await resolve_org_principal_for_staff(
-                session, {"role": "admin", "web_owner": True}
-            )
-            self.assertIsNone(web)
-
-            await session.refresh(fx.owner_p)
-            self.assertEqual(fx.owner_p.status, "disabled")
-            self.assertIsNone(await get_active_owner(session))
-            owners = list(
-                (
-                    await session.execute(
-                        select(OrgPrincipal).where(OrgPrincipal.depth == 0)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            self.assertEqual(len(owners), 1)
-
-    # ----- 10 no second Owner -----
-
-    async def test_10_no_second_owner_created(self) -> None:
-        async with self.Session() as session:
-            fx = await self._fixtures(session)
-            with self.assertRaises(OrgPrincipalError):
-                await create_principal(session, parent_id=None, depth=0)
-
-            fx.owner_p.status = "disabled"
-            await session.commit()
-            with self.assertRaises(OrgPrincipalError):
-                await create_principal(
-                    session, parent_id=None, depth=0, status="active"
-                )
-            with self.assertRaises(OrgPrincipalError):
-                await ensure_owner_principal(session)
-
-            owners = list(
-                (
-                    await session.execute(
-                        select(OrgPrincipal).where(OrgPrincipal.depth == 0)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            self.assertEqual(len(owners), 1)
-            self.assertEqual(owners[0].status, "disabled")
-
-    async def test_10b_bootstrap_create_only_when_zero_owners(self) -> None:
-        async with self.Session() as session:
-            created = await ensure_owner_principal(session)
-            again = await ensure_owner_principal(session)
-            self.assertEqual(int(created.id), int(again.id))
-            self.assertEqual(created.status, "active")
 
     # ----- 11 shop bot isolated -----
 
     async def test_11_shop_bot_remains_isolated(self) -> None:
         async with self.Session() as session:
             fx = await self._fixtures(session)
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3]:
+            patches = self._shop_patches()
+            with self._enter(patches):
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=fx.ua,
                     action="list",
                     callback_data="adm:pg:users",
                     is_reseller_bot=True,
-                    reseller_profile_id=int(fx.pa.id),
-                    reseller_owner_id=int(fx.ua.id),
                 )
             self.assertFalse(gate.allowed)
             self.assertEqual(gate.reason, "shop_bot_isolated")
 
     # ----- 12 L2 Bot DENY -----
 
-    async def test_12_l2_bot_remains_deny(self) -> None:
+    async def test_12_plain_user_remains_denied(self) -> None:
         async with self.Session() as session:
-            fx = await self._fixtures(session)
+            await self._fixtures(session)
             l2_user = BotUser(
                 telegram_id=88999,
                 role=Role.USER.value,
@@ -619,9 +424,8 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             )
             session.add(l2_user)
             await session.commit()
-            fake_pg = AsyncMock()
-            patches = self._l1_patches(USERS_FULL, fake_pg)
-            with patches[0], patches[1], patches[2], patches[3]:
+            patches = self._shop_patches()
+            with self._enter(patches):
                 gate = await authorize_bot_pg_user_op(
                     session,
                     db_user=l2_user,
@@ -632,7 +436,7 @@ class Phase4HOwnerClientBoundaryTests(unittest.IsolatedAsyncioTestCase):
             from app.bot.handlers.reply_nav import open_pg_home
 
             msg, _ = _fake_msg()
-            with patches[0], patches[1], patches[2], patches[3]:
+            with self._enter(patches):
                 await open_pg_home(
                     msg, session, l2_user, None, is_reseller_bot=False
                 )

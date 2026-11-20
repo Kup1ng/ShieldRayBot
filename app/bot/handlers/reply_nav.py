@@ -16,7 +16,6 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -220,19 +219,6 @@ class ReplyMenuTextFilter(BaseFilter):
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-        can_add = False
-        if profile is not None and is_reseller_bot:
-            from app.services.representative_unification import (
-                shop_bot_can_manage_representatives,
-            )
-
-            can_add = await shop_bot_can_manage_representatives(
-                session,
-                db_user,
-                is_reseller_bot=True,
-                reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
-            )
         mapping = kb.reply_action_map(
             role,
             has_services=has,
@@ -241,7 +227,6 @@ class ReplyMenuTextFilter(BaseFilter):
             include_submenus=not free_text,
             is_reseller_bot=is_reseller_bot,
             profile=profile,
-            can_add_representative=can_add,
         )
         # Main-bot admin / shop reseller can also hit user-preview labels
         if role == "admin" and not is_reseller_bot:
@@ -733,7 +718,6 @@ async def _open_main_bot_reseller_hub(
     *,
     push: bool,
 ) -> None:
-    from app.bot.auth import bot_may_open_pg_hub
     from app.bot.nav_inline import present_nav_panel, reseller_main_bot_hub_keyboard
     from app.services.resellers import get_reseller_profile
 
@@ -747,11 +731,6 @@ async def _open_main_bot_reseller_hub(
             message, session, db_user, is_reseller_bot=False, reseller_owner_id=None
         )
         return
-    try:
-        show_pg = await bot_may_open_pg_hub(session, db_user, is_reseller_bot=False)
-    except SQLAlchemyError:
-        logger.warning("reseller hub pg gate failed", exc_info=True)
-        show_pg = False
     ui = await get_all_settings(session)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_RESELLER, push=push)
@@ -760,7 +739,7 @@ async def _open_main_bot_reseller_hub(
         text=format_message(
             screen_title_html(ui, "r.home"), screen_caption(ui, "r.home")
         ),
-        inline=reseller_main_bot_hub_keyboard(profile, ui, show_pg=show_pg),
+        inline=reseller_main_bot_hub_keyboard(profile, ui),
         state=state,
     )
 
@@ -801,7 +780,6 @@ async def open_reseller_home(
         inline=reseller_manage_hub_keyboard(
             hub.profile,
             ui,
-            can_add_representative=hub.can_add_representative,
             show_owner_creds=hub.show_owner_creds,
             pending_payments=queue.payments,
             pending_tickets=queue.tickets,
@@ -856,8 +834,6 @@ async def open_pg_home(
     *,
     push: bool = True,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ) -> None:
     from app.bot.auth import (
         OWNER_REQUIRED_MESSAGE,
@@ -867,42 +843,24 @@ async def open_pg_home(
         bot_pg_can_list_users,
     )
     from app.bot.nav_inline import present_nav_panel, pg_hub_keyboard
-    from app.services.bot_principal_identity import shop_bot_actor_is_operator
 
-    if is_reseller_bot and not await shop_bot_actor_is_operator(
-        session,
-        db_user,
-        is_reseller_bot=True,
-        reseller_owner_id=reseller_owner_id,
-    ):
+    if is_reseller_bot:
         await _refuse_admin(message)
         return
-    if not await bot_may_open_pg_hub(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-    ):
+    if not await bot_may_open_pg_hub(db_user, is_reseller_bot=is_reseller_bot):
         await message.answer(OWNER_REQUIRED_MESSAGE + ".")
         return
     ui = await get_all_settings(session)
     feats: frozenset[str] = frozenset()
     can_create = False
     try:
-        feats = await bot_migrated_pg_features(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
-        can_create = await bot_pg_can_create_user(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
+        feats = await bot_migrated_pg_features(db_user, is_reseller_bot=is_reseller_bot)
+        can_create = await bot_pg_can_create_user(db_user, is_reseller_bot=is_reseller_bot)
     except Exception:
         feats = frozenset()
         can_create = False
     try:
-        can_list = await bot_pg_can_list_users(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
+        can_list = await bot_pg_can_list_users(db_user, is_reseller_bot=is_reseller_bot)
     except Exception:
         # Fail closed for the list buttons only; the rest of the hub stays usable.
         logger.warning("pg hub: users.read check failed", exc_info=True)
@@ -912,20 +870,13 @@ async def open_pg_home(
     )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
-    is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
-    back_callback = "nv:res:home" if is_reseller_actor else "nv:adm:product"
     if not feats:
         from app.bot.nav_inline import admin_product_hub_keyboard
 
-        unavailable_keyboard = (
-            pg_hub_keyboard(ui, features=feats, back_callback=back_callback)
-            if is_reseller_actor
-            else admin_product_hub_keyboard(ui, pg_features=feats)
-        )
         await present_nav_panel(
             message,
             text="🖥 پاسارگارد در دسترس نیست — به محصول برگردید.",
-            inline=unavailable_keyboard,
+            inline=admin_product_hub_keyboard(ui, pg_features=feats),
             state=state,
         )
         return
@@ -937,7 +888,6 @@ async def open_pg_home(
             features=feats,
             can_create_user=can_create,
             can_list_users=can_list,
-            back_callback=back_callback,
         ),
         state=state,
     )
@@ -957,7 +907,7 @@ async def dispatch_admin_inline_reply_action(
     """Wave E: run selected admin reply-actions from ``nv:adm:ra:*`` hubs.
 
     Reuses the same helpers as ``reply_main_nav`` (no new money/delivery logic).
-    Owner Principal required for every action (parity with ``_OWNER_ONLY_REPLY_ACTIONS``).
+    The Owner is required for every action (parity with ``_OWNER_ONLY_REPLY_ACTIONS``).
     """
     _ = (reseller_owner_id, reseller_profile_id)
     if not await _deny_unless_owner(
@@ -1058,7 +1008,7 @@ async def present_admin_plans_audience(
 ) -> None:
     """One audience's plans with their add / catalog actions, in one panel.
 
-    Owner-gated (same Owner Principal gate as ``_OWNER_ONLY_REPLY_ACTIONS``).
+    Owner-gated (same Owner gate as ``_OWNER_ONLY_REPLY_ACTIONS``).
     """
     from app.bot.handlers.admin_plans import present_plans_overview
 
@@ -1113,14 +1063,10 @@ async def open_admin_resellers_hub(
     is_reseller_bot: bool = False,
 ) -> None:
     from app.bot.nav_inline import admin_resellers_hub_keyboard, present_nav_panel
-    from app.bot.auth import platform_can_manage_representatives
 
     if not await _deny_unless_owner(
         message, session, db_user, is_reseller_bot=is_reseller_bot
     ):
-        return
-    if not await platform_can_manage_representatives():
-        await message.answer(feedback.REPRESENTATIVES_DISABLED)
         return
     ui = await get_all_settings(session)
     body = (
@@ -1480,18 +1426,13 @@ async def open_admin_people_hub(
     ):
         return
     ui = await get_all_settings(session)
-    _, can_reps = await nav._platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
     body = with_caption(screen_heading(ui, "a.people"), screen_caption(ui, "a.people"))
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PEOPLE, push=push)
     await present_nav_panel(
         message,
         text=body,
-        inline=admin_people_hub_keyboard(
-            ui, can_manage_representatives=can_reps
-        ),
+        inline=admin_people_hub_keyboard(ui),
         state=state,
     )
     return
@@ -1512,9 +1453,7 @@ async def open_admin_product_hub(
     ):
         return
     ui = await get_all_settings(session)
-    pg_feats, _ = await nav._platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
+    pg_feats = await nav._platform_admin_pg_features(db_user, is_reseller_bot=is_reseller_bot)
     body = with_caption(screen_heading(ui, "a.product"), screen_caption(ui, "a.product"))
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PRODUCT, push=push)
@@ -1592,21 +1531,19 @@ async def _deny_unless_owner(
     *,
     is_reseller_bot: bool = False,
 ) -> bool:
-    """Phase 4G — reply-nav Owner gate (same Principal as admin callbacks)."""
-    from app.bot.auth import OWNER_REQUIRED_MESSAGE, is_bot_owner_principal
+    """Reply-nav Owner gate (same Owner as the admin callbacks)."""
+    from app.bot.auth import OWNER_REQUIRED_MESSAGE, is_bot_owner
 
     if is_reseller_bot:
         await _refuse_admin(message)
         return False
-    if not await is_bot_owner_principal(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    ):
+    if not is_bot_owner(db_user, is_reseller_bot=is_reseller_bot):
         await message.answer(OWNER_REQUIRED_MESSAGE + ".")
         return False
     return True
 
 # Platform-plan reply keys used to skip the hub opener. Must still be Owner-only
-# even if L2/L1 forges the keyboard action (Phase 5D).
+# even if a shop owner forges the keyboard action.
 _OWNER_ONLY_REPLY_ACTIONS = frozenset(
     {
         kb.REPLY_ACTION_ADM_PLANS_AUD_USERS,
@@ -1637,33 +1574,16 @@ async def _soft_admin(
     from app.bot.handlers import admin_plans as plans_h
     from app.bot.handlers import admin_settings as settings_h
 
-    shop_kw = dict(
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-    )
+    shop_kw = dict(is_reseller_bot=is_reseller_bot)
     if is_reseller_bot:
-        from app.services.bot_principal_identity import shop_bot_actor_is_operator
-
-        if not is_migrated_pg_soft_callback(data) or not await shop_bot_actor_is_operator(
-            session,
-            db_user,
-            is_reseller_bot=True,
-            reseller_owner_id=reseller_owner_id,
-        ):
-            await _refuse_admin(message)
-            return
+        # A shop bot never runs the platform admin tools.
+        await _refuse_admin(message)
+        return
     if not is_migrated_pg_soft_callback(data):
         if not await _deny_unless_owner(
             message, session, db_user, is_reseller_bot=is_reseller_bot
         ):
             return
-        if data.startswith("adm:resellers") or data.startswith("adm:resapp"):
-            from app.bot.auth import platform_can_manage_representatives
-
-            if not await platform_can_manage_representatives():
-                await message.answer(feedback.REPRESENTATIVES_DISABLED)
-                return
     bubble = await message.answer("⏳")
     cb = _SoftCallback(bubble, data)
     try:
@@ -1920,8 +1840,6 @@ async def handle_back(
             state,
             push=False,
             is_reseller_bot=is_reseller_bot,
-            reseller_profile_id=reseller_profile_id,
-            reseller_owner_id=reseller_owner_id,
         )
         return
     if level == nav.NAV_ADMIN_USERS:
@@ -2258,19 +2176,6 @@ async def _soft_reseller(
         )
         return
 
-    if action == kb.REPLY_ACTION_RES_ADD_REP:
-        from app.bot.handlers.reseller_reps import start_add_representative
-
-        await start_add_representative(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-
     if action == "res_settings":
         await open_reseller_settings_hub(
             message,
@@ -2516,7 +2421,6 @@ async def reply_main_nav(
         *SHOP_LEAF_OPENERS,
         "res_broadcast",
         "res_preview",
-        kb.REPLY_ACTION_RES_ADD_REP,
         "res_st_shop",
         "res_st_menu",
         "res_st_pay",
@@ -3012,8 +2916,6 @@ async def reply_main_nav(
             db_user,
             state,
             is_reseller_bot=is_reseller_bot,
-            reseller_profile_id=reseller_profile_id,
-            reseller_owner_id=reseller_owner_id,
         )
     elif action == kb.REPLY_ACTION_ADMIN_USERS:
         await open_admin_users_hub(

@@ -1,4 +1,4 @@
-"""Internal web-panel tickets: reseller / pg_staff ↔ platform admin."""
+"""Internal web-panel tickets: reseller ↔ platform admin."""
 
 from __future__ import annotations
 
@@ -119,7 +119,6 @@ def actor_from_staff(staff: dict) -> dict[str, Any]:
             "role": "admin",
             "label": staff.get("username") or "مدیر",
             "reseller_user_id": None,
-            "pg_staff_id": None,
             "is_owner": True,
             "is_opener": False,
         }
@@ -129,17 +128,6 @@ def actor_from_staff(staff: dict) -> dict[str, Any]:
             "role": "reseller",
             "label": staff.get("username") or f"نماینده #{rid or '—'}",
             "reseller_user_id": int(rid) if rid else None,
-            "pg_staff_id": None,
-            "is_owner": False,
-            "is_opener": True,
-        }
-    if role == "pg_staff":
-        sid = staff.get("pg_staff_id")
-        return {
-            "role": "pg_staff",
-            "label": staff.get("username") or staff.get("pg_admin_username") or f"ادمین فرعی #{sid or '—'}",
-            "reseller_user_id": None,
-            "pg_staff_id": int(sid) if sid else None,
             "is_owner": False,
             "is_opener": True,
         }
@@ -147,7 +135,7 @@ def actor_from_staff(staff: dict) -> dict[str, Any]:
 
 
 def can_access_panel_tickets(staff: dict) -> bool:
-    return staff.get("role") in {"admin", "reseller", "pg_staff"}
+    return staff.get("role") in {"admin", "reseller"}
 
 
 def _scope_query(actor: dict) -> Select[tuple[PanelTicket]]:
@@ -157,10 +145,6 @@ def _scope_query(actor: dict) -> Select[tuple[PanelTicket]]:
         return q.order_by(PanelTicket.updated_at.desc(), PanelTicket.id.desc())
     if actor["role"] == "reseller" and actor["reseller_user_id"]:
         return q.where(PanelTicket.opener_reseller_user_id == int(actor["reseller_user_id"])).order_by(
-            PanelTicket.updated_at.desc(), PanelTicket.id.desc()
-        )
-    if actor["role"] == "pg_staff" and actor["pg_staff_id"]:
-        return q.where(PanelTicket.opener_pg_staff_id == int(actor["pg_staff_id"])).order_by(
             PanelTicket.updated_at.desc(), PanelTicket.id.desc()
         )
     return q.where(PanelTicket.id == -1)
@@ -263,8 +247,6 @@ async def get_ticket(
         return row
     if actor["role"] == "reseller" and row.opener_reseller_user_id == actor["reseller_user_id"]:
         return row
-    if actor["role"] == "pg_staff" and row.opener_pg_staff_id == actor["pg_staff_id"]:
-        return row
     return None
 
 
@@ -279,7 +261,7 @@ async def create_ticket(
 ) -> PanelTicket:
     actor = actor_from_staff(staff)
     if not actor["is_opener"]:
-        raise PermissionError("فقط نماینده / ادمین فرعی می‌تواند تیکت جدید بسازد")
+        raise PermissionError("فقط نماینده می‌تواند تیکت جدید بسازد")
     sub = (subject or "").strip()
     msg = (body or "").strip()
     if len(sub) < 3:
@@ -288,8 +270,6 @@ async def create_ticket(
         raise ValueError("متن پیام یا فایل پیوست لازم است")
     if actor["role"] == "reseller" and not actor["reseller_user_id"]:
         raise PermissionError("شناسه نماینده مشخص نیست")
-    if actor["role"] == "pg_staff" and not actor["pg_staff_id"]:
-        raise PermissionError("شناسه ادمین فرعی مشخص نیست")
 
     ticket = PanelTicket(
         subject=sub[:255],
@@ -297,7 +277,6 @@ async def create_ticket(
         priority=normalize_priority(priority),
         opener_role=actor["role"],
         opener_reseller_user_id=actor["reseller_user_id"],
-        opener_pg_staff_id=actor["pg_staff_id"],
         opener_label=str(actor["label"])[:128],
         answered_unread=False,
         owner_unread=True,
@@ -428,8 +407,6 @@ async def count_answered_unread(session: AsyncSession, staff: dict) -> int:
     conds = [PanelTicket.answered_unread.is_(True)]
     if actor["role"] == "reseller" and actor["reseller_user_id"]:
         conds.append(PanelTicket.opener_reseller_user_id == int(actor["reseller_user_id"]))
-    elif actor["role"] == "pg_staff" and actor["pg_staff_id"]:
-        conds.append(PanelTicket.opener_pg_staff_id == int(actor["pg_staff_id"]))
     else:
         return 0
     n = (

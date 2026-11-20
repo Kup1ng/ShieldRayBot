@@ -86,7 +86,7 @@ class SharedCardModalTests(unittest.TestCase):
     def render_modals(self, **kwargs) -> str:
         from app.api.app import templates
 
-        staff = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+        staff = {"role": "admin", "web_owner": True}
         module = templates.env.get_template("_user_card_modals.html").make_module({"csrf_token": "t", "staff": staff})
         return str(module.user_card_modals(**kwargs))
 

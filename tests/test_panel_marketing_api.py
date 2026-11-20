@@ -28,7 +28,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 LEGACY_ADMIN = {"role": "admin", "permissions": []}
 
 

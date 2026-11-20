@@ -11,7 +11,7 @@ from sqlalchemy import delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget
-from app.services.connection_monitor_access import MonitorAccess, active_monitor_owner, require_monitor_owner
+from app.services.connection_monitor_access import MonitorAccess, require_monitor_owner
 from app.services.connection_monitor_subscription import CONFIG_KEY_PATTERN, plan_monitor_configs, subscription_entries
 from app.services.connection_monitor_claims import eligible_monitor_account
 from app.services.connection_monitor_panel import MonitorAccount, read_monitor_catalog
@@ -82,7 +82,7 @@ async def save_monitor_preferences(session: AsyncSession, access: MonitorAccess,
     entry = next(entry for entry in entries if entry.config_key == preferences.config_key)
     guard = await session.execute(update(ConnectionMonitorState).where(
         ConnectionMonitorState.reseller_id.is_(None), ConnectionMonitorState.probe_id == LOCAL_PROBE_ID,
-        ConnectionMonitorState.account_revision == account.revision, active_monitor_owner(access),
+        ConnectionMonitorState.account_revision == account.revision,
         eligible_monitor_account(),
         *([ConnectionMonitorState.enabled.is_(True)] if preferences.is_public else []),
         *([exists(select(ConnectionMonitorTarget.id).where(
@@ -124,9 +124,9 @@ async def save_monitor_preferences(session: AsyncSession, access: MonitorAccess,
 async def pause_monitor_target(session: AsyncSession, access: MonitorAccess, *, target_id: int) -> None:
     if type(target_id) is not int or not 1 <= target_id <= 2147483647:
         raise ValueError(PREFERENCES_UNAVAILABLE)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     result = await session.execute(update(ConnectionMonitorTarget).where(
-        ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None), active_monitor_owner(access),
+        ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
     ).values(test_enabled=False, is_public=False, generation="", endpoint_count=0, claim_token=None, claim_until=None, manual_pending=False))
     if result.rowcount != 1:
         await session.rollback()
@@ -138,17 +138,15 @@ async def delete_monitor_target(session: AsyncSession, access: MonitorAccess, *,
     """Remove a local selection and its snapshots; never touches the panel config."""
     if type(target_id) is not int or not 1 <= target_id <= 2147483647:
         raise ValueError(PREFERENCES_UNAVAILABLE)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     owned = select(ConnectionMonitorTarget.id).where(
         ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
-        active_monitor_owner(access),
     ).limit(1)
     await session.execute(delete(ConnectionMonitorSnapshot).where(
         ConnectionMonitorSnapshot.reseller_id.is_(None), ConnectionMonitorSnapshot.target_id.in_(owned),
     ))
     result = await session.execute(delete(ConnectionMonitorTarget).where(
         ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
-        active_monitor_owner(access),
     ))
     if result.rowcount != 1:
         await session.rollback()

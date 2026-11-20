@@ -1,6 +1,6 @@
 """PasarGuard hosts in the bot: list, card, enable/disable and delete (web /pg/hosts, without the forms).
 
-Every step goes through the shared PG object gate (Principal -> capability -> object scope), which
+Every step goes through the shared PG object gate (Owner -> capability -> object scope), which
 fails closed on a shop bot, a missing capability or an object outside the actor's own list.
 """
 from __future__ import annotations
@@ -37,13 +37,12 @@ ADDRESS_PREVIEW = 3
 
 async def _gate(
     callback: CallbackQuery, session: AsyncSession | None, db_user: BotUser, action: BotPgObjectAction, *,
-    object_id: int | None, is_reseller_bot: bool, reseller_profile_id: int | None, reseller_owner_id: int | None,
+    object_id: int | None, is_reseller_bot: bool,
 ) -> BotPgObjectGate:
     gate = await authorize_bot_pg_object_op(
         session, db_user=db_user, kind="hosts", action=action,
         callback_data=callback.data, object_id=object_id,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed:
         await callback.answer(gate.user_message, show_alert=True)
@@ -109,11 +108,10 @@ async def _render_hosts(callback: CallbackQuery, gate: BotPgObjectGate) -> None:
 @router.callback_query(F.data == LIST_CALLBACK)
 async def show_hosts(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     gate = await _gate(
         callback, session, db_user, "list", object_id=None, is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
     )
     if not gate.allowed:
         return
@@ -129,11 +127,11 @@ async def show_hosts(
 @router.callback_query(F.data.regexp(rf"^adm:pg:h:{ID}$"))
 async def show_host(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     gate = await _gate(
         callback, session, db_user, "read", object_id=int(callback.data.split(":")[3]),
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed or gate.pg_object is None:
         return
@@ -144,12 +142,12 @@ async def show_host(
 @router.callback_query(F.data.regexp(rf"^adm:pg:htog:{ID}$"))
 async def toggle_host(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     host_id = int(callback.data.split(":")[3])
     gate = await _gate(
         callback, session, db_user, "update", object_id=host_id,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed or gate.pg_client is None or gate.pg_object is None:
         return
@@ -168,12 +166,12 @@ async def toggle_host(
 @router.callback_query(F.data.regexp(rf"^adm:pg:hdelask:{ID}$"))
 async def ask_delete_host(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     host_id = int(callback.data.split(":")[3])
     gate = await _gate(
         callback, session, db_user, "delete", object_id=host_id,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed or gate.pg_object is None:
         return
@@ -191,12 +189,12 @@ async def ask_delete_host(
 @router.callback_query(F.data.regexp(rf"^adm:pg:hdel:{ID}$"))
 async def delete_host(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     host_id = int(callback.data.split(":")[3])
     gate = await _gate(
         callback, session, db_user, "delete", object_id=host_id,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed or gate.pg_client is None:
         return
@@ -209,8 +207,7 @@ async def delete_host(
     await callback.answer("هاست حذف شد ✅", show_alert=True)
     list_gate = await authorize_bot_pg_object_op(
         session, db_user=db_user, kind="hosts", action="list", callback_data=LIST_CALLBACK,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if list_gate.allowed:
         await _render_hosts(callback, list_gate)

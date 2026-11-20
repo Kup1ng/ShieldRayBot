@@ -21,7 +21,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.users import DEFAULT_SETTINGS
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = 5
 OTHER = 6
 

@@ -1,6 +1,6 @@
 """In-menu editor: switch edit mode, list a menu's buttons, change text or color.
 
-``owner_router`` (platform owner, behind the owner-principal middleware) and
+``owner_router`` (platform owner, behind the owner middleware) and
 ``shop_router`` (shop owner, own shop only, shop bot only) share the views.
 Callback data ``ed:<a|r>:<view>[:<screen>[:<button>[:<color>]]]``:
 ``h`` switches, ``f1``/``f0`` feature on/off (owner), ``m1``/``m0`` my edit
@@ -580,7 +580,7 @@ def _after_label_markup(actor: EditorActor, screen_id: str | None) -> InlineKeyb
 # Literal prefixes (EDIT_CALLBACK_ROOT) keep the handlers visible to the callback contract check.
 @owner_router.callback_query(F.data.startswith("ed:a:"))
 async def owner_editor(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:
-    # The owner-principal middleware on this router already admitted the actor.
+    # The owner middleware on this router already admitted the actor.
     request = parse_request(callback.data)
     if request is None:
         await callback.answer(feedback.INVALID, show_alert=True)

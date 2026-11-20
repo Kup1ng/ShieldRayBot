@@ -298,7 +298,7 @@ class ReleaseNotesTests(unittest.TestCase):
 
         from app.services.panel_nav import build_sidebar, viewer_from_context
 
-        owner = build_sidebar(viewer_from_context({"role": "admin"}, {}, is_owner=True), path="/home")
+        owner = build_sidebar(viewer_from_context({"role": "admin"}, is_owner=True), path="/home")
         self.assertEqual((owner[0].label, owner[0].tone), ("سیستم", "home"))
         self.assertIn("system", sidebar("reseller"))
 

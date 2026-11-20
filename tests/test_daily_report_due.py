@@ -40,8 +40,7 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         async with self.Session() as session:
-            session.add_all([Setting(key="admin_daily_report_hour", value="20"),
-                             Setting(key="subordinate_report_enabled", value="0")])
+            session.add(Setting(key="admin_daily_report_hour", value="20"))
             await session.commit()
         clear_settings_cache()
         self.addCleanup(clear_settings_cache)

@@ -1,11 +1,10 @@
-"""Enforce PasarGuard admin role quotas for restricted staff.
+"""Enforce PasarGuard admin role quotas for a restricted main admin.
 
-Mirrors PasarGuard ``RoleLimits`` + limited-admin write gate so credentialed
-staff and principals cannot exceed their role limits when acting through
-ShieldRay. A shop has no panel role of its own, so its staff are not checked here.
+Mirrors PasarGuard ``RoleLimits`` + limited-admin write gate so a limited main
+admin cannot exceed its role limits when acting through ShieldRay. A shop has no panel role of its own, so its staff are not checked here.
 
 Quota load/enforce uses the actor's own PasarGuard client (env client for
-Hybrid Owner / explicit Owner Principal). Never Owner ``get_pg()`` to read
+Hybrid Owner / explicit Owner). Never Owner ``get_pg()`` to read
 another admin's limits.
 """
 
@@ -343,7 +342,7 @@ def _check_sent_hwid(
 def _staff_uses_env_pg_client(staff: dict) -> bool:
     """True when this staff's PG identity is the process env client.
 
-    Explicit Owner Principal and Hybrid Owner (``role=admin`` +
+    The explicit Owner and Hybrid Owner (``role=admin`` +
     ``pg_is_owner is False``) both authenticate as the ``.env`` PasarGuard
     account — ``get_pg()`` is *their* client, not a parent token.
     """
@@ -650,7 +649,7 @@ def staff_needs_quota_check(staff: dict) -> bool:
     any other restricted admin. Skipping the check for every ``role="admin"``
     used to mean a Hybrid Owner would only discover their own max_users /
     data-cap by PasarGuard's raw rejection instead of the same friendly
-    Persian message resellers/pg_staff already get.
+    Persian message other restricted admins already get.
 
     A shop's staff have no panel role (every shop delivers under the main
     admin), so they are never checked here.

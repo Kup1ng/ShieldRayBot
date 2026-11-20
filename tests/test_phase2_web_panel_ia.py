@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "app/web/templates/base.html"
 CSS = ROOT / "app/web/static/panel-nav-modes.css"
 JS = ROOT / "app/web/static/panel.js"
-PRINCIPALS = ROOT / "app/web/templates/principals.html"
 
 
 def rendered_owner_page() -> str:
@@ -80,13 +79,8 @@ class Phase2NavAccordionTests(unittest.TestCase):
         self.assertGreaterEqual(html.count("nav-section is-collapsed"), 3)
         self.assertIn('data-nav-collapse="system" aria-expanded="false"', html)
 
-    def test_persian_pg_role_chrome(self):
-        html = BASE.read_text(encoding="utf-8")
-        self.assertNotIn("PG Role:", html)
-        self.assertIn("نقش پاسارگارد:", html)
-        principals = PRINCIPALS.read_text(encoding="utf-8")
-        self.assertNotIn("PG Role:", principals)
-        self.assertIn("نقش پاسارگارد:", principals)
+    def test_no_english_pg_role_chrome(self):
+        self.assertNotIn("PG Role:", BASE.read_text(encoding="utf-8"))
 
     def test_owner_gates_remain(self):
         from tests.sidebar_view import labels, sidebar

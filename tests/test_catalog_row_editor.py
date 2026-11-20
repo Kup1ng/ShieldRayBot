@@ -20,7 +20,7 @@ from app.services.shop_scope import ShopScopeError
 from tests.chat_sim import ChatSim
 from tests.pgtest import pg_engine
 
-OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER_STAFF = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B = 900, 901
 
 

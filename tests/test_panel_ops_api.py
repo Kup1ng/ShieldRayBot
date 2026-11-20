@@ -33,7 +33,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.settings_form_payload import field_payload, media_url
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active", "permissions": []}
+OWNER = {"role": "admin", "web_owner": True, "permissions": []}
 SHOP_A, SHOP_B = 10, 20
 BOT_TOKEN_SECRET = "123456:ABCDEFSECRETTOKENVALUE"
 SCRIPT = "<script>alert(1)</script>"

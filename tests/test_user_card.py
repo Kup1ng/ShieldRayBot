@@ -19,7 +19,7 @@ from app.services.user_card import build_user_card
 from app.services.users_ops import expire_tone
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B = 10, 20
 HOSTILE_NAME = '<script>alert("x")</script>'
 

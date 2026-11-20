@@ -139,7 +139,7 @@ async def monitor_admin_page(session: AsyncSession, access: MonitorAccess, *, no
 async def monitor_target_view(session: AsyncSession, access: MonitorAccess, *, target_id: int, now: datetime) -> MonitorTargetView:
     if type(target_id) is not int or not 1 <= target_id <= 2147483647:
         raise ValueError("هاست تست یافت نشد.")
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     target = await session.scalar(select(ConnectionMonitorTarget).where(
         ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
     ).limit(1))

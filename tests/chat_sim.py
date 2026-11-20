@@ -13,7 +13,7 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import MagicMock, patch
 
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
@@ -224,7 +224,7 @@ class ChatSim:
         for target, value in (
             ("app.bot.middlewares.SessionLocal", self.Session),
             ("app.services.chat_message_ledger.SessionLocal", self.Session),
-            ("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=owner)),
+            ("app.bot.auth.is_bot_owner", MagicMock(return_value=owner)),
         ):
             p = patch(target, value)
             p.start()

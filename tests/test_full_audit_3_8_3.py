@@ -93,17 +93,6 @@ class SessionCookieHardeningTests(unittest.TestCase):
         self.assertIn('method="post"', html)
 
 
-class SyntheticIdCollisionTests(unittest.TestCase):
-    def test_salt_disambiguates(self):
-        from app.services.resellers import _synthetic_telegram_id
-
-        a = _synthetic_telegram_id("alice")
-        b = _synthetic_telegram_id("alice", salt=1)
-        self.assertNotEqual(a, b)
-        self.assertLess(a, 0)
-        self.assertLess(b, 0)
-
-
 class Version383Tests(unittest.TestCase):
     def test_version(self):
         from app.version import __version__

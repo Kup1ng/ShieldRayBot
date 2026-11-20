@@ -1,4 +1,4 @@
-"""A shop owner's «کیف پول من» and «نمایندگان من» sit in the bot section of the sidebar."""
+"""A shop owner's «کیف پول من» sits in the bot section of the sidebar; a shop has no representatives entry."""
 
 from __future__ import annotations
 
@@ -24,27 +24,26 @@ RESELLER = {"role": "reseller", "permissions": ["dashboard", "shop_settings"]}
 
 
 class ResellerSidebarTests(unittest.TestCase):
-    def test_wallet_is_second_and_representatives_follow_customers_in_the_bot_section(self) -> None:
-        nav = sidebar(staff=RESELLER, identity={"kind": "reseller", "can_add_representative": True})
-        self.assertEqual(nav["bot"][:4], ["نمای کلی فروشگاه", "کیف پول من", "مشتریان", "نمایندگان من"])
+    def test_wallet_is_second_in_the_bot_section(self) -> None:
+        nav = sidebar(staff=RESELLER)
+        self.assertEqual(nav["bot"][:2], ["نمای کلی فروشگاه", "کیف پول من"])
         self.assertNotIn("کیف پول من", nav["web"])
-        self.assertNotIn("نمایندگان من", nav["web"])
 
-    def test_representatives_need_the_right_to_add_them(self) -> None:
-        nav = sidebar(staff=RESELLER, identity={"kind": "reseller", "can_add_representative": False})
+    def test_a_shop_never_sees_a_representatives_entry(self) -> None:
+        nav = sidebar(staff=RESELLER)
         self.assertNotIn("نمایندگان من", nav["bot"] + nav["web"])
         self.assertIn("کیف پول من", nav["bot"])
 
     def test_the_owner_has_no_shop_wallet_of_their_own(self) -> None:
-        nav = sidebar(staff={"role": "admin", "permissions": []}, identity={"kind": "owner", "can_manage_representatives": True},
+        nav = sidebar(staff={"role": "admin", "permissions": []},
                       is_owner=True)
         self.assertNotIn("کیف پول من", nav["bot"] + nav["web"])
         self.assertIn("نمایندگان", nav["bot"])
 
     def test_settings_is_the_last_bot_item(self) -> None:
-        owner = sidebar(staff={"role": "admin", "permissions": []}, identity={"kind": "owner"}, is_owner=True)
+        owner = sidebar(staff={"role": "admin", "permissions": []}, is_owner=True)
         self.assertEqual(owner["bot"][-1], "تنظیمات ربات")
-        shop = sidebar(staff=RESELLER, identity={"kind": "reseller"})
+        shop = sidebar(staff=RESELLER)
         self.assertEqual(shop["bot"][-1], "تنظیمات فروشگاه")
 
 

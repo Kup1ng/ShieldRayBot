@@ -29,7 +29,7 @@ from app.services.payment_voids import void_approved_payment
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active", "permissions": ["payment_void"]}
+OWNER = {"role": "admin", "web_owner": True, "permissions": ["payment_void"]}
 
 
 class FakePanel:

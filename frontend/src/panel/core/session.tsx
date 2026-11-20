@@ -16,7 +16,7 @@ export type NavItem = {
 export type NavSection = { id: "system" | "shop" | "pg"; label: string; items: NavItem[] };
 
 export type PanelSession = {
-  staff: { username: string; role: string; kind: string | null; label: string | null; pg_role_name: string | null; chips: string[] };
+  staff: { username: string; role: string; kind: string | null; label: string | null };
   is_owner: boolean;
   nav: NavSection[];
   alerts: { tickets: number; inbox: boolean; cancellations: boolean };

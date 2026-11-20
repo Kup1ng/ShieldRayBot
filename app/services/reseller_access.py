@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerProfile, Role
@@ -69,6 +71,24 @@ async def resolve_reseller_owner_id(
     if is_bot_admin_id(profile, db_user.telegram_id):
         return int(reseller_owner_id)
     return None
+
+
+def shop_panel_staff(profile: ResellerProfile | None) -> dict[str, Any] | None:
+    """Web-shaped staff dict of an active shop: its own shop id and saved permissions only.
+
+    A shop has no panel admin, so the dict carries no PasarGuard capabilities. Callers
+    check first that the acting Telegram user may operate this shop (``load_reseller_actor``).
+    """
+    if profile is None or not profile.is_active:
+        return None
+    from app.services.authz import resolve_shop_permissions_from_profile
+
+    return {
+        "role": Role.RESELLER.value,
+        "bot_user_id": int(profile.user_id),
+        "reseller_profile_id": int(profile.id),
+        "permissions": list(resolve_shop_permissions_from_profile(profile) or []),
+    }
 
 
 async def load_reseller_actor(

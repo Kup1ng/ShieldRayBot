@@ -33,7 +33,6 @@ KIND_NOTICE = "notice"
 REPLACED_TEXT = "🔕 این اعلان قدیمی است؛ اعلان جدیدتر پایین‌تر آمده است."
 REPORT_REPLACED_TEXT = "🗂 این گزارش قدیمی است؛ گزارش جدیدتر پایین‌تر آمده است."
 DAILY_REPORT_KEY = "report:daily"
-SUBORDINATE_REPORT_KEY = "report:subordinate"
 RESOLVED_TEXT = "✅ این هشدار برطرف شده است."
 # Bounds one clear of an alert for a bot (one row per staff chat).
 CLEAR_LIMIT = 500

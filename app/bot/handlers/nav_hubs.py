@@ -507,8 +507,6 @@ async def nv_adm_pg(
     db_user: BotUser,
     state: FSMContext,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.bot.handlers.reply_nav import open_pg_home
 
@@ -522,8 +520,6 @@ async def nv_adm_pg(
         state,
         push=False,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
 
 @router.callback_query(F.data == "nv:adm:plans")

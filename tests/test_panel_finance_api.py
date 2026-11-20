@@ -34,7 +34,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.list_query import DEFAULT_LIST_PAGE_SIZE
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active", "permissions": []}
+OWNER = {"role": "admin", "web_owner": True, "permissions": []}
 SHOP_A, SHOP_B = 10, 20
 RECEIPT_SECRET = "RECEIPT-FILE-ID-SECRET"
 PLATFORM_CARD = "6037000000000001"

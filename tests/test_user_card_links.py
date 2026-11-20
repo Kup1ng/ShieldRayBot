@@ -6,7 +6,7 @@ import unittest
 from typing import Any
 
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_USERS = {"role": "reseller", "bot_user_id": 10, "permissions": ["dashboard"]}
 SHOP_FINANCE_ONLY = {"role": "reseller", "bot_user_id": 10, "permissions": ["finance"]}
 HINT = "با کلیک روی نام هر کاربر اطلاعات نمایش داده می‌شود"

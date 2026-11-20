@@ -178,7 +178,7 @@ def _state():
 
 class OwnerGateHandlerTests(MarketingDbCase):
     async def _owner(self, allowed: bool):
-        return patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=allowed))
+        return patch("app.bot.auth.is_bot_owner", return_value=allowed)
 
     async def test_owner_can_switch_a_platform_code_off_and_the_panel_refreshes(self):
         async with self.Session() as session:

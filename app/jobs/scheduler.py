@@ -22,8 +22,8 @@ from app.jobs.user_photo_cache import run_user_photo_prune
 from app.services.alert_rearm import rearm_flagged_alerts
 from app.services.formatting import format_bytes_ratio, parse_expire
 from app.services.pasarguard import get_pg
-from app.services.replaceable_notices import DAILY_REPORT_KEY, SUBORDINATE_REPORT_KEY, send_replacing_report
-from app.services.staff_notice_buttons import platform_report_markup, shop_panel_markup, subordinate_report_markup
+from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
+from app.services.staff_notice_buttons import platform_report_markup, shop_panel_markup
 from app.services.usage_alerts import (
     ALERT_TIME,
     ALERT_TRAFFIC,
@@ -404,7 +404,7 @@ async def run_admin_daily_report(bot: Bot) -> None:
             from sqlalchemy import select
 
             from app.config import get_settings
-            from app.db.models import OrgPrincipal, ResellerProfile
+            from app.db.models import ResellerProfile
             from app.services.daily_report import (
                 ACTOR_OWNER,
                 ACTOR_SHOP,
@@ -412,14 +412,7 @@ async def run_admin_daily_report(bot: Bot) -> None:
                 is_report_due,
                 shop_daily_report_chat_ids,
             )
-            from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE
             from app.services.reseller_bots import open_notify_bot_for_reseller
-            from app.services.subordinate_report import (
-                SETTING_ENABLED as SUB_REPORT_ENABLED,
-                SETTING_LAST as SUB_REPORT_LAST,
-                build_subordinate_report_for_parent,
-                load_owner_parent,
-            )
             from app.services.users import get_all_settings, get_setting, on, set_setting
 
             now = datetime.now(timezone.utc)
@@ -455,32 +448,6 @@ async def run_admin_daily_report(bot: Bot) -> None:
                     )
                     await set_setting(session, "admin_daily_report_last", day_key)
                     await session.commit()
-
-            # —— Platform Owner: direct L1 subordinate digest ——
-            if owner_hour_ok and on(
-                await get_setting(session, SUB_REPORT_ENABLED, "1")
-            ):
-                last_sub = (await get_setting(session, SUB_REPORT_LAST, "")) or ""
-                if last_sub != day_key:
-                    owner = await load_owner_parent(session)
-                    if owner is not None:
-                        from app.services.subordinate_report import (
-                            list_direct_subordinate_shops,
-                        )
-
-                        shops = await list_direct_subordinate_shops(
-                            session, parent=owner
-                        )
-                        if shops:
-                            text = await build_subordinate_report_for_parent(session, parent=owner)
-                            if text:
-                                await send_replacing_report(
-                                    session, bot, list(get_settings().admin_ids or []), text,
-                                    replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML",
-                                    reply_markup=subordinate_report_markup(shop=False),
-                                )
-                        await set_setting(session, SUB_REPORT_LAST, day_key)
-                        await session.commit()
 
             # —— Shop reports (explicit reseller_id scope) ——
             profiles = (
@@ -544,60 +511,6 @@ async def run_admin_daily_report(bot: Bot) -> None:
                                         rid,
                                         exc_info=True,
                                     )
-
-                # L1 shop → L2 subordinate digest (same hour, opt-in)
-                if on(ui.get(SUB_REPORT_ENABLED)) and (
-                    ui.get(SUB_REPORT_LAST) or ""
-                ).strip() != day_key:
-                    parent = (
-                        await session.execute(
-                            select(OrgPrincipal).where(
-                                OrgPrincipal.reseller_profile_id == int(profile.id),
-                                OrgPrincipal.depth == DEPTH_ONE,
-                                OrgPrincipal.status == STATUS_ACTIVE,
-                            )
-                        )
-                    ).scalar_one_or_none()
-                    if parent is None:
-                        await set_setting(
-                            session, SUB_REPORT_LAST, day_key, reseller_id=rid
-                        )
-                        await session.commit()
-                        continue
-                    from app.services.subordinate_report import (
-                        list_direct_subordinate_shops,
-                    )
-
-                    shops = await list_direct_subordinate_shops(
-                        session, parent=parent
-                    )
-                    if shops:
-                        text = await build_subordinate_report_for_parent(session, parent=parent)
-                        if text:
-                            shop_bot, should_close = await open_notify_bot_for_reseller(
-                                session, rid
-                            )
-                            if shop_bot is not None:
-                                try:
-                                    await send_replacing_report(
-                                        session, shop_bot, await shop_daily_report_chat_ids(session, rid), text,
-                                        replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML",
-                                        reply_markup=subordinate_report_markup(shop=True),
-                                    )
-                                finally:
-                                    if should_close:
-                                        try:
-                                            await shop_bot.session.close()
-                                        except Exception:
-                                            logger.debug(
-                                                "subordinate report shop bot close failed rid=%s",
-                                                rid,
-                                                exc_info=True,
-                                            )
-                    await set_setting(
-                        session, SUB_REPORT_LAST, day_key, reseller_id=rid
-                    )
-                    await session.commit()
         except Exception:
             logger.exception("admin daily report failed")
 

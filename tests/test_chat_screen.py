@@ -143,7 +143,6 @@ class _Flow(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.sim.stop)
         for target, value in (
             ("app.bot.middlewares._rate_limited", MagicMock(return_value=False)),
-            ("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=True)),
         ):
             patcher = patch(target, value)
             patcher.start()

@@ -15,7 +15,7 @@ from app.db.models import Base, BotUser
 from app.services.authz import authz_from_staff, can_shop
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B = 10, 20
 HOSTILE_NAME = '<img src=x onerror="alert(1)">'
 

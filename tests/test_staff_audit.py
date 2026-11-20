@@ -31,10 +31,7 @@ OWNER = {
     "role": "admin",
     "id": 1,
     "username": "root",
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 
 

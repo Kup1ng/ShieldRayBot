@@ -28,7 +28,7 @@ from app.services.cashback_rules import (
 from app.services.marketing_nav import marketing_groups, marketing_sections
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 5, "permissions": ["cashback"]}
 VALID = {"name": "۱۰٪", "mode": "percent", "percent": "10", "event_new": "1", "allow_with_discount": "1"}
 KEY = "0123456789abcdef0123456789abcdef"

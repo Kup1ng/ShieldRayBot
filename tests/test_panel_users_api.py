@@ -24,7 +24,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.users_list_view import LIST_LIMIT
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active", "permissions": []}
+OWNER = {"role": "admin", "web_owner": True, "permissions": []}
 SHOP_A, SHOP_B = 10, 20
 SECRET_URL = "https://panel.example/sub/SECRETTOKEN123"
 HOSTILE_NAME = '<script>alert("x")</script>'

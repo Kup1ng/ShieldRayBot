@@ -131,10 +131,7 @@ class PlanDeleteFkBlockedTests(unittest.IsolatedAsyncioTestCase):
 
             staff = {
                 "role": "admin",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
                 "pg_is_owner": True,
             }
             ok, fail, detail = await bulk_shop_plan_action(

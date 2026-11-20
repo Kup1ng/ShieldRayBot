@@ -32,7 +32,6 @@ class AdminResellersHubTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)),
             patch("app.bot.auth.is_platform_admin", return_value=True),
-            patch("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=True)),
             patch("app.bot.handlers.admin._is_admin", MagicMock(return_value=True)),
             patch(
                 "app.bot.handlers.reply_nav.open_admin_resellers_hub",

@@ -395,10 +395,7 @@ class AuthzWebTests(ShopBroadcastCase):
                 {
                     "role": "admin",
                     "permissions": [],
-                    "org_principal_id": 1,
-                    "org_depth": 0,
-                    "org_parent_id": None,
-                    "org_status": "active",
+                    "web_owner": True,
                 }
             )
         self.assertEqual(
@@ -499,7 +496,7 @@ class AuthzWebTests(ShopBroadcastCase):
             {"role": "reseller", "permissions": ["campaigns"], "bot_user_id": SHOP_A},
             {"role": "reseller", "permissions": ["broadcast"], "bot_user_id": None},
             {"role": "pg_staff", "permissions": ["broadcast"]},
-            {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"},
+            {"role": "admin", "web_owner": True},
         ]
         for staff in profiles:
             with self.subTest(staff=staff):

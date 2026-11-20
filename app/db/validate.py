@@ -24,7 +24,6 @@ TABLE_ORDER: tuple[str, ...] = (
     "payments",
     "tickets",
     "ticket_messages",
-    "pg_staff_access",
     "panel_tickets",
     "panel_ticket_messages",
     "discount_codes",
@@ -44,7 +43,6 @@ TABLE_ORDER: tuple[str, ...] = (
 CRITICAL_TABLES = (
     "bot_users",
     "reseller_profiles",
-    "pg_staff_access",
     "orders",
     "payments",
     "settings",

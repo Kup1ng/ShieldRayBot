@@ -698,9 +698,7 @@ def admin_ops_hub_keyboard(
 
 
 @editable_screen("a.people")
-def admin_people_hub_keyboard(
-    ui: dict | None = None, *, can_manage_representatives: bool = True
-) -> InlineKeyboardMarkup:
+def admin_people_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADMIN_RESELLERS,
         REPLY_ACTION_ADMIN_USERS,
@@ -719,9 +717,7 @@ def admin_people_hub_keyboard(
             action=key,
             style_id=key, style_fallback="primary",
         )
-        for key, text in _reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        )
+        for key, text in _reply_admin_people_entries(ui)
         if key in cb_map
     ]
     return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
@@ -988,7 +984,6 @@ def reseller_manage_hub_keyboard(
     profile,
     ui: dict | None = None,
     *,
-    can_add_representative: bool = False,
     show_owner_creds: bool = False,
     pending_payments: int = 0,
     pending_tickets: int = 0,
@@ -1001,7 +996,6 @@ def reseller_manage_hub_keyboard(
 
     entries = _reseller_submenu_entries(
         profile,
-        can_add_representative=can_add_representative,
         show_owner_creds=show_owner_creds,
         ui=ui,
     )
@@ -1043,7 +1037,6 @@ def reseller_group_hub_keyboard(
     profile,
     ui: dict | None = None,
     *,
-    can_add_representative: bool = False,
     show_owner_creds: bool = False,
     pending_payments: int = 0,
     pending_tickets: int = 0,
@@ -1055,7 +1048,6 @@ def reseller_group_hub_keyboard(
     group = reseller_group(group_id)
     entries = _reseller_submenu_entries(
         profile,
-        can_add_representative=can_add_representative,
         show_owner_creds=show_owner_creds,
         ui=ui,
     )
@@ -1089,14 +1081,9 @@ def reseller_access_card_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def reseller_main_bot_hub_keyboard(
-    profile,
-    ui: dict | None = None,
-    *,
-    show_pg: bool = False,
-) -> InlineKeyboardMarkup:
-    """Shop owner hub on the platform bot: the access card and, for principals, PasarGuard."""
-    from app.bot.keyboards import REPLY_ACTION_ADMIN_PG, REPLY_ACTION_CREDS
+def reseller_main_bot_hub_keyboard(profile, ui: dict | None = None) -> InlineKeyboardMarkup:
+    """Shop owner hub on the platform bot: the access card."""
+    from app.bot.keyboards import REPLY_ACTION_CREDS
 
     buttons = [
         _ikb(
@@ -1107,16 +1094,6 @@ def reseller_main_bot_hub_keyboard(
             style_id=REPLY_ACTION_CREDS, style_fallback="primary",
         )
     ]
-    if show_pg:
-        buttons.append(
-            _ikb(
-                _t(ui, "btn_adm_pg"),
-                callback_data="nv:adm:pg",
-                ui=ui,
-                action=REPLY_ACTION_ADMIN_PG,
-                style_id=REPLY_ACTION_ADMIN_PG, style_fallback="primary",
-            )
-        )
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)

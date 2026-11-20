@@ -60,8 +60,6 @@ class NavViewer:
     role: str
     perms: frozenset[str]
     is_owner: bool
-    can_add_representative: bool
-    can_manage_representatives: bool
     marketing_hrefs: tuple[str, ...] = ()
 
     @property
@@ -80,19 +78,15 @@ class NavViewer:
 
 def viewer_from_context(
     staff: Mapping[str, Any] | None,
-    identity: Mapping[str, Any] | None,
     *,
     is_owner: bool,
     marketing_sections: Iterable[Any] = (),
 ) -> NavViewer:
     staff = staff or {}
-    identity = identity or {}
     return NavViewer(
         role=str(staff.get("role") or ""),
         perms=frozenset(str(p) for p in (staff.get("permissions") or [])),
         is_owner=bool(is_owner),
-        can_add_representative=bool(identity.get("can_add_representative")),
-        can_manage_representatives=bool(identity.get("can_manage_representatives")),
         marketing_hrefs=tuple(str(s.href) for s in marketing_sections),
     )
 
@@ -201,10 +195,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),
-    _ItemSpec("my_resellers", "نمایندگان من", "/resellers", "resellers",
-              lambda v: not v.is_owner and v.can_add_representative, _starts("/resellers")),
-    _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers",
-              lambda v: v.is_owner and v.can_manage_representatives, _starts("/resellers")),
+    _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers", _owner, _starts("/resellers")),
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations"), DOT_CANCEL),
     _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans")),
@@ -215,7 +206,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("service_cleanup", "پاکسازی سرویس‌ها", "/service-cleanup", "trash",
               lambda v: v.is_owner or "service_cleanup" in v.perms, _starts("/service-cleanup")),
     _ItemSpec("staff_actions", "گزارش کارکنان", "/staff-actions", "receipt",
-              lambda v: v.is_owner or v.role in ("reseller", "principal"), _starts("/staff-actions")),
+              lambda v: v.is_owner or v.is_reseller, _starts("/staff-actions")),
     _ItemSpec("bot_settings", "تنظیمات ربات", "/settings", "bot", _owner, _bot_settings_active),
     _ItemSpec("shop_settings", "تنظیمات فروشگاه", "/shop-settings", "bot",
               lambda v: not v.is_owner and "shop_settings" in v.perms, _bot_settings_active),
@@ -340,12 +331,11 @@ def miniapp_shortcuts(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
 
 def sidebar_for_template(
     staff: Mapping[str, Any] | None,
-    identity: Mapping[str, Any] | None,
     is_owner: bool,
     marketing_sections: Iterable[Any],
     path: str,
     tab: str,
 ) -> tuple[NavSection, ...]:
     """Jinja entry point used by ``base.html``."""
-    viewer = viewer_from_context(staff, identity, is_owner=is_owner, marketing_sections=marketing_sections or ())
+    viewer = viewer_from_context(staff, is_owner=is_owner, marketing_sections=marketing_sections or ())
     return build_sidebar(viewer, path=path, tab=tab)

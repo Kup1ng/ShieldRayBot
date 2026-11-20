@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget
-from app.services.connection_monitor_access import MonitorAccess, active_monitor_owner, require_monitor_owner
+from app.services.connection_monitor_access import MonitorAccess, require_monitor_owner
 from app.services.connection_monitor_panel import read_monitor_catalog
 from app.services.connection_monitor_preferences import PREFERENCES_UNAVAILABLE, owner_monitor_account
 from app.services.connection_monitor_settings import ACCOUNT_UNAVAILABLE, monitor_settings, reveal_monitor_token
@@ -54,13 +54,13 @@ async def set_monitor_enabled(session: AsyncSession, access: MonitorAccess, *, e
         binary = XrayBinary(Path(deployment.connection_monitor_xray_path), deployment.connection_monitor_xray_sha256)
         await asyncio.to_thread(binary.verify)
     result = await session.execute(update(ConnectionMonitorState).where(
-        ConnectionMonitorState.id == settings.id, ConnectionMonitorState.reseller_id.is_(None), active_monitor_owner(access),
+        ConnectionMonitorState.id == settings.id, ConnectionMonitorState.reseller_id.is_(None),
         ConnectionMonitorState.enabled.is_(not enabled),
         *([ConnectionMonitorState.account_revision == account.revision] if enabled else []),
     ).values(enabled=enabled, cycle_token=None, cycle_lease_until=None, catalog_synced_at=None))
     if result.rowcount != 1:
         await session.rollback()
-        await require_monitor_owner(session, access)
+        require_monitor_owner(access)
         current = await session.scalar(select(ConnectionMonitorState.enabled).where(
             ConnectionMonitorState.id == settings.id, ConnectionMonitorState.reseller_id.is_(None),
         ).limit(1))

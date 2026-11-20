@@ -30,7 +30,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import _SETTINGS_CACHE
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 SHOP2 = {"role": "reseller", "permissions": ["plans", "catalog_discounts", "shop_settings"], "bot_user_id": 2}
 SHOP3 = {"role": "reseller", "permissions": ["plans", "catalog_discounts"], "bot_user_id": 3}
 SHOP_NO_PLANS = {"role": "reseller", "permissions": ["orders"], "bot_user_id": 2}

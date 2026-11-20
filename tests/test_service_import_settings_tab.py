@@ -171,7 +171,7 @@ class StatusEndpointTests(TabHarness):
     async def test_nobody_else_reaches_it(self):
         response = await self.client.get("/service-import/status")
         self.assertIn(response.status_code, {303, 401, 403})
-        for payload in ({"role": "principal", "org_principal_id": 2, "org_depth": 1}, {"role": "pg_staff", "username": "x"}):
+        for payload in ({"role": "principal"}, {"role": "pg_staff", "username": "x"}):
             response = await self.call(payload, "GET", "/service-import/status")
             self.assertEqual(response.status_code, 303, payload["role"])
 
@@ -230,7 +230,7 @@ class LinkTestEndpointTests(TabHarness):
         self.assertEqual(statuses[20:], ["rate_limited"] * 3)
 
     async def test_nobody_without_access_can_test(self):
-        response = await self.form({"role": "principal", "org_principal_id": 2, "org_depth": 1}, "/service-import/test", {"link": "x"})
+        response = await self.form({"role": "principal"}, "/service-import/test", {"link": "x"})
         self.assertEqual(response.status_code, 303)
 
 

@@ -1592,7 +1592,6 @@ ROLE_LABELS_FA: dict[str, str] = {
     "user": "کاربر",
     "reseller": "نماینده",
     "admin": "مدیر",
-    "pg_staff": "ادمین پاسارگارد",
 }
 
 _EVENT_TITLES_FA: dict[str, str] = {

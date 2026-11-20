@@ -116,7 +116,7 @@ async def overview_payload(session: AsyncSession, staff: dict) -> dict[str, Any]
     show_bot = staff_can_manage_bot_tickets(staff)
     return {
         "is_owner": owner,
-        "can_create": staff.get("role") in {"reseller", "pg_staff"},
+        "can_create": staff.get("role") == "reseller",
         "can_manage_supports": can_manage_supports(staff),
         "show_bot_tickets": show_bot,
         "panel_tickets": [_panel_row(row, owner=owner) for row in rows],

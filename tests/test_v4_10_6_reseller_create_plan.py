@@ -4,24 +4,18 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
 
-from app.services.reseller_panel_list import MODE_OWNER, create_options_payload
+from app.services.reseller_panel_list import create_options_payload
 from app.services.resellers import FEATURE_PERMS
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
 
 
-class ResellerCreateOptionsTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_create_form_offers_permissions_and_no_plan_choice(self):
-        owner = {
-            "role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-            "org_status": "active", "pg_is_owner": True,
-        }
-        options = await create_options_payload(AsyncMock(), owner)
-        self.assertEqual(set(options), {"mode", "feature_perms", "color_tags"})
-        self.assertEqual(options["mode"], MODE_OWNER)
+class ResellerCreateOptionsTests(unittest.TestCase):
+    def test_owner_create_form_offers_permissions_and_no_plan_choice(self):
+        options = create_options_payload()
+        self.assertEqual(set(options), {"feature_perms", "color_tags"})
         self.assertEqual([p["key"] for p in options["feature_perms"]], [key for key, _ in FEATURE_PERMS])
 
 
