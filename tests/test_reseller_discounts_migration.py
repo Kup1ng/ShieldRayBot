@@ -86,6 +86,20 @@ class ResellerDiscountsMigrationTests(unittest.TestCase):
             indexes = {index["name"] for index in sa.inspect(conn).get_indexes("reseller_order_charges")}
             self.assertIn("ix_reseller_order_charges_settled_month", indexes)
 
+    def test_a_shop_with_its_own_catalog_permission_gets_my_prices_once_and_back_on_downgrade(self) -> None:
+        with self.engine.begin() as conn:
+            conn.execute(sa.text("ALTER TABLE reseller_profiles ADD COLUMN web_permissions TEXT, ADD COLUMN bot_permissions TEXT"))
+            conn.execute(sa.text(
+                "UPDATE reseller_profiles SET web_permissions = CASE id WHEN 1 THEN 'dashboard,plans,orders'"
+                " ELSE 'orders' END, bot_permissions = CASE id WHEN 1 THEN 'plans,my_prices' ELSE NULL END"
+            ))
+            self._run(conn)
+            self._run(conn)
+            query = "SELECT id, web_permissions, bot_permissions FROM reseller_profiles ORDER BY id"
+            self.assertEqual(_rows(conn, query), [(1, "dashboard,my_prices,orders", "my_prices"), (2, "orders", None)])
+            self._run(conn, down=True)
+            self.assertEqual(_rows(conn, query), [(1, "dashboard,plans,orders", "plans"), (2, "orders", None)])
+
     def test_upgrade_deactivates_only_shop_owned_catalog_rows(self) -> None:
         with self.engine.begin() as conn:
             self._run(conn)
