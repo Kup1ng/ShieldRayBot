@@ -82,6 +82,8 @@ def _shop_section(
         items.append(NavItem("dashboard", "/dashboard", "نمای کلی", "solar:chart-2-linear"))
     if is_reseller and not is_owner:
         items.append(NavItem("my-subscription", "/my-subscription/wallet", "کیف پول من", "solar:wallet-linear", ["/my-subscription"]))
+    if is_reseller and not is_owner and "my_prices" in perms:
+        items.append(NavItem("my-prices", "/my-prices", "قیمت‌های من", "solar:tag-price-linear", ["/my-prices"]))
     if is_owner:
         items.append(NavItem("users", "/users", "کاربران", "solar:users-group-rounded-linear", ["/users"]))
     elif "dashboard" in perms:

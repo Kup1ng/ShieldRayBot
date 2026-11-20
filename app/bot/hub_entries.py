@@ -11,6 +11,8 @@ from dataclasses import dataclass
 TRIAL_USERS_CALLBACK = "tru:l:all:0"
 STAFF_AUDIT_CALLBACK = "saud:l:0"
 SERVICE_SHOP_REVIEW_CALLBACK = "ssr:l:0"
+MY_PRICES_CALLBACK = "mpr:v:0"
+CHARGE_REVIEW_CALLBACK = "rch:l:0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,3 +32,5 @@ SHOP_TRIAL_USERS = HubEntry("btn_res_trial_users", TRIAL_USERS_CALLBACK, "🧪 �
 ADMIN_STAFF_AUDIT = HubEntry("btn_adm_staff_audit", STAFF_AUDIT_CALLBACK, "🧾 گزارش کارکنان")
 SHOP_STAFF_AUDIT = HubEntry("btn_res_staff_audit", STAFF_AUDIT_CALLBACK, "🧾 گزارش کارکنان")
 SERVICE_SHOP_REVIEW = HubEntry("btn_adm_service_shop_review", SERVICE_SHOP_REVIEW_CALLBACK, "🏷 تعیین فروشگاه سرویس")
+SHOP_MY_PRICES = HubEntry("btn_res_my_prices", MY_PRICES_CALLBACK, "🏷 قیمت‌های من")
+ADMIN_CHARGE_REVIEW = HubEntry("btn_adm_charge_review", CHARGE_REVIEW_CALLBACK, "⏳ هزینه‌های منتظر تصمیم")

@@ -31,6 +31,16 @@ class PanelLayoutTests(unittest.TestCase):
             markup = reseller_manage_hub_keyboard(MagicMock(), {})
         self.assertEqual(_callbacks(markup), ["nv:res:grp:daily", "nv:res:grp:customers", "nv:res:grp:shop", "menu:home"])
 
+    def test_the_shop_group_is_listed_for_a_shop_whose_only_leaf_there_is_my_prices(self) -> None:
+        only_daily = [("res_dash", "🏠 خانه نماینده")]
+        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=only_daily):
+            with patch("app.bot.nav_inline.has_bot_perm", return_value=True):
+                granted = reseller_manage_hub_keyboard(MagicMock(), {})
+            with patch("app.bot.nav_inline.has_bot_perm", return_value=False):
+                denied = reseller_manage_hub_keyboard(MagicMock(), {})
+        self.assertIn("nv:res:grp:shop", _callbacks(granted))
+        self.assertNotIn("nv:res:grp:shop", _callbacks(denied))
+
     def test_a_group_keeps_the_entries_buttons_and_backs_up_to_the_home(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=ENTRIES):
             markup = reseller_group_hub_keyboard("daily", MagicMock(), {})

@@ -124,7 +124,7 @@ class ChangeTests(_Catalog):
 class RequestTests(unittest.TestCase):
     def test_only_well_formed_requests_are_accepted(self) -> None:
         self.assertEqual(parse_request("edr:a:l").view, "l")
-        self.assertEqual(parse_request("edr:r:pc:11:s").color, "s")
+        self.assertEqual(parse_request("edr:a:pc:11:s").color, "s")
         for data in ("edr:a:c", "edr:a:l:3", "edr:a:cc:3", "edr:a:c:3:s", "edr:x:l", "edr:a:pc:1:z", "ed:a:l", None):
             with self.subTest(data=data):
                 self.assertIsNone(parse_request(data))
@@ -139,6 +139,16 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(links, ["edr:a:l"])
         _, markup = panel_view(actor, SCREENS["c.wallet"], screen_buttons("c.wallet", ScreenContext(ui={})), {}, minutes_left=5)
         self.assertNotIn(BTN_CATALOG_ROWS, [b.text for row in markup.inline_keyboard for b in row])
+
+    def test_a_shop_bot_has_no_catalog_rows_to_edit_and_no_link_to_them(self) -> None:
+        shop_actor = EditorActor(user_id=2, shop_id=5)
+        for screen_id in CATALOG_ROW_SCREENS:
+            with self.subTest(screen=screen_id):
+                _, markup = panel_view(
+                    shop_actor, SCREENS[screen_id], screen_buttons(screen_id, ScreenContext(ui={})), {}, minutes_left=5
+                )
+                self.assertNotIn(BTN_CATALOG_ROWS, [b.text for row in markup.inline_keyboard for b in row])
+        self.assertIsNone(parse_request("edr:r:l"))
 
 
 class EditorFlowTests(unittest.IsolatedAsyncioTestCase):

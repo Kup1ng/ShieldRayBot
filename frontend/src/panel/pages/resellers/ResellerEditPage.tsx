@@ -8,7 +8,7 @@ import { useLocation } from "@/lib/location";
 
 import { followLocation, run, stashFlash, takeFlash, usePending } from "../../core/actions";
 import type { ActionResult } from "../../core/api";
-import { pathId, useJson, useUrlFlash } from "../../core/data";
+import { pathId, useJson, useQuery, useUrlFlash } from "../../core/data";
 import { toman } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { RiskTagChip } from "../users/RiskTagChip";
@@ -24,10 +24,13 @@ import { EditProfileForm } from "./EditProfileForm";
 import { ResellerWalletSection } from "./EditWallet";
 import { roleLabel } from "./labels";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
+import { ShopTermsDetail, ShopTermsEntry } from "./ShopTerms";
 import type { ResellerEdit } from "./types";
 
 const EDIT_PATH = /^\/resellers\/(\d+)\/edit$/;
 const LIST = "/resellers";
+const SECTION_PARAM = "section";
+const TERMS_SECTION = "terms";
 
 const ROLE_OPTIONS = [
   { id: "user", label: "کاربر" },
@@ -132,7 +135,7 @@ export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "
   );
 }
 
-function EditBody({ id }: { id: number }) {
+function EditBody({ id, onOpenTerms }: { id: number; onOpenTerms: () => void }) {
   const state = useJson<ResellerEdit>(`/api/panel/resellers/${id}/edit`);
   const { reload } = state;
   useUrlFlash();
@@ -169,6 +172,7 @@ function EditBody({ id }: { id: number }) {
         {(data) => (
           <div className="flex flex-col gap-6">
             <ResellerIdentity data={data} />
+            <ShopTermsEntry onOpen={onOpenTerms} />
             <GlassSection title="تگ ریسک" description="چهار سطح ثابت برای نماینده — دیفالت «مطمئن». فقط کارکنان می‌بینند.">
               <ColorTagPanel userId={data.user.id} current={data.user.color_tag} tags={data.color_tags} onDone={reload} />
             </GlassSection>
@@ -183,8 +187,15 @@ function EditBody({ id }: { id: number }) {
   );
 }
 
+/** The edit page, or the detail of one of its settings rows (``?section=terms``). */
+function EditRoute({ id }: { id: number }) {
+  const query = useQuery();
+  if (query.get(SECTION_PARAM) === TERMS_SECTION) return <ShopTermsDetail shopId={id} onBack={() => query.set({ [SECTION_PARAM]: null })} />;
+  return <EditBody id={id} onOpenTerms={() => query.set({ [SECTION_PARAM]: TERMS_SECTION })} />;
+}
+
 export function ResellerEditPage() {
   const { path } = useLocation();
   const id = pathId(path, EDIT_PATH);
-  return <PanelShell title="ویرایش نماینده">{id === null ? <LoadingBlock rows={4} /> : <EditBody id={id} />}</PanelShell>;
+  return <PanelShell title="ویرایش نماینده">{id === null ? <LoadingBlock rows={4} /> : <EditRoute id={id} />}</PanelShell>;
 }

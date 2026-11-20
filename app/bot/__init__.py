@@ -144,7 +144,9 @@ def bot_routers() -> list[Router]:
         reply_nav,
         reseller,
         reseller_apply,
+        reseller_charge_review,
         reseller_hub,
+        reseller_my_prices,
         reseller_customer_tools,
         reseller_customer_services,
         reseller_settings,
@@ -182,7 +184,6 @@ def bot_routers() -> list[Router]:
         screen_editor.shop_router,
         # Its typed names come before navigation, like the menu editor's above.
         catalog_row_editor.owner_router,
-        catalog_row_editor.shop_router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
@@ -231,6 +232,8 @@ def bot_routers() -> list[Router]:
         psp_check.router,
         reseller.router,
         reseller_apply.router,
+        reseller_charge_review.router,
+        reseller_my_prices.router,
         reseller_customer_tools.router,
         reseller_customer_services.router,
         plan_catalog_manage.router,

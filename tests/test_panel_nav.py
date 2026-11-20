@@ -94,6 +94,23 @@ def _get_routes() -> set[str]:
     return {r.path for r in app.routes if "GET" in (getattr(r, "methods", None) or set())}
 
 
+class MyPricesItemTests(unittest.TestCase):
+    SHOP = viewer("reseller", perms=("dashboard", "my_prices"))
+
+    def test_a_shop_with_the_permission_sees_my_prices_after_its_wallet(self) -> None:
+        nav = labels(self.SHOP)["shop"]
+        self.assertEqual(nav[:3], ["نمای کلی فروشگاه", "کیف پول من", "قیمت‌های من"])
+
+    def test_a_shop_without_the_permission_and_the_owner_do_not(self) -> None:
+        self.assertNotIn("قیمت‌های من", labels(viewer("reseller", perms=("dashboard", "orders")))["shop"])
+        self.assertNotIn("قیمت‌های من", labels(OWNER)["shop"])
+
+    def test_the_item_is_lit_on_its_page_and_has_a_route(self) -> None:
+        self.assertEqual(active(self.SHOP, "/my-prices"), ["قیمت‌های من"])
+        item = next(i for s in build_sidebar(self.SHOP, path="/home") for i in s.items if i.key == "my_prices")
+        self.assertIn(item.href, _get_routes())
+
+
 class RealRouteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

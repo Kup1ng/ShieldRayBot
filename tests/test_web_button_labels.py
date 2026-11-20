@@ -56,7 +56,7 @@ class WebButtonLabelTests(RoutesHarness):
         self.assertEqual(page.status_code, 200)
         sections = page.json()["sections"]
         keys = {field["key"] for section in sections for field in section["fields"]}
-        self.assertIn("btn_res_plans", keys)
+        self.assertIn("btn_res_dash", keys)
         for key in PLATFORM_ONLY_BTN_KEYS:
             self.assertNotIn(key, keys, key)
         titles = {section["title"] for section in sections}
@@ -64,8 +64,8 @@ class WebButtonLabelTests(RoutesHarness):
             if title.startswith("دکمه‌های ادمین"):
                 self.assertNotIn(title, titles)
         await self.request(SHOP_SESSION, "POST", "/shop-settings?tab=buttons", {
-            "s_btn_res_plans": "💎 پلن‌های من", "s_btn_adm_plans_add": "نفوذ",
+            "s_btn_res_dash": "🏠 خانهٔ من", "s_btn_adm_plans_add": "نفوذ",
         })
-        self.assertEqual(await self.stored("btn_res_plans", shop=5), "💎 پلن‌های من")
+        self.assertEqual(await self.stored("btn_res_dash", shop=5), "🏠 خانهٔ من")
         self.assertIsNone(await self.stored("btn_adm_plans_add", shop=5))
         self.assertIsNone(await self.stored("btn_adm_plans_add"))

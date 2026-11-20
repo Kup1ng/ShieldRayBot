@@ -191,6 +191,18 @@ class ResellerTermsApiTests(unittest.IsolatedAsyncioTestCase):
         bad = await self.client.post(f"/api/panel/reseller-charges/{charges[0]['id']}/resolve", json={"applied": "yes"})
         self.assertEqual(bad.status_code, 400)
 
+    async def test_the_review_list_names_the_shop_of_each_charge_and_falls_back_to_its_id(self) -> None:
+        async with self.Session() as session:
+            (await session.get(BotUser, SHOP_A)).full_name = "فروشگاه الف"
+            for number, shop_id in enumerate((SHOP_A, SHOP_B), start=1):
+                session.add(ResellerOrderCharge(
+                    reseller_id=shop_id, kind="renew", list_amount=10_000, percent=0, charged_amount=10_000,
+                    status="review", wallet_idempotency_key=f"reseller-charge:{number}", month_key="1405-08",
+                ))
+            await session.commit()
+        charges = (await self.client.get("/api/panel/reseller-charges/review")).json()["charges"]
+        self.assertEqual({c["reseller_id"]: c["reseller_name"] for c in charges}, {SHOP_A: "فروشگاه الف", SHOP_B: f"#{SHOP_B}"})
+
     async def test_a_shop_lists_and_quotes_owner_plans_at_its_own_price(self) -> None:
         async with self.Session() as session:
             session.add(ResellerPlanTerm(reseller_id=SHOP_A, plan_id=PLAN_1, sale_price=12_345))

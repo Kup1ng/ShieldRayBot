@@ -278,6 +278,45 @@ async def list_review_charges(
     return list(rows.all())
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewChargeView:
+    """A charge waiting for the Owner, with the name of the shop it belongs to."""
+
+    charge: ResellerOrderCharge
+    shop_name: str
+
+
+async def review_charge_views(
+    session: AsyncSession, *, limit: int = REVIEW_PAGE_LIMIT, now: datetime | None = None
+) -> list[ReviewChargeView]:
+    """``list_review_charges`` with every shop's name read in one query."""
+    charges = await list_review_charges(session, limit=limit, now=now)
+    shop_ids = {int(charge.reseller_id) for charge in charges}
+    names: dict[int, str] = {}
+    if shop_ids:
+        rows = await session.execute(
+            select(BotUser.id, BotUser.full_name, BotUser.username).where(BotUser.id.in_(shop_ids))
+        )
+        names = {int(user_id): name or username or f"#{user_id}" for user_id, name, username in rows}
+    return [ReviewChargeView(charge, names.get(int(charge.reseller_id), f"#{charge.reseller_id}")) for charge in charges]
+
+
+def review_charge_payload(view: ReviewChargeView) -> dict[str, object]:
+    charge = view.charge
+    return {
+        "id": int(charge.id),
+        "order_id": charge.order_id,
+        "reseller_id": int(charge.reseller_id),
+        "reseller_name": view.shop_name,
+        "kind": charge.kind,
+        "status": charge.status,
+        "list_amount": int(charge.list_amount),
+        "percent": int(charge.percent),
+        "charged_amount": int(charge.charged_amount),
+        "created_at": charge.created_at.isoformat() if charge.created_at else None,
+    }
+
+
 async def count_review_charges(session: AsyncSession, *, now: datetime | None = None) -> int:
     return int(
         await session.scalar(

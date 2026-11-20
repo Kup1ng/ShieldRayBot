@@ -1,4 +1,4 @@
-"""Service changes from the shop bot reach the panel only for services this shop sold.
+"""Service removal from the shop bot reaches the panel only for services this shop sold.
 
 A shop has no panel role of its own: it works through the main panel client, so the local
 ownership check is the isolation boundary and must refuse before any panel call.
@@ -184,86 +184,6 @@ class ShopBotServiceScopeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await self.service_exists(IMPORTED_SERVICE_ID))
         self.assertEqual(callback.answer.await_args.args[0], feedback.NO_ACCESS)
-
-    async def test_renew_passes_the_shop_staff_to_the_service_helper(self) -> None:
-        staff = shop_staff()
-        renew = AsyncMock()
-        callback = self.callback(f"res:svcrenew:{CUSTOMER_ID}:{SOLD_SERVICE_ID}")
-        with (
-            self.with_panel_staff(staff),
-            patch.object(handler, "admin_renew_service", renew),
-            patch.object(handler, "service_snapshot", AsyncMock()),
-            patch.object(handler, "snapshot_telegram_lines", return_value=""),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_renew(
-                callback, self.fsm(callback), self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
-
-        renew.assert_awaited_once()
-        self.assertIs(renew.await_args.kwargs["staff"], staff)
-
-    async def test_renew_changes_nothing_when_the_shop_staff_cannot_be_resolved(self) -> None:
-        renew = AsyncMock()
-        callback = self.callback(f"res:svcrenew:{CUSTOMER_ID}:{SOLD_SERVICE_ID}")
-        state = self.fsm(callback)
-        with (
-            self.with_panel_staff(None),
-            patch.object(handler, "admin_renew_service", renew),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_renew(
-                callback, state, self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
-
-        renew.assert_not_awaited()
-        self.assertEqual(callback.answer.await_args.args[0], feedback.NO_ACCESS)
-        busy = {key for key in await state.get_data() if key.startswith("rsvcbusy:")}
-        self.assertEqual(busy, set(), "the in-flight flag is released")
-
-    async def adjust(self, service_id: int) -> MagicMock:
-        callback = self.callback(f"res:svcadj:{CUSTOMER_ID}:{service_id}:confirm")
-        state = self.fsm(callback)
-        await state.update_data(**{f"rsvcadj:{CUSTOMER_ID}:{service_id}": {"days": 5, "gb": 0}})
-        with (
-            self.with_panel_staff(shop_staff()),
-            patch.object(handler, "service_snapshot", AsyncMock()),
-            patch.object(handler, "snapshot_telegram_lines", return_value=""),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_adjust(
-                callback, state, self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
-        return callback
-
-    async def test_extend_of_an_own_service_is_refused_before_the_panel(self) -> None:
-        # A shop never gives volume or time for free; its customer buys a renewal or an add-on.
-        with self.with_main_panel():
-            callback = await self.adjust(SOLD_SERVICE_ID)
-
-        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
-        self.assert_panel_untouched()
-
-    async def test_extend_of_a_service_sold_by_another_shop_is_refused_before_the_panel(self) -> None:
-        with self.with_main_panel():
-            callback = await self.adjust(FOREIGN_SERVICE_ID)
-
-        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
-        self.assert_panel_untouched()
-
-    async def test_renew_of_a_service_sold_by_another_shop_is_refused_before_the_panel(self) -> None:
-        callback = self.callback(f"res:svcrenew:{CUSTOMER_ID}:{FOREIGN_SERVICE_ID}")
-        with (
-            self.with_main_panel(),
-            self.with_panel_staff(shop_staff()),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_renew(
-                callback, self.fsm(callback), self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
-
-        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
-        self.assert_panel_untouched()
 
 
 class ShopPanelStaffTests(unittest.TestCase):

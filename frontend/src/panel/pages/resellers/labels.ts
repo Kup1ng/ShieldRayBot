@@ -26,8 +26,10 @@ export const APPLICATION_STATUS: Record<string, { label: string; color: ChipColo
 
 export const applicationStatus = (status: string): { label: string; color: ChipColor } => APPLICATION_STATUS[status] ?? { label: status, color: "default" };
 
-/** The reseller area's sibling pages (the platform owner's two tabs). */
+/** The reseller area's sibling pages (the platform owner's tabs). */
 export const RESELLER_TABS: SectionLink[] = [
   { key: "list", href: "/resellers", label: "لیست" },
   { key: "apps", href: "/resellers/applications", label: "درخواست‌ها" },
+  { key: "levels", href: "/resellers/levels", label: "سطح‌های تخفیف" },
+  { key: "charges", href: "/resellers/charges", label: "هزینه‌های منتظر تصمیم" },
 ];

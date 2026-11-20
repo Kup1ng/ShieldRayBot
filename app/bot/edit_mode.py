@@ -24,7 +24,7 @@ P = ParamSpec("P")
 
 EDIT_ROW_TEXT = "✏️ ویرایش این منو"
 EDIT_CALLBACK_ROOT = "ed"
-# The shop's own categories and plans, edited from the shop screens' edit panels.
+# The Owner's categories and plans, edited from the shop screens' edit panels (a shop has none of its own).
 CATALOG_ROW_ROOT = "edr"
 CATALOG_ROW_SCREENS = frozenset({"c.shop", "c.shop.plans", "c.shop.wholesale"})
 

@@ -1,10 +1,11 @@
-"""Menu editor: rename and recolor the shop's own categories and plans.
+"""Menu editor: rename and recolor the Owner's categories and plans.
 
-The shop screens' edit panels («✏️ ویرایش این منو» on the shop and its plan lists) link here.
-Callback data ``edr:<a|r>:<view>[:<id>[:<color>]]``: ``l`` the list, ``c``/``p`` one category or
+The shop screens' edit panels («✏️ ویرایش این منو» on the shop and its plan lists) link here, on the
+platform bot only: a shop sells the Owner's catalog and has no rows of its own to edit.
+Callback data ``edr:a:<view>[:<id>[:<color>]]``: ``l`` the list, ``c``/``p`` one category or
 plan, ``cn``/``pn`` ask for a new name, ``ci`` remove a category's icon, ``cc``/``pc`` set a color.
-Every step re-checks edit mode and the catalog permission, and the services re-check that the row
-belongs to the actor's shop.
+Every step re-checks edit mode and the Owner's catalog permission, and the services re-check that
+the row belongs to the Owner's catalog.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.edit_mode import CATALOG_ROW_ROOT, EDIT_CALLBACK_ROOT, audience_code
 from app.bot.handlers.plan_catalog_manage import resolve_catalog_staff
-from app.bot.handlers.screen_editor import TEXT_EDIT_MODE_EXPIRED, TEXT_FEATURE_OFF, shop_editor_actor
+from app.bot.handlers.screen_editor import TEXT_EDIT_MODE_EXPIRED, TEXT_FEATURE_OFF
 from app.bot.reply_keyboard_state import is_menu_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan, PlanCategory
@@ -41,9 +42,8 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 owner_router = Router(name="catalog_row_editor_owner")
-shop_router = Router(name="catalog_row_editor_shop")
 
-_REQUEST = re.compile(r"^edr:(a|r):(l|c|p|cn|pn|ci|cc|pc)(?::(\d{1,10}))?(?::([wpsdi]))?$")
+_REQUEST = re.compile(r"^edr:a:(l|c|p|cn|pn|ci|cc|pc)(?::(\d{1,10}))?(?::([wpsdi]))?$")
 _NEEDS_ID = frozenset({"c", "p", "cn", "pn", "ci", "cc", "pc"})
 _NEEDS_COLOR = frozenset({"cc", "pc"})
 
@@ -54,14 +54,13 @@ BTN_CLEAR_ICON = "🧹 حذف ایموجی"
 BTN_BACK = "⬅️ بازگشت"
 INHERIT_LABEL = {"c": "↺ رنگ نوع پلن", "p": "↺ رنگ دسته"}
 TEXT_SAVED = "✅ ذخیره شد."
-TEXT_EMPTY = "هنوز دسته یا پلنی برای این فروشگاه ساخته نشده است."
+TEXT_EMPTY = "هنوز دسته یا پلنی ساخته نشده است."
 PROMPT_CATEGORY = "نام تازهٔ دسته را بفرستید. اگر یک ایموجی پرمیوم هم کنارش بفرستید، آیکون دسته می‌شود."
 PROMPT_PLAN = "نام تازهٔ پلن را بفرستید."
 
 
 class CatalogRowStates(StatesGroup):
     owner_name = State()
-    shop_name = State()
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +74,7 @@ def parse_request(data: str | None) -> RowRequest | None:
     match = _REQUEST.match(data or "")
     if match is None:
         return None
-    _, view, row_id, color = match.groups()
+    view, row_id, color = match.groups()
     if (view in _NEEDS_ID) != (row_id is not None) or (view in _NEEDS_COLOR) != (color is not None):
         return None
     return RowRequest(view, int(row_id or 0), color or "")
@@ -175,8 +174,7 @@ async def _ask_name(turn: _Turn, request: RowRequest) -> View:
     kind = request.view[0]
     owner = rows.owned_category if kind == "c" else rows.owned_plan
     await owner(turn.session, turn.staff, request.row_id)
-    name_state = CatalogRowStates.shop_name if turn.actor.for_reseller else CatalogRowStates.owner_name
-    await turn.state.set_state(name_state)
+    await turn.state.set_state(CatalogRowStates.owner_name)
     await turn.state.update_data(edr_kind=kind, edr_id=request.row_id)
     back = _cb(turn.actor, kind, request.row_id)
     prompt = PROMPT_CATEGORY if kind == "c" else PROMPT_PLAN
@@ -196,14 +194,12 @@ _VIEWS: dict[str, Callable[[_Turn, RowRequest], Awaitable[View]]] = {
 _CHANGES = frozenset({"ci", "cc", "pc"})
 
 
-async def _editing_staff(
-    session: AsyncSession, db_user: BotUser, actor: EditorActor, *, is_reseller_bot: bool
-) -> dict:
+async def _editing_staff(session: AsyncSession, db_user: BotUser, actor: EditorActor) -> dict:
     if not await is_editor_enabled(session):
         raise ValueError(TEXT_FEATURE_OFF)
     if not edit_mode_store.is_active(actor):
         raise ValueError(TEXT_EDIT_MODE_EXPIRED)
-    staff = await resolve_catalog_staff(session, db_user, is_reseller_bot=is_reseller_bot)
+    staff = await resolve_catalog_staff(session, db_user)
     if staff is None:
         raise ShopScopeError(feedback.NO_ACCESS)
     return staff
@@ -211,14 +207,13 @@ async def _editing_staff(
 
 async def _handle(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, actor: EditorActor,
-    *, is_reseller_bot: bool,
 ) -> None:
     request = parse_request(callback.data)
     if request is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     try:
-        staff = await _editing_staff(session, db_user, actor, is_reseller_bot=is_reseller_bot)
+        staff = await _editing_staff(session, db_user, actor)
         if request.view not in {"cn", "pn"}:
             await state.set_state(None)
         text, markup = await _VIEWS[request.view](_Turn(session, actor, staff, state), request)
@@ -234,7 +229,6 @@ async def _handle(
 
 async def _save_name(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser, actor: EditorActor,
-    *, is_reseller_bot: bool,
 ) -> None:
     data = await state.get_data()
     kind, row_id = data.get("edr_kind"), int(data.get("edr_id") or 0)
@@ -244,7 +238,7 @@ async def _save_name(
         raise SkipHandler()
     cancelled = kb.is_cancel_text((message.text or "").strip())
     try:
-        staff = await _editing_staff(session, db_user, actor, is_reseller_bot=is_reseller_bot)
+        staff = await _editing_staff(session, db_user, actor)
         turn = _Turn(session, actor, staff, state)
         if not cancelled:
             await _rename(turn, kind, row_id, message)
@@ -275,43 +269,10 @@ async def _rename(turn: _Turn, kind: str | None, row_id: int, message: Message) 
 async def owner_rows(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:
     # The owner middleware on this router already admitted the actor.
     actor = EditorActor(user_id=int(db_user.id), shop_id=None)
-    await _handle(callback, session, db_user, state, actor, is_reseller_bot=False)
+    await _handle(callback, session, db_user, state, actor)
 
 
 @owner_router.message(CatalogRowStates.owner_name)
 async def owner_row_name(message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser) -> None:
     actor = EditorActor(user_id=int(db_user.id), shop_id=None)
-    await _save_name(message, state, session, db_user, actor, is_reseller_bot=False)
-
-
-@shop_router.callback_query(F.data.startswith("edr:r:"))
-async def shop_rows(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    actor = await shop_editor_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
-    if actor is None:
-        await callback.answer(feedback.NO_SHOP_SETTINGS_ACCESS, show_alert=True)
-        return
-    await _handle(callback, session, db_user, state, actor, is_reseller_bot=is_reseller_bot)
-
-
-@shop_router.message(CatalogRowStates.shop_name)
-async def shop_row_name(
-    message: Message,
-    state: FSMContext,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    actor = await shop_editor_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
-    if actor is None:
-        await state.set_state(None)
-        await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
-        return
-    await _save_name(message, state, session, db_user, actor, is_reseller_bot=is_reseller_bot)
+    await _save_name(message, state, session, db_user, actor)

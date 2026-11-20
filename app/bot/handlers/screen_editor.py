@@ -218,7 +218,7 @@ def panel_view(
     if has_caption(spec.id):
         text_rows.append([_button(f"📄 توضیح: {_caption_preview(ui, spec.id)}", _cb(actor, "d", spec.id))])
     rows = text_rows + rows
-    if spec.id in CATALOG_ROW_SCREENS:
+    if spec.id in CATALOG_ROW_SCREENS and not actor.for_reseller:
         rows.append([_button(BTN_CATALOG_ROWS, f"{CATALOG_ROW_ROOT}:{audience_code(actor)}:l")])
     rows.append([_button(BTN_BACK_TO_MENU, spec.reopen_callback)])
     hint = (

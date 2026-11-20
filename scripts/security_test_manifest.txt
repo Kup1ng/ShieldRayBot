@@ -550,5 +550,8 @@ tests/test_removed_roles_fail_closed.py
 # Reseller discount model: shop charges (wallet, idempotency, unknown outcome), terms tenancy, no free shop changes.
 tests/test_reseller_charges.py
 tests/test_reseller_terms_api.py
+tests/test_reseller_terms_pages.py
+tests/test_reseller_charge_review_bot.py
+tests/test_reseller_my_prices_bot.py
 tests/test_shop_staff_no_free_changes.py
 tests/test_reseller_discounts_migration.py

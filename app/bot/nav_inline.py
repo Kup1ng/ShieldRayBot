@@ -18,9 +18,11 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from app.bot.chat_cleanup import note_throwaway, sweep_above
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
+    ADMIN_CHARGE_REVIEW,
     ADMIN_STAFF_AUDIT,
     ADMIN_TRIAL_USERS,
     SERVICE_SHOP_REVIEW,
+    SHOP_MY_PRICES,
     SHOP_STAFF_AUDIT,
     SHOP_TRIAL_USERS,
     HubEntry,
@@ -979,6 +981,11 @@ def shop_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     return _hub_keyboard(ui or {})
 
 
+def _group_has_hub_entry(group_id: str, profile) -> bool:
+    """Whether a shop panel group has a leaf that is not a feature entry (reached by its own callback)."""
+    return group_id == "shop" and has_bot_perm(profile, "my_prices")
+
+
 @editable_screen("r.home")
 def reseller_manage_hub_keyboard(
     profile,
@@ -1009,7 +1016,7 @@ def reseller_manage_hub_keyboard(
             style_id=group.label_key.removeprefix("btn_"), style_fallback="primary",
         )
         for group in RESELLER_GROUPS
-        if group_entries(group, entries)
+        if group_entries(group, entries) or _group_has_hub_entry(group.id, profile)
     ]
     rows: list[list[InlineKeyboardButton]] = []
     shortcuts = queue_shortcut_row(
@@ -1054,6 +1061,8 @@ def reseller_group_hub_keyboard(
     shown = group_entries(group, entries) if group else []
     badge_for = {"res_payments": pending_payments, "res_tickets": pending_tickets, "res_orders": pending_deliveries}
     buttons = _reseller_entry_buttons(shown, ui, badge_for)
+    if group_id == "shop" and has_bot_perm(profile, "my_prices"):
+        buttons.insert(0, _hub_entry_button(ui, SHOP_MY_PRICES))
     if group_id == "customers" and has_bot_perm(profile, "trial_users"):
         buttons.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
     if group_id == "customers" and has_bot_perm(profile, "service_cleanup"):
@@ -1157,6 +1166,7 @@ def admin_resellers_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
         for key, text in _admin_resellers_submenu_entries(ui)
         if key in cb_map
     ]
+    buttons.append(_hub_entry_button(ui, ADMIN_CHARGE_REVIEW))
     rows: list[list[InlineKeyboardButton]] = []
     for i in range(0, len(buttons), 2):
         rows.append(buttons[i : i + 2])

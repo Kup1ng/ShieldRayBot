@@ -63,6 +63,7 @@ _BY_ID = {group.id: group for group in RESELLER_GROUPS}
 _BY_ACTION = {action: group for group in RESELLER_GROUPS for action in group.actions}
 # Screens reached from a queue shortcut rather than a hub entry.
 _BY_ACTION["res_cancellations"] = _BY_ID["daily"]
+_BY_ACTION["res_my_prices"] = _BY_ID["shop"]
 
 
 def reseller_group(group_id: str) -> ResellerGroup | None:

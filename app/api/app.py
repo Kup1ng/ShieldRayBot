@@ -146,6 +146,7 @@ from app.api.panel_users_api import register_panel_users_api
 from app.api.panel_catalog_api import register_panel_catalog_api
 from app.api.panel_resellers_api import register_panel_resellers_api
 from app.api.reseller_terms_api import register_reseller_terms_api
+from app.api.reseller_terms_pages import register_reseller_terms_pages
 from app.api.panel_finance_api import register_panel_finance_api
 from app.api.panel_marketing_api import register_panel_marketing_api
 from app.api.panel_settings_api import register_panel_settings_api
@@ -1446,6 +1447,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_resellers_api(app, require_admin=require_admin, get_db=get_db)
     register_reseller_terms_api(app, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_reseller_terms_pages(app, require_admin=require_admin, require_perm=require_perm)
     register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
     register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)

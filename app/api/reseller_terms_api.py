@@ -15,8 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.id_params import DbId
-from app.db.models import ResellerOrderCharge
-from app.services.reseller_charges import list_review_charges, resolve_review_charge
+from app.services.reseller_charges import resolve_review_charge, review_charge_payload, review_charge_views
 from app.services.reseller_terms import (
     create_level,
     delete_level,
@@ -55,20 +54,6 @@ def _shop_of(staff: dict) -> int:
     if shop_id is None:
         raise HTTPException(403, NOT_A_SHOP)
     return shop_id
-
-
-def _charge_payload(charge: ResellerOrderCharge) -> dict[str, Any]:
-    return {
-        "id": int(charge.id),
-        "order_id": charge.order_id,
-        "reseller_id": int(charge.reseller_id),
-        "kind": charge.kind,
-        "status": charge.status,
-        "list_amount": int(charge.list_amount),
-        "percent": int(charge.percent),
-        "charged_amount": int(charge.charged_amount),
-        "created_at": charge.created_at.isoformat() if charge.created_at else None,
-    }
 
 
 def _parsed(parser: Callable[[dict[str, Any]], Any], body: object) -> Any:
@@ -149,7 +134,7 @@ def _register_charge_review(app: FastAPI, *, require_admin: Callable[..., Any], 
     async def reseller_charges_review(
         staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
     ) -> JSONResponse:
-        return _json({"charges": [_charge_payload(charge) for charge in await list_review_charges(session)]})
+        return _json({"charges": [review_charge_payload(view) for view in await review_charge_views(session)]})
 
     @app.post("/api/panel/reseller-charges/{charge_id}/resolve")
     async def resolve_reseller_charge(

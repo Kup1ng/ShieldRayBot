@@ -133,8 +133,8 @@ class PlanKindInheritanceTests(unittest.TestCase):
             "adm_plans_categories": "منوی ادمین",
             "adm_plans_addons": "منوی ادمین",
             "res_reports": "منوی نماینده",
-            "res_plan_categories": "منوی نماینده",
-            "res_plan_addons": "منوی نماینده",
+            "res_my_prices": "منوی نماینده",
+            "adm_charge_review": "منوی ادمین",
         }
         for bid, group in expected.items():
             self.assertIn(bid, by_id, bid)

@@ -192,6 +192,9 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     # A shop owner's own platform wallet belongs with the shop, not with the account section.
     _ItemSpec("my_subscription", "کیف پول من", "/my-subscription/wallet", "card",
               lambda v: v.is_reseller and not v.is_owner, _starts("/my-subscription")),
+    # A shop sets what its customers pay for the Owner's plans.
+    _ItemSpec("my_prices", "قیمت‌های من", "/my-prices", "tag",
+              lambda v: v.is_reseller and not v.is_owner and "my_prices" in v.perms, _starts("/my-prices")),
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),

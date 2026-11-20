@@ -30,6 +30,18 @@ class ServiceCleanupItemTests(unittest.TestCase):
                 self.assertNotIn("service-cleanup", _item_ids(staff))
 
 
+class MyPricesItemTests(unittest.TestCase):
+    def test_a_shop_with_the_permission_sees_my_prices_and_nobody_else_does(self) -> None:
+        self.assertIn("my-prices", _item_ids({"role": "reseller", "bot_user_id": 2, "permissions": ["my_prices"]}))
+        self.assertNotIn("my-prices", _item_ids({"role": "reseller", "bot_user_id": 2, "permissions": ["orders"]}))
+        self.assertNotIn("my-prices", _item_ids({**OWNER, "permissions": ["my_prices"]}, is_owner=True))
+
+    def test_the_item_opens_the_page_and_stays_lit_on_it(self) -> None:
+        sections = panel_nav({"role": "reseller", "bot_user_id": 2, "permissions": ["my_prices"]}, is_owner=False)
+        item = next(i for section in sections for i in section["items"] if i["id"] == "my-prices")
+        self.assertEqual((item["href"], item["match"]), ("/my-prices", ["/my-prices"]))
+
+
 class PasarGuardSectionTests(unittest.TestCase):
     def test_owner_sees_only_the_panel_connection_entry(self) -> None:
         owner = {**OWNER, "pg_permissions": ["pg_overview", "pg_users", "pg_admins", "pg_nodes"]}

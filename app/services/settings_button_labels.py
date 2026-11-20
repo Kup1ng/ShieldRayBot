@@ -172,6 +172,7 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
     ("btn_adm_res_list", "لیست نمایندگان", "text"),
     ("btn_adm_res_search", "جستجوی نماینده", "text"),
     ("btn_adm_res_apps", "درخواست‌های نمایندگی", "text"),
+    ("btn_adm_charge_review", "هزینه‌های منتظر تصمیم", "text"),
     ("btn_adm_res_add", "افزودن نماینده", "text"),
 ]
 
@@ -251,7 +252,6 @@ BTN_RESELLER_HUB: list[Field] = [
     ("btn_res_users", "مشتریان من", "text"),
     ("btn_res_reports", "گزارش‌ها", "text"),
     ("btn_res_stats", "آمار", "text"),
-    ("btn_res_plans", "پلن‌های فروش", "text"),
     ("btn_res_orders", "سفارش‌های مشتریان", "text"),
     ("btn_res_payments", "رسیدهای در انتظار", "text"),
 ]
@@ -268,6 +268,7 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_cashback", "کش‌بک", "text"),
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
+    ("btn_res_my_prices", "قیمت‌های من", "text"),
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
 ]
 
@@ -276,12 +277,6 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
     ("btn_res_funnel", "رفتار کاربر", "text"),
-]
-
-BTN_RESELLER_PLANS_SUB: list[Field] = [
-    ("btn_res_plan_add", "پلن جدید", "text"),
-    ("btn_res_plan_categories", "برچسب دسته", "text"),
-    ("btn_res_plan_addons", "بسته حجم/زمان", "text"),
 ]
 
 BTN_RESELLER_SETTINGS_SUB: list[Field] = [
@@ -394,7 +389,6 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),
         ("btn_res_marketing", "دکمه‌های پنل نماینده — بازاریابی", BTN_RESELLER_MARKETING),
-        ("btn_res_plans_sub", "دکمه‌های پلن‌های فروش", BTN_RESELLER_PLANS_SUB),
         ("btn_res_st_sub", "دکمه‌های تنظیمات فروشگاه", BTN_RESELLER_SETTINGS_SUB),
         ("btn_res_st_more", "دکمه‌های تنظیمات فروشگاه — قوانین و ربات", BTN_RESELLER_SETTINGS_MORE),
         ("btn_status", "دکمه‌های وضعیت اتصال", BTN_CONNECTION_STATUS),

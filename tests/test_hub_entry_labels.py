@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from app.bot.nav_inline import (
     admin_broadcast_hub_keyboard,
     admin_marketing_hub_keyboard,
+    admin_resellers_hub_keyboard,
     admin_system_hub_keyboard,
     pg_hub_keyboard,
     reseller_group_hub_keyboard,
@@ -22,11 +23,12 @@ ADMIN_KEYS = (
     "btn_adm_broadcast_history",
     "btn_adm_staff_audit",
     "btn_adm_service_shop_review",
+    "btn_adm_charge_review",
     "btn_pg_hosts",
     "btn_pg_inbounds",
     "btn_pg_admins",
 )
-SHOP_KEYS = ("btn_res_trial_users", "btn_res_staff_audit")
+SHOP_KEYS = ("btn_res_trial_users", "btn_res_staff_audit", "btn_res_my_prices")
 OWNER = EditorActor(user_id=1, shop_id=None)
 SHOP_OWNER = EditorActor(user_id=5, shop_id=5)
 
@@ -78,6 +80,23 @@ class RenamedLabelTests(unittest.TestCase):
             account = reseller_group_hub_keyboard("account", profile, ui)
         self.assertEqual(_button(customers, "tru:l:all:0").text, "تست فروشگاه")
         self.assertEqual(_button(account, "saud:l:0").text, "کارنامه فروشگاه")
+
+    def test_the_owner_reaches_the_charges_to_decide_from_the_resellers_hub_under_its_own_label(self) -> None:
+        self.assertEqual(_button(admin_resellers_hub_keyboard(_ui()), "rch:l:0").text, "⏳ هزینه‌های منتظر تصمیم")
+        renamed = admin_resellers_hub_keyboard(_ui(btn_adm_charge_review="تصمیم هزینه‌ها"))
+        self.assertEqual(_button(renamed, "rch:l:0").text, "تصمیم هزینه‌ها")
+
+    def test_my_prices_is_in_the_shop_group_only_with_the_permission(self) -> None:
+        ui = _ui(btn_res_my_prices="قیمت من", btn_adm_charge_review="نباید دیده شود")
+        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[("res_users", "👥")]):
+            with patch("app.bot.nav_inline.has_bot_perm", return_value=True):
+                shown = reseller_group_hub_keyboard("shop", MagicMock(), ui)
+                elsewhere = reseller_group_hub_keyboard("customers", MagicMock(), ui)
+            with patch("app.bot.nav_inline.has_bot_perm", return_value=False):
+                hidden = reseller_group_hub_keyboard("shop", MagicMock(), ui)
+        self.assertEqual(_button(shown, "mpr:v:0").text, "قیمت من")
+        self.assertNotIn("mpr:v:0", [b.callback_data for row in elsewhere.inline_keyboard for b in row])
+        self.assertNotIn("mpr:v:0", [b.callback_data for row in hidden.inline_keyboard for b in row])
 
     def test_a_blank_label_falls_back_to_the_default_text(self) -> None:
         markup = admin_marketing_hub_keyboard(_ui(btn_adm_trial_users="  "))
