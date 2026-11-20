@@ -72,7 +72,7 @@ class OpsApiCase(unittest.IsolatedAsyncioTestCase):
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
             get_db=get_db,
         )
-        register_shop_settings(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db, require_shop_settings=require_perm("shop_settings"))
+        register_shop_settings(self.app, require_staff=require_staff, get_db=get_db, require_shop_settings=require_perm("shop_settings"))
         register_panel_tickets_pages(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://panel.test", follow_redirects=False)
 

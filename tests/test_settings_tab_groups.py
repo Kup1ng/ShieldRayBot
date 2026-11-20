@@ -3,20 +3,14 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
-
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_tab_groups import (
     FALLBACK_GROUP_KEY,
     group_settings_tabs,
 )
-from app.services.settings_hub import hub_sections, settings_place
 from app.services.users import SETTINGS_TABS
-
-TEMPLATES = Path(__file__).resolve().parents[1] / "app/web/templates"
 
 
 def _flat_keys(groups) -> list[str]:
@@ -72,66 +66,6 @@ class GroupSettingsTabsTests(unittest.TestCase):
 
     def test_empty_input_gives_no_groups(self):
         self.assertEqual(group_settings_tabs([], "welcome"), ())
-
-
-def _render(template: str, macro: str, *args) -> str:
-    env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES)),
-        autoescape=select_autoescape(["html", "xml"]),
-    )
-    env.globals.update(settings_place=settings_place, hub_sections=hub_sections)
-    source = (
-        "{% from \"" + template + "\" import " + macro + " %}"
-        "{{ " + macro + "(" + ", ".join(f"a{i}" for i in range(len(args))) + ") }}"
-    )
-    return env.from_string(source).render(**{f"a{i}": value for i, value in enumerate(args)})
-
-
-class SettingsTabsTemplateTests(unittest.TestCase):
-    def test_a_settings_page_shows_only_the_sections_of_its_own_entry(self):
-        # Groups and tabs are reached from the area's list; the page keeps one row: its own sections.
-        groups = group_settings_tabs(SETTINGS_TABS, "colors")
-        html = _render("_settings_tabs.html", "settings_tabs", "colors", SETTINGS_TABS, groups)
-        self.assertNotIn("settings-tabs-groups", html)
-        self.assertEqual(html.count("<nav"), 1)
-        self.assertIn('href="/settings?tab=buttons" class=""', html)
-        self.assertIn('href="/settings?tab=colors" class="active"', html)
-        self.assertNotIn('href="/settings?tab=messages"', html)
-        self.assertNotIn('href="/settings?tab=naming"', html)
-
-    def test_a_page_without_sections_has_no_row(self):
-        groups = group_settings_tabs(SETTINGS_TABS, "limits")
-        self.assertNotIn("<nav", _render("_settings_tabs.html", "settings_tabs", "limits", SETTINGS_TABS, groups))
-
-    def test_shop_page_links_stay_on_the_shop_settings_base(self):
-        groups = group_settings_tabs(RESELLER_SETTINGS_TABS, "welcome")
-        html = _render(
-            "_shop_settings_tabs.html",
-            "shop_settings_tabs",
-            "welcome",
-            RESELLER_SETTINGS_TABS,
-            "/shop-settings",
-            "/shop-settings",
-            groups,
-        )
-        self.assertIn('href="/shop-settings?tab=appearance"', html)
-        self.assertNotIn('href="/settings?tab=', html)
-        rows = _render("_settings_hub.html", "settings_hub", hub_sections(groups, "/shop-settings", area_icon="bot"))
-        self.assertIn('href="/shop-settings?tab=messages"', rows)
-        self.assertNotIn('href="/settings?tab=', rows)
-
-    def test_flat_strip_still_renders_without_groups(self):
-        html = _render("_settings_tabs.html", "settings_tabs", "menu", SETTINGS_TABS)
-        self.assertNotIn("settings-tabs-groups", html)
-        self.assertEqual(html.count("<a "), len(SETTINGS_TABS))
-
-    def test_hostile_labels_are_escaped(self):
-        tabs = [("welcome", "x"), ("menu", "<script>alert(1)</script>"), ("appearance", "y")]
-        groups = group_settings_tabs(tabs, "menu")
-        rows = _render("_settings_hub.html", "settings_hub", hub_sections(groups, "/settings", area_icon="bot"))
-        self.assertIn("&lt;script&gt;", rows)
-        self.assertNotIn("<script>", rows)
-        self.assertNotIn("<script>", _render("_settings_tabs.html", "settings_tabs", "welcome", tabs, groups))
 
 
 if __name__ == "__main__":

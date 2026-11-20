@@ -87,29 +87,6 @@ class ButtonColorsAclTests(unittest.TestCase):
         self.assertTrue(shown_keys)
         self.assertTrue(shown_keys <= allowed_style_setting_keys(for_reseller=True))
 
-    def test_admin_colors_page_renders_every_section_tab(self):
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-
-        from app.services.button_styles import STYLE_OPTIONS, colors_page_grouped_sections
-
-        sections = colors_page_grouped_sections()
-        self.assertEqual([s[0] for s in sections], ["user", "payment", "admin", "reseller"])
-        env = Environment(
-            loader=FileSystemLoader(str(ROOT / "app/web/templates")),
-            autoescape=select_autoescape(["html"]),
-        )
-        html = env.get_template("_settings_colors.html").render(
-            colors_page_sections=sections,
-            values={},
-            style_options=STYLE_OPTIONS,
-        )
-        for tab_id, tab_label, _caption, _groups in sections:
-            self.assertIn(f'data-colors-tab="{tab_id}"', html)
-            self.assertIn(tab_label, html)
-        self.assertIn('name="s_btn_style_adm_dash"', html)
-        self.assertIn('name="s_btn_style_res_orders"', html)
-
-
 class PlanKindInheritanceTests(unittest.TestCase):
     def test_plan_kind_style_id(self):
         from app.services.button_styles import plan_kind_style_id

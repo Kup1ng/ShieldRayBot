@@ -309,10 +309,3 @@
 {% macro action_center_icon(key) -%}
 <span class="home-action-ico" aria-hidden="true">{{ icon(key) }}</span>
 {%- endmacro %}
-
-{# PasarGuard sub-nav — live pg_permissions only (never web is_admin) #}
-{# Warning icon drawn in the markup for alerts shown later by script: some mobile browsers
-   do not paint the ::before icon of an element that was hidden when the page loaded. #}
-{% macro flash_warn_icon() -%}
-<span class="flash-ico" aria-hidden="true">{{ icon('warn') }}</span>
-{%- endmacro %}

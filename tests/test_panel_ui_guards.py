@@ -117,33 +117,6 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
                 bad.append(str(path.relative_to(ROOT)))
         self.assertEqual(bad, [], msg="broken escaped muted class breaks hint color/order CSS")
 
-    def test_appearance_and_pwa_hints_below_upload(self):
-        ap = (ROOT / "app/web/templates/_settings_appearance.html").read_text(encoding="utf-8")
-        self.assertIn('class="muted"', ap)
-        self.assertNotIn(r'class=\"muted\"', ap)
-        self.assertIn("image-setting", ap)
-        # Profile photo: upload box before the JPG caption
-        self.assertRegex(
-            ap,
-            r'(?s)upload-box.*<small class="muted">فقط JPG — از API',
-        )
-        # Caption must not sit alone under the title before the upload control
-        self.assertNotRegex(
-            ap,
-            r'(?s)<strong>عکس پروفایل</strong>\s*<small class="muted">',
-        )
-
-        pwa = (ROOT / "app/web/templates/_settings_pwa.html").read_text(encoding="utf-8")
-        self.assertIn("image-setting", pwa)
-        self.assertRegex(
-            pwa,
-            r'(?s)upload-box.*<small class="muted">خالی = لوگوی پنل',
-        )
-        self.assertNotRegex(
-            pwa,
-            r'(?s)<strong>آیکن وب‌اپ</strong>\s*<small class="muted">',
-        )
-
     def test_css_cache_busted_by_app_version(self) -> None:
         from app.services.panel_assets import get_panel_asset_cache_key
         from test_panel_safe_speed import render_dashboard_shell
@@ -247,25 +220,7 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("maxHeight = 'none'", js)
         self.assertNotIn("Math.min(mh, 140)", js)
 
-    def test_update_warns_stay_on_page(self):
-        from jinja2 import Environment, FileSystemLoader
-
-        from app.services.numbers import to_fa_digits
-
-        env = Environment(loader=FileSystemLoader(str(ROOT / "app/web/templates")), autoescape=True)
-        env.filters["fa"] = to_fa_digits
-        html = env.get_template("_settings_update.html").render(
-            update_info={"update_available": True, "remote_version": "9.9.9", "checked": True, "label": ""},
-            status={"state": "running"},
-            local_version="0.4.0",
-        )
-        self.assertIn("upd-stay-warn", html)
-        self.assertIn("خارج نشوید", html)
-        self.assertIn("رفرش نکنید", html)
-        self.assertIn("چند دقیقه", html)
-        self.assertNotIn("۲ تا ۳ دقیقه", html)
-        # The leave guard lives in panel.js now, not in the partial.
-        self.assertIn("beforeunload", JS.read_text(encoding="utf-8"))
+    def test_update_copy_says_a_few_minutes(self):
         py = (ROOT / "app/services/panel_update.py").read_text(encoding="utf-8")
         self.assertIn("چند دقیقه", py)
         self.assertNotIn("۲ تا ۳ دقیقه", py)
@@ -282,14 +237,10 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn(".ui-modal-panel label", css)
         self.assertIn(".ui-modal-head .icon-btn", css)
         # Close control must use SVG, not a raw × glyph that some fonts inflate
-        for rel in (
-            "app/web/templates/resellers.html",
-            "app/web/templates/_settings_backup.html",
-        ):
-            src = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn('data-modal-close', src)
-            self.assertIn("icon('close', 'ico')", src)
-            self.assertNotRegex(src, r'data-modal-close[^>]*>\s*×\s*<')
+        src = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
+        self.assertIn('data-modal-close', src)
+        self.assertIn("icon('close', 'ico')", src)
+        self.assertNotRegex(src, r'data-modal-close[^>]*>\s*×\s*<')
         js = JS.read_text(encoding="utf-8")
         self.assertIn("ui-modal-panel", js)
 
@@ -347,25 +298,18 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("btn-warn", users)
         inbox = (ROOT / "app/web/templates/inbox.html").read_text(encoding="utf-8")
         self.assertRegex(inbox, r'btn-ok[^>]*>\s*آپدیت\s*<')
-        upd = (ROOT / "app/web/templates/_settings_update.html").read_text(encoding="utf-8")
-        self.assertIn('id="upd-start"', upd)
-        self.assertIn("btn-ok", upd)
 
 
     def test_common_delete_buttons_are_danger(self):
-        for rel in (
-            "app/web/templates/plans.html",
-            "app/web/templates/_settings_backup.html",
-        ):
-            src = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("btn-danger", src)
-            # Ignore wholesale tier-remove ghost buttons (not destructive deletes)
-            cleaned = re.sub(
-                r'btn-ghost[^>]*data-tier-remove[^>]*>\s*حذف\s*<',
-                "",
-                src,
-            )
-            self.assertNotRegex(cleaned, r'btn-ghost[^>]*>\s*حذف\s*<')
+        src = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
+        self.assertIn("btn-danger", src)
+        # Ignore wholesale tier-remove ghost buttons (not destructive deletes)
+        cleaned = re.sub(
+            r'btn-ghost[^>]*data-tier-remove[^>]*>\s*حذف\s*<',
+            "",
+            src,
+        )
+        self.assertNotRegex(cleaned, r'btn-ghost[^>]*>\s*حذف\s*<')
 
 
 class HtmlCommentBalanceGuardTests(unittest.TestCase):

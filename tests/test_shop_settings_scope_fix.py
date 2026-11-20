@@ -69,7 +69,6 @@ class ShopSettingsPrincipalScopeTests(unittest.TestCase):
         app = FastAPI()
         register_shop_settings(
             app,
-            render=lambda *args, **kwargs: None,
             require_staff=lambda: {},
             get_db=lambda: None,
         )

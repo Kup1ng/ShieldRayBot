@@ -110,35 +110,6 @@ class MainAppStatusTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(platform_bot_username(), "Configured_Bot")
 
 
-class GuideCardTests(unittest.TestCase):
-    def render(self, guide: MainAppGuide | None, *, shop_mode: bool = False) -> str:
-        from app.api.app import templates
-
-        return templates.get_template("_miniapp_main_app_guide.html").render(main_app=guide, shop_mode=shop_mode)
-
-    def test_the_card_shows_the_address_to_copy_and_the_status(self) -> None:
-        html = self.render(MainAppGuide(url=URL, bot_username="PlatformBot", enabled=False))
-        self.assertIn(f'data-copy="{URL}"', html)
-        self.assertIn("@PlatformBot", html)
-        self.assertIn("خاموش", html)
-        self.assertIn("https://t.me/PlatformBot?startapp", html)
-        self.assertIn("روشن", self.render(MainAppGuide(url=URL, bot_username="b_bot", enabled=True)))
-        self.assertIn("نامشخص", self.render(MainAppGuide(url=URL, bot_username="", enabled=None)))
-
-    def test_without_https_the_card_says_what_is_missing(self) -> None:
-        html = self.render(MainAppGuide(url="", bot_username="PlatformBot", enabled=None))
-        self.assertNotIn("data-copy", html)
-        self.assertIn("HTTPS", html)
-
-    def test_a_shop_is_warned_not_to_paste_the_platform_address(self) -> None:
-        guide = MainAppGuide(url=URL + "s/abc/", bot_username="ShopBot", enabled=False)
-        self.assertIn("آدرس مینی‌اپ پلتفرم را در ربات فروشگاه وارد نکنید", self.render(guide, shop_mode=True))
-        self.assertNotIn("آدرس مینی‌اپ پلتفرم را در ربات فروشگاه وارد نکنید", self.render(guide))
-
-    def test_no_guide_renders_nothing(self) -> None:
-        self.assertEqual(self.render(None).strip(), "")
-
-
 class ShopAndPageTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         clear_settings_cache()

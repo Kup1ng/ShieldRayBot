@@ -28,13 +28,6 @@ def test_csrf_reject_json_covers_backup_and_ajax():
     assert 'not path_now.startswith("/api/mini")' in src
 
 
-def test_backup_restore_parses_non_json_safely():
-    html = (ROOT / "app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
-    assert "JSON.parse(text)" in html
-    assert "نشست امنیتی منقضی شده" in html
-    assert "panelEnsureCsrfField" in html
-
-
 def test_release_notes_mention_csrf_sweep():
     notes = (ROOT / "app/services/release_notes.py").read_text(encoding="utf-8")
     assert '"0.1.1"' in notes

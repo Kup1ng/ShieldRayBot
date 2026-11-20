@@ -179,8 +179,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .edit-section-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0; }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
-.ds .ds-body, .ds .settings-form, .ds .settings-main, .ds .edit-body { display: flex; flex-direction: column; gap: var(--sec-gap); }
-.ds .ds-body > *, .ds .settings-form > *, .ds .settings-main > * { margin-block: 0; }
+.ds .ds-body, .ds .settings-form, .ds .edit-body { display: flex; flex-direction: column; gap: var(--sec-gap); }
+.ds .ds-body > *, .ds .settings-form > * { margin-block: 0; }
 /* Boxes inside a box (list rows, contacts): one level, same 16 inside. */
 .ds .pay-dest-row, .ds .ds-card .ds-card {
   display: flex; flex-direction: column; gap: var(--box-gap); position: relative;
@@ -694,7 +694,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   background: var(--control-bg); border-color: var(--input); color: var(--foreground);
 }
 /* In a container that spaces its children with gap, no child adds its own vertical margin. */
-.ds :is(.ds-body, .settings-form, .settings-main, .settings-modal-body, .form-stack, .ds-card, .settings-card, .edit-section, .pay-dest-fields, .pay-dest-rows) > * { margin-block: 0 !important; }
+.ds :is(.ds-body, .settings-form, .settings-modal-body, .form-stack, .ds-card, .settings-card, .edit-section, .pay-dest-fields, .pay-dest-rows) > * { margin-block: 0 !important; }
 /* A section whose on/off switch is its header: title and switch share one row. */
 .ds .settings-card > .settings-card-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); padding: 0 !important; border: 0 !important; background: none !important; }
 .ds .settings-card > .settings-card-switch h2 { margin: 0; font-size: var(--fs-3); font-weight: 700; line-height: 1.25; }
@@ -826,6 +826,3 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .modal-list[hidden] { display: none; }
 .ds button.hub-row { width: 100%; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
 .ui-modal.ds .ds-head-row:has(> .modal-list-back:not([hidden])) .page-title-ico { display: none; }
-/* The one row of a settings page: its sections share the bar equally. */
-.ds .settings-sections { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
-.ds .settings-sections a { justify-content: center; text-align: center; }

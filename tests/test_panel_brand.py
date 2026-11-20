@@ -433,7 +433,6 @@ class SettingsTabTests(BrandStoreTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        from app.api.app import render
         from app.api.panel_ops_api import register_panel_ops_api
         from app.api.shop_settings import register_shop_settings
 
@@ -444,7 +443,7 @@ class SettingsTabTests(BrandStoreTestCase):
                 yield session
 
         app = FastAPI()
-        register_shop_settings(app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_shop_settings(app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_ops_api(
             app, require_staff=lambda: self.staff, require_admin=lambda: self.staff,
             require_perm=lambda _perm: (lambda: self.staff), get_db=get_db,
@@ -470,21 +469,6 @@ class SettingsTabTests(BrandStoreTestCase):
         self.assertIn("ظاهر و برند", [tab["label"] for group in body["nav"] for tab in group["tabs"]])
         self.assertNotIn("Other Shop", response.text)
         self.assertNotIn("آیکن وب‌اپ", response.text)  # the web-app (PWA) icon belongs to the platform only
-
-    def test_the_owners_tab_holds_the_brand_card_and_the_web_app_form(self) -> None:
-        from app.api.app import templates
-
-        html = templates.get_template("_settings_pwa.html").render(
-            pwa={"name": "Panel", "short_name": "P", "description": "", "name_raw": "", "short_name_raw": "", "description_raw": "",
-                 "icon_preview": "/pwa/icon/192", "has_custom_icon": False},
-            brand_values={"name": "Owner Brand", "logo": "", "color": "blue"},
-            brand_form_action="/panel-brand", panel_brand=DEFAULT_BRAND, app_version="t", csrf_token="tok",
-        )
-        self.assertIn('action="/panel-brand"', html)
-        self.assertIn('value="Owner Brand"', html)
-        self.assertIn('action="/settings?tab=pwa"', html)
-        self.assertLess(html.index("برند وب‌پنل"), html.index("وب‌اپ (PWA)"))
-
 
 if __name__ == "__main__":
     unittest.main()

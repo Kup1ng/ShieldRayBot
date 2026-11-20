@@ -5,11 +5,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import re
 import time
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -17,14 +15,12 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_brand_pages import register_miniapp_brand_pages
 from app.api.miniapp_pages import register_miniapp_pages
 from app.db.models import Base, BotUser, ResellerProfile, Ticket
 from app.services.miniapp_branding import (
-    ACCENT_PRESETS,
     ACCENT_SETTING,
     NOTICE_MAX,
     NOTICE_SETTING,
@@ -38,7 +34,6 @@ from app.services.secret_box import seal_bot_token
 from app.services.users import clear_settings_cache, get_all_settings, set_settings_bulk
 from tests.pgtest import pg_engine
 
-ROOT = Path(__file__).resolve().parents[1]
 MAIN_TOKEN = "111111:main-bot-token"
 SHOP_TOKEN = "222222:shop-bot-token"
 OTHER_SHOP_TOKEN = "333333:other-shop-token"
@@ -107,39 +102,6 @@ class MiniAppTabTests(unittest.TestCase):
             groups = {g.key: g for g in group_settings_tabs(tabs, "miniapp")}
             self.assertIn("miniapp", [t.key for t in groups["look"].tabs])
             self.assertTrue(groups["look"].is_active)
-
-
-class BrandFormTemplateTests(unittest.TestCase):
-    def render(self, values: dict[str, str]) -> str:
-        env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
-        env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
-        return env.get_template("_settings_miniapp.html").render(
-            values=values, miniapp_brand_action="/shop-settings/miniapp-brand", csrf_token="tok",
-            settings_base="/shop-settings", shop_mode=False, miniapp_url="https://panel.example.com/miniapp/",
-        )
-
-    def test_form_shows_saved_values_escaped_with_csrf(self) -> None:
-        html = self.render({ACCENT_SETTING: "#2563eb", NOTICE_SETTING: "<script>x</script>"})
-        self.assertIn('action="/shop-settings/miniapp-brand"', html)
-        self.assertIn('name="csrf_token" value="tok"', html)
-        self.assertRegex(html, r'name="miniapp_accent_color" value="#2563eb" data-accent="#2563eb" checked')
-        self.assertIn("&lt;script&gt;x&lt;/script&gt;", html)
-        self.assertNotIn("<script>x", html)
-
-    def test_default_pill_is_chosen_without_a_saved_colour(self) -> None:
-        html = self.render({})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#f97316" checked')
-        self.assertIn("--preview: #f97316", html)
-
-    def test_only_presets_are_offered_and_an_old_custom_colour_shows_the_default(self) -> None:
-        html = self.render({ACCENT_SETTING: "#123456"})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#f97316" checked')
-        self.assertIn("--preview: #f97316", html)
-        self.assertNotIn('type="color"', html)
-        self.assertNotIn('value="custom"', html)
-        self.assertNotIn("#123456", html)
-        offered = set(re.findall(r'name="miniapp_accent_color" value="([^"]*)"', html))
-        self.assertEqual(offered, {""} | {colour for colour, _ in ACCENT_PRESETS})
 
 
 class BrandScopeTests(unittest.IsolatedAsyncioTestCase):

@@ -7,7 +7,6 @@ import unittest
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from starlette.requests import Request
 
 from app.api.message_variables_pages import register_message_variables_pages
 from app.services.authz import authz_from_staff, can_shop
@@ -18,7 +17,7 @@ from app.services.settings_tab_groups import (
     group_settings_tabs,
     tabs_with_message_variables,
 )
-from app.services.users import DEFAULT_SETTINGS, SETTINGS_TABS
+from app.services.users import SETTINGS_TABS
 
 OWNER = {
     "role": "admin",
@@ -28,41 +27,6 @@ OWNER = {
 SHOP_WITH_RIGHT = {"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": 5}
 SHOP_WITHOUT_RIGHT = {"role": "reseller", "permissions": ["plans", "orders"], "bot_user_id": 5}
 SHOP_NO_PERMISSIONS = {"role": "reseller", "permissions": [], "bot_user_id": 5}
-
-
-def _request(path: str, query: bytes = b"") -> Request:
-    return Request(
-        {
-            "type": "http",
-            "asgi": {"version": "3"},
-            "http_version": "1.1",
-            "method": "GET",
-            "scheme": "https",
-            "path": path,
-            "raw_path": path.encode(),
-            "query_string": query,
-            "headers": [(b"host", b"example.test")],
-            "client": ("127.0.0.1", 123),
-            "server": ("example.test", 443),
-            "state": {},
-        }
-    )
-
-
-def _settings_page(name: str, path: str, staff: dict, *, query: bytes = b"", **ctx) -> str:
-    from app.api.app import render
-
-    base = {"staff": staff, "values": dict(DEFAULT_SETTINGS), "groups": {}, "tab_groups": [], **ctx}
-    return render(_request(path, query), name, base).body.decode("utf-8")
-
-
-def _settings_list(html: str) -> str:
-    """The list of a settings area (its page opened without ``?tab=``)."""
-    return html.split('class="settings-hub', 1)[1].split("</main>", 1)[0]
-
-
-def _tab_strip(html: str) -> str:
-    return html.split("settings-layout", 1)[0].split("msg-vars-jump", 1)[0]
 
 
 class VisibilityMirrorsTheRouteTests(unittest.TestCase):
@@ -107,42 +71,6 @@ class GroupingTests(unittest.TestCase):
     def test_on_the_variables_page_the_texts_group_and_its_tab_are_active(self):
         groups = group_settings_tabs(tabs_with_message_variables(SETTINGS_TABS, OWNER), MESSAGE_VARIABLES_TAB_KEY)
         self.assertEqual([g.key for g in groups if g.is_active], ["texts"])
-
-
-class SettingsPagesTests(unittest.TestCase):
-    def _owner_page(self, tab: str | None) -> str:
-        nav = group_settings_tabs(tabs_with_message_variables(SETTINGS_TABS, OWNER), tab or "welcome")
-        return _settings_page(
-            "settings.html", "/settings", OWNER, query=f"tab={tab}".encode() if tab else b"",
-            tabs=SETTINGS_TABS, tab=tab or "welcome", is_panel_settings=False, tab_nav=nav,
-        )
-
-    def test_the_variables_page_is_one_row_of_the_texts_group_in_the_list(self):
-        rows = _settings_list(self._owner_page(None))
-        self.assertEqual(rows.count('href="/message-variables"'), 1)
-        texts = rows.split("متن‌ها", 1)[1].split("hub-group-title", 1)[0]
-        self.assertIn('href="/message-variables"', texts)
-
-    def test_no_settings_page_links_to_it_from_its_header(self):
-        for tab in ("messages", "welcome"):
-            head = self._owner_page(tab).split("settings-layout", 1)[0]
-            self.assertNotIn('href="/message-variables"', head, tab)
-
-    def test_shop_list_has_the_row_for_a_shop_with_the_right_and_not_without(self):
-        for staff, expected in ((SHOP_WITH_RIGHT, 1), (SHOP_WITHOUT_RIGHT, 0)):
-            nav = group_settings_tabs(tabs_with_message_variables(RESELLER_SETTINGS_TABS, staff), "welcome")
-            html = _settings_page(
-                "shop_settings.html", "/shop-settings", staff,
-                tabs=RESELLER_SETTINGS_TABS, tab="welcome", shop_mode=True, settings_base="/shop-settings", tab_nav=nav,
-            )
-            self.assertEqual(_settings_list(html).count('href="/message-variables"'), expected, staff)
-
-    def test_panel_settings_have_no_bot_tabs_at_all(self):
-        html = _settings_page(
-            "settings.html", "/settings", OWNER,
-            tabs=[], tab="general", is_panel_settings=True, env_values={}, tab_nav=group_settings_tabs([], "general"),
-        )
-        self.assertNotIn('href="/message-variables"', html.split("settings-layout", 1)[0])
 
 
 class VariablesPageTests(unittest.IsolatedAsyncioTestCase):

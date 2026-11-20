@@ -226,26 +226,5 @@ class HelperRefreshTests(unittest.TestCase):
                 self.assertEqual(service_control.helper_capabilities(), frozenset({"san"}))
 
 
-class DomainsPageTests(unittest.TestCase):
-    def render(self, st: dict) -> str:
-        from app.api.app import templates
-
-        request = SimpleNamespace(query_params={}, url=SimpleNamespace(path="/settings"), state=SimpleNamespace())
-        base = {"progress": None, "running": False, "certbot": True, "pending_domain": "", "pending_email": "",
-                "pending_miniapp_domain": "", "miniapp_domain": "", "public_miniapp": "", "has_cert": False}
-        return templates.env.get_template("_settings_ssl.html").render(request=request, ssl={**base, **st})
-
-    def test_mini_app_card_shows_its_domain_and_address(self) -> None:
-        html = self.render({"domain": "panel.example.com", "miniapp_domain": "app.example.com",
-                            "public_miniapp": "https://app.example.com/miniapp/"})
-        self.assertIn("<h2>مینی‌اپ</h2>", html)
-        self.assertIn('name="miniapp_domain" value="app.example.com"', html)
-        self.assertNotRegex(html, r'name="miniapp_same_domain" value="1"\s+checked')
-        self.assertIn("https://app.example.com/miniapp/", html)
-
-    def test_without_its_own_domain_the_same_domain_switch_is_on(self) -> None:
-        self.assertRegex(self.render({"domain": "panel.example.com"}), r'name="miniapp_same_domain" value="1"\s+checked')
-
-
 if __name__ == "__main__":
     unittest.main()

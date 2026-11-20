@@ -151,16 +151,5 @@ class RedactApiKeyHeaderTests(unittest.TestCase):
         self.assertIn("<redacted>", out)
 
 
-class ConnectionUiCopyTests(unittest.TestCase):
-    def test_settings_bot_has_api_key_field(self) -> None:
-        from pathlib import Path
-
-        html = Path("app/web/templates/_settings_bot.html").read_text(encoding="utf-8")
-        self.assertIn('name="PG_API_KEY"', html)
-        self.assertIn("ادمین متصل", html)
-        self.assertIn("لازم نیست مالک پاسارگارد باشد", html)
-        self.assertIn('name="clear_pg_api_key"', html)
-
-
 if __name__ == "__main__":
     unittest.main()

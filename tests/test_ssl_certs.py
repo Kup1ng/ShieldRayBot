@@ -87,7 +87,6 @@ class SslUiWiredTests(unittest.TestCase):
         self.assertNotIn(("ssl", "دامنه‌ها"), SETTINGS_TABS)
         self.assertIn(("ssl", "دامنه‌ها"), PANEL_SETTINGS_TABS)
         self.assertEqual(TAB_SETTING_GROUPS.get("ssl"), [])
-        self.assertTrue(Path("app/web/templates/_settings_ssl.html").is_file())
         self.assertTrue(Path("app/services/ssl_certs.py").is_file())
         src = Path("app/api/app.py").read_text(encoding="utf-8")
         self.assertIn("/settings/ssl/progress", src)
@@ -130,16 +129,6 @@ class SslUiWiredTests(unittest.TestCase):
         self.assertIn("verify_tls_material", main)
 
 
-class UpdateCopyTests(unittest.TestCase):
-    def test_update_template_has_progress_ui(self):
-        src = Path("app/web/templates/_settings_update.html").read_text(encoding="utf-8")
-        self.assertIn("upd-start", src)
-        self.assertNotIn("rollback-version", src)
-        self.assertIn("progress-wrap", src)
-        self.assertNotIn("update-details", src)
-        self.assertNotIn("get.sh", src)
-
-
 class SslDomainSwitchSafetyTests(unittest.TestCase):
     """Domain switch must not blame/activate the wrong hostname."""
 
@@ -158,12 +147,6 @@ class SslDomainSwitchSafetyTests(unittest.TestCase):
             block,
         )
         self.assertIn("برای تعویض دامنه ابتدا", block)
-
-    def test_ssl_template_prefers_pending_domain_in_form(self):
-        html = Path("app/web/templates/_settings_ssl.html").read_text(encoding="utf-8")
-        self.assertIn("st.pending_domain or st.domain", html)
-        self.assertIn("st.pending_email or st.email", html)
-        self.assertIn("دامنهٔ فعال همان", html)
 
     def test_dns_failure_hint_ignores_certbot_boilerplate(self):
         from app.services.ssl_certs import _dns_failure_hint

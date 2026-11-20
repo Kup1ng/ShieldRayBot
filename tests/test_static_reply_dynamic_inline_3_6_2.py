@@ -218,15 +218,5 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertIn("admin_backup.router", src)
         self.assertIn("admin_pg_users.router", src)
 
-    def test_web_preview_mentions_static_reply(self):
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parents[1]
-        menu = (root / "app/web/templates/_settings_menu.html").read_text(encoding="utf-8")
-        # Wave A: menu tab documents inline-first stable reply keyboard
-        self.assertIn("اینلاین", menu)
-        self.assertIn("کیبورد پایین", menu)
-
-
 if __name__ == "__main__":
     unittest.main()

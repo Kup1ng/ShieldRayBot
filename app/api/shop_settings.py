@@ -51,7 +51,7 @@ from app.services.users import (
 
 logger = logging.getLogger(__name__)
 
-def register_shop_settings(app, *, render, require_staff, get_db, require_shop_settings=None):
+def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=None):
     allowed_tabs = {t[0] for t in RESELLER_SETTINGS_TABS}
     post_tabs = allowed_tabs | set(SHOP_SETTINGS_DOMAIN_POST_TABS)
     shop_dep = require_shop_settings or require_staff

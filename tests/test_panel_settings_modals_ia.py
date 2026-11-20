@@ -88,12 +88,6 @@ class DomainModalTemplateTests(unittest.TestCase):
         self.assertEqual(shop[-1], "تنظیمات ربات")
         self.assertLess(shop.index("بازاریابی"), shop.index("تنظیمات ربات"))
 
-    def test_settings_html_no_supports_or_payment_branches(self):
-        html = (TEMPLATES / "settings.html").read_text(encoding="utf-8")
-        self.assertNotIn("tab == 'supports'", html)
-        self.assertNotIn("tab == 'payment'", html)
-        self.assertNotIn("tab == 'reseller'", html)
-
     def test_reseller_settings_live_on_resellers_page(self):
         html = (TEMPLATES / "resellers.html").read_text(encoding="utf-8")
         self.assertIn("تنظیمات نمایندگی", html)
@@ -293,11 +287,6 @@ class PanelSettingsNavPolishTests(unittest.TestCase):
         self.assertIn("/settings?tab=general", hrefs)
         # general comes before backup in the system settings list
         self.assertLess(hrefs.index("/settings?tab=general"), hrefs.index("/settings?tab=backup"))
-        bot = (TEMPLATES / "_settings_bot.html").read_text(encoding="utf-8")
-        self.assertNotIn("وب و عمومی", bot)
-        general = (TEMPLATES / "_settings_general.html").read_text(encoding="utf-8")
-        self.assertIn("وب و عمومی", general)
-        self.assertIn('name="WEB_PORT"', general)
         from tests.sidebar_view import hrefs, owner_sidebar
 
         nav = owner_sidebar()
@@ -307,15 +296,7 @@ class PanelSettingsNavPolishTests(unittest.TestCase):
         # The bot connection is reached from the system settings tabs, not the sidebar.
         self.assertNotIn("/settings?tab=bot", every_href)
 
-    def test_bot_secret_placeholders_are_clean_rtl(self):
-        bot = (TEMPLATES / "_settings_bot.html").read_text(encoding="utf-8")
-        # No mixed LTR bullets + «یا …» — that bidi-scrambles inside dir=ltr boxes.
-        self.assertNotIn("•••• یا توکن جدید", bot)
-        self.assertNotIn("•••• یا رمز جدید", bot)
-        self.assertIn('placeholder="توکن جدید"', bot)
-        self.assertIn('placeholder="خالی بماند تا رمز فعلی حفظ شود"', bot)
-        self.assertIn("خالی بماند تا توکن فعلی حفظ شود", bot)
-        self.assertIn("خالی بماند تا رمز فعلی حفظ شود", bot)
+    def test_password_field_placeholders_are_clean_rtl(self):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn("padding-right: var(--space-2)", css)
         self.assertIn("padding-left: var(--space-5)", css)
@@ -332,32 +313,8 @@ class PanelSettingsNavPolishTests(unittest.TestCase):
         self.assertIn("direction: rtl", ph)
         self.assertIn("text-align: right", ph)
 
-    def test_magic_links_copy_inside_field(self):
-        html = (TEMPLATES / "_settings_links.html").read_text(encoding="utf-8")
-        self.assertIn("magic-link-field", html)
-        self.assertIn("magic-link-copy", html)
-        self.assertIn("magic-link-input", html)
-        self.assertIn('dir="ltr"', html)
-        self.assertNotIn("btn btn-ghost", html)
+    def test_brand_logo_and_topbar_metrics(self):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        block = css.split(".magic-link-field {", 1)[1].split("}", 1)[0]
-        # Flex LTR shell — chip is a sibling on the right, never absolute over the URL.
-        self.assertIn("display: flex", block)
-        self.assertIn("direction: ltr", block)
-        self.assertNotIn("position: relative", block)
-        self.assertIn("--magic-link-h: var(--btn-h)", block)
-        self.assertIn("--magic-copy-h: var(--ctl-sm-h)", block)
-        self.assertIn("--magic-copy-w: 4.75rem", block)
-        inp = css.split(".magic-link-field .magic-link-input {", 1)[1].split("}", 1)[0]
-        self.assertIn("text-overflow: ellipsis", inp)
-        self.assertIn("text-align: left", inp)
-        self.assertIn("font-size: var(--fs-1) !important", inp)
-        self.assertIn("flex: 1 1 auto", inp)
-        btn = css.split(".magic-link-copy {", 1)[1].split("}", 1)[0]
-        self.assertIn("flex: 0 0 var(--magic-copy-w)", btn)
-        self.assertIn("width: var(--magic-copy-w)", btn)
-        self.assertIn("height: var(--magic-copy-h)", btn)
-        self.assertIn("justify-content: center", btn)
         logo = css.split(".brand-logo {", 1)[1].split("}", 1)[0]
         self.assertIn("var(--brand-logo-size)", logo)
         self.assertIn("--brand-logo-size: 40px", css)

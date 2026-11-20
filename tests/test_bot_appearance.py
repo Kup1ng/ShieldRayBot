@@ -76,15 +76,6 @@ class FormDictTests(unittest.TestCase):
 
 
 class CommandsUiRemovedTests(unittest.TestCase):
-    def test_settings_form_has_no_command_fields(self):
-        ap = (ROOT / "app/web/templates/_settings_appearance.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertNotIn("دستورهای منوی ربات", ap)
-        self.assertNotIn("bot_cmd_start", ap)
-        self.assertNotIn("bot_cmd_help", ap)
-        self.assertNotIn("ap-cmd-start", ap)
-
     def test_service_no_longer_reads_or_sets_command_descriptions(self):
         src = (ROOT / "app/services/bot_appearance.py").read_text(encoding="utf-8")
         self.assertNotIn("get_my_commands", src)

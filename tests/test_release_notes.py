@@ -192,19 +192,6 @@ class ReleaseNotesTests(unittest.TestCase):
         newest = next(iter(RELEASE_NOTES_FA))
         self.assertEqual(cl["blocks"][0]["version"], newest)
 
-    def test_update_template_simplified(self):
-        src = Path("app/web/templates/_settings_update.html").read_text(encoding="utf-8")
-        self.assertIn("update-changelog", src)
-        self.assertNotIn("rollback", src)
-        self.assertIn("settings-card", src)
-        self.assertIn("upd-start", src)
-        self.assertNotIn("update-details", src)
-        self.assertNotIn("جزئیات عملیات", src)
-        self.assertNotIn("upd-log", src)
-        self.assertNotIn("upd-steps", src)
-        self.assertNotIn("روش جایگزین", src)
-        self.assertNotIn("get.sh", src)
-
     def test_parse_includes_latest_notes(self):
         from app.services.release_notes import parse_release_notes_source
 

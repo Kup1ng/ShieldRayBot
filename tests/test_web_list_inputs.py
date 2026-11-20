@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from html.parser import HTMLParser
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, select_autoescape
@@ -65,17 +64,6 @@ def test_admin_lists_keep_their_existing_form_contract(template_env: Environment
 def test_setup_admin_ids_render_an_editable_required_list(template_env: Environment) -> None:
     html = template_env.get_template("setup.html").render(values={"ADMIN_IDS": "123,456"}, show_done=False)
     control = next(item for item in RenderedControls(html).inputs if item.get("name") == "admin_ids")
-    assert control["data-list-editor"] == "telegram"
-    assert control["value"] == "123,456"
-    assert "required" in control
-
-
-def test_bot_settings_admin_ids_render_an_editable_required_list(template_env: Environment) -> None:
-    html = template_env.get_template("_settings_bot.html").render(
-        request=SimpleNamespace(query_params={}), env_values={"ADMIN_IDS": "123,456"},
-        bot_status=None, bot_update_mode="polling",
-    )
-    control = next(item for item in RenderedControls(html).inputs if item.get("name") == "ADMIN_IDS")
     assert control["data-list-editor"] == "telegram"
     assert control["value"] == "123,456"
     assert "required" in control

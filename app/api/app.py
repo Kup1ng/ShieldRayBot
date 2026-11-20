@@ -1328,7 +1328,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_shop_settings(
         app,
-        render=render,
         require_staff=require_staff,
         require_shop_settings=require_perm("shop_settings"),
         get_db=get_db,

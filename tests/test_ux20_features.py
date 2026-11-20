@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -89,7 +88,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
             "home.html",
             "reseller_home.html",
             "finance.html",
-            "_settings_links.html",
             "inbox.html",
         ):
             self.assertTrue((root / name).is_file(), name)
@@ -138,9 +136,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
     def test_links_moved_to_bot_settings(self):
         tabs = Path("app/services/users.py").read_text(encoding="utf-8")
         self.assertIn('("links", "لینک‌های سریع")', tabs)
-        links = Path("app/web/templates/_settings_links.html").read_text(encoding="utf-8")
-        self.assertIn("لینک‌های سریع ربات", links)
-        self.assertIn("data-copy=", links)
 
     def test_plans_page_does_not_carry_the_gift_code_page_or_its_old_modal(self):
         html = Path("app/web/templates/plans.html").read_text(encoding="utf-8")
@@ -154,21 +149,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         ux = Path("app/api/ux20_pages.py").read_text(encoding="utf-8")
         self.assertNotIn('"/tools"', ux)
         self.assertNotIn("tools_hub", ux)
-
-    def test_settings_no_inline_export(self):
-        html = Path("app/web/templates/settings.html").read_text(encoding="utf-8")
-        self.assertNotIn("خروجی / ورودی تنظیمات فروشگاه", html)
-
-    def test_backup_has_export_import(self):
-        html = Path("app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
-        self.assertIn("خروجی / ورودی تنظیمات فروشگاه", html)
-        self.assertIn("/settings/shop-export", html)
-        self.assertIn("/settings/shop-import", html)
-        self.assertNotIn("/tools/", html)
-        export_at = html.find("خروجی / ورودی تنظیمات فروشگاه")
-        create_at = html.find("backup-create-form")
-        self.assertGreater(export_at, -1)
-        self.assertLess(export_at, create_at)
 
     def test_behavior_panel_moved_out_of_finance(self):
         html = Path("app/web/templates/finance.html").read_text(encoding="utf-8")
@@ -214,9 +194,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         owner = build_sidebar(viewer_from_context({"role": "admin"}, is_owner=True), path="/home")
         icons = {i.key: i.icon for s in owner for i in s.items}
         self.assertEqual((icons["system_settings"], icons["bot_settings"]), ("gear", "bot"))
-        settings = Path("app/web/templates/settings.html").read_text(encoding="utf-8")
-        self.assertIn("panel-settings", settings)
-        self.assertIn("bot-settings", settings)
         self.assertNotIn("brand_primary_color", Path("app/web/templates/base.html").read_text(encoding="utf-8"))
         self.assertNotIn("brand_primary_color", Path("app/api/app.py").read_text(encoding="utf-8"))
 
@@ -228,11 +205,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
     def test_plans_clone_button(self):
         html = Path("app/web/templates/plans.html").read_text(encoding="utf-8")
         self.assertIn("/plans/{{ p.id }}/clone", html)
-
-    def test_backup_verify_ui(self):
-        html = Path("app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
-        self.assertIn("/backup/verify-last", html)
-        self.assertIn("backup-schedule-form", html)
 
 
 class Ux20ModelsMigrationTests(unittest.TestCase):
@@ -389,13 +361,7 @@ class ButtonStyleTests(unittest.TestCase):
             self.assertIn(k, DEFAULT_SETTINGS)
             self.assertEqual(DEFAULT_SETTINGS[k], item["default"])
         self.assertTrue(grouped_catalog())
-        html = Path("app/web/templates/_settings_colors.html").read_text(encoding="utf-8")
-        self.assertIn("btn-color-grid", html)
-        self.assertIn("btn-color-card", html)
-        self.assertIn("btn-color-select", html)
-        self.assertIn("data-tone", html)
-        self.assertNotIn("btn-color-swatch", html)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
+        css =Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn('.btn-color-card .ui-select[data-tone="success"]', css)
         js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("dataset.tone", js)
@@ -412,17 +378,7 @@ class ButtonStyleTests(unittest.TestCase):
 
         self.assertEqual(STYLE_OPTIONS[0], ("", "سفید", "default"))
         self.assertNotIn("پیش‌فرض", "".join(label for _v, label, _t in STYLE_OPTIONS))
-        settings_html = Path("app/web/templates/_settings_colors.html").read_text(encoding="utf-8")
-        # The actual invariant: no *style option* is labeled "پیش‌فرض" (that's
-        # already asserted on STYLE_OPTIONS itself above). A later caption
-        # legitimately uses the word in prose ("رنگ نوع پلن پیش‌فرض زیرمنوی
-        # همان نوع است" — explaining inheritance, not naming a color option),
-        # so scope this check to the rendered <option> tags only.
-        for opt_line in re.findall(r"<option\b[^>]*>[^<]*", settings_html):
-            self.assertNotIn("پیش‌فرض", opt_line)
-        self.assertIn("style_options", settings_html)
-        self.assertIn("colors_page_sections", settings_html)
-        labels = "".join(item["label"] for item in BUTTON_STYLE_CATALOG)
+        labels ="".join(item["label"] for item in BUTTON_STYLE_CATALOG)
         self.assertNotIn("پلن نماینده ثابت", labels)
         self.assertNotIn("PAYG", labels)
         self.assertNotIn("Pay As You Go", labels)
@@ -439,9 +395,6 @@ class ButtonStyleTests(unittest.TestCase):
         ):
             self.assertIn(needed, ids)
         self.assertGreaterEqual(len(BUTTON_STYLE_CATALOG), 100)
-        settings = Path("app/web/templates/settings.html").read_text(encoding="utf-8")
-        self.assertIn('tab == \'colors\'', settings)
-        self.assertIn("'colors'", settings)
         self.assertIn("receipt-modal-frame", css)
         admin_py = Path("app/bot/handlers/admin.py").read_text(encoding="utf-8")
         self.assertIn('_style(ui, "confirm"', admin_py)

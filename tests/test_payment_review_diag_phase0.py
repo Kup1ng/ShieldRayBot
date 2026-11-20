@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from tests.pgtest import pg_engine
@@ -287,19 +286,15 @@ class PayrevHandlerWiringTests(unittest.TestCase):
         self.assertIn("delivery_diag_by_order", tpl)
         self.assertIn("تشخیص", tpl)
 
-    def test_backup_env_clarity_bot_and_web(self):
+    def test_backup_env_clarity_in_bot(self):
         from app.bot.handlers.admin_backup import _hub_text
         from app.services.users import DEFAULT_SETTINGS
 
         backups = [{"id": "b1", "size_human": "1 MB", "app_version": "1", "include_env": True}]
         bot = _hub_text(backups, dict(DEFAULT_SETTINGS))
-        web = Path("app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
         self.assertIn("شامل .env", bot)
         self.assertIn("بدون .env", bot)
         self.assertIn("همه فروشگاه‌ها", bot)
-        self.assertIn("شامل .env", web)
-        self.assertIn("بدون .env", web)
-        self.assertIn("همه فروشگاه‌ها", web)
 
 
 class PayrevResendPathTests(unittest.TestCase):

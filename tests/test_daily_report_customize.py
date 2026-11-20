@@ -61,14 +61,7 @@ class DailyReportCatalogTests(unittest.TestCase):
         jy, jm, jd = gregorian_to_jalali(2026, 8, 21)
         self.assertEqual((jy, jm, jd), (1405, 5, 30))
 
-    def test_templates_and_scheduler_wired(self):
-        self.assertTrue(
-            (ROOT / "app/web/templates/_settings_daily_report.html").exists()
-        )
-        settings = (ROOT / "app/web/templates/settings.html").read_text(encoding="utf-8")
-        self.assertIn("daily_report", settings)
-        shop = (ROOT / "app/web/templates/shop_settings.html").read_text(encoding="utf-8")
-        self.assertIn("daily_report", shop)
+    def test_scheduler_wired(self):
         sched = (ROOT / "app/jobs/scheduler.py").read_text(encoding="utf-8")
         self.assertIn("shop_daily_report_chat_ids", sched)
         self.assertIn("ACTOR_SHOP", sched)

@@ -217,29 +217,5 @@ class RouteTests(StoreTestCase):
         self.assertEqual(await self.stored(), "")
 
 
-class SettingsTabTests(unittest.TestCase):
-    def test_the_mobile_bar_box_is_first_in_the_appearance_tab_with_the_saved_choices(self) -> None:
-        from app.api.app import templates
-        from app.services.mobile_bar import MobileBarForm, _grouped
-        from app.services.panel_brand import DEFAULT_BRAND
-
-        form = MobileBarForm(slots=("plans", "connection_test", "", ""), groups=_grouped(dock_choices()))
-        html = templates.get_template("_settings_pwa.html").render(
-            pwa={"name_raw": "", "short_name_raw": "", "description_raw": "", "icon_preview": "/pwa/icon/192",
-                 "has_custom_icon": False},
-            brand_values={}, brand_form_action="/panel-brand", panel_brand=DEFAULT_BRAND, app_version="t",
-            csrf_token="tok", mobile_bar=form,
-        )
-        self.assertLess(html.index("نوار موبایل"), html.index("برند وب‌پنل"))
-        box = html[html.index('id="mobile-bar"'):html.index("</form>")]
-        self.assertIn('action="/settings/mobile-bar"', html)
-        self.assertIn('name="csrf_token" value="tok"', box)
-        self.assertEqual(len(re.findall(r'<select name="bar_slot_\d"', box)), DOCK_SLOTS)
-        first_slot = box[box.index('name="bar_slot_1"'):box.index('name="bar_slot_2"')]
-        self.assertIn('<option value="plans" selected>', first_slot)
-        self.assertEqual(len(re.findall(r'<option value="" selected>خودکار</option>', box)), 2)
-        self.assertIn('<optgroup label="پاسارگارد">', box)
-
-
 if __name__ == "__main__":
     unittest.main()

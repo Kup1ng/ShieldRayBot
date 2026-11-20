@@ -146,11 +146,6 @@ class ShopSettingsCompletenessTests(unittest.TestCase):
         self.assertIn("res:st:menu:add:", src)
         self.assertIn("res:st:menu:rm:", src)
 
-    def test_web_menu_copy(self):
-        src = (ROOT / "app/web/templates/shop_settings.html").read_text(encoding="utf-8")
-        self.assertIn("جفتی/تکی", src)
-        self.assertIn("افزودن/حذف", src)
-
     def test_web_permissions_never_empty(self):
         # Fail-closed empty ACL lives in authz; require_staff re-reads via helper
         authz = (ROOT / "app/services/authz.py").read_text(encoding="utf-8")
