@@ -502,7 +502,7 @@ def _empty_nodes() -> dict[str, Any]:
 
 
 def empty_home_overview() -> dict[str, Any]:
-    """Fail-soft shell so ``home.html`` never sees missing keys / Undefined."""
+    """Fail-soft shell so the dashboard never sees missing keys."""
     return {
         "host": _empty_host(),
         "bot": _empty_bot(),

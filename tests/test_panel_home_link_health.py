@@ -18,25 +18,25 @@ PAUSED = {"circuit": {"paused": True, "retry_in_sec": 7}, "recent_failure_count"
 HEALTHY = {"circuit": {"paused": False}, "recent_failure_count": 0, "last_ok_at": "2026-01-01T00:00:00", "recent_failures": []}
 
 
-def widgets(staff: dict, template: str, health: dict) -> dict:
+def widgets(staff: dict, variant: str, health: dict) -> dict:
     ctx = {"pg_link_health": health, "periods": {}, "action_center": {}}
-    return home_widgets_payload(staff, template, ctx, LINKS)
+    return home_widgets_payload(staff, variant, ctx, LINKS)
 
 
 class LinkHealthReconnectVisibilityTests(unittest.TestCase):
     def test_owner_sees_reconnect_while_the_link_is_down(self) -> None:
-        body = widgets(OWNER, "home.html", PAUSED)
+        body = widgets(OWNER, "owner", PAUSED)
         self.assertTrue(body["link_health"]["can_reconnect"])
         self.assertTrue(body["link_health"]["paused"])
 
     def test_owner_does_not_see_reconnect_while_the_link_is_healthy(self) -> None:
-        self.assertFalse(widgets(OWNER, "home.html", HEALTHY)["link_health"]["can_reconnect"])
+        self.assertFalse(widgets(OWNER, "owner", HEALTHY)["link_health"]["can_reconnect"])
 
     def test_admin_without_an_owner_principal_never_gets_reconnect(self) -> None:
-        self.assertFalse(widgets(LEGACY_ADMIN, "home.html", PAUSED)["link_health"]["can_reconnect"])
+        self.assertFalse(widgets(LEGACY_ADMIN, "owner", PAUSED)["link_health"]["can_reconnect"])
 
     def test_shop_staff_get_no_link_health_at_all(self) -> None:
-        body = widgets(SHOP, "reseller_home.html", PAUSED)
+        body = widgets(SHOP, "shop", PAUSED)
         self.assertIsNone(body["link_health"])
         self.assertNotIn("reconnect", str(body).lower())
 

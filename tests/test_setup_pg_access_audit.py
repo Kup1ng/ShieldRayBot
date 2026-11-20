@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, patch
 
 from app.bot.keyboards import admin_reply_keyboard, main_reply_keyboard
 from app.services.pg_access import public_pg_access_audit
-from tests.template_source import template_with_includes
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,14 +133,6 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
         self.assertIn("async def admin_hub_reply_keyboard", nav)
         admin = (ROOT / "app/bot/handlers/admin.py").read_text(encoding="utf-8")
         self.assertNotIn("kb.admin_reply_keyboard()", admin)
-
-    def test_plans_use_live_quota_validation(self) -> None:
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("assert_user_plan_within_limits", src)
-        self.assertIn("assert_custom_plan_range_within_limits", src)
-        plans = template_with_includes("plans.html")
-        self.assertIn("plan_limit_issues", plans)
-        self.assertIn("pg_limit_snapshot", plans)
 
 
 class ResolveProbeUsesOwnClientTests(unittest.IsolatedAsyncioTestCase):

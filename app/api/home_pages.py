@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.spa_pages import spa_response
 from app.db.session import SessionLocal
 from app.services.authz import authz_from_staff, can_shop
+from app.services.identity_chrome import HOME_OWNER, HOME_SHOP
 from app.services.dashboard_trend import empty_trend, own_account_summary, sales_trend
 from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
@@ -349,7 +350,7 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
         logger.exception("owner home account card failed")
         await rollback_quiet(session)
     return (
-        "home.html",
+        HOME_OWNER,
         {
             "staff": staff,
             "overview": overview,
@@ -433,7 +434,7 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
     )
     action_center = await _visible_action_center(session, staff, action_center)
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": stats,
@@ -461,9 +462,9 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
 
     periods = empty_period_stats()
     action = dict(_EMPTY_ACTION)
-    if dest_target == "home.html" or is_platform_admin(staff):
+    if dest_target == HOME_OWNER or is_platform_admin(staff):
         return (
-            "home.html",
+            HOME_OWNER,
             {
                 "staff": staff,
                 "overview": _unchecked_overview(),
@@ -478,7 +479,7 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
             },
         )
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": empty_shop_stats(),
@@ -511,10 +512,10 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
 
     periods = empty_period_stats()
     action = dict(_EMPTY_ACTION)
-    if dest_target == "home.html" or is_platform_admin(staff):
+    if dest_target == HOME_OWNER or is_platform_admin(staff):
         show_pg_nodes = "pg_nodes" in (staff.get("pg_permissions") or [])
         return (
-            "home.html",
+            HOME_OWNER,
             {
                 "staff": staff,
                 "overview": _unchecked_overview(),
@@ -551,7 +552,7 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
         profile = None
 
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": empty_shop_stats(),

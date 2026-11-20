@@ -37,8 +37,7 @@ def category_redirect(
 ) -> RedirectResponse:
     """Redirect after a category action. ``back`` is matched against a fixed value, never used as a URL.
 
-    Back on the list, the page lands on the category's own group when there is one (plan-categories.js
-    highlights it), else on the list.
+    Back on the list, the page lands on the category's own group when there is one, else on the list.
     """
     to_board = str(back or "").strip() == "list"
     url = CATEGORY_BOARD_URL if to_board else CATEGORY_MODAL_URL

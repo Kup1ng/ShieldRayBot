@@ -275,10 +275,6 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertTrue(any("کیف پول" in n or "امنیت" in n for n in parsed["0.1.2"]))
         self.assertTrue(any("راه‌اندازی" in n or "۰٫۱٫۱" in n for n in parsed["0.1.1"]))
 
-    def test_home_no_manual_refresh(self):
-        src = Path("app/web/templates/home.html").read_text(encoding="utf-8")
-        self.assertNotIn(">بروزرسانی</a>", src)
-
 
     def test_sidebar_web_panel_label(self):
         from tests.sidebar_view import sidebar

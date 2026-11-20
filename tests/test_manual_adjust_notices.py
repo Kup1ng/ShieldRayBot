@@ -179,13 +179,6 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         message.answer.assert_awaited()
         self.assertIn("علت", message.answer.await_args.args[0])
 
-    async def test_template_requires_reason_labeled_علت(self):
-        edit = (ROOT / "app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        platform = edit.split('id="user-wallet"', 1)[1].split("{% endif %}", 1)[0]
-        self.assertIn("note_required=true", platform)
-        self.assertIn("note_label='علت'", platform)
-        self.assertIn("برای مشتری ارسال نمی‌شود", platform)
-
 
 class ShopAdjustNoticeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

@@ -90,7 +90,7 @@ def _payment_in_scope(staff: dict, payment: Payment, order: Order | None) -> boo
 
 
 def order_bulk_ops(order: Order, payment: Payment | None) -> set[str]:
-    """Mirror finance.html row-action eligibility (excludes receipt view)."""
+    """Row-action eligibility of an order in the finance table (excludes receipt view)."""
     ops: set[str] = set()
     pay_pending = bool(payment and payment.status == PaymentStatus.PENDING.value)
     st = order.status

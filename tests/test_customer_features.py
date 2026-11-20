@@ -12,8 +12,6 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -24,7 +22,6 @@ from app.services.campaigns import audience_query, campaign_progress, change_cam
 from app.services.service_cancellations import approve_cancellation, cancellation_status, reject_cancellation, request_cancellation
 from app.services.service_renewals import assert_service_quota_available
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
-from app.services.numbers import to_fa_digits
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -427,13 +424,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
         async def auth():
             return staff
-        env = Environment(loader=FileSystemLoader(str(ROOT / "app/web/templates")), autoescape=select_autoescape())
-        env.filters["fa"] = to_fa_digits
-        def render(request, template, data):
-            # The standalone route harness verifies content and escaping without panel globals.
-            source = (ROOT / "app/web/templates/customer_features.html").read_text().replace('{% extends "base.html" %}', '')
-            return HTMLResponse(env.from_string(source).render(request=request, csrf_token="test", **data))
-        register_customer_features(app, render=render, require_staff=auth, get_db=db)
+        register_customer_features(app, render=lambda *args, **kwargs: None, require_staff=auth, get_db=db)
         return app
 
     async def test_panel_pages_deny_bare_admin_and_missing_scope(self):
@@ -442,38 +433,6 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
                 for url in ["/service-cancellations", "/campaigns"]:
                     self.assertEqual((await client.get(url)).status_code, 403)
 
-    async def test_panel_shop_filter_and_preview_escape_customer_content(self):
-        await self.request()
-        row = await self.request(12, 2)
-        obj = await self.session.get(ServiceCancellation, row["id"])
-        obj.reason = '<script>alert("x")</script>'
-        await self.session.commit()
-        staff = {"role": "reseller", "bot_user_id": 2, "permissions": ["orders", "shop_settings", "campaigns"]}
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.panel_app(staff)), base_url="http://test") as client:
-            redirect = await client.get("/service-cancellations", follow_redirects=False)
-            self.assertEqual(redirect.status_code, 303)
-            self.assertIn("/finance?tab=cancellations", redirect.headers.get("location", ""))
-            with patch("app.api.customer_features.spa_response", lambda page: HTMLResponse(f"shell:{page}")):
-                shell = await client.get("/campaigns")
-            self.assertEqual((shell.status_code, shell.text), (200, "shell:campaigns"))
-        from app.services.service_cancellations import list_cancellation_requests
-        rows, _ = await list_cancellation_requests(self.session, 2, limit=50)
-        self.assertTrue(any(r.id == row["id"] for r, _ in rows))
-        self.assertTrue(all(uname != "mine" for _, uname in rows) or any(uname == "shop-mine" for _, uname in rows))
-        env = Environment(loader=FileSystemLoader(str(ROOT / "app/web/templates")), autoescape=select_autoescape())
-        env.filters["fa"] = to_fa_digits
-        html = env.get_template("_finance_cancellations.html").render(
-            cancel_requests=rows,
-            cancel_labels={"pending": "در انتظار بررسی", "processing": "…", "review": "…", "approved": "…", "rejected": "…", "withdrawn": "…"},
-            can_approve_cancel=False,
-            cancel_next_before=None,
-            cancel_flash_err=None,
-            csrf_token="test",
-        )
-        self.assertIn("shop-mine", html)
-        self.assertNotIn(">mine<", html)
-        self.assertIn("&lt;script&gt;", html)
-        self.assertNotIn("<script>alert", html)
 
     async def test_campaign_and_refund_require_their_own_permissions(self):
         row = await self.request(12, 2)

@@ -10,48 +10,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class NumStepperUiTests(unittest.TestCase):
-    def test_macro_and_css_js_present(self):
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertIn("{% macro num_stepper(", macros)
-        self.assertIn("data-num-stepper", macros)
-        self.assertIn("data-num-stepper-dec", macros)
-        self.assertIn("data-num-stepper-inc", macros)
-
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".num-stepper {", css)
-        self.assertIn(".num-stepper-btn", css)
-        self.assertIn(".num-stepper-input", css)
-        # Circular ± buttons inset inside the outer capsule
-        btn = css.split(".num-stepper-btn {", 1)[1].split("}", 1)[0]
-        self.assertIn("border-radius: var(--control-radius)", btn)
-        # Value centered — must be excluded from global input text-align:right
-        self.assertIn(":not(.num-stepper-input)", css)
-        self.assertIn(
-            "text-align: center",
-            css.split("input.num-stepper-input[dir=\"ltr\"]", 1)[1][:500],
-        )
-
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("[data-num-stepper]", js)
-        self.assertIn("data-num-stepper-dec", js)
-        self.assertIn("initNumSteppers", js)
-
-    def test_user_edit_uses_steppers_not_plus_only(self):
-        body = (ROOT / "app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("num_stepper", body)
-        self.assertIn("تغییر مانده", body)
-        self.assertNotIn("افزایش مانده", body)
-        # Positive amounts plus «کاهش» / «افزایش», like the wallet form (the sign comes from the button).
-        extend = body.split("/extend", 1)[1].split("</form>", 1)[0]
-        self.assertIn("min=0", extend)
-        self.assertIn("max=3650", extend)
-        self.assertIn('name="mode" value="debit"', extend)
-        self.assertIn('name="mode" value="credit"', extend)
-
-
 class AdminExtendNegativesTests(unittest.IsolatedAsyncioTestCase):
     async def _run_extend(self, *, info: dict, days: int = 0, gb: float = 0):
         from app.services.bot_user_admin import admin_extend_service

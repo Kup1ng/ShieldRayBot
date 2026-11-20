@@ -22,8 +22,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "app/web/static/panel.js"
 CSS = ROOT / "app/web/static/panel.css"
-USERS = ROOT / "app/web/templates/users.html"
-USER_EDIT = ROOT / "app/web/templates/_user_edit_body.html"
 
 
 def _fn_src(js: str, name: str) -> str:
@@ -112,16 +110,6 @@ class DeleteSubmitStaticTests(unittest.TestCase):
         css = CSS.read_text(encoding="utf-8")
         block = css.split(".row-actions-menu:not(.is-ported) {", 1)[1].split("}", 1)[0]
         self.assertIn("display: none !important", block)
-
-    def test_both_entry_points_require_reason(self):
-        users = USERS.read_text(encoding="utf-8")
-        delete = users.split('action="/users/{{ u.id }}/delete"', 1)[1].split("</form>", 1)[0]
-        self.assertIn('data-confirm-reason="1"', delete)
-        self.assertIn('name="reason"', delete)
-        edit = USER_EDIT.read_text(encoding="utf-8")
-        edel = edit.split('action="/users/{{ user.id }}/delete"', 1)[1].split("</form>", 1)[0]
-        self.assertIn('data-confirm-reason="1"', edel)
-        self.assertIn('name="reason"', edel)
 
 
 @unittest.skipUnless(_jsdom_available(), JSDOM_SKIP_REASON)

@@ -8,9 +8,7 @@ from pathlib import Path
 import pytest
 from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, select_autoescape
 
-from app.bot.nav_inline import parse_topup_presets
 from app.services.setup_wizard import parse_admin_ids
-from app.services.users import SETTING_GROUPS
 
 
 class RenderedControls(HTMLParser):
@@ -35,17 +33,6 @@ def template_env() -> Environment:
         ]),
         autoescape=select_autoescape(),
     )
-
-
-def test_wallet_presets_render_an_editable_money_list(template_env: Environment) -> None:
-    field = next(field for fields in SETTING_GROUPS.values() for field in fields if field[0] == "wallet_topup_presets")
-    stored = "50000,100000,200000,500000"
-    html = template_env.get_template("_settings_field.html").render(field=field, values={field[0]: stored})
-    control = RenderedControls(html).inputs[0]
-    assert control["data-list-editor"] == "money"
-    assert control["name"] == "s_wallet_topup_presets"
-    assert control["value"] == stored
-    assert parse_topup_presets({field[0]: control["value"]}) == [50000, 100000, 200000, 500000]
 
 
 @pytest.mark.parametrize(("name", "required"), [("ADMIN_IDS", True), ("bot_admin_ids", False)])
@@ -79,10 +66,3 @@ def test_hostile_list_values_and_labels_remain_escaped(template_env: Environment
     assert rendered.inputs[0]["placeholder"] == hostile
 
 
-def test_single_value_settings_keep_their_ordinary_input(template_env: Environment) -> None:
-    html = template_env.get_template("_settings_field.html").render(
-        field=("btn_wallet", "کیف پول", "text"), values={"btn_wallet": "کیف پول"},
-    )
-    control = RenderedControls(html).inputs[0]
-    assert "data-list-editor" not in control
-    assert control["value"] == "کیف پول"

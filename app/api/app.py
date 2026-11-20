@@ -44,11 +44,8 @@ from app.api.guide_media_pages import register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
-from app.services.resellers import feature_perm_groups
-from app.services.user_card import can_open_user_card
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
-from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.payer_notify import notify_payer
 from app.services.resellers import (
     setup_is_complete,
@@ -84,7 +81,6 @@ from app.services.security_policy import (
 )
 from app.services.updates import local_version
 from app.services.message_variables import template_variable_specs
-from app.services.psp_gateways import psp_gateways_form_json
 from app.services.panel_assets import asset_version, get_panel_asset_cache_key
 from app.services.redact import operator_error
 from app.services.shop_scope import is_platform_admin, payment_shop_id
@@ -92,22 +88,11 @@ from app.services.mobile_bar import load_bar_order
 from app.services.panel_brand import (
     BRAND_PRESET_CSS,
     DEFAULT_BRAND,
-    DEFAULT_COLOR_HEX,
-    DEFAULT_COLOR_LABEL,
-    PRESETS as BRAND_PRESETS,
     brand_for_staff,
 )
-from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
-from app.services.settings_hub import (
-    hub_sections,
-    settings_place,
-    system_hub_sections,
-    system_settings_groups,
-)
 from app.services.users import (
-    SETTING_VISIBILITY,
     SETTINGS_DOMAIN_REDIRECTS,
     RESETTABLE_SETTINGS_TABS,
     get_all_settings,
@@ -177,37 +162,16 @@ logger = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 
-from app.services.formatting import node_status_fa, order_status_fa, pg_user_status_fa, ticket_status_fa
-from app.services.web_numbers import WEB_NUMBER_FILTERS
-
-templates.env.filters.update(WEB_NUMBER_FILTERS)
-templates.env.filters["order_status"] = order_status_fa
-templates.env.filters["ticket_status"] = ticket_status_fa
-templates.env.filters["node_status"] = node_status_fa
-templates.env.filters["pg_user_status"] = pg_user_status_fa
 templates.env.globals["app_version"] = local_version()
-templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
-templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
-templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
-templates.env.globals["brand_presets"] = BRAND_PRESETS
-templates.env.globals["system_notify_keys"] = SYSTEM_NOTIFY_KEYS
-# Settings areas open on a list and show their place on detail pages (DESIGN_SYSTEM.md §6-2).
-templates.env.globals["hub_sections"] = hub_sections
-templates.env.globals["settings_place"] = settings_place
-templates.env.globals["system_settings_groups"] = system_settings_groups
-templates.env.globals["system_hub_sections"] = system_hub_sections
 # Request context overrides these; they keep templates that render without a signed-in person working.
 templates.env.globals["panel_brand"] = DEFAULT_BRAND
 templates.env.globals["panel_brand_css"] = BRAND_PRESET_CSS
-templates.env.globals["default_brand_color_hex"] = DEFAULT_COLOR_HEX
-templates.env.globals["default_brand_color_label"] = DEFAULT_COLOR_LABEL
 templates.env.globals["panel_script_cache_key"] = get_panel_asset_cache_key("panel.js")
 templates.env.globals["asset_v"] = partial(asset_version, fallback=local_version())
 templates.env.globals["panel_widget_cache_key"] = get_panel_asset_cache_key("panel_widget_request.js")
 templates.env.globals["panel_ok_flash_cache_key"] = get_panel_asset_cache_key("panel_ok_flash.js")
 templates.env.globals["money_inputs_cache_key"] = get_panel_asset_cache_key("money-inputs.js")
 templates.env.globals["list_inputs_cache_key"] = get_panel_asset_cache_key("list-inputs.js")
-templates.env.globals["sales_chart_cache_key"] = get_panel_asset_cache_key("sales-chart.js")
 try:
     from app.services.update_channel import badge_context as _badge_context_boot
 
@@ -217,13 +181,9 @@ try:
 except Exception:
     templates.env.globals["deployed_channel"] = "main"
     templates.env.globals["deployed_channel_label"] = "پایدار"
-templates.env.globals["order_status_fa"] = order_status_fa
 templates.env.globals["panel_sidebar"] = sidebar_for_template
 templates.env.globals["panel_dock"] = build_dock
 templates.env.globals["nav_dot_labels"] = NAV_DOT_LABELS
-templates.env.globals["feature_perm_groups"] = feature_perm_groups
-templates.env.globals["can_open_user_card"] = can_open_user_card
-templates.env.globals["ticket_status_fa"] = ticket_status_fa
 templates.env.globals["template_variable_specs"] = template_variable_specs
 
 
@@ -313,7 +273,6 @@ def render(request: Request, name: str, context: dict | None = None, status_code
     ctx = dict(context or {})
     ctx.setdefault("flash_ok", None)
     ctx.setdefault("flash_err", None)
-    ctx.setdefault("open_edit", None)
     ctx.setdefault("app_version", local_version())
     if "deployed_channel" not in ctx or "deployed_channel_label" not in ctx:
         try:

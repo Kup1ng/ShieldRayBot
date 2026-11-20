@@ -511,10 +511,7 @@ tests/test_renewal_categories.py
 tests/test_miniapp_renewal_options.py
 tests/test_magic_links_bot_token.py
 tests/test_mobile_bar.py
-tests/test_settings_hub.py
 tests/test_marketing_list.py
-tests/test_settings_modal_list.py
-tests/test_empty_state.py
 tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py
 tests/test_pg_capability_outage_hold.py

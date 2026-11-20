@@ -9,7 +9,6 @@ from tests.pgtest import pg_engine
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LOYALTY = ROOT / "app/web/templates/loyalty.html"
 
 
 class BotUserPanelLabelTests(unittest.TestCase):
@@ -36,13 +35,6 @@ class BotUserPanelLabelTests(unittest.TestCase):
         u = SimpleNamespace(id=7, username=None, full_name=None, telegram_id=555)
         self.assertEqual(bot_user_panel_label(u), "555")
         self.assertEqual(bot_user_panel_label(None, fallback_id=7), "7")
-
-
-class LoyaltyTransactionsTemplateTests(unittest.TestCase):
-    def test_transactions_column_uses_user_label(self):
-        html = LOYALTY.read_text(encoding="utf-8")
-        self.assertIn("{{ t.user_label }}", html)
-        self.assertNotIn("{{ t.user_id }}", html)
 
 
 class LoyaltyTransactionsPayloadTests(unittest.IsolatedAsyncioTestCase):

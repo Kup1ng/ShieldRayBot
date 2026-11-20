@@ -246,45 +246,6 @@ class SingleDeliveryGuaranteeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PanelTemplateContractTests(unittest.TestCase):
-    def test_orders_actions_and_search_sort(self):
-        html = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn('action="/finance"', html)
-        self.assertIn('name="q"', html)
-        self.assertIn("data-sortable", html)
-        self.assertIn("/orders/{{ o.id }}/cancel", html)
-        self.assertIn("/orders/{{ o.id }}/approve", html)
-        self.assertIn("/orders/{{ o.id }}/reject", html)
-        self.assertIn("data-sort-type", html)
-        # Pending (no receipt) still offers approve → deliver
-        self.assertIn("o.status in ['pending','awaiting_receipt']", html)
-        # Cancelled/delivered: muted dash only — no kebab/actions. The gate
-        # moved into `can_act` (row_actions only renders when has_receipt or
-        # can_act is true), so assert 'cancelled'/'delivered' are excluded
-        # from every status list that unlocks an action form.
-        can_act_line = next(
-            line for line in html.splitlines() if "set can_act" in line
-        )
-        self.assertNotIn("'cancelled'", can_act_line)
-        self.assertNotIn("'delivered'", can_act_line)
-        self.assertNotIn("o.status == 'cancelled'\n            {% call row_actions()", html)
-
-    def test_payments_search_sort_and_actions(self):
-        html = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn('action="/finance"', html)
-        self.assertIn('name="q"', html)
-        self.assertIn("data-sortable", html)
-        self.assertIn("/payments/{{ p.id }}/approve", html)
-        self.assertIn("payers", html)
-
-
-    def test_users_resellers_search(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        resellers = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn('action="/users"', users)
-        self.assertIn('name="q"', users)
-        self.assertIn("data-sortable", users)
-        self.assertIn('action="/resellers"', resellers)
-        self.assertIn('name="q"', resellers)
 
     def test_panel_js_sortable(self):
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
@@ -311,10 +272,6 @@ class PanelTemplateContractTests(unittest.TestCase):
         self.assertNotIn("border-width", asc)
         self.assertNotIn("border-width", desc)
 
-    def test_reseller_create_button_label(self):
-        html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn("ذخیره و ارسال اطلاعات", html)
-        self.assertNotIn("فعال‌سازی و ارسال اطلاعات ورود", html)
 
     def test_api_wires_cancel_and_search(self):
         app = (ROOT / "app/api/app.py").read_text(encoding="utf-8")

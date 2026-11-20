@@ -7,8 +7,7 @@ import unittest
 
 from starlette.requests import Request
 
-from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.users import DEFAULT_SETTINGS, SETTINGS_TABS
+from app.services.users import DEFAULT_SETTINGS
 
 OWNER = {
     "role": "admin",
@@ -49,24 +48,8 @@ def _sidebar(html: str) -> str:
 
 
 class MessageVariablesEntryTests(unittest.TestCase):
-    def test_variables_page_links_back_to_the_right_settings(self):
-        from app.services.settings_tab_groups import (
-            MESSAGE_VARIABLES_TAB_KEY, group_settings_tabs, tabs_with_message_variables,
-        )
-
-        for staff, tabs, base, other in (
-            (OWNER, SETTINGS_TABS, "/settings", "/shop-settings"),
-            (SHOP_STAFF, RESELLER_SETTINGS_TABS, "/shop-settings", "/settings?tab="),
-        ):
-            nav = group_settings_tabs(tabs_with_message_variables(tabs, staff), MESSAGE_VARIABLES_TAB_KEY)
-            html = _page("message_variables.html", "/message-variables", staff, groups=[], settings_base=base, tab_nav=nav)
-            head = html.split("msg-vars-stack", 1)[0].split('<main class="main', 1)[1]
-            # The page is a detail page of the settings area: its back button opens the area's list.
-            self.assertIn(f'href="{base}" aria-label="بازگشت به', head)
-            self.assertNotIn(other, head)
-
     def test_settings_sidebar_item_stays_active_on_the_variables_page(self):
-        html = _page("message_variables.html", "/message-variables", OWNER, groups=[], settings_base="/settings")
+        html = _page("marketing.html", "/message-variables", OWNER)
         item = _sidebar(html).split('href="/settings"', 1)[1].split("</a>", 1)[0]
         self.assertIn("active", item)
 

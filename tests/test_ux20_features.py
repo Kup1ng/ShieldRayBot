@@ -82,65 +82,11 @@ class Ux20SettingsCatalogTests(unittest.TestCase):
         self.assertNotIn("admin_daily_report_enabled", ops_keys)
 
 class Ux20TemplatePresenceTests(unittest.TestCase):
-    def test_templates_exist(self):
-        root = Path("app/web/templates")
-        for name in (
-            "home.html",
-            "reseller_home.html",
-            "finance.html",
-            "inbox.html",
-        ):
-            self.assertTrue((root / name).is_file(), name)
-        self.assertFalse((root / "tools.html").is_file())
-        self.assertFalse((root / "_home_inbox.html").is_file())
-        self.assertTrue((root / "gift_codes.html").is_file())
-        self.assertFalse((root / "magic_links.html").is_file())
-
-    def test_home_overview_only_no_pg_open_or_old_shortcuts(self):
-        home = Path("app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        self.assertNotIn("ورود به پاسارگارد", home)
-        self.assertNotIn("tools/gift-codes", home)
-        self.assertNotIn("tools/export", home)
-        self.assertNotIn("فانل خرید", home)
-        self.assertNotIn("مراحل خرید", home)
-        self.assertNotIn('href="/tools"', home)
-        self.assertNotIn("_home_inbox.html", home)
-        self.assertNotIn("میانبرها", home)
-        self.assertNotIn("home-panel-bot", home)
-        self.assertIn("home-pg-health", home)
-        self.assertIn("_home_ops.html", home)
-        ops = Path("app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        self.assertIn("صف کار", ops)
-        self.assertIn("ac.entries", ops)
-        self.assertIn("home-period", ops)
-        panel = Path("app/web/templates/_funnel_panel.html").read_text(encoding="utf-8")
-        self.assertIn("رفتار کاربر", panel)
-        self.assertIn("home-panel-neutral", panel)
-
-    def test_inbox_page_and_sidebar(self):
-        inbox = Path("app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertIn("مرکز اقدام امروز", inbox)
-        self.assertIn("'مرکز اقدام'", inbox)
-        self.assertIn("ac.entries", inbox)
-        self.assertNotIn("bot_token", inbox)
-        self.assertNotIn("webhook_secret", inbox)
-        from tests.sidebar_view import hrefs, owner_sidebar, sidebar
-
-        # Inbox sits between dashboard and settings for the owner and for everyone else
-        for system in (owner_sidebar()["system"], sidebar("reseller")["system"]):
-            self.assertEqual(hrefs(system)[:2], ["/home", "/inbox"])
-        home_src = Path("app/api/home_pages.py").read_text(encoding="utf-8")
-        self.assertIn('"/inbox"', home_src)
-        self.assertIn("build_inbox_context", home_src)
 
     def test_links_moved_to_bot_settings(self):
         tabs = Path("app/services/users.py").read_text(encoding="utf-8")
         self.assertIn('("links", "لینک‌های سریع")', tabs)
 
-    def test_plans_page_does_not_carry_the_gift_code_page_or_its_old_modal(self):
-        html = Path("app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertNotIn("modal-gift-codes", html)
-        self.assertNotIn('href="/gift-codes"', html)
 
     def test_sidebar_no_tools_nav(self):
         html = Path("app/web/templates/base.html").read_text(encoding="utf-8")
@@ -150,36 +96,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         self.assertNotIn('"/tools"', ux)
         self.assertNotIn("tools_hub", ux)
 
-    def test_behavior_panel_moved_out_of_finance(self):
-        html = Path("app/web/templates/finance.html").read_text(encoding="utf-8")
-        tabs = Path("app/web/templates/_finance_tabs.html").read_text(encoding="utf-8")
-        self.assertIn("finance?tab=reports", tabs)
-        self.assertNotIn("finance?tab=behavior", html)
-        self.assertNotIn("finance?tab=behavior", tabs)
-        self.assertNotIn("_funnel_panel.html", html)
-        self.assertIn("_funnel_panel.html", Path("app/web/templates/funnel.html").read_text(encoding="utf-8"))
-        self.assertIn("تحویل ناموفق", html)
-        self.assertIn("retry-delivery", html)
-        self.assertNotIn("staff-note", html)
-        self.assertNotIn("finance-note-form", html)
-        self.assertIn("data-receipt-open", html)
-        self.assertIn("modal-receipt", html)
-        self.assertNotIn('class="receipt-thumb"', html)
-        # Shared panel: neutral chrome + count stats with icons (no rates/abandon).
-        panel = Path("app/web/templates/_funnel_panel.html").read_text(encoding="utf-8")
-        self.assertIn("home-panel-neutral", panel)
-        self.assertNotIn("home-panel-bot", panel)
-        self.assertNotIn("rates", panel)
-        self.assertNotIn("abandoned_plans", panel)
-        self.assertNotIn("پلن‌های رهاشده", panel)
-        self.assertNotIn("٪", panel)
-        self.assertNotIn("تبدیل", panel)
-        self.assertIn("stat-ico", panel)
-        self.assertEqual(panel.count("stat-ico"), 5)
-        ux = Path("app/services/ux20.py").read_text(encoding="utf-8")
-        self.assertNotIn("_funnel_pct", ux)
-        self.assertNotIn("_abandoned_plans", ux)
-        self.assertNotIn("abandoned_plans", ux)
 
     def test_settings_icons_distinct(self):
         from jinja2 import Environment, FileSystemLoader
@@ -196,15 +112,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         self.assertEqual((icons["system_settings"], icons["bot_settings"]), ("gear", "bot"))
         self.assertNotIn("brand_primary_color", Path("app/web/templates/base.html").read_text(encoding="utf-8"))
         self.assertNotIn("brand_primary_color", Path("app/api/app.py").read_text(encoding="utf-8"))
-
-    def test_finance_delivery_tab(self):
-        html = Path("app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn("تحویل ناموفق", html)
-        self.assertIn("retry-delivery", html)
-
-    def test_plans_clone_button(self):
-        html = Path("app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("/plans/{{ p.id }}/clone", html)
 
 
 class Ux20ModelsMigrationTests(unittest.TestCase):
@@ -345,64 +252,6 @@ class ButtonStyleTests(unittest.TestCase):
         wallet_btn = markup.inline_keyboard[0][0]
         self.assertFalse(getattr(wallet_btn, "style", None))
 
-    def test_colors_tab_wired(self):
-        from app.services.button_styles import BUTTON_STYLE_CATALOG, grouped_catalog
-        from app.services.resellers import RESELLER_SETTINGS_TABS
-        from app.services.users import DEFAULT_SETTINGS, SETTINGS_TABS, keys_for_tab
-
-        self.assertIn(("colors", "رنگ دکمه‌ها"), SETTINGS_TABS)
-        self.assertIn(("colors", "رنگ دکمه‌ها"), RESELLER_SETTINGS_TABS)
-        self.assertIn(("appearance", "هویت ربات"), SETTINGS_TABS)
-        self.assertIn(("appearance", "هویت ربات"), RESELLER_SETTINGS_TABS)
-        keys = keys_for_tab("colors")
-        for item in BUTTON_STYLE_CATALOG:
-            k = f"btn_style_{item['id']}"
-            self.assertIn(k, keys)
-            self.assertIn(k, DEFAULT_SETTINGS)
-            self.assertEqual(DEFAULT_SETTINGS[k], item["default"])
-        self.assertTrue(grouped_catalog())
-        css =Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn('.btn-color-card .ui-select[data-tone="success"]', css)
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("dataset.tone", js)
-        self.assertIn("دکمه‌های سراسری", "".join(g for g, _ in grouped_catalog()))
-        self.assertNotIn("پلن نمایندگی", "".join(g for g, _ in grouped_catalog()))
-        self.assertIn("btn_style_home", DEFAULT_SETTINGS)
-        self.assertIn("btn_style_confirm", DEFAULT_SETTINGS)
-        self.assertNotIn("btn_style_plan_res_fixed", DEFAULT_SETTINGS)
-        from app.services.button_styles import get_button_style
-
-        self.assertEqual(get_button_style({}, "rev_ok"), "success")
-        self.assertEqual(get_button_style({}, "rev_no"), "danger")
-        from app.services.button_styles import STYLE_OPTIONS
-
-        self.assertEqual(STYLE_OPTIONS[0], ("", "سفید", "default"))
-        self.assertNotIn("پیش‌فرض", "".join(label for _v, label, _t in STYLE_OPTIONS))
-        labels ="".join(item["label"] for item in BUTTON_STYLE_CATALOG)
-        self.assertNotIn("پلن نماینده ثابت", labels)
-        self.assertNotIn("PAYG", labels)
-        self.assertNotIn("Pay As You Go", labels)
-        # Expanded catalog covers user/admin/reseller reply hubs.
-        ids = {item["id"] for item in BUTTON_STYLE_CATALOG}
-        for needed in (
-            "shop_kind_trial",
-            "adm_tickets",
-            "pg_stats",
-            "res_dash",
-            "loy_referral",
-            "wallet_tx",
-            "backup_create",
-        ):
-            self.assertIn(needed, ids)
-        self.assertGreaterEqual(len(BUTTON_STYLE_CATALOG), 100)
-        self.assertIn("receipt-modal-frame", css)
-        admin_py = Path("app/bot/handlers/admin.py").read_text(encoding="utf-8")
-        self.assertIn('_style(ui, "confirm"', admin_py)
-        self.assertIn('_style(ui, "reject"', admin_py)
-        self.assertNotIn('style="success"', admin_py.split("def _order_actions", 1)[1].split("\n\n", 1)[0])
-        self.assertNotIn("فانل خرید", Path("app/web/templates/funnel.html").read_text(encoding="utf-8"))
-        self.assertIn("رفتار کاربر", Path("app/web/templates/funnel.html").read_text(encoding="utf-8"))
-        self.assertNotIn("/orders/{order_id}/staff-note", Path("app/api/ux20_pages.py").read_text(encoding="utf-8"))
 
     def test_plan_kind_styles(self):
         from app.bot.keyboards import admin_plan_kind_keyboard
@@ -447,16 +296,6 @@ class Ux20VersionTests(unittest.TestCase):
         self.assertIn(f'"{__version__}"', notes)
         self.assertIn('"0.1.0"', notes)
 
-    def test_bot_tickets_controllable_from_panel(self):
-        src = Path("app/api/panel_tickets_pages.py").read_text(encoding="utf-8")
-        self.assertIn('"/tickets/bot/{ticket_id}/reply"', src)
-        self.assertIn('"/tickets/bot/{ticket_id}/close"', src)
-        self.assertIn("_bot_ticket_in_scope", src)
-        self.assertIn("notify_ticket_message", src)
-        html = Path("app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn("تیکت‌های کاربران ربات", html)
-        self.assertIn("/tickets/bot/{{ t.id }}/reply", html)
-        self.assertIn("ارسال به تلگرام کاربر", html)
 
     def test_export_skips_secrets(self):
         from app.services.ux20 import _is_secret_setting

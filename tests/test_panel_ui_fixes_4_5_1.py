@@ -7,7 +7,6 @@ from pathlib import Path
 
 from app.services.formatting import format_bytes, format_bytes_ratio
 from app.services.numbers import normalize_number_text, parse_float, parse_int
-from tests.template_source import template_with_includes
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = 1024**3
@@ -43,10 +42,6 @@ class CancelButtonUnityTests(unittest.TestCase):
         self.assertIn("a.btn.btn-ghost:hover", css)
         self.assertNotIn('html[data-theme="light"] a.btn.btn-ghost', css)
 
-    def test_plan_form_modals_have_no_cancel_button(self):
-        plans = template_with_includes("plans.html")
-        self.assertNotIn('data-modal-close>انصراف</button>', plans)
-
 
 class DigitNormalizeTests(unittest.TestCase):
     def test_persian_and_arabic(self):
@@ -61,18 +56,6 @@ class DigitNormalizeTests(unittest.TestCase):
         self.assertIn("normalizePanelNumberText", js)
         self.assertIn("unlockNumberInputs", js)
         self.assertIn("wasNumber", js)
-
-
-class RowHeightStabilityTests(unittest.TestCase):
-    def test_default_kebab_stable_and_fixed_actions(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("allow-inline-actions", css)
-        self.assertIn("allow-inline-actions", js)
-        self.assertIn("td.col-actions", css)
-        self.assertIn("max-height: var(--btn-h)", css)
-        # Default in-cell menu inert (not only under force-kebab)
-        self.assertGreaterEqual(css.count(".row-actions-menu:not(.is-ported) {"), 2)
 
 
 if __name__ == "__main__":

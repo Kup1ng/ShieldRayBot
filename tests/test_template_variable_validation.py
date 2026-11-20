@@ -166,11 +166,6 @@ class TemplateVariablePanelTests(unittest.TestCase):
         self.assertEqual(json.loads(parser.metadata), variables.template_variable_specs())
         self.assertIn('/static/template-variables.js?v=test" nonce="test-nonce"', rendered)
 
-    def test_shop_context_and_explicit_report_actor(self):
-        for context in ({"shop_mode": True}, {"daily_report_actor": ACTOR_SHOP}):
-            with self.subTest(context=context):
-                _, parser = self.metadata(**context)
-                self.assertNotIn("resellers_active", json.loads(parser.metadata)["admin_daily_report_template"])
 
     def test_metadata_cannot_close_script_or_inject_html(self):
         value = '</script><img src=x onerror="alert(1)">'

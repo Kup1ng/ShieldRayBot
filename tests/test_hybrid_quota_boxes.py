@@ -67,25 +67,6 @@ class PgHomeBundlePermissionTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SurfaceContractTests(unittest.TestCase):
-    def test_home_shows_wallet_and_limit_board_for_hybrid(self):
-        home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        ops = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        widgets = (ROOT / "app/web/templates/_home_widgets.html").read_text(encoding="utf-8")
-        self.assertIn("wallet_card", ops)
-        self.assertIn("کیف پول همین حساب", widgets)
-        self.assertIn("pg_overview_limit_board", home)
-        self.assertNotIn("pg_quota_exhausted_banners", home)
-
-    def test_plans_use_limit_cards_not_warn_flash(self):
-        plans = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("pg_snapshot_limit_board", plans)
-        self.assertNotIn("سقف زنده این حساب پاسارگارد", plans)
-        # Non-owner account-limit boxes on /plans: heading only, no board/box captions.
-        self.assertIn("box_captions=false", plans)
-        self.assertNotIn("پلن‌ها نباید از محدودیت زنده این نقش بیشتر باشند", plans)
-        edit = (ROOT / "app/web/templates/plan_edit.html").read_text(encoding="utf-8")
-        self.assertIn("pg_snapshot_limit_board", edit)
-        self.assertNotIn("سقف این حساب:", edit)
 
     def test_setup_hides_probe_and_writes_env_inline(self):
         html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")

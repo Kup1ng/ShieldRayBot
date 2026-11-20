@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 
 
@@ -10,8 +9,7 @@ from jinja2 import Environment, FileSystemLoader
 
 ENV = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
 ENV.globals["guide_topics"] = {"plans": {"href": "/help/plans/"}}
-IMPORT = '{% from "macros.html" import page_header, act_label %}'
-SPAN = re.compile(r'<span class="(?P<cls>act-long|act-short)"(?P<attrs>[^>]*)>(?P<text>[^<]*)</span>')
+IMPORT = '{% from "macros.html" import page_header %}'
 
 
 def render(body: str) -> str:
@@ -22,7 +20,7 @@ class PageHeaderTests(unittest.TestCase):
     def test_primary_more_and_help_render_once_with_the_menu_toggle(self) -> None:
         html = render(
             "{% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}"
-            "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">{{ act_label('افزودن پلن', 'پلن') }}</button>"
+            "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">افزودن پلن</button>"
             "{% elif slot == 'more' %}<button class=\"btn btn-ghost\" id=\"cat\">برچسب دسته</button>{% endif %}"
             "{% endcall %}"
         )
@@ -59,11 +57,6 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("data-page-more-toggle", html)
         self.assertNotIn('id="page-more"', html)
 
-    def test_a_list_search_submits_with_the_round_magnifier(self) -> None:
-        html = ENV.from_string('{% from "macros.html" import search_submit %}{{ search_submit() }}').render()
-        self.assertIn('class="search-submit" type="submit" aria-label="جستجو"', html)
-        self.assertIn("<svg", html)
-        self.assertNotIn(">جستجو<", html)
 
     def test_a_detail_page_has_a_back_button(self) -> None:
         html = render("{{ page_header('bot', 'هویت ربات', back='/settings', back_label='تنظیمات ربات') }}")
@@ -79,19 +72,6 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("<b>x</b>", html)
         self.assertNotIn("<u>z</u>", html)
 
-    def test_the_short_label_is_hidden_from_screen_readers(self) -> None:
-        html = render("{{ act_label('کاربر جدید', 'کاربر') }}")
-        spans = {match["cls"]: match for match in SPAN.finditer(html)}
-        self.assertEqual(spans["act-long"]["text"], "کاربر جدید")
-        self.assertNotIn("aria-hidden", spans["act-long"]["attrs"])
-        self.assertEqual(spans["act-short"]["text"], "کاربر")
-        self.assertIn('aria-hidden="true"', spans["act-short"]["attrs"])
-
-    def test_action_labels_follow_their_own_reading_direction(self) -> None:
-        html = render("{{ act_label('New user', 'User') }}")
-        for match in SPAN.finditer(html):
-            self.assertIn('dir="auto"', match["attrs"])
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -99,14 +79,6 @@ if __name__ == "__main__":
 
 class PageMoreMenuIconTests(unittest.TestCase):
     """Every «⋯» row on a phone starts with its own icon (DESIGN_SYSTEM.md §7, «منوی ⋯»)."""
-
-    def test_the_plans_menu_row_carries_the_tag_icon(self) -> None:
-        from tests.test_marketing_nav import OWNER, _page
-
-        html = _page("plans.html", "/plans", OWNER, plans=[], values={})
-        menu = html.split('id="page-more"', 1)[1].split("</div>", 1)[0]
-        self.assertIn('class="more-ico"', menu)
-        self.assertIn("برچسب دسته", menu)
 
     def test_the_tag_icon_is_drawn(self) -> None:
         tag = ENV.from_string('{% from "_icons.html" import icon %}{{ icon("tag") }}').render()

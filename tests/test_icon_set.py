@@ -11,7 +11,7 @@ from app.services import panel_nav
 
 TEMPLATES = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
 IMPORTS = (
-    '{% from "_icons.html" import icon %}{% from "macros.html" import page_ico, card_title, action_center_icon %}'
+    '{% from "_icons.html" import icon %}{% from "macros.html" import page_ico %}'
     '{% from "_nav_icons.html" import nav_icon %}{% from "_ds.html" import ico %}'
 )
 
@@ -91,10 +91,6 @@ class IconSetTests(unittest.TestCase):
             ("page_ico('overview')", "nav_icon('shield-check')"),
             ("page_ico('panel-settings')", "nav_icon('gear')"),
             ("page_ico('settings')", "nav_icon('gear')"),
-            ("card_title('orders', 'x')", "nav_icon('cart')"),
-            ("card_title('nodes', 'x')", "nav_icon('nodes')"),
-            ("action_center_icon('tickets')", "nav_icon('ticket')"),
-            ("action_center_icon('pending')", "nav_icon('card')"),
             ("page_ico('payments')", "nav_icon('card')"),
             ("page_ico('activity')", "nav_icon('pulse')"),
             ("ico('users')", "page_ico('users')"),
@@ -108,8 +104,6 @@ class IconSetTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertNotEqual(paths(render(f"page_ico('{name}')")), FALLBACK)
 
-    def test_the_warning_shield_of_risky_permissions_differs_from_the_menu_shield(self) -> None:
-        self.assertNotEqual(paths(render("ico('shield')")), paths(render("nav_icon('shield')")))
 
     def test_icons_are_hidden_from_screen_readers_and_keep_their_class(self) -> None:
         svg = render("nav_icon('home')")

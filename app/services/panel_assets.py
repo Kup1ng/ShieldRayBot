@@ -17,7 +17,6 @@ _SCRIPT_NAMES = (
     "panel_ok_flash.js",
     "money-inputs.js",
     "list-inputs.js",
-    "sales-chart.js",
 )
 
 

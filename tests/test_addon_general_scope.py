@@ -216,55 +216,6 @@ class CategoryDeleteTests(AddonCase):
             self.assertIsNone(await session.get(PlanCategory, 3))
 
 
-class PlansPageTests(unittest.TestCase):
-    """The plans page offers «عمومی», labels packs with it and blocks deleting a category in use."""
-
-    def _html(self):
-        from types import SimpleNamespace as NS
-
-        from starlette.requests import Request
-
-        from app.api.app import render
-
-        request = Request({
-            "type": "http", "asgi": {"version": "3"}, "http_version": "1.1", "method": "GET", "scheme": "https",
-            "path": "/plans", "raw_path": b"/plans", "query_string": b"", "headers": [(b"host", b"x.test")],
-            "client": ("127.0.0.1", 1), "server": ("x.test", 443), "state": {},
-        })
-        vip = NS(id=1, name="VIP", audience="users", is_active=True, sort_order=0, description="", button_style=None)
-        eco = NS(id=2, name="Eco", audience="users", is_active=True, sort_order=0, description="", button_style=None)
-
-        def pack(pid, name, category_id, general):
-            return NS(id=pid, name=name, kind="volume", amount=5, price=1, description="", category_id=category_id,
-                      is_general=general, is_active=True, sort_order=0, sale_price=1)
-
-        ctx = {
-            "staff": OWNER, "plans": [], "plan_categories": [vip, eco], "plan_category_map": {1: vip, 2: eco},
-            "service_addon_packs": [pack(1, "GeneralPack", None, True), pack(2, "VipPack", 1, False)],
-            "category_linked_plans": {}, "values": {}, "templates": [], "groups": [], "reseller_plans": [],
-            "gift_codes": [], "is_platform_admin": True,
-        }
-        return render(request, "plans.html", ctx).body.decode("utf-8")
-
-    def test_both_pack_forms_default_to_general(self):
-        html = self._html()
-        self.assertEqual(html.count("عمومی (همه‌ی دسته‌ها)"), 2)
-
-    def test_pack_tables_label_the_scope(self):
-        html = self._html()
-        general_row = html.split("GeneralPack", 1)[1].split("</tr>", 1)[0]
-        tied_row = html.split("VipPack", 1)[1].split("</tr>", 1)[0]
-        self.assertIn("عمومی", general_row)
-        self.assertIn("VIP", tied_row)
-        self.assertNotIn("عمومی", tied_row)
-
-    def test_a_category_in_use_cannot_be_deleted_from_the_page(self):
-        html = self._html()
-        self.assertNotIn('action="/plans/categories/1/delete"', html)
-        self.assertIn('action="/plans/categories/2/delete"', html)
-        self.assertIn("بسته‌ها: VipPack", html)
-
-
 class MigrationTests(unittest.TestCase):
     def _migration(self):
         spec = importlib.util.spec_from_file_location("general_scope_migration", ROOT / "alembic/versions/0050_addon_pack_general_scope.py")

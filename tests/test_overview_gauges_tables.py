@@ -21,24 +21,11 @@ class HostGaugesUnitTests(unittest.TestCase):
 
 
 class OverviewSurfaceTests(unittest.TestCase):
-    def test_home_has_no_gauges_or_metrics_poll(self):
-        home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        self.assertNotIn("home-gauge", home)
-        self.assertNotIn("/home/metrics", home)
-        self.assertIn("status_tiles", home)
 
     def test_build_home_overview_skips_host_metrics(self):
         src = (ROOT / "app/services/home_overview.py").read_text(encoding="utf-8")
         self.assertIn("Host CPU/RAM live on bot/PG overviews", src)
         self.assertNotIn("metrics_task = asyncio.to_thread(host_metrics", src)
-
-
-    def test_table_col_id_css_and_headers(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("th.col-id", css)
-        self.assertIn("max-width: 4.5rem", css)
-        finance = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn('class="col-id"', finance)
 
 
 if __name__ == "__main__":

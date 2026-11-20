@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import tempfile
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 
@@ -163,13 +162,7 @@ class RouteTests(StoreTestCase):
         @app.get("/probe")
         async def probe(request: Request, session=Depends(get_db)):
             request.state.mobile_bar_order = await load_bar_order(session)
-            summary = SimpleNamespace(trials=0, buyers=0, conversion_percent=0)
-            return render(
-                request, "trial_users.html",
-                {"staff": OWNER, "is_owner": True, "rows": [], "next_before": None, "summary": summary,
-                 "filters": {"all": "همه"}, "active_filter": "all", "q": "", "settings_href": None,
-                 "can_message": False, "can_block": False, "return_to": "/trial-users"},
-            )
+            return render(request, "marketing.html", {"staff": OWNER, "is_owner": True})
 
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

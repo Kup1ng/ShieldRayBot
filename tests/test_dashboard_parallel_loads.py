@@ -60,7 +60,7 @@ class OwnerDashboardTests(unittest.IsolatedAsyncioTestCase):
             started = time.monotonic()
             template, ctx = await home_pages._owner_home_context({"role": "admin"}, object())
             elapsed = time.monotonic() - started
-        self.assertEqual(template, "home.html")
+        self.assertEqual(template, "owner")
         # overview → health is one chain (2 steps); ops and trend run beside it. Sequential was 4 steps.
         self.assertLess(elapsed, STEP * 2.8)
         overview_end = next(t for n, e, t in log if n == "overview" and e == "end")
@@ -121,7 +121,7 @@ class ShopDashboardTests(unittest.IsolatedAsyncioTestCase):
         started = time.monotonic()
         template, ctx = await self._shop_home(health=_slow({"ok": True}))
         elapsed = time.monotonic() - started
-        self.assertEqual(template, "reseller_home.html")
+        self.assertEqual(template, "shop")
         self.assertLess(elapsed, STEP * 2, "five slow steps take about one step, not five")
         self.assertEqual((ctx["pg_health"], ctx["stats"]), ({"ok": True}, {"users": 1}))
         self.assertNotIn("pg_limits", ctx)

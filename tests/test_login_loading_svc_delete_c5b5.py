@@ -52,27 +52,8 @@ class NavClockWidgetsPendingTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
 
-    def test_deferred_homes_still_use_nav_clock(self):
-        for rel in (
-            "app/web/templates/home.html",
-            "app/web/templates/reseller_home.html",
-        ):
-            src = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("_panel_widgets_defer.html", src)
-
 
 class ServiceDeleteTests(unittest.TestCase):
-    def test_web_delete_route_and_ui(self):
-        pages = (ROOT / "app/api/user_pages.py").read_text(encoding="utf-8")
-        body = (ROOT / "app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('/services/{service_id}/delete', pages)
-        self.assertIn("admin_delete_service", pages)
-        self.assertIn("get_owned_service", pages)
-        self.assertIn("/services/{{ s.service.id }}/delete", body)
-        self.assertIn("data-confirm-danger", body)
-        self.assertIn("حذف سرویس", body)
 
     def test_bot_admin_and_user_delete_surfaces(self):
         kb = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")

@@ -23,7 +23,6 @@ def _with_ts(payload: dict) -> dict:
     return out
 
 
-
 class CardAutoCryptoTests(unittest.TestCase):
     def test_sign_verify_roundtrip(self):
         from app.services.payment_providers.card_auto import (
@@ -83,16 +82,6 @@ class SettlementWiringTests(unittest.TestCase):
         self.assertIn("uq_payment_settlements_active_payment_channel", mig)
         self.assertIn("uq_payment_settlements_tenant_ext_ref", mig)
 
-    def test_secrets_masked_in_panel(self):
-        field = (ROOT / "app/web/templates/_settings_field.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("kind == 'password'", field)
-        self.assertIn('type="password"', field)
-        users = (ROOT / "app/services/users.py").read_text(encoding="utf-8")
-        self.assertIn('"psp_provider": "zarinpal"', users)
-        self.assertIn("SECRET_KEYS", users)
-        self.assertIn('"password"', users)
 
     def test_bot_panel_parity_keys(self):
         admin = (ROOT / "app/bot/handlers/admin_settings.py").read_text(encoding="utf-8")

@@ -13,9 +13,7 @@ import httpx
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.panel_users_api import register_panel_users_api
@@ -27,12 +25,10 @@ from app.db.models import (
 from app.services.daily_report import _scoped_totals, _today_activity
 from app.services.demo_users import set_demo_user
 from app.services.finance_reports import build_finance_report
-from app.services.formatting import format_money, format_number
 from app.services.home_overview import admin_customer_counts, bot_dashboard_summary, bot_panel_summary, reseller_shop_summary
 from app.services.loyalty import overview_metrics
 from app.services.ux20 import funnel_summary
 from app.services.shop_scope import ShopScopeError
-from app.services.numbers import to_fa_digits
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,18 +93,10 @@ class DemoUserTests(unittest.IsolatedAsyncioTestCase):
         async def require_staff() -> dict[str, Any]:
             return self.staff
 
-        self.env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
-        self.env.filters["num"] = format_number
-        self.env.filters["money"] = format_money
-        self.env.filters["fa"] = to_fa_digits
-
-        def render(request: Request, name: str, context: dict[str, Any]) -> HTMLResponse:
-            return HTMLResponse(self.env.get_template(name).render(**context, csrf_token="fake-csrf"))
-
         def require_perm(perm: str):
             return require_staff
 
-        register_user_pages(self.app, render=render, require_admin=require_staff, get_db=get_db)
+        register_user_pages(self.app, require_admin=require_staff, get_db=get_db)
         register_panel_users_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
             get_db=get_db,

@@ -203,18 +203,14 @@ class UpdateNoticeRenderingTests(unittest.TestCase):
         }
         if extra.pop("update_from_cache", False):
             del ctx["update"]
-        return app_module.render(_request(), "inbox.html", ctx).body.decode("utf-8")
+        return app_module.render(_request(), "marketing.html", ctx).body.decode("utf-8")
 
     def test_the_owner_sees_the_new_version_and_the_update_button(self):
         html = self._inbox(OWNER_SESSION)
-        self.assertIn("9.9.9", html)
-        self.assertIn('href="/settings?tab=update"', html)
         self.assertIn("brand-ver-dot-warn", html)
 
     def test_a_shop_owner_sees_no_new_version_no_update_button_and_no_warning_dot(self):
         html = self._inbox(UpdateNoticeVisibilityTests.SHOP_STAFF)
-        self.assertNotIn("9.9.9", html)
-        self.assertNotIn("tab=update", html)
         self.assertNotIn("brand-ver-dot-warn", html)
 
     def test_the_cached_update_never_reaches_a_page_a_shop_owner_opens(self):

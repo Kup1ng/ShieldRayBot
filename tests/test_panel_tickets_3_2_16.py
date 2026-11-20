@@ -98,42 +98,5 @@ class RouteWiringTests(unittest.TestCase):
         self.assertIn("panel_ticket_dashboard_alert", pages)
 
 
-class TemplateNavTests(unittest.TestCase):
-    def test_tickets_template_modals(self):
-        src = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn('id="modal-ticket-new"', src)
-        self.assertIn('id="modal-ticket-view"', src)
-        self.assertIn("/tickets/panel/create", src)
-        self.assertIn("panel_tickets", src)
-        self.assertIn("بستن تیکت", src)
-
-
-    def test_dashboard_answered_banner(self):
-        # The "you have an answered ticket" nudge lives in the Action Center work-queue card
-        # (_home_ops.html), from the same open-ticket count (see ux20.build_action_center).
-        rh = (ROOT / "app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
-        home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        home_ops = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        for src in (rh, home):
-            self.assertIn('{% include "_home_ops.html" %}', src)
-        self.assertIn("ac.entries", home_ops)
-        self.assertIn("item.href", home_ops)
-
-    def test_macros_panel_labels(self):
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertIn("panel_tkt_status", macros)
-        self.assertIn("in_progress", macros)
-        self.assertIn("panel_tkt_priority", macros)
-        self.assertIn("فوری", macros)
-
-
-class CssTests(unittest.TestCase):
-    def test_ticket_thread_styles(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".ticket-thread", css)
-        self.assertIn(".ticket-msg--owner", css)
-        self.assertIn(".ui-modal-actions", css)
-
-
 if __name__ == "__main__":
     unittest.main()

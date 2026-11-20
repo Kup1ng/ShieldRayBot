@@ -64,66 +64,6 @@ class PendingOrderCleanupTests(unittest.TestCase):
         self.assertFalse(hasattr(jobs, "cleanup_stale_pending_orders"))
 
 
-class RoleAndReasonUiTests(unittest.TestCase):
-    def test_users_list_no_role_form_delete_has_reason(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertNotIn("/users/{{ u.id }}/role", users)
-        self.assertIn("/users/{{ u.id }}/block", users)
-        self.assertIn("/users/{{ u.id }}/delete", users)
-        delete = users.split("/users/{{ u.id }}/delete", 1)[1].split("</form>", 1)[0]
-        self.assertIn("data-confirm-reason", delete)
-        block = users.split("/users/{{ u.id }}/block", 1)[1].split("</form>", 1)[0]
-        self.assertNotIn("data-confirm-reason", block)
-        self.assertIn('data-modal-open="modal-user-edit"', users)
-        self.assertNotIn("data-user-edit-open", users)
-        # Flash rendered once in base.html (above title), not under page-head
-        self.assertNotIn("{% if flash_ok %}<div class=\"flash ok\">{{ flash_ok }}</div>{% endif %}", users)
-
-    def test_resellers_list_no_role_form(self):
-        resellers = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertNotIn("/resellers/{{ u.id }}/role", resellers)
-        self.assertIn('data-modal-open="modal-reseller-edit"', resellers)
-        # Delete actions keep reason; role is only in edit modal
-        self.assertIn("data-confirm-reason", resellers)
-
-    def test_role_lives_in_edit_bodies_without_reason(self):
-        user_body = (ROOT / "app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/users/{{ user.id }}/role", user_body)
-        user_role = user_body.split("/users/{{ user.id }}/role", 1)[1].split(
-            "</form>", 1
-        )[0]
-        self.assertNotIn("data-confirm-reason", user_role)
-        # Delete keeps reason; role form must not require one.
-        self.assertIn("data-confirm-reason", user_body)
-        reseller_body = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/resellers/{{ user.id }}/role", reseller_body)
-        role = reseller_body.split("/resellers/{{ user.id }}/role", 1)[1].split(
-            "</form>", 1
-        )[0]
-        self.assertNotIn("data-confirm-reason", role)
-        self.assertIn("data-confirm-reason", reseller_body)
-
-    def test_renew_plan_only_no_manual_days(self):
-        body = (ROOT / "app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("تمدید", body)
-        self.assertNotIn('name="days"', body)
-        self.assertNotIn('name="data_limit_gb"', body)
-        self.assertIn("افزایش", body)
-        # Extend form uses num_stepper macro (renders name="extra_days" at runtime).
-        self.assertIn("num_stepper('extra_days'", body)
-        self.assertIn("num_stepper('extra_gb'", body)
-        # Redesigned mobile-friendly service list
-        self.assertIn("svc-list", body)
-        self.assertIn("svc-item", body)
-        self.assertNotIn("<table", body)
-
-
 class DualNotifyTests(unittest.IsolatedAsyncioTestCase):
     async def test_send_to_user_chat_tries_main_and_shop(self):
         from app.db.models import BotUser
@@ -150,18 +90,6 @@ class DualNotifyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ok)
         main_bot.send_message.assert_awaited()
         shop_bot.send_message.assert_awaited()
-
-
-class UiSelectFixedMenuTests(unittest.TestCase):
-    def test_fixed_position_escape_overflow(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        # Menu is ported to body with fixed viewport coords (setProperty / set helper)
-        self.assertIn("set('position', 'fixed')", js)
-        self.assertIn("is-fixed-pos", js)
-        self.assertIn("window.enhanceAllSelects", js)
-        self.assertIn("window.openModal", js)
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".ui-modal-panel-xl", css)
 
 
 if __name__ == "__main__":

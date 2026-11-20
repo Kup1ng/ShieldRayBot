@@ -17,7 +17,7 @@ from app.db import Base
 from app.db.models import BotUser, Order
 from app.services import bot_overview
 from app.services.bot_overview import (
-    PeriodFigures, PeriodKpis, Viewer, change_pct, parse_period, period_kpis, viewer_of,
+    PeriodFigures, PeriodKpis, change_pct, parse_period, period_kpis, viewer_of,
 )
 from tests.pgtest import pg_engine
 
@@ -158,40 +158,6 @@ def _render(template: str, **context) -> str:
     }
     base.update(context)
     return templates.env.get_template(template).render(base)
-
-
-class DashboardRenderTests(unittest.TestCase):
-    def context(self, viewer: Viewer) -> dict:
-        empty = PeriodFigures(revenue=0, delivered=0, new_users=0)
-        return {
-            "request": SimpleNamespace(url=SimpleNamespace(path="/dashboard"), state=SimpleNamespace(), query_params={}),
-            "staff": {"role": "reseller", "permissions": []}, "viewer": viewer, "period": "week",
-            "period_labels": bot_overview.PERIOD_LABELS, "compare_label": "نسبت به ۷ روز قبل",
-            "host_gauges": None, "bot_setup_needed": False,
-            "stats": {"pending": 2, "tickets": 1, "services": 0, "users": 0, "orders": 0, "revenue": 0},
-            "kpis": PeriodKpis(period="week", current=empty, previous=empty), "deliveries": 0,
-            "trend": {"days": [], "has_data": False}, "recent_payments": [], "recent_orders": [],
-            "bot": {"state": "ok", "username": "shopbot", "detail": "آنلاین"},
-        }
-
-    def test_shop_staff_without_finance_permissions_get_no_rows_links_or_server(self):
-        viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=False, can_orders=False, can_tickets=False,
-                        can_settings=False)
-        html = _render("dashboard.html", **self.context(viewer))
-        for hidden in ("آخرین پرداخت‌ها", "آخرین سفارش‌ها", 'href="/finance', 'href="/tickets"', "سرور ربات",
-                       "/shop-settings"):
-            self.assertNotIn(hidden, html)
-        self.assertIn("رسید منتظر تأیید", html)
-
-    def test_waiting_order_is_tagged_waiting(self):
-        viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,
-                        can_settings=True)
-        ctx = self.context(viewer)
-        ctx["recent_orders"] = [SimpleNamespace(id=3, amount=1000, status="awaiting_approval")]
-        html = _render("dashboard.html", **ctx)
-        self.assertIn("در انتظار", html)
-        self.assertNotIn("در انتظار پرداخت", html)
-        self.assertIn('href="/shop-settings"', html)
 
 
 class MetricsRouteTests(unittest.TestCase):

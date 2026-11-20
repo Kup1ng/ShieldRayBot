@@ -35,10 +35,10 @@ class StaffIdentityTests(unittest.TestCase):
 
 class ResolveStaffHomeTests(unittest.TestCase):
     def test_owner_home(self) -> None:
-        self.assertEqual(resolve_staff_home(OWNER), ("template", "home.html"))
+        self.assertEqual(resolve_staff_home(OWNER), ("home", "owner"))
 
     def test_shop_home(self) -> None:
-        self.assertEqual(resolve_staff_home(SHOP), ("template", "reseller_home.html"))
+        self.assertEqual(resolve_staff_home(SHOP), ("home", "shop"))
 
     def test_signed_out_goes_to_login(self) -> None:
         self.assertEqual(resolve_staff_home(None), ("redirect", "/login"))

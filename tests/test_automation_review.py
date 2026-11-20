@@ -199,39 +199,6 @@ class AutomationReviewRouteTests(ReviewCase):
         self.assertFalse((await self.row(10)).needs_review)
 
 
-class AutomationReviewTemplateTests(ReviewCase):
-    async def render(self, shop_id=2, missing=()):
-        from app.api.app import templates
-
-        items, cursor = await list_review_queue(self.session, shop_id=shop_id)
-        from app.services.automation_review import STATE_LABELS
-        from app.services.service_automation import LABELS
-
-        request = SimpleNamespace(url=SimpleNamespace(path="/finance"), query_params={}, state=SimpleNamespace(), cookies={}, headers={})
-        return templates.env.get_template("finance.html").render(
-            request=request, staff=OWNER, finance_tab="automation", can_orders=True, can_payments=False, csrf_token="TOK",
-            automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_actions=LABELS,
-            automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
-            can_finance_settings=False, q="", pager=None, csp_nonce="n",
-        )
-
-    async def test_release_form_only_for_clearable_items_and_money_check_only_when_debited(self):
-        html = await self.render()
-        self.assertIn('action="/service-automation/13/clear"', html)
-        self.assertIn('action="/service-automation/14/clear"', html)
-        self.assertNotIn('action="/service-automation/11/clear"', html)
-        self.assertNotIn('action="/service-automation/12/clear"', html)
-        self.assertNotIn('name="money_settled"', html)
-        await self.debit()
-        self.assertIn('name="money_settled"', await self.render())
-
-    async def test_customer_name_is_escaped_and_missing_bots_are_flagged(self):
-        html = await self.render(missing=[2])
-        self.assertIn("&lt;b&gt;Shop&lt;/b&gt; Customer", html)
-        self.assertNotIn("<b>Shop</b> Customer", html)
-        self.assertIn("ربات ندارند", html)
-
-
 class AutomationReviewBotTests(ReviewCase):
     async def press(self, data, *, scope=(True, 2)):
         handler = {"list": bot.review_list, "v": bot.review_card, "go": bot.review_release}[data.split(":")[1]]

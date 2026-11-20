@@ -90,37 +90,6 @@ test('live metrics use the same deadline and do not follow redirects', async () 
   assert.equal(h.cleared(), true);
 });
 
-test('live metrics never overlap while a previous read is pending', async () => {
-  const callbacks = {};
-  let complete;
-  let calls = 0;
-  const liveRoot = { getAttribute: () => '/pg/metrics' };
-  const context = {
-    document: {
-      hidden: false,
-      readyState: 'complete',
-      getElementById: () => null,
-      querySelectorAll: () => [],
-      querySelector: selector => (selector === '[data-pg-live][data-metrics-url]' ? liveRoot : null),
-      addEventListener: (name, callback) => { callbacks[name] = callback; },
-    },
-    PGClockPanelWidgetRequest: {
-      fetchJson: () => { calls++; return new Promise(resolve => { complete = resolve; }); },
-    },
-    setInterval: () => {}, setTimeout: () => {}, Date, Math, isFinite, Number, String,
-  };
-  context.window = context;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../app/web/static/overview-live.js'), 'utf8'), context);
-  callbacks['panel-widgets-ready']();
-  callbacks.visibilitychange();
-  assert.equal(calls, 1);
-  complete({});
-  await new Promise(resolve => setImmediate(resolve));
-  callbacks['panel-widgets-ready']();
-  assert.equal(calls, 2);
-  complete({});
-});
-
 test('partial metrics are reported as unavailable instead of replacing the last sample', async () => {
   let readBody = false;
   const h = harness(async () => ({

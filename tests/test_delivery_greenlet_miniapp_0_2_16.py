@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -230,20 +230,6 @@ class OnHoldDisplayLabelTests(unittest.TestCase):
         text = snapshot_telegram_lines(snap)
         self.assertIn("پس از اتصال", text)
         self.assertNotIn("نامحدود", text)
-
-    def test_ui_sources_not_map_null_days_to_unlimited(self):
-        # Mini App label: frontend/src/miniapp/screens/services/ServicesScreen.test.tsx (on_hold never reads «نامحدود»).
-        html = (ROOT / "app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("s.time_label", html)
-        self.assertNotIn(
-            "s.days_left is none %}نامحدود",
-            html,
-        )
-        svc_src = (ROOT / "app/bot/handlers/services.py").read_text(encoding="utf-8")
-        self.assertIn("fetch_live_service_info", svc_src)
-        self.assertIn("service_card(sub_info)", svc_src)
 
 
 if __name__ == "__main__":

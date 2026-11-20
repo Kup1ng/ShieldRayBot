@@ -14,7 +14,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus
-from app.services.authz import authz_from_staff, can_shop
 from app.services.bot_user_admin import load_user_services
 from app.services.color_tags import ColorTag, color_tag_meta
 from app.services.customer_marks import marks_of
@@ -44,11 +43,6 @@ PAID_ORDER_STATUSES = (
     OrderStatus.DELIVERING.value,
     OrderStatus.DELIVERED.value,
 )
-
-
-def can_open_user_card(staff: dict | None) -> bool:
-    """Whether a customer's name in a panel table should open the card for this staff member."""
-    return bool(staff) and can_shop(authz_from_staff(staff), USER_CARD_PERMISSION)
 
 
 def user_card_page(opened_from: str | None) -> str:

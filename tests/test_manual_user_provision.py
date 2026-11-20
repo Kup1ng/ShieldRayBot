@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
-
 class AdminCreateBotUserTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_invalid_telegram_id(self):
         from app.services.bot_user_admin import admin_create_bot_user
@@ -139,22 +138,6 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ManualUserProvisionUiTests(unittest.TestCase):
-    def test_routes_and_templates(self):
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("/users/create", pages)
-        self.assertIn("/users/{user_id}/services", pages)
-        # The edit screen's plan list moved into the view the JSON endpoint serves.
-        edit_view = Path("app/services/user_edit_view.py").read_text(encoding="utf-8")
-        self.assertIn("list_catalog_plans", edit_view)
-        self.assertIn("get_owned_plan", pages)
-
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("modal-user-create", users)
-        self.assertIn("/users/create", users)
-
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("اختصاص پلن جدید", edit)
-        self.assertIn("/users/{{ user.id }}/services", edit)
 
     def test_create_route_uses_scope(self):
         src = Path("app/api/user_pages.py").read_text(encoding="utf-8")
@@ -177,21 +160,6 @@ class ManualUserProvisionUiTests(unittest.TestCase):
         self.assertIn("Depends(require_ops)", fn)
         self.assertNotIn("Depends(require_admin)", fn)
 
-    def test_reseller_ui_provision_without_owner_manage(self):
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("can_provision_users", users)
-        self.assertIn("{% if provision %}", users)
-        # Create/edit for provision; block/delete remain manage (Owner)
-        create_btn = users.split('modal-user-create', 1)[0]
-        self.assertIn("provision", create_btn[-200:])
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("can_manage_users", edit)
-        self.assertIn("اختصاص پلن جدید", edit)
-        # Plan assign must stay outside Owner-only gate
-        gated = edit.split("{% if manage_user %}", 1)[1].split("{% endif %}", 1)[0]
-        self.assertNotIn("اختصاص پلن جدید", gated)
-        after = edit.split("{% endif %}", 1)[1]
-        self.assertIn("اختصاص پلن جدید", after)
 
     def test_create_forces_staff_shop_scope(self):
         src = Path("app/services/bot_user_admin.py").read_text(encoding="utf-8")
@@ -330,28 +298,4 @@ class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(platform["create"])
         self.assertFalse(platform["delete"])
 
-    def test_ui_gates_follow_pg_actions(self):
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("can_pg_create", edit)
-        self.assertIn("can_pg_update", edit)
-        self.assertIn("can_pg_delete", edit)
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("staff_service_actions", pages)
-        self.assertIn("staff=staff", pages)
-        src = Path("app/services/bot_user_admin.py").read_text(encoding="utf-8")
-        self.assertIn("assert_staff_pg_user_action", src)
-        self.assertIn("_pg_client_for_bot_service", src)
-        self.assertNotIn("def _pg_client_for_service", src)
-
-    def test_quick_renew_threads_staff(self):
-        src = Path("app/services/users_quick.py").read_text(encoding="utf-8")
-        fn = src.split("async def quick_renew_user", 1)[1].split("\nasync def ", 1)[0]
-        self.assertIn("staff: dict | None = None", fn)
-        self.assertIn("staff=staff", fn)
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        qfn = pages.split("async def user_quick_renew", 1)[1].split("\n    @app.", 1)[0]
-        self.assertIn("staff_service_actions", qfn)
-        self.assertIn("staff=staff", qfn)
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("pg_update and row.service_count", users)
 

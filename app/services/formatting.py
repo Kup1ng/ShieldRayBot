@@ -284,11 +284,6 @@ def format_number(num: int | float | None) -> str:
         return "—"
 
 
-def format_money(amount: int | None) -> str:
-    """Group web monetary amounts with ASCII commas without changing their value."""
-    return format_number(amount).replace("٬", ",")
-
-
 def format_uptime(seconds: int | float | None) -> str:
     if seconds is None:
         return "—"
@@ -506,22 +501,6 @@ def node_status_fa(status: str | None) -> str:
     if not status:
         return "نامشخص"
     return NODE_STATUS_FA.get(str(status).lower(), str(status))
-
-
-PG_USER_STATUS_FA = {
-    "active": "فعال",
-    "limited": "محدود",
-    "expired": "منقضی",
-    "disabled": "غیرفعال",
-    "on_hold": "در انتظار اتصال",
-}
-
-
-def pg_user_status_fa(status: str | None) -> str:
-    """Persian label for a PasarGuard user or admin status; an unknown status is shown as the panel sent it."""
-    if not status:
-        return "—"
-    return PG_USER_STATUS_FA.get(str(status).strip().lower(), str(status))
 
 
 def format_toman(amount: int, currency: str = "تومان") -> str:

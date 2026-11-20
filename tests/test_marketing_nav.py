@@ -269,56 +269,32 @@ def _page(name: str, path: str, staff: dict, **extra) -> str:
     return render(_request(path), name, ctx).body.decode("utf-8")
 
 
-class MarketingNavRenderedPageTests(unittest.TestCase):
-    """The real ``render()`` path: the sidebar entry and the way back to the list follow the role."""
+def _hub_page(staff: dict) -> str:
+    sections = marketing_sections(staff)
+    return _page("marketing.html", "/marketing", staff, marketing_sections=sections, hub=marketing_hub_sections(sections))
 
-    def test_owner_gets_sidebar_entry_and_way_back_on_broadcast(self):
-        html = _page("broadcast.html", "/broadcast", OWNER)
+
+class MarketingNavRenderedPageTests(unittest.TestCase):
+    """The real ``render()`` path: the sidebar entry and the list follow the role."""
+
+    def test_owner_gets_sidebar_entry_and_the_list(self):
+        html = _hub_page(OWNER)
         self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
+        self.assertIn('href="/broadcast"', html)
 
     def test_reseller_with_campaigns_only_gets_no_broadcast_or_club_links(self):
-        staff = _reseller(["campaigns"])
-        html = _page(
-            "customer_features.html",
-            "/campaigns",
-            staff,
-            audiences={},
-            audience="trial",
-            days=7,
-            count=0,
-            limit=10,
-            campaigns=[],
-            mode="campaigns",
-        )
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
+        html = _hub_page(_reseller(["campaigns"]))
+        self.assertIn('<a href="/marketing" class="nav-item', html)
         self.assertNotIn('href="/broadcast"', html)
         self.assertNotIn('href="/loyalty', html)
 
     def test_reseller_without_marketing_permissions_gets_no_entry(self):
-        html = _page("broadcast.html", "/broadcast", _reseller(["dashboard"]))
+        html = _hub_page(_reseller(["dashboard"]))
         self.assertNotIn('<a href="/marketing" class="nav-item', html)
         self.assertNotIn('href="/broadcast"', html)
         self.assertNotIn('href="/campaigns"', html)
 
-
-class MarketingNavDiscountsPageTests(unittest.TestCase):
-    def test_discounts_page_keeps_its_sidebar_entry_and_way_back(self):
-        staff = _reseller(["catalog_discounts", "loyalty"])
-        html = _page(
-            "catalog_discounts.html",
-            "/catalog-discounts",
-            staff,
-            discounts=[],
-            plans=[],
-            categories=[],
-            announcement_status=None,
-            deadlines={},
-            next_before=None,
-            scopes={},
-            modes={},
-            request_key="k",
-        )
+    def test_discounts_keep_their_sidebar_entry_without_the_owner_broadcast(self):
+        html = _hub_page(_reseller(["catalog_discounts", "loyalty"]))
         self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
         self.assertNotIn('href="/broadcast"', html)

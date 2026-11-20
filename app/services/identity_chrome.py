@@ -7,6 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+# Which dashboard the signed-in staff member gets (the platform Owner's or a shop's).
+HOME_OWNER = "owner"
+HOME_SHOP = "shop"
+
 
 def staff_identity(staff: Mapping[str, Any] | None) -> dict[str, Any]:
     """Presentation dict for the sidebar footer. Never used as an authorization gate."""
@@ -25,13 +29,13 @@ def staff_identity(staff: Mapping[str, Any] | None) -> dict[str, Any]:
 
 
 def resolve_staff_home(staff: Mapping[str, Any] | None) -> tuple[str, str]:
-    """Presentation router for /home. Returns (\"template\"|\"redirect\", value)."""
+    """Presentation router for /home. Returns (\"home\", HOME_OWNER|HOME_SHOP) or (\"redirect\", path)."""
     from app.services.shop_scope import is_platform_admin, shop_owner_id
 
     if not staff:
         return ("redirect", "/login")
     if is_platform_admin(staff):
-        return ("template", "home.html")
+        return ("home", HOME_OWNER)
     if shop_owner_id(staff):
-        return ("template", "reseller_home.html")
+        return ("home", HOME_SHOP)
     return ("redirect", "/security")

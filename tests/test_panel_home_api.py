@@ -167,7 +167,7 @@ def owner_context() -> dict:
 class HomeWidgetsTests(ApiHarness):
     async def test_owner_widgets_show_the_screen_fields_and_no_secrets(self) -> None:
         with (
-            patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("home.html", owner_context()))),
+            patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("owner", owner_context()))),
             patch("app.api.panel_home_api._owner_update", return_value={"update_available": True, "remote_version": "9.9.9"}),
         ):
             response = await self.client.get("/api/panel/home/widgets")
@@ -191,7 +191,7 @@ class HomeWidgetsTests(ApiHarness):
 
     async def tile_states(self, **overrides) -> dict[str, dict]:
         context = {**owner_context(), **overrides}
-        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("home.html", context))):
+        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("owner", context))):
             body = (await self.client.get("/api/panel/home/widgets")).json()
         return {tile["id"]: tile for tile in body["tiles"]}
 
@@ -226,7 +226,7 @@ class HomeWidgetsTests(ApiHarness):
             "pg_link_health": {"circuit": {"paused": True}},
             "wallet_card": {"balance": 1, "user_id": 3},
         }
-        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("reseller_home.html", context))):
+        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("shop", context))):
             body = (await self.client.get("/api/panel/home/widgets")).json()
         self.assertEqual(body["variant"], "shop")
         self.assertIsNone(body["link_health"])

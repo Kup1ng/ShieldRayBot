@@ -1,17 +1,14 @@
-"""Loyalty page must render with wheel context; status pages match panel design."""
+"""Loyalty wheel payloads carry their full shape; status pages match panel design."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
 
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from app.services.formatting import format_money
-from app.services.message_variables import template_variable_specs
 from tests.pgtest import pg_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,66 +22,7 @@ def _jinja_env() -> Environment:
         loader=FileSystemLoader(str(TEMPLATES)),
         autoescape=select_autoescape(["html", "xml"]),
     )
-    env.filters["num"] = (
-        lambda v: f"{int(v):,}".replace(",", "٬") if v is not None else "۰"
-    )
-    env.filters["gb"] = lambda v: str(v)
-    env.filters["money"] = format_money
-    env.globals["template_variable_specs"] = template_variable_specs
     return env
-
-
-def _base_loyalty_ctx(**extra):
-    req = MagicMock()
-    req.url.path = "/loyalty"
-    req.query_params = {}
-    ctx = {
-        "request": req,
-        "staff": {"role": "admin", "permissions": ["loyalty"]},
-        "tab": "overview",
-        "metrics": {
-            "total_referrals": 0,
-            "qualified_referrals": 0,
-            "points_issued": 0,
-            "points_redeemed": 0,
-            "wallet_credits_issued": 0,
-            "active_rewards": 0,
-            "top_referrers": [],
-        },
-        "rules": [],
-        "rewards": [],
-        "tiers": [],
-        "txs": [],
-        "event_labels": {},
-        "reward_type_labels": {},
-        "loyalty_enabled": "1",
-        "wallet_rate": "100",
-        "is_platform_admin": True,
-        "flash_ok": None,
-        "flash_err": None,
-        "flash_msg": None,
-        "open_loyalty_settings": False,
-        "loyalty_settings_tab": "club",
-        "values": {},
-        "referral_tab_groups": [],
-        "referral_groups": {},
-        "referral_text_action": "",
-        "app_version": "9.0.0",
-        "pwa_name": "ShieldRay",
-        "tickets_unread": 0,
-        "inbox_alert": False,
-        "lucky_wheel_enabled": "0",
-        "lucky_wheel_spin_cost_points": 10,
-        "lucky_wheel_daily_limit": 3,
-        "lucky_wheel_cooldown_seconds": 0,
-        "lucky_wheel_free_spins_daily": 0,
-        "loyalty_submenu_order": "loy_referral,loy_points,loy_rewards,loy_wheel,loy_history",
-        "wheel_prizes": [],
-        "wheel_spins": [],
-        "wheel_prize_type_labels": {"none": "خالی", "points": "امتیاز"},
-    }
-    ctx.update(extra)
-    return ctx
 
 
 class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
@@ -130,31 +68,6 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             overview = await loyalty_overview(session, {"role": "admin", "permissions": ["loyalty"]}, None)
         self.assertEqual(set(overview["wheel"]), {"wheel_enabled", "active_prizes", "total_spins", "spin_cost"})
-
-    def test_loyalty_template_renders_with_full_wheel_context(self):
-        env = _jinja_env()
-        tpl = env.get_template("loyalty.html")
-        html = tpl.render(
-            **_base_loyalty_ctx(
-                wheel_metrics={
-                    "wheel_enabled": True,
-                    "active_prizes": 2,
-                    "total_spins": 5,
-                    "spin_cost": 10,
-                },
-                lucky_wheel_enabled="1",
-            )
-        )
-        self.assertIn("باشگاه مشتریان", html)
-        self.assertIn("چرخ شانس", html)
-        self.assertIn("بخش", html)
-        self.assertIn("چرخش", html)
-
-    def test_loyalty_template_safe_without_wheel_metrics(self):
-        env = _jinja_env()
-        tpl = env.get_template("loyalty.html")
-        html = tpl.render(**_base_loyalty_ctx())
-        self.assertIn("خاموش", html)
 
 
 class PanelStatusPageTests(unittest.TestCase):

@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CSS = ROOT / "app/web/static/panel.css"
 JS = ROOT / "app/web/static/panel.js"
 LOGIN = ROOT / "app/web/templates/login.html"
-SECURITY = ROOT / "app/web/templates/security.html"
 
 
 class NoZoomCssGuardTests(unittest.TestCase):
@@ -44,13 +43,6 @@ class LoginUsernameGuardTests(unittest.TestCase):
         self.assertNotRegex(src, r'name="username"[^>]*value="admin"')
         self.assertNotRegex(src, r"value=\{\{\s*username\s+or\s+['\"]admin['\"]")
         self.assertIn('value="{{ username or \'\' }}"', src)
-
-    def test_security_username_fields_not_prefilled(self):
-        src = SECURITY.read_text(encoding="utf-8")
-        self.assertIn('name="old_username"', src)
-        self.assertIn('name="new_username"', src)
-        self.assertNotIn('value="{{ current_username }}"', src)
-        self.assertNotIn('placeholder="{{ current_username }}"', src)
 
 
 class PwToggleCssTests(unittest.TestCase):
@@ -102,11 +94,6 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
         self.assertIsNotNone(block)
         self.assertIn("color: var(--muted-fg)", block.group(1))
 
-    def test_settings_field_help_after_control(self):
-        src = (ROOT / "app/web/templates/_settings_field.html").read_text(encoding="utf-8")
-        # help must appear after the control close for text fields
-        self.assertIn("</select>\n    {% if help %}<small class=\"muted\">{{ help }}</small>{% endif %}", src)
-        self.assertRegex(src, r"<input name=\"s_\{\{ key \}\}\" value=\"\{\{ val \}\}\" />\s*\{% if help %\}")
 
     def test_no_escaped_muted_class_in_templates(self):
         bad = []
@@ -119,9 +106,14 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
 
     def test_css_cache_busted_by_app_version(self) -> None:
         from app.services.panel_assets import get_panel_asset_cache_key
-        from test_panel_safe_speed import render_dashboard_shell
+        from types import SimpleNamespace
 
-        html = render_dashboard_shell("home.html")
+        from app.api.app import templates
+
+        html = templates.env.get_template("marketing.html").render(
+            request=SimpleNamespace(url=SimpleNamespace(path="/marketing"), state=SimpleNamespace(), query_params={}),
+            staff={"role": "admin", "pg_is_owner": True, "permissions": [], "pg_permissions": []},
+        )
         self.assertRegex(html, r'href="/static/panel\.css\?v=[^" ]+"')
         self.assertIn(f'src="/static/panel.js?v={get_panel_asset_cache_key("panel.js")}"', html)
         self.assertIn(f'src="/static/panel_widget_request.js?v={get_panel_asset_cache_key("panel_widget_request.js")}"', html)
@@ -137,15 +129,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("color: var(--destructive-fg)", body)
         self.assertNotIn("0.92", body)
 
-    def test_btn_ok_matches_soft_tint_style(self):
-        css = CSS.read_text(encoding="utf-8")
-        block = re.search(r"(?ms)^\.btn-ok\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(block)
-        body = block.group(1)
-        # Approve actions follow the panel brand colour like the other main actions, unless a coloured notice
-        # hands them its own (behaviour covered by test_notice_button_tone_browser_e2e).
-        self.assertIn("background: color-mix(in srgb, var(--btn-tone, var(--brand)) 8%, transparent)", body)
-        self.assertIn("color: var(--btn-fg, var(--brand-fg))", body)
 
     def test_btn_warn_matches_soft_tint_style(self):
         css = CSS.read_text(encoding="utf-8")
@@ -195,54 +178,12 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertNotIn("position: absolute", body)
         self.assertNotIn("inset-inline-end", body)
 
-    def test_kebab_covers_tablet_and_overflow(self):
-        css = CSS.read_text(encoding="utf-8")
-        self.assertIn("@media (max-width: 1100px)", css)
-        self.assertIn(".table-wrap.force-kebab .row-actions-toggle", css)
-        self.assertIn(".row-actions-menu.is-ported", css)
-        # Ported kebab must keep a single vertical column even on wide viewports
-        ported = re.search(r"(?ms)^\.row-actions-menu\.is-ported\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(ported)
-        self.assertIn("flex-direction: column", ported.group(1))
-        self.assertIn("flex-wrap: nowrap", ported.group(1))
-        self.assertIn("max-height: none", ported.group(1))
-        self.assertIn("overflow: visible", ported.group(1))
-        self.assertNotIn("overflow-y: auto", ported.group(1))
-        self.assertIn(".row-actions-menu.is-ported .row-actions-stack", css)
-        self.assertIn(".row-actions-menu.is-ported select", css)
-        js = JS.read_text(encoding="utf-8")
-        self.assertIn("refreshForceKebab", js)
-        self.assertIn("force-kebab", js)
-        self.assertIn("is-ported", js)
-        self.assertIn("rowMenuHomes", js)
-        # Flip up when full height does not fit below; never clamp with scroll maxHeight
-        self.assertIn("spaceAbove >= mh", js)
-        self.assertIn("maxHeight = 'none'", js)
-        self.assertNotIn("Math.min(mh, 140)", js)
 
     def test_update_copy_says_a_few_minutes(self):
         py = (ROOT / "app/services/panel_update.py").read_text(encoding="utf-8")
         self.assertIn("چند دقیقه", py)
         self.assertNotIn("۲ تا ۳ دقیقه", py)
 
-    def test_modal_typography_locked(self):
-        css = CSS.read_text(encoding="utf-8")
-        panel = re.search(r"(?ms)^\.ui-modal-panel\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(panel)
-        body = panel.group(1)
-        self.assertIn("font-size: var(--fs-3)", body)
-        self.assertIn("text-size-adjust: 100%", body)
-        self.assertIn("-webkit-text-size-adjust: 100%", body)
-        self.assertIn(".ui-modal-panel p", css)
-        self.assertIn(".ui-modal-panel label", css)
-        self.assertIn(".ui-modal-head .icon-btn", css)
-        # Close control must use SVG, not a raw × glyph that some fonts inflate
-        src = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn('data-modal-close', src)
-        self.assertIn("icon('close', 'ico')", src)
-        self.assertNotRegex(src, r'data-modal-close[^>]*>\s*×\s*<')
-        js = JS.read_text(encoding="utf-8")
-        self.assertIn("ui-modal-panel", js)
 
     def test_site_footer_compact_sidebar_footer_restored(self):
         css = CSS.read_text(encoding="utf-8")
@@ -292,24 +233,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
             css,
             r"(?ms)\.side-panel\s*\{[^}]*backdrop-filter:\s*var\(--modal-frost-blur\);",
         )
-
-    def test_block_button_is_warn_update_is_ok(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("btn-warn", users)
-        inbox = (ROOT / "app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertRegex(inbox, r'btn-ok[^>]*>\s*آپدیت\s*<')
-
-
-    def test_common_delete_buttons_are_danger(self):
-        src = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("btn-danger", src)
-        # Ignore wholesale tier-remove ghost buttons (not destructive deletes)
-        cleaned = re.sub(
-            r'btn-ghost[^>]*data-tier-remove[^>]*>\s*حذف\s*<',
-            "",
-            src,
-        )
-        self.assertNotRegex(cleaned, r'btn-ghost[^>]*>\s*حذف\s*<')
 
 
 class HtmlCommentBalanceGuardTests(unittest.TestCase):

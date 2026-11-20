@@ -183,7 +183,6 @@ class ResellerWalletServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("<b>x</b>", text)
 
 
-
 class UserPageResellerWalletTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         from app.api.user_pages import register_user_pages
@@ -217,28 +216,6 @@ class UserPageResellerWalletTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.balance(SHOP), 45_000)
         self.assertEqual([tx.amount for tx in await self.db.wallet_ledger()], [-5_000])
         self.scheduled.assert_called_once()
-
-
-def _render_reseller_page() -> str:
-    from types import SimpleNamespace
-
-    from app.api.app import templates
-
-    return templates.env.get_template("_reseller_edit_body.html").render(
-        request=SimpleNamespace(url=SimpleNamespace(path="/resellers"), state=SimpleNamespace(), query_params={}),
-        user=SimpleNamespace(id=SHOP, wallet_balance=50_000, full_name="r", username="r", telegram_id=1, role="reseller"),
-        profile=SimpleNamespace(is_active=True, pg_admin_username="x"),
-        topup_nonce="n" * 16, staff={"role": "admin"},
-    )
-
-
-class ResellerPageFormTests(unittest.TestCase):
-    def test_a_reseller_gets_one_wallet_form_with_both_buttons(self) -> None:
-        html = _render_reseller_page()
-        self.assertEqual(html.count('name="mode" value="debit"'), 1)
-        self.assertEqual(html.count('name="mode" value="credit"'), 1)
-        self.assertIn(f'action="/resellers/{SHOP}/billing-topup"', html)
-        self.assertNotIn("همان لحظه قطع", html)
 
 
 class BotConfirmTextTests(unittest.TestCase):

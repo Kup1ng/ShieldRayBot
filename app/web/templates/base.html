@@ -230,12 +230,9 @@
 
     <main class="main ds" id="main">
       <div class="main-body">
-        {# Page flashes stay above the title. When an edit/domain/catalog modal
-           is reopening, the same message is shown inside the modal instead. #}
-        {% set _domain_modal_open = open_supports_modal or open_loyalty_settings or (open_finance_settings|default('')|string|length > 0) %}
-                {% set _catalog_modal_open = open_categories|default(false) %}
-        {% if flash_ok and not open_edit and not _domain_modal_open and not _catalog_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-        {% if flash_err and not open_edit and not _domain_modal_open and not _catalog_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+        {# Page flashes stay above the title. #}
+        {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
         {% include "_pg_connection_notice.html" %}
         {% block content %}{% endblock %}
       </div>
@@ -340,7 +337,7 @@
   <script src="/static/list-inputs.js?v={{ list_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/table-list.js?v={{ asset_v('table-list.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs(daily_report_actor|default('shop' if shop_mode|default(false) else 'owner', true))|tojson }}</script>
+  <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs('owner')|tojson }}</script>
   <script src="/static/template-variables.js?v={{ asset_v('template-variables.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   {% block page_scripts %}{% endblock %}
   {% else %}

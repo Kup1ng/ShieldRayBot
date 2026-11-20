@@ -72,39 +72,6 @@ class BotUserAdminServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class UserEditUiTests(unittest.TestCase):
-    def test_template_and_routes(self):
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("wallet-credit", edit)
-        self.assertIn("تمدید با پلن", edit)
-        self.assertIn("تغییر مانده", edit)
-        self.assertIn("کپی لینک", edit)
-        self.assertIn("svc-list", edit)
-        self.assertIn("svc-item", edit)
-        self.assertIn("wallet-tx-list", edit)
-
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("modal-user-edit", users)
-        self.assertIn("/users/{{ u.id }}/edit?fragment=1", users)
-
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("register_user_pages", pages)
-        self.assertIn("/users/{user_id}/wallet-credit", pages)
-        self.assertIn("/services/{service_id}/renew", pages)
-        self.assertIn("fragment", pages)
-
-        app = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("register_user_pages", app)
-
-    def test_staff_note_redirects_to_users_edit_modal(self):
-        """Saving staff note must reopen /users?edit=… — GET /users/{id} does not exist."""
-        ux = Path("app/api/ux20_pages.py").read_text(encoding="utf-8")
-        self.assertIn('/users/{user_id}/staff-note', ux)
-        self.assertIn("_redirect_user", ux)
-        self.assertNotIn('f"/users/{user_id}?ok=', ux)
-        edit_body = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("یادداشت داخلی", edit_body)
-        self.assertIn("تگ ریسک", edit_body)
-        self.assertIn("_color_tag_picker.html", edit_body)
 
     def test_panel_persian_form_validation(self):
         js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
@@ -115,28 +82,6 @@ class UserEditUiTests(unittest.TestCase):
         self.assertIn(".form-field.is-invalid", css)
         self.assertIn(".field-error", css)
 
-    def test_users_list_risk_tag_and_search_pad(self):
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("badge-risk-tag", users)
-        self.assertIn("cell-name", users)
-        self.assertNotIn("risk-dot", users)
-        picker = Path("app/web/templates/_color_tag_picker.html").read_text(encoding="utf-8")
-        # --tag-color must live on the option so selected border/label use the tag hex.
-        self.assertIn('class="color-tag-option', picker)
-        self.assertIn('style="--tag-color: {{ t.hex }}"', picker)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".badge.badge-risk-tag", css)
-        risk = css.split(".badge.badge-risk-tag {", 1)[1].split("}", 1)[0]
-        self.assertIn("border-radius: var(--control-radius);", risk)
-        self.assertIn("color: var(--tag-color", risk)
-        opt = css.split(".color-tag-option {", 1)[1].split("}", 1)[0]
-        self.assertIn("border-radius: var(--control-radius);", opt)
-        self.assertIn('html[data-theme="light"] .badge.badge-risk-tag', css)
-        light_risk = css.split('html[data-theme="light"] .badge.badge-risk-tag {', 1)[1].split("}", 1)[0]
-        self.assertIn("color-mix(in srgb, var(--tag-color", light_risk)
-        self.assertNotIn(".risk-dot {", css)
-        self.assertIn(".card.card-flush > .search-bar:first-child", css)
-        self.assertIn("padding-top: var(--card-pad)", css)
 
     def test_bot_keyboards_and_handlers(self):
         kb = Path("app/bot/keyboards.py").read_text(encoding="utf-8")

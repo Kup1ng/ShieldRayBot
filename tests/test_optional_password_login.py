@@ -12,14 +12,6 @@ from app.services.resellers import make_reseller, setup_is_complete
 
 class OptionalPasswordUiTests(unittest.TestCase):
 
-    def test_reseller_edit_has_optional_password(self):
-        src = Path("app/web/templates/_reseller_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn('name="web_password"', src)
-        self.assertIn("خالی = حفظ رمز فعلی", src)
-        # Must not force required on edit
-        block = src.split('name="web_password"', 1)[1].split("</label>", 1)[0]
-        self.assertNotIn("required", block)
-
     def test_reseller_edit_save_handles_password(self):
         src = Path("app/api/reseller_pages.py").read_text(encoding="utf-8")
         self.assertIn('form.get("web_password")', src)

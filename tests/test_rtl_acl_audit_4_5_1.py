@@ -42,12 +42,6 @@ class RtlLtrHotspotsTests(unittest.TestCase):
         self.assertIn(".auth-form .pw-field input", block)
 
 
-    def test_resellers_table_has_no_commission_column(self):
-        src = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertNotIn("commission_percent", src)
-        self.assertNotIn("کمیسیون", src)
-
-
 class PlansTemplateCreateAclTests(unittest.TestCase):
     def test_helper_requires_exact_create_action(self):
         from app.services.plans_catalog import staff_can_create_pg_template

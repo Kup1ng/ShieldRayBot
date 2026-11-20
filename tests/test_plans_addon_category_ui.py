@@ -4,47 +4,11 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from tests.template_source import template_with_includes
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlansAddonCategoryUiTests(unittest.TestCase):
-    def test_add_plan_category_sits_right_under_the_plan_name(self):
-        # Rendered form: the category is chosen right after the name (the first thing the bot groups plans by),
-        # before the price, and only once.
-        from app.api.app import templates
-        from app.db.models import PlanCategory
-
-        html = templates.env.get_template("_user_plan_forms.html").render(
-            plan_categories=[PlanCategory(id=1, name="ویژه", audience="users", is_active=True)],
-            plan_category_tones={1: "success"},
-            groups=[], templates=[], values={}, plan_style_options=[], pack_style_options=[],
-        )
-        fixed = html.split('id="panel-user-fixed"', 1)[1].split('id="panel-user-trial"', 1)[0]
-        name, category, price = (fixed.find(f'name="{field}"') for field in ("name", "category_id", "price"))
-        self.assertTrue(0 <= name < category < price)
-        self.assertEqual(fixed.count('name="category_id"'), 1)
-        self.assertIn('data-value="1" data-tone="success"', fixed)
-
-    def test_template_missing_warn_wiring(self):
-        html = template_with_includes("plans.html")
-        self.assertIn("tpl_missing", html)
-        self.assertIn("plan-pg-warn-dot", html)
-        self.assertIn('badge warn', html)
-        self.assertIn("خالی", html)
-        from types import SimpleNamespace
-
-        from app.services.panel_catalog_plans import serialize_plan
-
-        plan = SimpleNamespace(
-            id=1, name="p", price=1, duration_days=30, data_limit_gb=None, pg_template_id=7, pg_group_ids=None,
-            category_id=None, is_active=True,
-        )
-        gone = serialize_plan(plan, category_map={}, live_template_ids={1, 2}, limit_issue=None)
-        self.assertTrue(gone["template_missing"])
-        live = serialize_plan(plan, category_map={}, live_template_ids={7}, limit_issue=None)
-        self.assertFalse(live["template_missing"])
 
     def test_model_and_migration_have_pack_category(self):
         models = (ROOT / "app/db/models.py").read_text(encoding="utf-8")

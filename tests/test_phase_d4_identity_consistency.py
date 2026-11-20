@@ -192,10 +192,6 @@ class NoOwnerFallbackContracts(unittest.TestCase):
 
 
 class UiAndDocsContracts(unittest.TestCase):
-    def test_security_template_identity_help(self):
-        tpl = _read("app/web/templates/security.html")
-        self.assertIn("identity_help", tpl)
-        self.assertIn("identity-help", tpl)
 
     def test_security_route_passes_help(self):
         src = _read("app/api/panel_home_api.py")

@@ -11,8 +11,6 @@ from tests.test_delete_reason_browser_e2e import _Server, _launch
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-USERS = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-USER_EDIT = (ROOT / "app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
 LOGIN = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
 START = (ROOT / "app/bot/handlers/start.py").read_text(encoding="utf-8")
 MW = (ROOT / "app/bot/middlewares.py").read_text(encoding="utf-8")
@@ -76,18 +74,6 @@ class ForceJoinFixTests(unittest.TestCase):
             self.assertIn("ادمین", text)
 
         asyncio.run(_run())
-
-
-class UserDeleteWalletWarnTests(unittest.TestCase):
-    def test_list_and_edit_warn_on_positive_wallet(self):
-        self.assertIn("row.wallet_balance > 0", USERS)
-        self.assertIn("موجودی کیف پول", USERS)
-        self.assertIn("data-confirm-warn", USERS)
-        self.assertIn("حذف کاربر", USER_EDIT)
-        self.assertIn("موجودی کیف پول", USER_EDIT)
-        self.assertIn('action="/users/{{ user.id }}/delete"', USER_EDIT)
-        self.assertIn("wallet_amt > 0", USER_EDIT)
-        self.assertIn("display_wallet", USER_EDIT)
 
 
 class AuthFieldAlignTests(unittest.TestCase):

@@ -1,6 +1,5 @@
 /* Figures as the panel shows them (DESIGN_SYSTEM.md §2): Persian digits, «٬» between thousands and «٫» as the
-   decimal mark, the same as the server's web_numbers filters. Display text only; never feed the result back into a
-   form value or a calculation. Loaded once in the page head and required directly by Node tests. */
+   decimal mark. Display text only; never feed the result back into a form value or a calculation. Loaded once in the page head and required directly by Node tests. */
 (function (root) {
   "use strict";
 

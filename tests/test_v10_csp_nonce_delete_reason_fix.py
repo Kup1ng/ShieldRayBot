@@ -82,15 +82,6 @@ class CspNonceInjectionTests(unittest.TestCase):
         self.assertEqual(r.cookies["csrf"], "tok-a")
         self.assertEqual(r.cookies["setup_gate"], "tok-b")
 
-    def test_no_inline_onclick_in_resellers_template(self):
-        html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertNotIn("onclick=", html)
-        self.assertIn("data-clear-and-submit", html)
-        self.assertIn("data-clear-fields", html)
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("data-clear-and-submit", js)
-
-
 
 class DeleteReasonExtractionTests(unittest.TestCase):
     def test_prefers_reason_then_confirm_reason(self):
@@ -142,15 +133,6 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         self.assertIn("confirm_reason", js)
         self.assertIn("stack: true", js)
         self.assertIn("novalidate", js)
-
-    def test_templates_may_have_empty_reason_placeholder_updated_in_place(self):
-        """v9 style: empty hidden reason is OK because applyReason updates it in place."""
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("update existing hidden reason in place", js)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        delete = users.split("/users/{{ u.id }}/delete", 1)[1].split("</form>", 1)[0]
-        self.assertIn('name="reason"', delete)
-        self.assertIn('data-confirm-reason="1"', delete)
 
 
 if __name__ == "__main__":

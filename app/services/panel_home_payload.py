@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
+from app.services.identity_chrome import HOME_OWNER
 from app.services.pg_link_reconnect import owner_may_reconnect
 
 UNCHECKED_DETAIL = "بررسی نشده"
@@ -256,10 +257,10 @@ def home_portals(staff: Mapping[str, Any], *, owner: bool) -> dict[str, Any]:
 
 
 def home_shell_payload(
-    staff: Mapping[str, Any], template: str, ctx: Mapping[str, Any], links: Mapping[str, bool]
+    staff: Mapping[str, Any], variant: str, ctx: Mapping[str, Any], links: Mapping[str, bool]
 ) -> dict[str, Any]:
     """What the dashboard frame needs before the slow widgets arrive."""
-    owner = template == "home.html"
+    owner = variant == HOME_OWNER
     return {
         "variant": "owner" if owner else "shop",
         "portals": home_portals(staff, owner=owner),
@@ -271,15 +272,15 @@ def home_shell_payload(
 
 def home_widgets_payload(
     staff: Mapping[str, Any],
-    template: str,
+    variant: str,
     ctx: Mapping[str, Any],
     links: Mapping[str, bool],
     *,
     update: Any = None,
     notice: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The dashboard body of the platform owner (``home.html``) or of a shop."""
-    owner = template == "home.html"
+    """The dashboard body of the platform owner or of a shop."""
+    owner = variant == HOME_OWNER
     periods = periods_payload(ctx.get("periods"))
     action_center = action_center_payload(ctx.get("action_center"))
     tiles = [_bot_tile(_mapping(ctx.get("overview")).get("bot") if owner else ctx.get("bot"), href=OWNER_BOT_HREF if owner else SHOP_BOT_HREF)]

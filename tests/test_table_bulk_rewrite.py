@@ -72,11 +72,6 @@ class OrderBulkOpsTests(unittest.TestCase):
 
 
 class BulkUiContractTests(unittest.TestCase):
-    def test_macros_count_badge(self):
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertIn("table-bulk-op-count", macros)
-        self.assertIn("data-bulk-op-count", macros)
-        self.assertIn("hidden", macros.split("data-bulk-op")[1][:200])
 
     def test_panel_js_uses_panel_confirm_and_eligible(self):
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
@@ -90,34 +85,6 @@ class BulkUiContractTests(unittest.TestCase):
         self.assertNotIn("showConfirmModal", bulk)
         self.assertNotIn("window.confirm", bulk)
 
-    def test_templates_declare_bulk_ops(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        finance = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        tickets = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn("data-bulk-ops=", users)
-        self.assertIn("data-bulk-ops=", finance)
-        self.assertIn("data-bulk-ops=", tickets)
-        self.assertIn("/finance/delivery/bulk-action", finance)
-        self.assertIn('data-bulk-ops="retry"', finance)
-
-    def test_extended_tables_have_bulk(self):
-        files = {
-            "reseller_applications.html": "/resellers/applications/bulk-action",
-            "resellers.html": "/resellers/bulk-action",
-            "plans.html": "/plans/bulk-action",
-            "broadcast.html": "/broadcast/history/bulk-action",
-        }
-        for name, endpoint in files.items():
-            src = (ROOT / "app/web/templates" / name).read_text(encoding="utf-8")
-            self.assertIn("data-bulk-select", src, msg=name)
-            self.assertIn("table_bulk_bar", src, msg=name)
-            self.assertIn(endpoint, src, msg=name)
-            self.assertIn("data-bulk-ops", src, msg=name)
-        tickets = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn("/tickets/panel/bulk-action", tickets)
-        gift_codes = (ROOT / "app/web/templates/gift_codes.html").read_text(encoding="utf-8")
-        self.assertIn("/plans/gift-codes/bulk-action", gift_codes)
-        self.assertIn("data-bulk-select", gift_codes)
 
     def test_backend_exports(self):
         src = (ROOT / "app/services/table_bulk.py").read_text(encoding="utf-8")

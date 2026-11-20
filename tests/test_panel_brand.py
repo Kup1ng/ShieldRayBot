@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -310,12 +309,7 @@ class BrandRouteTests(BrandStoreTestCase):
         @app.get("/probe")
         async def probe(request: Request, session=Depends(get_db)):
             request.state.panel_brand = await brand_for_staff(session, self.staff)
-            summary = SimpleNamespace(trials=0, buyers=0, conversion_percent=0)
-            return render(
-                request, "trial_users.html",
-                {"staff": self.staff, "rows": [], "next_before": None, "summary": summary, "filters": {"all": "همه"},
-                 "active_filter": "all", "q": "", "settings_href": None, "can_message": False, "can_block": False, "return_to": "/trial-users"},
-            )
+            return render(request, "marketing.html", {"staff": self.staff})
 
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

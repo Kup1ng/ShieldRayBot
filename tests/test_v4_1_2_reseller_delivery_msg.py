@@ -45,20 +45,5 @@ class CredentialsMessageV412Tests(unittest.TestCase):
         self.assertNotIn("کمیسیون", text)
 
 
-class RsetupRemovedV412Tests(unittest.TestCase):
-    def test_no_rsetup_surface(self):
-        self.assertFalse((ROOT / "app/api/reseller_setup.py").exists())
-        self.assertFalse((ROOT / "app/web/templates/reseller_setup.html").exists())
-        edit = (ROOT / "app/web/templates/reseller_edit.html").read_text(encoding="utf-8")
-        self.assertNotIn("reissue_setup", edit)
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        self.assertNotIn("new_setup_token", src)
-        self.assertNotIn("setup_url", src)
-        provision = src.split("async def provision_reseller", 1)[1].split(
-            "def format_credentials_message", 1
-        )[0]
-        self.assertNotIn("rsetup", provision)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -16,16 +16,13 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.methods import GetUserProfilePhotos
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.panel_users_api import register_panel_users_api
 from app.api.user_pages import register_user_pages
 from app.db.models import Base, BotUser, ResellerProfile
 from app.services import user_photo
-from app.services.formatting import format_money, format_number
 from app.services.secret_box import seal_bot_token
 from tests.pgtest import pg_engine
 
@@ -79,20 +76,13 @@ class UserPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
         async def require_staff() -> dict[str, Any]:
             return self.staff
 
-        env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
-        env.filters["num"] = format_number
-        env.filters["money"] = format_money
-
-        def render(request: Request, name: str, context: dict[str, Any]) -> HTMLResponse:
-            return HTMLResponse(env.get_template(name).render(**context, csrf_token="fake-csrf"))
-
         def require_perm(perm: str):
             async def dependency() -> dict[str, Any]:
                 return self.staff
 
             return dependency
 
-        register_user_pages(app, render=render, require_admin=require_staff, get_db=get_db)
+        register_user_pages(app, require_admin=require_staff, get_db=get_db)
         register_panel_users_api(
             app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
             get_db=get_db,

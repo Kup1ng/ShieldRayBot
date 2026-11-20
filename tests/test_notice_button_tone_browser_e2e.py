@@ -20,7 +20,7 @@ SHEETS = ("panel.css", "panel-ds.css")
 PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="{theme}"{brand}><head><meta charset="utf-8" />{links}</head>
 <body><main class="main ds" id="main">
 <div class="flash warn" id="warn"><a class="btn btn-sm" id="warn-btn" href="#">مشاهده</a>
-  <a class="btn btn-sm btn-ok" id="warn-ok" href="#">آپدیت</a><button class="btn btn-sm btn-warn" id="warn-warn">هشدار</button>
+  <button class="btn btn-sm btn-warn" id="warn-warn">هشدار</button>
   <button class="btn btn-sm btn-danger" id="warn-danger">حذف</button><button class="btn btn-sm btn-ghost" id="warn-ghost">بستن</button></div>
 <div class="flash err" id="err"><a class="btn btn-sm" id="err-btn" href="#">تنظیم</a></div>
 <div class="flash ok" id="ok"><a class="btn btn-sm" id="ok-btn" href="#">ادامه</a></div>
@@ -73,7 +73,7 @@ class NoticeButtonToneTests(unittest.TestCase):
     def test_buttons_in_a_yellow_warning_are_yellow_text_and_edge(self) -> None:
         for theme in ("dark", "light"):
             colours = self._colours(theme)
-            for button in ("warn-btn", "warn-ok", "warn-warn"):
+            for button in ("warn-btn", "warn-warn"):
                 self.assert_toned(colours, button, "warn", "warn")
 
     def test_red_and_green_notices_colour_their_buttons_too(self) -> None:

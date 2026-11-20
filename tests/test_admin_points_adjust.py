@@ -368,28 +368,6 @@ class WebUserCardPointsTests(AdminPointsAdjustHarness):
             card = await build_user_card(session, user, shop_id=None, show_private_marks=False)
             self.assertEqual(card.points_balance, 50)
 
-    async def test_web_card_template_renders_points(self) -> None:
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-
-        from app.db.models import BotUser
-        from app.services.formatting import format_money, format_number
-        from app.services.user_card import build_user_card
-
-        async with self.Session() as session:
-            user = await session.get(BotUser, 10)
-            card = await build_user_card(session, user, shop_id=None, show_private_marks=False)
-        env = Environment(
-            loader=FileSystemLoader("app/web/templates"),
-            autoescape=select_autoescape(["html"]),
-        )
-        env.filters["money"] = format_money
-        env.filters["num"] = format_number
-        html = env.get_template("_user_card_body.html").render(
-            card=card, can_edit=False, can_message=False
-        )
-        self.assertIn("امتیاز", html)
-        self.assertIn("50", html)
-
 
 if __name__ == "__main__":
     unittest.main()

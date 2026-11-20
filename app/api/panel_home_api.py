@@ -19,7 +19,7 @@ from app.api.home_pages import degraded_home_context, home_dashboard_context, ho
 from app.services import bot_overview as overview
 from app.services.db_safe import rollback_quiet
 from app.services.host_gauges import empty_host_gauges, gauges_json
-from app.services.identity_chrome import resolve_staff_home
+from app.services.identity_chrome import HOME_OWNER, resolve_staff_home
 from app.services.panel_home_payload import (
     connection_notice,
     home_shell_payload,
@@ -95,8 +95,8 @@ def register_panel_home_api(
             result = degraded_home_context(staff)
         if isinstance(result, str):
             return _json({"redirect": result})
-        template, ctx = result
-        return _json(home_shell_payload(staff, template, ctx, kpi_links(staff)))
+        variant, ctx = result
+        return _json(home_shell_payload(staff, variant, ctx, kpi_links(staff)))
 
     @app.get("/api/panel/home/widgets")
     async def panel_home_widgets(
@@ -114,10 +114,10 @@ def register_panel_home_api(
             result = degraded_home_context(staff)
         if isinstance(result, str):
             return _json({"redirect": result})
-        template, ctx = result
-        update = _owner_update(request) if template == "home.html" else None
+        variant, ctx = result
+        update = _owner_update(request) if variant == HOME_OWNER else None
         payload = home_widgets_payload(
-            staff, template, ctx, kpi_links(staff), update=update, notice=connection_notice(request.state)
+            staff, variant, ctx, kpi_links(staff), update=update, notice=connection_notice(request.state)
         )
         return _json(payload)
 

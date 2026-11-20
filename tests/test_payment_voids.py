@@ -324,43 +324,6 @@ class PaymentVoidRouteTests(VoidCase):
         self.assertEqual((await self.session.get(Payment, 101)).status, "approved")
 
 
-class PaymentVoidTemplateTests(unittest.TestCase):
-    def render(self, **overrides):
-        from types import SimpleNamespace as NS
-
-        from app.api.app import templates
-
-        def payment(pid, method, status):
-            return NS(id=pid, user_id=1, amount=1000, method=method, status=status,
-                      is_wallet_topup=False, order_id=pid, receipt_file_id=None)
-
-        request = NS(url=NS(path="/finance"), query_params={}, state=NS(), cookies={}, headers={})
-        context = dict(
-            request=request, staff={"role": "admin", "username": "owner"}, finance_tab="payments",
-            can_orders=True, can_payments=True, can_void_payment=True, payers={}, csrf_token="TOK",
-            q="", pager=None, receipt_matches={}, flash_ok=None, flash_err=None, can_finance_settings=False,
-            payments=[payment(7, "card", "approved"), payment(8, "card", "voided"), payment(9, "gateway", "approved")],
-            payment_voids={8: NS(status="review", reason="<b>x</b>", refund_amount=0)},
-        )
-        context.update(overrides)
-        return templates.env.get_template("finance.html").render(**context)
-
-    def test_void_button_only_for_approved_manual_payments_with_permission(self):
-        html = self.render()
-        self.assertIn('data-payment-void-open="7"', html)
-        self.assertNotIn('data-payment-void-open="8"', html)
-        self.assertNotIn('data-payment-void-open="9"', html)
-        denied = self.render(can_void_payment=False)
-        self.assertNotIn("data-payment-void-open", denied)
-        self.assertNotIn("modal-payment-void", denied)
-
-    def test_review_void_offers_retry_and_escapes_the_saved_reason(self):
-        html = self.render()
-        self.assertIn('action="/payments/8/void"', html)
-        self.assertIn('value="&lt;b&gt;x&lt;/b&gt;"', html)
-        self.assertNotIn('value="<b>x</b>"', html)
-
-
 class PaymentVoidMigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade_keep_payments(self):
         import sqlalchemy as sa

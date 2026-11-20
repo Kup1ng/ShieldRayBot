@@ -60,12 +60,6 @@ class QuickRenewPickTests(unittest.TestCase):
 
 
 class UsersQuickUiTests(unittest.TestCase):
-    def test_template_actions(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("quick-renew", users)
-        self.assertIn("modal-user-message", users)
-        self.assertIn("bulk-message", users)
-        self.assertIn("can_user_ops", users)
 
     def test_routes_registered(self):
         pages = (ROOT / "app/api/user_pages.py").read_text(encoding="utf-8")
@@ -74,15 +68,6 @@ class UsersQuickUiTests(unittest.TestCase):
         self.assertIn('/users/bulk-message', pages)
         self.assertIn("require_ops", pages)
 
-    def test_finance_tickets_deep_links(self):
-        # A customer's name opens the user card in place (rendering is covered by test_user_card_links).
-        fin = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn("user_card_link(o.user.id, uname, 'finance'", fin)
-        self.assertIn("user_card_link(payer.id, uname, 'finance'", fin)
-        tix = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn("user_card_link(row.user_id, row.user_label, 'tickets'", tix)
-        for source in (fin, tix):
-            self.assertNotIn("/users?uid=", source)
 
     def test_action_center_low_volume(self):
         ux = (ROOT / "app/services/ux20.py").read_text(encoding="utf-8")

@@ -303,31 +303,5 @@ class ShopWalletMigrationTests(unittest.TestCase):
         engine.dispose()
 
 
-class ShopWalletTemplateTests(unittest.TestCase):
-    def _render(self, ctx: dict) -> str:
-        from types import SimpleNamespace
-
-        from app.api.app import templates
-        from app.services.color_tags import color_tag_meta, color_tags_for_ui
-
-        user = SimpleNamespace(
-            id=7, telegram_id=7007, username="c", full_name="C", is_blocked=False, is_demo=False,
-            role="user", color_tag=None, staff_note=None, wallet_balance=0,
-        )
-        return templates.env.get_template("_user_edit_body.html").render(
-            user=user, staff={}, show_private_marks=False, can_manage_users=False, display_wallet=0,
-            services=[], wallet_txs=[], plans=[], color_tags=color_tags_for_ui(), color_tag_meta=color_tag_meta,
-            format_toman=str, wallet_nonce="n", **ctx,
-        )
-
-    def test_shop_form_only_with_permission_and_never_the_platform_form(self):
-        with_key = self._render(shop_wallet_form_context(_reseller(SHOP_A)))
-        self.assertIn("/users/7/shop-wallet", with_key)
-        self.assertIn('name="nonce"', with_key)
-        self.assertNotIn("/users/7/wallet-credit", with_key)
-        without = self._render(shop_wallet_form_context(_reseller(SHOP_A, ["orders"])))
-        self.assertNotIn("/users/7/shop-wallet", without)
-
-
 if __name__ == "__main__":
     unittest.main()

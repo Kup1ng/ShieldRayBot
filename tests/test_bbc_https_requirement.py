@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
@@ -114,19 +113,3 @@ class LiveHttpsAddressTests(_Db):
             self.assertFalse(flow.https_base_ready())
 
 
-class SecretFieldTests(unittest.TestCase):
-    def render(self, value: str) -> str:
-        from app.api.app import templates
-
-        field = ("bbc_api_key", "کلید API", "password", "")
-        return templates.env.from_string(
-            '{% set field = field %}{% include "_settings_field.html" %}'
-        ).render(field=field, values={"bbc_api_key": value})
-
-    def test_a_saved_secret_is_marked_as_saved_without_showing_it(self) -> None:
-        html = self.render("sk-live-123456789")
-        self.assertIn("ذخیره شده", html)
-        self.assertNotIn("sk-live-123456789", html)
-
-    def test_an_empty_secret_is_not_marked_as_saved(self) -> None:
-        self.assertNotIn("ذخیره شده", self.render(""))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.bot.keyboards import REPLY_ACTION_LOYALTY, REPLY_ACTION_LOY_WHEEL, main_reply_keyboard
+from app.bot.keyboards import REPLY_ACTION_LOY_WHEEL, main_reply_keyboard
 from app.bot.reply_keyboards import _loyalty_submenu_entries, loyalty_reply_keyboard
 from app.services.lucky_wheel import parse_submenu_order
 
@@ -104,14 +104,6 @@ class LoyaltyFeatureGateTests(unittest.TestCase):
 
 
 class RewardsSortOrderPanelTests(unittest.TestCase):
-    def test_rewards_panel_has_sort_order_fields(self):
-        from pathlib import Path
-
-        html = Path("app/web/templates/_loyalty_rewards_panel.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('name="sort_order"', html)
-        self.assertGreaterEqual(html.count('name="sort_order"'), 2)
 
     def test_create_and_save_accept_sort_order(self):
         from pathlib import Path

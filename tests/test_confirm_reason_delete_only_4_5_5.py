@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 
@@ -42,19 +41,6 @@ class ConfirmReasonOnlyOnAccountDeletes(unittest.TestCase):
             if path.name not in self.ALLOWED:
                 offenders.append(str(path.relative_to(ROOT)))
         self.assertEqual(offenders, [], msg=f"unexpected reason attrs: {offenders}")
-
-    def test_user_and_reseller_deletes_require_reason(self):
-        users = (TEMPLATES / "users.html").read_text(encoding="utf-8")
-        delete = users.split("/users/{{ u.id }}/delete", 1)[1].split("</form>", 1)[0]
-        self.assertIn('data-confirm-reason="1"', delete)
-        self.assertIn('name="reason"', delete)
-
-        resellers = (TEMPLATES / "resellers.html").read_text(encoding="utf-8")
-        self.assertIn('data-confirm-reason="1"', resellers)
-
-        user_edit = (TEMPLATES / "_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn('data-confirm-reason="1"', user_edit)
-        self.assertNotIn("data-confirm-phrase", user_edit)
 
 
 class ConfirmReasonBackendEnforced(unittest.TestCase):

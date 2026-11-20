@@ -278,13 +278,6 @@ class PayrevHandlerWiringTests(unittest.TestCase):
         self.assertIn("پیام تحویل دوباره ارسال شد", actions)
         self.assertIn("diagnose_payment_review", actions)
 
-    def test_finance_delivery_surfaces_diag(self):
-        pages = Path("app/services/finance_panel.py").read_text(encoding="utf-8")
-        tpl = Path("app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn("diagnose_order_delivery", pages)
-        self.assertIn('"diag": _diag_payload(diag)', pages)
-        self.assertIn("delivery_diag_by_order", tpl)
-        self.assertIn("تشخیص", tpl)
 
     def test_backup_env_clarity_in_bot(self):
         from app.bot.handlers.admin_backup import _hub_text

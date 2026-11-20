@@ -13,16 +13,6 @@ JS = ROOT / "app/web/static/panel-ds.js"
 
 
 class DsPermCounterTests(unittest.TestCase):
-    def test_group_counter_layout_does_not_clip_badge(self) -> None:
-        css = CSS.read_text(encoding="utf-8")
-        title = css.split(".ds .ds-acc-title {", 1)[1].split("}", 1)[0]
-        self.assertIn("min-width: 0", title)
-        self.assertIn("text-overflow: ellipsis", title)
-        # Dedicated .ds-meta rule (not the shared badge/ds-meta selector)
-        self.assertRegex(
-            css,
-            r"(?m)^\.ds \.ds-meta \{[^}]*flex:\s*0 0 auto",
-        )
 
     def test_fragment_dom_ready_re_syncs_panel_ds(self) -> None:
         js = JS.read_text(encoding="utf-8")

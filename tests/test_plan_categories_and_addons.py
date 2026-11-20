@@ -28,7 +28,6 @@ from app.services.orders import (
     is_addon_order_note,
     is_mutation_order_note,
 )
-from tests.template_source import template_with_includes
 
 
 def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
@@ -185,100 +184,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_templates_and_routes(self):
-        from pathlib import Path
-
-        plans = template_with_includes("plans.html")
-        self.assertIn("modal-plan-categories", plans)
-        self.assertIn("modal-service-addons", plans)
-        self.assertIn("برچسب دسته", plans)
-        # Category success/error flash renders inside the modal, not page chrome.
-        self.assertIn('id="plan-categories-flash"', plans)
-        self.assertIn("settings-modal-flash", plans)
-        self.assertIn('data-modal-strip-keys="categories,ok,err,_"', plans)
-        base = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("open_categories", base)
-        self.assertIn("_catalog_modal_open", base)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(
-            "#modal-plan-unified .plan-panel > .update-card-caption",
-            css,
-        )
-        self.assertIn("user-service-addons", plans)
-        self.assertIn("addon_duration", plans)
-        self.assertIn("plan-category-audience", plans)
-        self.assertIn('name="category_id"', plans)
-        self.assertIn("category_linked_plans", plans)
-        self.assertIn("plan-pg-warn-dot", plans)
-        self.assertIn("خالی", plans)
-        self.assertIn("pg_live_template_ids", plans)
-        self.assertIn("unified-addon-category", plans)
-        self.assertIn("service-addon-category", plans)
-        self.assertIn("list_packs_for_service", Path("app/bot/handlers/services.py").read_text(encoding="utf-8"))
-        self.assertIn(
-            "0044_service_addon_pack_category",
-            Path("alembic/versions/0044_service_addon_pack_category.py").read_text(
-                encoding="utf-8"
-            ),
-        )
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertNotRegex(css, r'input\[type=["\']datetime-local["\']\]')
-        # Gift expiry is a whole number of days, never a native date-time picker.
-        gift = Path("app/web/templates/_gift_code_fields.html").read_text(encoding="utf-8")
-        self.assertRegex(gift, r'name="expires_in_days"[^>]*type="number"')
-        self.assertNotIn('type="datetime-local"', gift)
-        # Existing plan kinds (ثابت/…) must remain; labels are additive
-        self.assertIn("USER_KINDS", plans)
-        self.assertIn("{value: 'fixed', label: 'ثابت'}", plans)
-        self.assertIn("{value: 'addon_volume', label: 'بسته حجم'}", plans)
-        self.assertIn("data-category-edit", plans)
-        self.assertIn("data-addon-edit", plans)
-        self.assertIn("service-addon-kind", plans)
-        extras = Path("app/api/plan_catalog_extras.py").read_text(encoding="utf-8")
-        self.assertIn('/plans/categories', extras)
-        self.assertIn('/plans/addons', extras)
-        self.assertIn("/edit", extras)
-        self.assertIn("audience", extras)
-        app = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("register_plan_catalog_extras", app)
-        self.assertIn("is_mutation_order_note", app)
-        self.assertIn("fulfill_paid_order", app)
-        data = Path("app/services/panel_catalog_plans.py").read_text(encoding="utf-8")
-        self.assertIn("category_plans_map", data)
-        models = Path("app/db/models.py").read_text(encoding="utf-8")
-        self.assertIn("class PlanCategory", models)
-        self.assertIn("class ServiceAddonPack", models)
-        self.assertIn("category_id", models)
-        self.assertIn('audience: Mapped[str]', models)
-        mig = Path(
-            "alembic/versions/0031_plan_categories_service_addons.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("0030_legacy_wallet_isolation_repair", mig)
-        # PostgreSQL rejects BOOLEAN DEFAULT 1 — must use sa.true()/false().
-        self.assertIn("server_default=sa.true()", mig)
-        self.assertNotIn('server_default=sa.text("1")', mig)
-        self.assertNotIn("server_default=sa.text('1')", mig)
-        mig2 = Path(
-            "alembic/versions/0032_plan_category_audience_reseller.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("0031_plan_categories_service_addons", mig2)
-        self.assertIn("audience", mig2)
-        self.assertIn("reseller_plans", mig2)
-        svc = Path("app/bot/handlers/services.py").read_text(encoding="utf-8")
-        self.assertIn("svc:addon:", svc)
-        self.assertIn("create_addon_order", svc)
-        addons = Path("app/services/service_addons.py").read_text(encoding="utf-8")
-        self.assertIn("format_addon_note", addons)
-        self.assertIn("حجم نامحدود", addons)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("search-bar--with-tag", css)
-        self.assertIn("color-tag-select-wrap.is-tagged", css)
-        self.assertIn("overflow-x: auto", css)
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("color-tag-select", js)
-        self.assertIn("data-tag-color", js)
-        # Kebab menus must paint above open modals
-        self.assertIn("raZ", js)
 
     def test_bot_manage_parity_wiring(self):
         """The Owner's bot hubs expose category + addon manage (web parity)."""
