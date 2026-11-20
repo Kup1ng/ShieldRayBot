@@ -55,6 +55,13 @@ describe("standing", () => {
     expect(standingSentence({ ...LEVEL_STANDING, level_id: null, level_title: null, percent: 0 })).toContain("هنوز به هیچ سطحی");
   });
 
+  it("speaks about the shop in the third person on the Owner's page", () => {
+    const none = { ...LEVEL_STANDING, level_id: null, level_title: null, percent: 0 };
+    expect(standingSentence(none, "owner")).toContain("این نماینده هنوز به هیچ سطحی نرسیده است");
+    expect(standingSentence(LEVEL_STANDING, "owner")).toMatch(/٪ می‌رسد.$/);
+    expect(standingSentence(LEVEL_STANDING)).toMatch(/٪ می‌رسید.$/);
+  });
+
   it("names the Jalali month from its key", () => {
     expect(monthLabel("1405-08")).toBe("آبان ۱۴۰۵");
     expect(monthLabel("garbage")).toBe("این ماه");

@@ -102,7 +102,7 @@ function TermsBody({ terms, reload }: { terms: ShopTerms; reload: () => void }) 
   return (
     <div className="flex flex-col gap-6">
       <GlassSection title="وضعیت این ماه" description="فقط خواندنی؛ از خریدهای قطعی‌شدهٔ این ماه شمسی (به وقت تهران) محاسبه می‌شود.">
-        <StandingSummary standing={terms.standing} />
+        <StandingSummary standing={terms.standing} audience="owner" />
       </GlassSection>
       <GlassSection title="شرایط فروش" description={`تخفیفی که نماینده از قیمت مالک می‌گیرد و پلن‌هایی که می‌فروشد؛ ${fa(terms.plans.length)} پلن فعال مالک.`}>
         <TermsForm key={JSON.stringify(initialDraft(terms))} terms={terms} onSaved={reload} />

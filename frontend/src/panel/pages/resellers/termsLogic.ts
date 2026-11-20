@@ -64,13 +64,19 @@ export function remainingToNext(standing: Standing): number | null {
   return Math.max(0, standing.next_level_min - standing.monthly_total);
 }
 
+/** Who reads the standing: the shop itself, or the Owner looking at one shop. */
+export type StandingAudience = "shop" | "owner";
+
 /** The standing in one sentence: the current percent, and what the next level asks. */
-export function standingSentence(standing: Standing): string {
+export function standingSentence(standing: Standing, audience: StandingAudience = "shop"): string {
   if (standing.mode === "fixed") return `تخفیف ثابت ${fa(standing.percent)}٪ است و با خرید ماهانه تغییر نمی‌کند.`;
   const remaining = remainingToNext(standing);
-  const level = standing.level_title ? `سطح «${standing.level_title}»` : "هنوز به هیچ سطحی نرسیده‌اید";
+  const owner = audience === "owner";
+  const noLevel = owner ? "این نماینده هنوز به هیچ سطحی نرسیده است" : "هنوز به هیچ سطحی نرسیده‌اید";
+  const level = standing.level_title ? `سطح «${standing.level_title}»` : noLevel;
   if (remaining === null) return `${level}؛ ${fa(standing.percent)}٪ تخفیف. بالاترین سطح حاصل شده است.`;
-  return `${level}؛ ${fa(standing.percent)}٪ تخفیف. با ${toman(remaining)} خرید دیگر به ${fa(standing.next_level_percent ?? 0)}٪ می‌رسید.`;
+  const reaches = owner ? "می‌رسد" : "می‌رسید";
+  return `${level}؛ ${fa(standing.percent)}٪ تخفیف. با ${toman(remaining)} خرید دیگر به ${fa(standing.next_level_percent ?? 0)}٪ ${reaches}.`;
 }
 
 export type LevelDraft = { title: string; minimum: string; percent: string };
