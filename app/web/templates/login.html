@@ -12,7 +12,7 @@
     <div class="auth-brand">
       <span class="brand-logo" aria-hidden="true"><img src="/static/logo-64.png" alt="" /></span>
       <h1 dir="ltr">ShieldRay</h1>
-      <p>ورود به پنل مدیریت فروش — نمایندگان: همان یوزر/رمز پاسارگارد</p>
+      <p>برای مدیریت شیلدری وارد حساب خود شوید.</p>
     </div>
     <form class="auth-form auth-form--card" method="post" action="/login" autocomplete="on" id="login-form"
           data-no-nav-clock>
@@ -25,7 +25,6 @@
         <input name="username" id="login-username" value="{{ username or '' }}" required autocomplete="username"
                dir="ltr" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false"
                placeholder="user_name" />
-        <small class="muted">برای نماینده: همان یوزر پاسارگارد</small>
       </label>
       <label>رمز عبور
         <div class="pw-field">
@@ -35,7 +34,6 @@
             {{ icon('eye', 'pw-ico') }}
           </button>
         </div>
-        <small class="muted">برای نماینده: همان رمز پاسارگارد</small>
       </label>
       <button class="btn" type="submit" id="login-submit">ورود به پنل</button>
     </form>
