@@ -65,13 +65,14 @@ function PlanFacts({ plan }: { plan: ServiceRow["plan"] }) {
 /**
  * Figma "Service view": the blue «سرویس فعلی» card (the invoice colour) with what was bought, the
  * white «تمدید سرویس» button beside it, «تمدید خودکار» as a row at the bottom of the card, and the
- * subscription-link strip as the bottom band of the same card.
+ * navy subscription-link band attached under it.
  */
 export function ServiceHero({ service, onRenew, autoRenew, attached }: HeroProps) {
   return (
-    // One card: the blue part and the link strip share the outer corners, so no corner gap shows.
-    <div className="flex flex-col overflow-hidden rounded-xl shadow-[0_24px_48px_-12px_rgb(31_107_255/0.45)]">
-      <section aria-label="خلاصهٔ سرویس" className="flex flex-col gap-4 bg-[var(--invoice-blue)] p-5 text-white">
+    // The blue card keeps all four corners and sits above the band, which starts behind its bottom
+    // edge: the lower corners curve over navy and the top corners are the block's own.
+    <div className="flex flex-col rounded-xl shadow-[0_24px_48px_-12px_rgb(31_107_255/0.45)]">
+      <section aria-label="خلاصهٔ سرویس" className="relative z-[1] flex flex-col gap-4 rounded-xl bg-[var(--invoice-blue)] p-5 text-white">
         <div className="flex items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h2 className="text-lg font-bold">سرویس فعلی</h2>
@@ -94,8 +95,8 @@ export function ServiceHero({ service, onRenew, autoRenew, attached }: HeroProps
   );
 }
 
-// Three actions share the strip with the title on a 375px phone, so each stays a 32px square.
-const LINK_ACTION = "!size-8 !min-w-8";
+// Three actions share the band with the full title on a 375px phone, so each is a 28px square.
+const LINK_ACTION = "!size-7 !min-w-7 !text-[var(--invoice-link)] hover:!bg-white/10";
 
 function IconAction({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
   return (
@@ -134,16 +135,17 @@ type LinkRowProps = {
 };
 
 /**
- * «مشاهده لینک اشتراک» with copy, QR and open, tucked under the blue card (its top hides behind
- * the card); the link itself never sits on screen (it is a credential).
+ * «مشاهده لینک اشتراک» with copy, QR and open, the navy band under the blue card: it starts one
+ * corner radius behind the card so the card's lower corners curve over it. The link itself never
+ * sits on screen (it is a credential).
  */
 export function SubscriptionLinkRow({ service, showQr, onCopy, onOpen, onQr }: LinkRowProps) {
   if (!safeUrl(service.subscription_url)) return null;
   return (
-    <div className="flex min-h-14 items-center gap-2 bg-[color-mix(in_oklab,var(--invoice-blue)_14%,var(--surface))] p-2">
-      <IconTile icon="solar:link-round-bold" tone="blue" />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">مشاهده لینک اشتراک</span>
-      <div className="flex shrink-0 items-center gap-0.5">
+    <div className="-mt-[var(--radius-xl)] flex items-center gap-2 rounded-b-xl bg-[var(--invoice-navy)] px-2 pb-2.5 pt-[calc(var(--radius-xl)+0.625rem)]">
+      <IconTile icon="solar:link-round-bold" tone="blue" className="!bg-[var(--invoice-blue)]" />
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">مشاهده لینک اشتراک</span>
+      <div className="flex shrink-0 items-center">
         <CopyLinkAction onCopy={onCopy} />
         {showQr ? <IconAction label="QR کد اشتراک" icon="solar:qr-code-linear" onPress={onQr} /> : null}
         <IconAction label="باز کردن لینک" icon="solar:arrow-left-up-linear" onPress={onOpen} />

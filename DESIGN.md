@@ -552,6 +552,7 @@ One set: Solar, through `Icon` from `@/icons/Icon`. The icons are bundled at bui
 - The frame is `MiniShell`: a `GlassBar` header (brand, theme switch, «داشبورد» when not on the home screen) and one `glass` panel holding the screen, blocks `gap-6` apart. One screen at a time through `ScreenRouter`; a screen starts with `ScreenTitle` and loads through `Settled`.
 - Buttons are `ActionButton` (size `lg` is `!h-12`, `md` is `!h-10`; tones accent, ink, neutral, yellow, success, danger). A multi-step flow ends in `StepFooter`: the ink action at the end with its arrow, a neutral «قبلی» at the start, and on the first step the price pill beside the action.
 - Secondary tasks open in a `Sheet`, confirmations use the Mini App `ConfirmHost`, results are toasts, and the screen supports pull to refresh.
+- **A card with an attached band** (the service screen's blue «سرویس فعلی» card and its navy subscription-link band, `ServiceView.tsx`): the card keeps all four `rounded-xl` corners and sits above the band (`relative z-[1]`); the band starts one radius behind the card's bottom edge (`-mt-[var(--radius-xl)]`, the same amount added to its top padding) and rounds only its own bottom corners. The card's lower corners curve over the band's colour and the top corners are the block's own, so there is no flat seam and no gap at a corner. Never two separately rounded boxes stacked with a gap.
 - Server text is escaped by React and never put in `dangerouslySetInnerHTML`; a URL from the server is validated before it reaches an `href` or a Telegram link.
 
 ## The help guide

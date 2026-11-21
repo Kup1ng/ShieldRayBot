@@ -139,8 +139,11 @@
   --tile-pink: #d6409f;
   --tile-orange: #f76b15;
   --tile-gray: oklch(58% 0.0046 312.88);
-  /* Figma «فاکتور نهایی» and the service hero card. */
+  /* Figma «فاکتور نهایی» and the service hero card; navy is the band under the card, and the
+     light blue is the band's icons (above 4.5:1 on navy). */
   --invoice-blue: #1f6bff;
+  --invoice-navy: #0b2a96;
+  --invoice-link: #8fb5ff;
 }
 
 @layer base {
