@@ -1,4 +1,4 @@
-"""Mini App renewal choices: the service's own plan, then the Owner categories in the shop's scope, never a shop-owned row."""
+"""Mini App renewal choices: the plans of the service's own type in the shop's scope; a service of unknown type is grouped by category."""
 
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
             UserService(id=71, bot_user_id=2, plan_id=1, pg_username="other71"),
             UserService(id=72, bot_user_id=1, plan_id=1, pg_username="linked72", remark="linked"),
             UserService(id=73, bot_user_id=1, plan_id=1, pg_username="shop73", shop_id=SHOP),
+            UserService(id=74, bot_user_id=1, plan_id=None, pg_username="unknown74"),
         ])
         await self.session.commit()
         self.scope = SimpleNamespace(shop_id=None)
@@ -75,39 +76,51 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
     async def options(self, service_id: int) -> httpx.Response:
         return await self.client.get(f"/api/mini/service/{service_id}/renewal-options")
 
-    async def test_the_current_plan_then_this_shops_categories(self) -> None:
+    async def test_only_plans_of_the_services_type_as_one_flat_list_current_first(self) -> None:
         response = await self.options(70)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("no-store", response.headers["cache-control"])
         data = response.json()
-        self.assertTrue(data["grouped"])
+        self.assertFalse(data["grouped"])
         self.assertEqual((data["current"]["id"], data["current"]["relation"]), (1, "current"))
+        self.assertEqual([p["id"] for p in data["plans"]], [1, 2])
+        self.assertEqual(data["plans"][1]["relation"], "downgrade")
+        self.assertEqual((data["categories"], data["other"]), ([], []))
+
+    async def test_an_uncategorized_service_plan_lists_only_uncategorized_plans(self) -> None:
+        (await self.session.get(Plan, 1)).category_id = None
+        await self.session.commit()
+        data = (await self.options(70)).json()
+        self.assertFalse(data["grouped"])
+        self.assertEqual([p["id"] for p in data["plans"]], [1, 3])
+
+    async def test_a_service_without_a_known_plan_keeps_the_category_grouping(self) -> None:
+        data = (await self.options(74)).json()
+        self.assertTrue(data["grouped"])
+        self.assertIsNone(data["current"])
         self.assertEqual([c["id"] for c in data["categories"]], [10])
         self.assertEqual([p["id"] for p in data["categories"][0]["plans"]], [1, 2])
-        self.assertEqual(data["categories"][0]["plans"][1]["relation"], "downgrade")
         self.assertEqual([p["id"] for p in data["other"]], [3])
         self.assertEqual(data["plans"], [])
         every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
         self.assertNotIn(4, every_id, "a trial plan is never offered for renewal")
 
-    async def test_without_categories_every_plan_is_listed_current_first(self) -> None:
+    async def test_without_categories_a_service_of_unknown_type_lists_every_plan(self) -> None:
         for plan in (1, 2):
             (await self.session.get(Plan, plan)).category_id = None
         await self.session.commit()
-        data = (await self.options(70)).json()
+        data = (await self.options(74)).json()
         self.assertFalse(data["grouped"])
         self.assertEqual([p["id"] for p in data["plans"]], [1, 2, 3])
         self.assertEqual((data["categories"], data["other"]), ([], []))
 
-    async def test_a_shop_sees_only_the_owner_plans_in_its_scope_and_owner_categories(self) -> None:
+    async def test_a_shop_sees_only_the_owner_plans_in_its_scope_of_the_services_type(self) -> None:
         self.scope = SimpleNamespace(shop_id=SHOP)
         response = await self.options(73)
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual(data["current"]["id"], 1)
-        self.assertEqual([c["id"] for c in data["categories"]], [10])
-        every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
-        self.assertEqual(every_id, {1}, "Owner plans outside the shop's scope are not offered")
+        self.assertEqual([p["id"] for p in data["plans"]], [1], "Owner plans outside the shop's scope are not offered")
 
     async def test_another_customers_or_another_shops_service_is_not_found(self) -> None:
         self.assertEqual((await self.options(71)).status_code, 404)
@@ -120,12 +133,13 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         (await self.session.get(PlanCategory, 10)).description = text
         (await self.session.get(Plan, 1)).description = "پلن اصلی"
         await self.session.commit()
-        data = (await self.options(70)).json()
-        category = data["categories"][0]
-        self.assertEqual(category["description"], text)
-        self.assertEqual([p["description"] for p in category["plans"]], ["پلن اصلی", ""])
-        self.assertEqual(data["current"]["description"], "پلن اصلی")
-        self.assertEqual(data["other"][0]["description"], "")
+        same_type = (await self.options(70)).json()
+        self.assertEqual([p["description"] for p in same_type["plans"]], ["پلن اصلی", ""])
+        self.assertEqual(same_type["current"]["description"], "پلن اصلی")
+        grouped = (await self.options(74)).json()
+        self.assertEqual(grouped["categories"][0]["description"], text)
+        self.assertEqual([p["description"] for p in grouped["categories"][0]["plans"]], ["پلن اصلی", ""])
+        self.assertEqual(grouped["other"][0]["description"], "")
 
     async def test_the_shop_catalog_lists_each_plans_description(self) -> None:
         (await self.session.get(Plan, 1)).description = "مناسب استفادهٔ روزانه"

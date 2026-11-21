@@ -28,6 +28,7 @@ from app.db.models import (
 )
 from app.services.reseller_catalog import is_sellable_pack, is_sellable_plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
+from app.services.service_renewals import is_same_plan_type, load_service_plan
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
 from app.services.support_button import support_row
@@ -95,14 +96,16 @@ async def get_automation(
     return row
 
 
-async def automation_choices(session: AsyncSession) -> dict[str, list]:
+async def automation_choices(session: AsyncSession, service: UserService) -> dict[str, list]:
+    """What ``service`` can be set to buy automatically; renewal plans are of the service's own type only."""
     from app.services.orders import list_active_plans
     from app.services.service_addons import list_shop_packs
 
     plans = await list_active_plans(session, include_trial=False)
     packs = await list_shop_packs(session)
+    service_plan = await load_service_plan(session, service)
     return {
-        "renew": [p for p in plans if p.price >= 0],
+        "renew": [p for p in plans if p.price >= 0 and is_same_plan_type(service_plan, p)],
         "duration": [p for p in packs if p.kind == "duration" and valid_pack(p)],
         "volume": [p for p in packs if p.kind == "volume" and valid_pack(p)],
     }
@@ -113,7 +116,7 @@ async def automation_settings(
 ) -> dict:
     service = await owned_automation_service(session, user, service_id)
     row = await get_automation(session, service)
-    choices = await automation_choices(session)
+    choices = await automation_choices(session, service)
     result = {
         "service_id": service_id,
         "needs_review": row.needs_review,
@@ -187,8 +190,19 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
     if not await sellable(session, row.shop_id, choice):
         return None
     if action == "renew":
-        return choice if not choice.is_trial and choice.price >= 0 else None
+        return choice if await _is_renewable_choice(session, row, choice) else None
     return choice if choice.kind == action and valid_pack(choice) else None
+
+
+async def _is_renewable_choice(session: AsyncSession, row: ServiceAutomation, plan: Plan) -> bool:
+    """A renewal choice is a paid, non-trial plan of the service's own type (checked again at every run)."""
+    if plan.is_trial or plan.price < 0:
+        return False
+    # The caller may have set the choice on ``row`` without saving it, so nothing may flush here.
+    with session.no_autoflush:
+        service = await session.get(UserService, row.service_id)
+        service_plan = await load_service_plan(session, service)
+    return service is not None and is_same_plan_type(service_plan, plan)
 
 
 async def claim_automation(session: AsyncSession, service_id: int) -> str | None:
@@ -435,7 +449,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 bot,
                 action,
                 "unavailable",
-                "⚠️ پلن یا بسته انتخاب‌شده حذف یا غیرفعال شده است. "
+                "⚠️ پلن یا بسته انتخاب‌شده حذف یا غیرفعال شده است، یا دیگر هم‌نوع این سرویس نیست. "
                 "از تنظیمات خودکار سرویس، پلن یا بسته جدید انتخاب کنید؛ این گزینه تا آن زمان اجرا نمی‌شود.",
             )
         else:

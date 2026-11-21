@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.bot.handlers import services as service_handlers
+from app.db.models import UserService
 from app.services import service_renewals
 from app.services.service_renewals import (
     RENEWAL_CURRENT,
@@ -49,7 +50,8 @@ class RenewalPlanButtonsTests(unittest.IsolatedAsyncioTestCase):
     async def test_current_plan_first_and_moves_labelled(self) -> None:
         plans = [plan(5, gb=20, days=30, name="کم"), plan(2, gb=100, days=60, name="زیاد"), plan(1, gb=50, days=30, name="فعلی")]
         svc = SimpleNamespace(id=9, remark="", plan_id=1)
-        session = MagicMock(get=AsyncMock(return_value=svc))
+        current = plans[2]
+        session = MagicMock(get=AsyncMock(side_effect=lambda model, pk: svc if model is UserService else current))
         callback = MagicMock(data="svc:renew:9", answer=AsyncMock(), message=MagicMock())
         edit = AsyncMock()
         with (

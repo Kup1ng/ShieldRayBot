@@ -88,9 +88,10 @@ export function RenewChoices({
   onOpenCategory: (key: string) => void;
 }) {
   if (!hasRenewablePlans(options)) return <EmptyState title="پلنی برای تمدید فعال نیست." />;
+  // A service with a known plan renews only within its type, so the server sends one flat list.
   if (!options.grouped) {
     return (
-      <InsetBlock title="انتخاب پلن تمدید" labelId="renew-plans" hint="پیش از پرداخت، نتیجهٔ تمدید را می‌بینید.">
+      <InsetBlock title="انتخاب پلن تمدید" labelId="renew-plans" hint="پلن‌های همین نوع سرویس؛ پیش از پرداخت، نتیجهٔ تمدید را می‌بینید.">
         <PlanList plans={options.plans} onPick={onPick} />
       </InsetBlock>
     );

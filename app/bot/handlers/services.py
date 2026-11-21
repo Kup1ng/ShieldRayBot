@@ -43,7 +43,7 @@ from app.services.redact import user_safe_error
 from app.services.service_live_info import fetch_live_service_info, with_stored_quota
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
-from app.services.service_renewals import RenewalChoices, load_renewal_choices
+from app.services.service_renewals import RenewalChoices, load_renewal_choices, load_service_plan
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
@@ -186,7 +186,7 @@ async def _show_automation(callback, session, db_user, service_id):
     )
     service = await owned_automation_service(session, db_user, service_id)
     row = await get_automation(session, service)
-    choices = await automation_choices(session)
+    choices = await automation_choices(session, service)
     await session.commit()
     lines = [
         f"سرویس: <b>{html.escape(service.pg_username)}</b>",
@@ -206,7 +206,7 @@ async def _show_automation(callback, session, db_user, service_id):
         label = f"{html.escape(choice.name)} — {format_toman(sale_price(choice))}" if choice else "انتخاب نشده / در دسترس نیست"
         lines.append(f"\n{'✅' if enabled else '▫️'} <b>{LABELS[action]}</b>\n{label}")
         if enabled and not choice:
-            lines.append("⚠️ پلن یا بسته قبلی حذف یا غیرفعال شده؛ گزینه جدید انتخاب کنید.")
+            lines.append("⚠️ پلن یا بسته قبلی حذف یا غیرفعال شده یا دیگر هم‌نوع این سرویس نیست؛ گزینه جدید انتخاب کنید.")
         buttons.append([
             InlineKeyboardButton(text=f"{'☑️' if enabled else '⬜️'} {LABELS[action]}", callback_data=f"svc:autotoggle:{service_id}:{action}"),
             InlineKeyboardButton(text="انتخاب پلن" if action == "renew" else "انتخاب بسته", callback_data=f"svc:autopick:{service_id}:{action}"),
@@ -244,8 +244,8 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
         category_raw = parts[4] if len(parts) > 4 else None
         if action not in ACTIONS:
             raise ValueError("تنظیم نامعتبر است")
-        await owned_automation_service(session, db_user, service_id)
-        choices = (await automation_choices(session))[action]
+        service = await owned_automation_service(session, db_user, service_id)
+        choices = (await automation_choices(session, service))[action]
         if not choices:
             raise ValueError("پلن یا بسته فعالی موجود نیست")
         category_id = None
@@ -263,7 +263,9 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
     title = f"⚙️ {LABELS[action]}"
     body = "با انتخاب گزینه، این قابلیت روشن می‌شود و در هر بار پایان زمان یا حجم، هزینه از کیف پول پرداخت خواهد شد."
     if action == "renew":
-        menu_categories = await shop_categories_for_menu(session, fixed_plans=choices)
+        # A service of known type renews only onto its own type: one flat list, no category step.
+        has_known_type = await load_service_plan(session, service) is not None
+        menu_categories = [] if has_known_type else await shop_categories_for_menu(session, fixed_plans=choices)
         if menu_categories and category_raw is None:
             # Categories come first; plans are listed only after one is chosen.
             buttons = [[InlineKeyboardButton(
@@ -569,7 +571,7 @@ async def _renewable_service(callback: CallbackQuery, session: AsyncSession, db_
 
 
 async def _renewal_choices(session: AsyncSession, svc: UserService) -> tuple[RenewalChoices, dict]:
-    """The shop's renewable plans grouped like the shop, and its categories by id (for icons)."""
+    """The plans the service may renew onto (its own type; grouped like the shop when it has none), and the categories by id (for icons)."""
     return await load_renewal_choices(session, svc), await shop_category_map(session)
 
 

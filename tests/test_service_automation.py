@@ -16,6 +16,7 @@ from app.db.models import (
     BotUser,
     Order,
     Plan,
+    PlanCategory,
     ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
@@ -540,6 +541,76 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
                 response = await client.get(f"/api/mini/service/{self.service_id}")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["service"]["auto_renew"], {"enabled": True, "blocked": False})
+
+    async def same_type_setup(self):
+        """The service's plan and a second plan share category 1; a third plan is in category 2."""
+        async with self.Session() as session:
+            session.add_all(
+                [
+                    PlanCategory(id=1, name="economy", audience="users"),
+                    PlanCategory(id=2, name="premium", audience="users"),
+                ]
+            )
+            await session.flush()
+            (await session.get(Plan, self.plan_id)).category_id = 1
+            same = Plan(name="same type", price=150, duration_days=30, data_limit_gb=5, category_id=1)
+            other = Plan(name="other type", price=120, duration_days=30, data_limit_gb=5, category_id=2)
+            session.add_all([same, other])
+            await session.commit()
+            return same.id, other.id
+
+    async def test_only_plans_of_the_services_type_are_offered_for_automatic_renewal(self):
+        same_id, other_id = await self.same_type_setup()
+        async with self.Session() as session:
+            data = await automation_settings(
+                session, await session.get(BotUser, self.user_id), self.service_id
+            )
+        renew = next(a for a in data["actions"] if a["action"] == "renew")
+        self.assertEqual([c["id"] for c in renew["choices"]], [self.plan_id, same_id])
+        self.assertNotIn(other_id, [c["id"] for c in renew["choices"]])
+
+    async def test_a_plan_of_another_type_cannot_be_saved_as_the_renewal_choice(self):
+        _, other_id = await self.same_type_setup()
+        with self.assertRaisesRegex(ValueError, "در دسترس"):
+            await self.enable("renew", other_id)
+        _, row, _, _ = await self.snapshot()
+        self.assertFalse(row is not None and (row.renew_enabled or row.renew_plan_id))
+
+    async def test_a_saved_choice_that_became_another_type_is_not_bought_and_asks_for_a_new_one(self):
+        same_id, other_id = await self.same_type_setup()
+        await self.enable("renew", same_id)
+        async with self.Session() as session:
+            (await session.get(Plan, same_id)).category_id = 2
+            await session.commit()
+        await self.tick()
+        await self.tick()
+        user, row, orders, ledger = await self.snapshot()
+        self.assertEqual((user.wallet_balance, orders, ledger, self.pg.writes), (1000, [], [], []))
+        self.assertEqual(self.bot.send_message.await_count, 1)
+        self.assertIn("جدید انتخاب", self.bot.send_message.call_args.args[1])
+        self.assertTrue(row.renew_enabled)
+        self.assertEqual(row.renew_plan_id, same_id)
+        self.assertIsNone(row.pending_order_id)
+        self.assertFalse(row.needs_review)
+        async with self.Session() as session:
+            data = await automation_settings(
+                session, await session.get(BotUser, self.user_id), self.service_id
+            )
+        renew = next(a for a in data["actions"] if a["action"] == "renew")
+        self.assertTrue(renew["unavailable"])
+        self.assertEqual([c["id"] for c in renew["choices"]], [self.plan_id])
+        await self.enable("renew", self.plan_id)
+        await self.tick()
+        self.assertEqual((await self.snapshot())[0].wallet_balance, 800)
+
+    async def test_a_service_without_a_known_plan_keeps_every_renewal_choice(self):
+        _, other_id = await self.same_type_setup()
+        async with self.Session() as session:
+            (await session.get(UserService, self.service_id)).plan_id = None
+            await session.commit()
+        await self.enable("renew", other_id)
+        await self.tick()
+        self.assertEqual((await self.snapshot())[0].wallet_balance, 880)
 
     async def test_lease_can_only_be_claimed_once(self):
         await self.enable()

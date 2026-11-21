@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_pricing import quote_product
 from app.services.reseller_catalog import is_sellable_plan
-from app.db.models import Order
+from app.db.models import Order, Plan
 from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
 from app.services.formatting import (
@@ -22,6 +22,7 @@ from app.services.formatting import (
     parse_expire,
 )
 from app.services.service_live_info import validate_service_info
+from app.services.service_scope import service_shop_id
 
 GB = 1024**3
 PREVIEW_NOTICE = "پیش‌نمایش بر اساس مانده فعلی است؛ مصرف و گذشت زمان تا اجرای تمدید از مانده کم می‌شود."
@@ -37,13 +38,17 @@ RENEWAL_LABELS = {
 }
 
 
+RENEWAL_TYPE_MISMATCH = "تمدید فقط با پلن‌های همین نوع سرویس ممکن است"
+
+
 @dataclass(slots=True)
 class RenewalChoices:
     """The plans a service can be renewed onto, as the renewal screen groups them.
 
-    With shop categories, the service's own plan is offered first on its own and the other plans
-    are reached through their category, like in the shop; without categories every plan is
-    listed, the current one first.
+    A service with a known plan is renewed only onto plans of the same type (category), so its
+    choices are one flat list with the service's own plan first and no categories. A service
+    without a known plan keeps the shop-like grouping: its own plan is absent, and the plans are
+    reached through their category.
     """
 
     options: list[Any]
@@ -65,16 +70,43 @@ class RenewalChoices:
                 and int(p.category_id) == int(category_id)]
 
 
+async def load_service_plan(session: AsyncSession, service: Any) -> Plan | None:
+    """The plan the service was sold on, active or not; None when it is unknown.
+
+    A service has no known plan when ``plan_id`` is empty (an imported service) or points at a plan
+    that no longer exists. One primary-key read, served from the session when already loaded.
+    """
+    plan_id = getattr(service, "plan_id", None)
+    return None if plan_id is None else await session.get(Plan, int(plan_id))
+
+
+def is_same_plan_type(service_plan: Any | None, plan: Any) -> bool:
+    """Whether ``plan`` is of the service's type: the same category, or both without one.
+
+    A service without a known plan has no type to match, so every plan is accepted for it.
+    """
+    return service_plan is None or service_plan.category_id == plan.category_id
+
+
 async def load_renewal_choices(session: AsyncSession, service: Any, *, shop_id: int | None = None) -> RenewalChoices:
     """The renewal choices of ``service`` in its shop's catalog (``shop_id`` None: the bot's own shop)."""
+    service_plan = await load_service_plan(session, service)
     plans = await list_active_plans(session, include_trial=False, reseller_id=shop_id)
-    categories = await shop_categories_for_menu(session, fixed_plans=plans)
-    return renewal_choices(plans, categories, current_plan_id=getattr(service, "plan_id", None))
+    # Same-type renewal is one flat list: the shop's categories are only needed to group a service of unknown type.
+    categories = [] if service_plan is not None else await shop_categories_for_menu(session, fixed_plans=plans)
+    return renewal_choices(plans, categories, service_plan=service_plan)
 
 
-def renewal_choices(plans: list[Any], categories: list[Any], *, current_plan_id: int | None) -> RenewalChoices:
-    """Group the shop's renewable ``plans``; ``categories`` are the shop's categories that list them."""
-    current = next((p for p in plans if current_plan_id is not None and int(p.id) == int(current_plan_id)), None)
+def renewal_choices(plans: list[Any], categories: list[Any], *, service_plan: Any | None) -> RenewalChoices:
+    """The shop's renewable ``plans`` the service may be renewed onto.
+
+    With a known ``service_plan`` only plans of its type are kept and no category grouping is built.
+    Without one every plan stays, grouped by the ``categories`` that list them.
+    """
+    if service_plan is not None:
+        plans = [p for p in plans if is_same_plan_type(service_plan, p)]
+        categories = []
+    current = next((p for p in plans if service_plan is not None and int(p.id) == int(service_plan.id)), None)
     relations = {int(p.id): renewal_relation(current, p) for p in plans}
     ordered = sorted(plans, key=lambda p: relations[int(p.id)] != RENEWAL_CURRENT)
     used = {int(p.category_id) for p in plans if getattr(p, "category_id", None) is not None}
@@ -208,6 +240,11 @@ async def assert_service_quota_available(session, service_id: int):
 
 
 async def validate_renewal_selection(session, *, user_id, service, plan, shop_id):
+    """The frozen renewal terms of ``plan`` for ``service``, or ``ValueError`` when it may not be renewed onto it.
+
+    The plan must be active, non-trial and sold in the shop, and of the service's own type (category).
+    A service without a known plan accepts any such plan. Every renewal path validates through here.
+    """
     if not plan or not plan.is_active:
         raise ValueError("پلن تمدید نامعتبر است")
     if plan.is_trial:
@@ -218,9 +255,10 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
         raise ValueError("سرویس متعلق به شما نیست")
     if not service.pg_user_id or (service.remark or "").strip() == "linked":
         raise ValueError("تمدید این سرویس از این مسیر ممکن نیست")
-    from app.services.service_automation import service_shop_id
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
+    if not is_same_plan_type(await load_service_plan(session, service), plan):
+        raise ValueError(RENEWAL_TYPE_MISMATCH)
     await assert_service_quota_available(session, service.id)
     return renewal_terms(plan)
 

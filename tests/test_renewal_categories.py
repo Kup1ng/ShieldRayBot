@@ -1,4 +1,4 @@
-"""Renewal offers the service's own plan first, then the shop's categories, like the shop."""
+"""Renewal offers the plans of the service's own type, the current one first; a service of unknown type is grouped by category."""
 
 from __future__ import annotations
 
@@ -21,20 +21,34 @@ def _plan(plan_id: int, category_id: int | None, *, gb: float = 50, days: int = 
 
 
 class ChoicesTests(unittest.TestCase):
-    def test_the_current_plan_comes_first_and_categories_keep_only_listed_ones(self) -> None:
+    def test_a_known_plan_keeps_only_its_type_with_the_current_plan_first(self) -> None:
+        plans = [_plan(1, 10), _plan(2, 10, gb=100), _plan(3, None), _plan(4, 11)]
+        categories = [SimpleNamespace(id=10), SimpleNamespace(id=11)]
+        choices = renewal_choices(plans, categories, service_plan=_plan(2, 10, gb=100))
+        self.assertEqual(choices.current.id, 2)
+        self.assertEqual([p.id for p in choices.options], [2, 1])
+        self.assertEqual(choices.categories, [])
+
+    def test_an_uncategorized_plan_matches_only_uncategorized_plans(self) -> None:
+        plans = [_plan(1, 10), _plan(3, None), _plan(5, None, gb=10)]
+        choices = renewal_choices(plans, [SimpleNamespace(id=10)], service_plan=_plan(3, None))
+        self.assertEqual([p.id for p in choices.options], [3, 5])
+
+    def test_a_retired_plan_has_no_current_button_but_still_sets_the_type(self) -> None:
+        choices = renewal_choices([_plan(1, 10), _plan(2, 11)], [SimpleNamespace(id=10)], service_plan=_plan(99, 10))
+        self.assertIsNone(choices.current)
+        self.assertEqual([p.id for p in choices.options], [1])
+
+    def test_without_a_known_plan_every_plan_is_grouped_by_category(self) -> None:
         plans = [_plan(1, 10), _plan(2, 10, gb=100), _plan(3, None)]
         categories = [SimpleNamespace(id=10), SimpleNamespace(id=11)]
-        choices = renewal_choices(plans, categories, current_plan_id=2)
-        self.assertEqual(choices.current.id, 2)
-        self.assertEqual([p.id for p in choices.options], [2, 1, 3])
+        choices = renewal_choices(plans, categories, service_plan=None)
+        self.assertIsNone(choices.current)
+        self.assertEqual([p.id for p in choices.options], [1, 2, 3])
         self.assertEqual([c.id for c in choices.categories], [10])
-        self.assertEqual([p.id for p in choices.in_category(10)], [2, 1])
+        self.assertEqual([p.id for p in choices.in_category(10)], [1, 2])
         self.assertEqual([p.id for p in choices.uncategorized], [3])
         self.assertIsNone(choices.category(11))
-
-    def test_a_retired_plan_has_no_current_button(self) -> None:
-        choices = renewal_choices([_plan(1, 10)], [SimpleNamespace(id=10)], current_plan_id=99)
-        self.assertIsNone(choices.current)
 
 
 class _RenewalFlow(unittest.IsolatedAsyncioTestCase):
@@ -66,8 +80,10 @@ class _RenewalFlow(unittest.IsolatedAsyncioTestCase):
             ])
             await session.flush()
             session.add_all([
-                UserService(id=70, bot_user_id=me.id, plan_id=1, pg_username="me70"),
-                UserService(id=71, bot_user_id=951, plan_id=1, pg_username="other71"),
+                UserService(id=70, bot_user_id=me.id, plan_id=1, pg_user_id=70, pg_username="me70"),
+                UserService(id=71, bot_user_id=951, plan_id=1, pg_user_id=71, pg_username="other71"),
+                UserService(id=72, bot_user_id=me.id, plan_id=None, pg_user_id=72, pg_username="me72"),
+                UserService(id=73, bot_user_id=me.id, plan_id=4, pg_user_id=73, pg_username="me73"),
             ])
             await session.commit()
         self.panel = [m for m in self.sim.telegram.visible() if m.from_bot][-1]
@@ -79,53 +95,87 @@ class _RenewalFlow(unittest.IsolatedAsyncioTestCase):
         return [b for row in self.sim.telegram.messages[self.panel.message_id].inline for b in row]
 
 
-class GroupedRenewalTests(_RenewalFlow):
-    async def test_the_current_plan_then_the_categories(self) -> None:
+class SameTypeRenewalTests(_RenewalFlow):
+    async def test_only_plans_of_the_services_type_are_listed_current_first(self) -> None:
         await self.tap("svc:renew:70")
-
-        texts = [t for t, _ in self.buttons()]
-        self.assertTrue(texts[0].startswith("🔄 پلن فعلی · ماهانه ۵۰"), texts)
-        self.assertEqual(self.buttons()[0][1], "svc:renewpay:70:1")
-        self.assertEqual([d for _, d in self.buttons()[1:4]], ["svc:renewcat:70:10", "svc:renewcat:70:11", "svc:renewcat:70:none"])
-        self.assertEqual([t for t in texts[1:4]], ["اقتصادی", "ویژه", "سایر"])
-        self.assertNotIn("خالی", texts)
-        self.assertNotIn("سه‌ماهه", " ".join(texts))
-
-    async def test_a_category_lists_its_plans_with_their_relation_and_back_returns(self) -> None:
-        await self.tap("svc:renew:70")
-        await self.tap("svc:renewcat:70:10")
 
         texts = [t for t, _ in self.buttons()]
         self.assertTrue(texts[0].startswith("🔄 پلن فعلی · ماهانه ۵۰"), texts)
         self.assertTrue(texts[1].startswith("⬇️ تنزل · ماهانه ۲۰"), texts)
-        backs = [d for t, d in self.buttons() if BACK in t]
-        self.assertEqual(backs, ["svc:renew:70"])
-        await self.tap("svc:renew:70")
-        self.assertEqual(self.buttons()[1][1], "svc:renewcat:70:10")
+        self.assertEqual(
+            [d for _, d in self.buttons() if d.startswith("svc:renew")], ["svc:renewpay:70:1", "svc:renewpay:70:2"]
+        )
+        self.assertNotIn("سه‌ماهه", " ".join(texts))
+        self.assertNotIn("بدون دسته", " ".join(texts))
 
-    async def test_plans_without_a_category_are_under_other(self) -> None:
-        await self.tap("svc:renew:70")
-        await self.tap("svc:renewcat:70:none")
-        self.assertEqual([d for _, d in self.buttons() if d.startswith("svc:renewpay:")], ["svc:renewpay:70:4"])
+    async def test_an_uncategorized_service_lists_only_uncategorized_plans(self) -> None:
+        await self.tap("svc:renew:73")
+        self.assertEqual([d for _, d in self.buttons() if d.startswith("svc:renew")], ["svc:renewpay:73:4"])
 
-    async def test_an_empty_or_unknown_category_does_not_open(self) -> None:
+    async def test_a_stale_category_button_does_not_open_plans_of_another_type(self) -> None:
         await self.tap("svc:renew:70")
         before = self.buttons()
-        for data in ("svc:renewcat:70:12", "svc:renewcat:70:999"):
+        for data in ("svc:renewcat:70:11", "svc:renewcat:70:none"):
             with self.subTest(data=data):
                 await self.tap(data)
                 self.assertEqual(self.buttons(), before)
         self.assertTrue(self.sim.telegram.alerts)
 
-    async def test_another_customers_service_does_not_open(self) -> None:
-        await self.tap("svc:renewcat:70:10")
+    async def test_a_crafted_pay_button_of_another_type_is_refused_before_any_preview(self) -> None:
+        await self.tap("svc:renew:70")
         before = self.buttons()
-        await self.tap("svc:renewcat:71:10")
+        await self.tap("svc:renewpay:70:3")
+        self.assertEqual(self.buttons(), before)
+        self.assertTrue(any("همین نوع" in alert for alert in self.sim.telegram.alerts), self.sim.telegram.alerts)
+
+    async def test_another_customers_service_does_not_open(self) -> None:
+        await self.tap("svc:renew:70")
+        before = self.buttons()
+        await self.tap("svc:renew:71")
         self.assertEqual(self.buttons(), before)
         self.assertTrue(self.sim.telegram.alerts)
 
 
-class UngroupedRenewalTests(_RenewalFlow):
+class UnknownTypeRenewalTests(_RenewalFlow):
+    """Service 72 has no known plan, so nothing limits its renewal to a type: the shop-like grouping stays."""
+
+    async def test_the_categories_come_first_without_a_current_plan(self) -> None:
+        await self.tap("svc:renew:72")
+
+        texts = [t for t, _ in self.buttons()]
+        self.assertEqual(
+            [d for _, d in self.buttons()[:3]], ["svc:renewcat:72:10", "svc:renewcat:72:11", "svc:renewcat:72:none"]
+        )
+        self.assertEqual(texts[:3], ["اقتصادی", "ویژه", "سایر"])
+        self.assertNotIn("خالی", texts)
+
+    async def test_a_category_lists_its_plans_and_back_returns(self) -> None:
+        await self.tap("svc:renew:72")
+        await self.tap("svc:renewcat:72:10")
+
+        self.assertEqual(
+            [d for _, d in self.buttons() if d.startswith("svc:renewpay:")], ["svc:renewpay:72:1", "svc:renewpay:72:2"]
+        )
+        self.assertEqual([d for t, d in self.buttons() if BACK in t], ["svc:renew:72"])
+        await self.tap("svc:renew:72")
+        self.assertEqual(self.buttons()[0][1], "svc:renewcat:72:10")
+
+    async def test_plans_without_a_category_are_under_other(self) -> None:
+        await self.tap("svc:renew:72")
+        await self.tap("svc:renewcat:72:none")
+        self.assertEqual([d for _, d in self.buttons() if d.startswith("svc:renewpay:")], ["svc:renewpay:72:4"])
+
+    async def test_an_empty_or_unknown_category_does_not_open(self) -> None:
+        await self.tap("svc:renew:72")
+        before = self.buttons()
+        for data in ("svc:renewcat:72:12", "svc:renewcat:72:999"):
+            with self.subTest(data=data):
+                await self.tap(data)
+                self.assertEqual(self.buttons(), before)
+        self.assertTrue(self.sim.telegram.alerts)
+
+
+class UngroupedUnknownTypeRenewalTests(_RenewalFlow):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         async with self.sim.Session() as session:
@@ -133,11 +183,10 @@ class UngroupedRenewalTests(_RenewalFlow):
                 plan.category_id = None
             await session.commit()
 
-    async def test_without_categories_every_plan_is_listed_as_before(self) -> None:
-        await self.tap("svc:renew:70")
+    async def test_without_categories_every_plan_is_listed(self) -> None:
+        await self.tap("svc:renew:72")
         data = [d for _, d in self.buttons() if d.startswith("svc:renew")]
-        self.assertEqual(data[0], "svc:renewpay:70:1")
-        self.assertEqual(sorted(data), ["svc:renewpay:70:1", "svc:renewpay:70:2", "svc:renewpay:70:3", "svc:renewpay:70:4"])
+        self.assertEqual(sorted(data), [f"svc:renewpay:72:{n}" for n in (1, 2, 3, 4)])
 
 
 if __name__ == "__main__":

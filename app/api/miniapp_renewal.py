@@ -1,8 +1,9 @@
-"""Mini App renewal choices: the service's own plan, then the shop's categories, like the bot.
+"""Mini App renewal choices: the plans of the service's own type, like the bot.
 
-The service must be the Mini App user's and sold by this Mini App's shop; the plans and categories
-come from that shop's catalog only. Picking a plan still goes through the renewal preview and the
-wallet payment endpoints, which re-check the plan and the service.
+The service must be the Mini App user's and sold by this Mini App's shop; the plans come from that
+shop's catalog only, and only of the service's own type (category) when its plan is known. Picking a
+plan still goes through the renewal preview and the wallet payment endpoints, which re-check the
+plan, the type and the service.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ def _plan_row(choices: RenewalChoices, plan: object) -> dict:
 
 
 def renewal_options_payload(choices: RenewalChoices, *, wallet_pay_enabled: bool) -> dict:
-    """Grouped when the shop has categories (current plan, categories, «سایر»); otherwise one list."""
+    """One flat list for a service of known type; grouped (current plan, categories, «سایر») only for a service without a known plan."""
     grouped = bool(choices.categories)
     return {
         "wallet_pay_enabled": wallet_pay_enabled,
