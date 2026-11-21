@@ -46,7 +46,8 @@ describe("plan descriptions", () => {
     plans: [
       { id: 1, name: "تست", price: 0, days: 1, gb: 1, is_trial: true, description: "یک روز رایگان\nبرای امتحان" },
       { id: 2, name: "ماهانه", price: 80000, days: 30, gb: 50, is_trial: false, description: `مناسب کاربر عادی\n${HOSTILE}` },
-      { id: 3, name: "بزرگ", price: 150000, days: 30, gb: 100, is_trial: false, description: "" },
+      // Blank to a reader: spaces, a line break and a zero-width non-joiner only.
+      { id: 3, name: "بزرگ", price: 150000, days: 30, gb: 100, is_trial: false, description: " ‌\n " },
     ],
   };
 

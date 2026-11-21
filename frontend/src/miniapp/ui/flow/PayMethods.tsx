@@ -68,7 +68,7 @@ export function PayMethods({ title = "روش پرداخت", options, value, onCh
                   : "border-accent/45 bg-surface text-foreground"
               }`}
             >
-              <span aria-hidden className={`inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] ${selected ? "bg-white text-accent" : "bg-accent text-accent-foreground"}`}>
+              <span aria-hidden className={`inline-flex size-9 shrink-0 items-center justify-center rounded-sm ${selected ? "bg-white text-accent" : "bg-accent text-accent-foreground"}`}>
                 <Icon name={option.icon} size={22} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">

@@ -6,6 +6,9 @@ import { useId, useState, type DragEvent } from "react";
 import { Icon } from "@/icons/Icon";
 import { useFilePreview } from "@/lib/useFilePreview";
 
+import { useMini } from "../../state/store";
+import { assertReadable, receiptKind, RECEIPT_ACCEPT, RECEIPT_FORMATS } from "./receiptFile";
+
 type ReceiptDropProps = {
   file: File | null;
   onFile: (file: File | null) => void;
@@ -15,16 +18,14 @@ type ReceiptDropProps = {
 
 const SIZE_FORMAT = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
 const MB = 1024 * 1024;
-const NOT_AN_IMAGE = "این فایل عکس نیست؛ عکس JPG یا PNG رسید را انتخاب کنید.";
-// The row and the preview slide in; only transform and opacity animate.
+const NOT_ALLOWED = `فقط عکس ${RECEIPT_FORMATS.join("، ")} پذیرفته می‌شود.`;
+const ONE_ONLY = "فقط یک رسید را بارگذاری کنید.";
+const CANNOT_OPEN = "این عکس در این دستگاه باز نشد؛ آن را با قالب JPG یا PNG بفرستید.";
+// The row slides in; only transform and opacity animate.
 const ENTER = "transition-[opacity,transform] duration-300 ease-out starting:translate-y-1 starting:opacity-0";
 
 function sizeText(bytes: number): string {
   return bytes >= MB ? `${SIZE_FORMAT.format(bytes / MB)} مگابایت` : `${SIZE_FORMAT.format(Math.max(1, Math.round(bytes / 1024)))} کیلوبایت`;
-}
-
-function isImage(file: File): boolean {
-  return /^image\//.test(String(file.type || ""));
 }
 
 function RowAction({ label, icon, onPress, tone = "" }: { label: string; icon: string; onPress: () => void; tone?: string }) {
@@ -40,33 +41,35 @@ function RowAction({ label, icon, onPress, tone = "" }: { label: string; icon: s
   );
 }
 
-/** The chosen receipt: thumbnail, name, size and «بارگذاری شد», with view and cancel. */
+/** The receipt in the bottom sheet, like the subscription QR. */
+function ReceiptPreview({ file }: { file: File }) {
+  const preview = useFilePreview(file);
+  if (!preview) return <p className="py-10 text-center text-sm text-muted">در حال آماده‌سازی…</p>;
+  return <img src={preview} alt="پیش‌نمایش رسید" className="max-h-[70vh] w-full rounded-lg bg-foreground/5 object-contain" />;
+}
+
+/** The chosen receipt: thumbnail, name, size and «بارگذاری شد», with view (a bottom sheet) and cancel. */
 function AttachedReceipt({ file, onRemove }: { file: File; onRemove: () => void }) {
   const preview = useFilePreview(file);
-  const [open, setOpen] = useState(false);
+  const { openSheet } = useMini();
   return (
-    <div className={`flex flex-col gap-3 ${ENTER}`}>
-      <div className="flex items-center gap-3 rounded-lg border border-success/40 bg-success/8 p-2.5">
-        <span className="size-12 shrink-0 overflow-hidden rounded-[10px] bg-foreground/8">
-          {preview ? <img src={preview} alt="" className="size-full object-cover" /> : null}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <bdi className="ltr truncate text-start text-sm font-medium text-foreground">{file.name}</bdi>
-          {/* Each part stays whole; on a narrow phone the size moves to its own line. */}
-          <span className="flex flex-wrap items-center gap-x-1.5 text-xs">
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-success">
-              <Icon name="solar:check-circle-bold" size={14} />
-              بارگذاری شد
-            </span>
-            <span className="whitespace-nowrap text-muted">{sizeText(file.size)}</span>
+    <div className={`flex items-center gap-3 rounded-lg border border-success/40 bg-success/8 p-2.5 ${ENTER}`}>
+      <span className="size-12 shrink-0 overflow-hidden rounded-md bg-foreground/8">
+        {preview ? <img src={preview} alt="" className="size-full object-cover" /> : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <bdi className="ltr truncate text-start text-sm font-medium text-foreground">{file.name}</bdi>
+        {/* Each part stays whole; on a narrow phone the size moves to its own line. */}
+        <span className="flex flex-wrap items-center gap-x-1.5 text-xs">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-success">
+            <Icon name="solar:check-circle-bold" size={14} />
+            بارگذاری شد
           </span>
+          <span className="whitespace-nowrap text-muted">{sizeText(file.size)}</span>
         </span>
-        <RowAction label={open ? "بستن رسید" : "مشاهدهٔ رسید"} icon={open ? "solar:eye-closed-linear" : "solar:eye-linear"} onPress={() => setOpen((v) => !v)} />
-        <RowAction label="لغو رسید" icon="solar:close-circle-linear" onPress={onRemove} tone="text-danger" />
-      </div>
-      {open && preview ? (
-        <img src={preview} alt="پیش‌نمایش رسید" className={`max-h-96 w-full rounded-lg bg-foreground/5 object-contain ${ENTER}`} />
-      ) : null}
+      </span>
+      <RowAction label="مشاهدهٔ رسید" icon="solar:eye-linear" onPress={() => openSheet({ title: "رسید پرداخت", render: () => <ReceiptPreview file={file} /> })} />
+      <RowAction label="لغو رسید" icon="solar:close-circle-linear" onPress={onRemove} tone="text-danger" />
     </div>
   );
 }
@@ -75,7 +78,7 @@ function AttachedReceipt({ file, onRemove }: { file: File; onRemove: () => void 
 function CancelledReceipt({ file, onRestore }: { file: File; onRestore: () => void }) {
   return (
     <div role="status" className={`flex items-center gap-3 rounded-lg border border-dashed border-border p-2.5 ${ENTER}`}>
-      <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-[10px] bg-foreground/8 text-muted">
+      <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-md bg-foreground/8 text-muted">
         <Icon name="solar:gallery-remove-linear" size={22} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -90,30 +93,39 @@ function CancelledReceipt({ file, onRestore }: { file: File; onRestore: () => vo
 }
 
 /**
- * Figma «بارگذاری رسید کارت به کارت»: a dashed drop zone that also opens the file picker. A chosen
- * receipt shows as uploaded (view or cancel it); a cancelled one stays listed until it is restored.
+ * Figma «بارگذاری رسید کارت به کارت»: a dashed drop zone that also opens the file picker. One photo
+ * only, as PNG, WEBP, JPG/JPEG or HEIC (one this device can open). A chosen receipt shows as uploaded
+ * (view it in a bottom sheet, or cancel it); a cancelled one stays listed until it is restored.
  */
 export function ReceiptDrop({ file, onFile, title = "بارگذاری رسید کارت به کارت", hint = "عکس نباید بیشتر از ۸ مگابایت باشد" }: ReceiptDropProps) {
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [cancelled, setCancelled] = useState<File | null>(null);
   const [rejected, setRejected] = useState("");
 
-  const choose = (picked: File | null | undefined) => {
-    if (!picked) return;
-    if (!isImage(picked)) {
-      setRejected(NOT_AN_IMAGE);
-      return;
-    }
+  const choose = async (picked: File[]) => {
+    if (!picked.length) return;
+    if (picked.length > 1) return setRejected(ONE_ONLY);
+    const kind = receiptKind(picked[0]);
+    if (!kind) return setRejected(NOT_ALLOWED);
     setRejected("");
-    setCancelled(null);
-    onFile(picked);
+    setPreparing(true);
+    try {
+      await assertReadable(picked[0], kind);
+      setCancelled(null);
+      onFile(picked[0]);
+    } catch {
+      setRejected(CANNOT_OPEN);
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault();
     setDragging(false);
-    choose(event.dataTransfer.files?.[0]);
+    void choose(Array.from(event.dataTransfer.files ?? []));
   };
 
   return (
@@ -134,6 +146,7 @@ export function ReceiptDrop({ file, onFile, title = "بارگذاری رسید �
         <>
           <label
             htmlFor={inputId}
+            aria-busy={preparing}
             onDragOver={(event) => {
               event.preventDefault();
               setDragging(true);
@@ -144,21 +157,26 @@ export function ReceiptDrop({ file, onFile, title = "بارگذاری رسید �
               dragging ? "border-accent bg-accent-soft" : "border-border-secondary"
             }`}
           >
-            <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-[10px] bg-[var(--eclipse)] text-white dark:bg-white dark:text-[var(--eclipse)]">
+            <span aria-hidden className="inline-flex size-10 items-center justify-center rounded-md bg-[var(--eclipse)] text-white dark:bg-white dark:text-[var(--eclipse)]">
               <Icon name="solar:gallery-bold" size={24} />
             </span>
             <span className="text-sm text-foreground">
-              عکس را اینجا رها کنید یا <span className="font-semibold text-accent">انتخاب کنید</span>
+              {preparing ? "در حال بررسی عکس…" : (
+                <>
+                  عکس را اینجا رها کنید یا <span className="font-semibold text-accent">انتخاب کنید</span>
+                </>
+              )}
             </span>
-            <span className="ltr text-xs text-muted">PNG, JPEG, JPG</span>
+            <span className="ltr text-xs text-muted">{RECEIPT_FORMATS.join(", ")}</span>
             <input
               id={inputId}
               type="file"
               name="receipt"
-              accept="image/jpeg,image/png,image/*"
+              accept={RECEIPT_ACCEPT}
+              disabled={preparing}
               className="sr-only"
               onChange={(event) => {
-                choose(event.target.files?.[0]);
+                void choose(Array.from(event.target.files ?? []));
                 // Picking the same photo again after a cancel must still fire a change.
                 event.target.value = "";
               }}

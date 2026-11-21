@@ -139,7 +139,7 @@ describe("paying an order by card", () => {
     await chooseMethod(user, /ملت/);
     await user.click(payButton());
     expect(await screen.findByText(/لطفاً مبلغ/)).toBeTruthy();
-    expect(screen.getByText("6037 - 9977 - 0000 - 1111")).toBeTruthy();
+    expect(screen.getByText("6037 9977 0000 1111")).toBeTruthy();
     const posts = orderPosts(api);
     expect(posts).toHaveLength(1);
     expect(posts[0].body).toEqual({

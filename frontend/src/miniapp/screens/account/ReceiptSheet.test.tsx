@@ -67,7 +67,7 @@ describe("receipt upload", () => {
     await openReceipt(user);
     const file = photo();
     pick(file);
-    expect(within(sheet()).getByText("receipt.jpg")).toBeTruthy();
+    expect(await within(sheet()).findByText("receipt.jpg")).toBeTruthy();
     fireEvent.click(submit());
     fireEvent.click(submit());
     release();
@@ -84,6 +84,7 @@ describe("receipt upload", () => {
     const api = receipts({ "POST /api/mini/topup/9/receipt": () => "network-error" });
     await openReceipt(user);
     pick(photo());
+    await within(sheet()).findByText("receipt.jpg");
     const topupReads = api.callsTo("GET", "/api/mini/topup").length;
     fireEvent.click(submit());
     expect((await screen.findAllByText(/نتیجهٔ ارسال رسید مشخص نشد/)).length).toBeGreaterThan(0);
@@ -98,6 +99,7 @@ describe("receipt upload", () => {
     const api = receipts({ "POST /api/mini/topup/9/receipt": () => ({ status: 409, json: { detail: "برای این پرداخت رسید ثبت شده است." } }) });
     await openReceipt(user);
     pick(photo());
+    await within(sheet()).findByText("receipt.jpg");
     fireEvent.click(submit());
     expect((await screen.findAllByText("برای این پرداخت رسید ثبت شده است.")).length).toBeGreaterThan(0);
     expect(api.callsTo("GET", "/api/mini/me")).toHaveLength(0);

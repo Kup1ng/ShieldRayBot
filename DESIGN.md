@@ -208,8 +208,8 @@ spacing:
   base: "4.25px"
   fieldBorderWidth: "1px"
 rounded:
-  field: "24px"
-  radius: "16px"
+  field: "30px"
+  radius: "20px"
 elevation:
   field: "inset 0 0 2px 0 rgba(0, 0, 0, 0.04), inset 0 0 4px 0 rgba(0, 0, 0, 0.03), inset 0 0 2px 0 rgba(0, 0, 0, 0.03)"
   overlay: "0 24px 40px -12px rgb(0 0 0 / 0.08), 0 16px 28px -8px rgb(0 0 0 / 0.04), 0 4px 6px -2px rgb(0 0 0 / 0.04), 0 0 2px 0 rgb(0 0 0 / 0.04), 0 0 0 1px rgb(0 0 0 / 0.04)"
@@ -237,7 +237,7 @@ components:
     backgroundColor: "#FFFFFF"
     borderColor: "#D8D7D9"
     borderWidth: "1px"
-    radius: "24px"
+    radius: "30px"
     shadow: "inset 0 0 2px 0 rgba(0, 0, 0, 0.04), inset 0 0 4px 0 rgba(0, 0, 0, 0.03), inset 0 0 2px 0 rgba(0, 0, 0, 0.03)"
     textColor: "#222123"
   overlay:
@@ -386,8 +386,8 @@ Use HeroUI's default rounded shape language and Tailwind radius utilities. Custo
 
 | Token | Raw value | Formula / source | HeroUI variable | Tailwind / component equivalent | Purpose |
 | --- | --- | --- | --- | --- | --- |
-| `radius` | `16px` |  | `--radius` | Prefer Tailwind radius utilities like `rounded-lg`, `rounded-xl`, and `rounded-2xl`. | Global corner radius basis for surfaces, buttons, and container shapes. |
-| `field radius` | `24px` |  | `--field-radius` | Prefer HeroUI field components so this radius is applied automatically. | Corner radius basis for inputs, selects, text areas, and other form controls. |
+| `radius` | `20px` | every other radius derives from it | `--radius` | Prefer Tailwind radius utilities like `rounded-lg`, `rounded-xl`, and `rounded-2xl`. | Global corner radius basis for surfaces, buttons, and container shapes. |
+| `field radius` | `30px` | `calc(var(--radius) * 1.5)` | `--field-radius` | Prefer HeroUI field components so this radius is applied automatically. | Corner radius basis for inputs, selects, text areas, and other form controls. |
 
 ## Components
 - **Buttons:** Use HeroUI Button semantic variants. Primary actions use `variant="primary"`; alternatives use `secondary`, `tertiary`, `outline`, or `ghost`; destructive actions use `danger` or `danger-soft`.
@@ -478,15 +478,17 @@ Sizes are the Tailwind steps of the table above; each text uses one of these:
 Weights: normal for text, `font-medium` for labels and buttons, `font-semibold` for titles, `font-bold` for the page title and figures. Figures use `num` (tabular digits). Do not set another size or add `text-[..px]`.
 
 ## Shape and radius
+Every radius comes from `--radius` (20px): `rounded-sm` 10px, `rounded-md` 15px, `rounded-lg` 20px, `rounded-xl` 30px, fields 30px. To make the UI rounder or squarer, change `--radius` in `globals.css`, never a single component; a raw value such as `rounded-[10px]` or `border-radius: 10px` is not allowed.
+
 | Radius | Where |
 | --- | --- |
 | `rounded-lg` | buttons, inset rows, tiles inside rows, skeleton rows |
 | `rounded-xl` | glass sections, dialogs, sheets, the top bar, toasts |
-| 8px and 10px | `IconTile` sizes `md` and `lg` |
+| `rounded-sm` / `rounded-md` | `IconTile` sizes `md` and `lg`, small marks and thumbnails |
 | `--field-radius` | HeroUI fields; leave it to the component |
 | `rounded-full` | avatars, status dots, loaders |
 
-An inner shape has a smaller radius than the one around it. Shape means role: an `IconTile` is a mark (solid tone square, white glyph, `aria-hidden`) and is never a control; the row around it is the control (`SettingsRow`). An icon-only control is a HeroUI `Button isIconOnly` with an `aria-label`. A fixed place in the UI is never sometimes a button and sometimes a mark.
+An inner shape has a smaller radius than the one around it; inside a padded track it is the outer radius minus the padding (the ink segment's pill and its hover share `calc(var(--radius-lg) - padding)`). Shape means role: an `IconTile` is a mark (solid tone square, white glyph, `aria-hidden`) and is never a control; the row around it is the control (`SettingsRow`). An icon-only control is a HeroUI `Button isIconOnly` with an `aria-label`. A fixed place in the UI is never sometimes a button and sometimes a mark.
 
 ## Colour
 - Use semantic tokens only; the same token in light and dark, never a branch in component code.
@@ -552,7 +554,7 @@ One set: Solar, through `Icon` from `@/icons/Icon`. The icons are bundled at bui
 - The frame is `MiniShell`: a `GlassBar` header (brand, theme switch, «داشبورد» when not on the home screen) and one `glass` panel holding the screen, blocks `gap-6` apart. One screen at a time through `ScreenRouter`; a screen starts with `ScreenTitle` and loads through `Settled`.
 - Buttons are `ActionButton` (size `lg` is `!h-12`, `md` is `!h-10`; tones accent, ink, neutral, yellow, success, danger). A multi-step flow ends in `StepFooter`: the ink action at the end with its arrow, a neutral «قبلی» at the start, and on the first step the price pill beside the action.
 - Secondary tasks open in a `Sheet`, confirmations use the Mini App `ConfirmHost`, results are toasts, and the screen supports pull to refresh.
-- **A card with an attached band** (the service screen's blue «سرویس فعلی» card and its navy subscription-link band, `ServiceView.tsx`): the card keeps all four `rounded-xl` corners and sits above the band (`relative z-[1]`); the band starts one radius behind the card's bottom edge (`-mt-[var(--radius-xl)]`, the same amount added to its top padding) and rounds only its own bottom corners. The card's lower corners curve over the band's colour and the top corners are the block's own, so there is no flat seam and no gap at a corner. Never two separately rounded boxes stacked with a gap.
+- **A card with an attached band** (the service screen's blue «سرویس فعلی» card and its navy «لینک اشتراک» band, `ServiceView.tsx`; the full-width bank card and its «لطفاً مبلغ … را واریز نمایید» band, `BankCard.tsx`): the card keeps all four `rounded-xl` corners and sits above the band (`relative z-[1]`); the band starts one radius behind the card's bottom edge (`-mt-[var(--radius-xl)]`, the same amount added to its top padding) and rounds only its own bottom corners. The card's lower corners curve over the band's colour and the top corners are the block's own, so there is no flat seam and no gap at a corner. Never two separately rounded boxes stacked with a gap.
 - Server text is escaped by React and never put in `dangerouslySetInnerHTML`; a URL from the server is validated before it reaches an `href` or a Telegram link.
 
 ## The help guide

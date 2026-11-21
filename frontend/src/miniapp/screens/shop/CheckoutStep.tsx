@@ -121,10 +121,13 @@ export function CheckoutStep(props: CheckoutStepProps) {
 
 // Inside the blue invoice: the field is a white well like the price box, the button a glass one.
 const CODE_INPUT =
-  "ltr !h-10 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)] placeholder:!text-[var(--eclipse)]/45 dark:!bg-[var(--eclipse)] dark:!text-white dark:placeholder:!text-white/45";
+  "!h-10 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)] placeholder:!text-[var(--eclipse)]/45 dark:!bg-[var(--eclipse)] dark:!text-white dark:placeholder:!text-white/45";
 const ON_BLUE_BUTTON = "!h-10 !rounded-lg !border-transparent !bg-white/18 !text-white hover:!bg-white/25";
 
-/** The discount code row at the bottom of the invoice; the code goes left-to-right. */
+/**
+ * The discount code row at the bottom of the invoice. The empty field follows the page, so «کد تخفیف»
+ * sits at the start (right); a typed code goes left-to-right.
+ */
 function DiscountForm({ applying, onApply }: { applying: boolean; onApply: (code: string) => void }) {
   const [code, setCode] = useState("");
   return (
@@ -136,7 +139,7 @@ function DiscountForm({ applying, onApply }: { applying: boolean; onApply: (code
       }}
     >
       <TextField aria-label="کد تخفیف" className="min-w-0 flex-1" value={code} onChange={setCode} maxLength={CODE_MAX}>
-        <Input placeholder="کد تخفیف" dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={CODE_INPUT} />
+        <Input placeholder="کد تخفیف" dir={code ? "ltr" : "rtl"} autoComplete="off" autoCapitalize="characters" spellCheck={false} className={CODE_INPUT} />
       </TextField>
       <Button type="submit" isPending={applying} className={ON_BLUE_BUTTON}>
         اعمال

@@ -106,7 +106,7 @@ describe("service screen", () => {
     expect(within(hero).getByRole("button", { name: "تمدید سرویس" })).toBeTruthy();
     expect(pageText()).not.toContain("نامحدود");
     // The subscription-link strip sits right under the card, as one block with it.
-    const strip = screen.getByText("مشاهده لینک اشتراک").parentElement as HTMLElement;
+    const strip = screen.getByText("لینک اشتراک").parentElement as HTMLElement;
     expect(hero.nextElementSibling).toBe(strip);
   });
 
@@ -149,7 +149,7 @@ describe("service screen", () => {
 
   it("never puts the subscription link on screen, not even its host", async () => {
     mount();
-    await screen.findByText("مشاهده لینک اشتراک");
+    await screen.findByText("لینک اشتراک");
     expect(pageText()).not.toContain("secret-token");
     expect(pageText()).not.toContain("sub.example.com");
   });
@@ -564,7 +564,7 @@ describe("renewal paid by card", () => {
     await toCard(user);
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     expect(await screen.findByText(/لطفاً مبلغ/)).toBeTruthy();
-    expect(screen.getByText("6037 - 9977 - 0000 - 1111")).toBeTruthy();
+    expect(screen.getByText("6037 9977 0000 1111")).toBeTruthy();
 
     // A receipt is required before «ثبت».
     await user.click(screen.getByRole("button", { name: "ثبت" }));

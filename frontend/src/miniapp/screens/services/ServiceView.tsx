@@ -47,7 +47,7 @@ type HeroProps = {
   service: ServiceRow;
   onRenew?: () => void;
   autoRenew?: ReactNode;
-  /** Sits attached under the card, as Figma's «مشاهده لینک اشتراک» strip. */
+  /** Sits attached under the card, as Figma's subscription-link strip («لینک اشتراک»). */
   attached?: ReactNode;
 };
 
@@ -95,8 +95,9 @@ export function ServiceHero({ service, onRenew, autoRenew, attached }: HeroProps
   );
 }
 
-// Three actions share the band with the full title on a 375px phone, so each is a 28px square.
-const LINK_ACTION = "!size-7 !min-w-7 !text-[var(--invoice-link)] hover:!bg-white/10";
+// Three 38px actions with a gap between them, so a thumb lands on the one it means, and the
+// title still fits whole in the band of a 375px phone.
+const LINK_ACTION = "!size-9 !min-w-9 !text-[var(--invoice-link)] hover:!bg-white/10";
 
 function IconAction({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
   return (
@@ -135,7 +136,7 @@ type LinkRowProps = {
 };
 
 /**
- * «مشاهده لینک اشتراک» with copy, QR and open, the navy band under the blue card: it starts one
+ * «لینک اشتراک» with copy, QR and open, the navy band under the blue card: it starts one
  * corner radius behind the card so the card's lower corners curve over it. The link itself never
  * sits on screen (it is a credential).
  */
@@ -144,8 +145,8 @@ export function SubscriptionLinkRow({ service, showQr, onCopy, onOpen, onQr }: L
   return (
     <div className="-mt-[var(--radius-xl)] flex items-center gap-2 rounded-b-xl bg-[var(--invoice-navy)] px-2 pb-2.5 pt-[calc(var(--radius-xl)+0.625rem)]">
       <IconTile icon="solar:link-round-bold" tone="blue" className="!bg-[var(--invoice-blue)]" />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">مشاهده لینک اشتراک</span>
-      <div className="flex shrink-0 items-center">
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">لینک اشتراک</span>
+      <div className="flex shrink-0 items-center gap-1.5">
         <CopyLinkAction onCopy={onCopy} />
         {showQr ? <IconAction label="QR کد اشتراک" icon="solar:qr-code-linear" onPress={onQr} /> : null}
         <IconAction label="باز کردن لینک" icon="solar:arrow-left-up-linear" onPress={onOpen} />

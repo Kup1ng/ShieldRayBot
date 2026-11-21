@@ -1,60 +1,57 @@
 import { useId } from "react";
 
 type RingLoaderProps = {
-  /** Outer size in px; the Figma ring is 144. */
+  /** Outer size in px; the Figma ring (track 142px across, with room for its rim) is 152. */
   size?: number;
   /** The soft purple glow behind the ring; off for small inline uses. */
   glow?: boolean;
   className?: string;
 };
 
-// Proportions of the Figma "Loading" ring: a thick track and a quarter arc with a light rim.
-const VIEW = 144;
+// Measured on the Figma "Loading" frames (light and dark): a 14px track at radius 64, a quarter arc
+// on it that fades from clear to purple, and a thin light rim drawn over the arc's capsule, set 2.75px
+// further out, so the rim crosses the purple along the inner edge and rings the arc on the outside.
+const VIEW = 152;
+const CENTER = VIEW / 2;
 const TRACK = 14;
-const RADIUS = (VIEW - TRACK) / 2 - 2;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-const ARC = CIRCUMFERENCE / 4;
+const RADIUS = 64;
+const RIM_RADIUS = RADIUS + 2.75;
+const RIM_LINE = 1.5;
+
+/** A quarter arc from 12 to 3 o'clock at radius `r`. */
+function quarterArc(r: number): string {
+  return `M ${CENTER} ${CENTER - r} A ${r} ${r} 0 0 1 ${CENTER + r} ${CENTER}`;
+}
 
 /**
- * Figma "Loading": a turning purple arc on a quiet track, with a light rim around the arc and a
- * soft glow behind. Decorative: the caller says what is loading (role="status" text or aria-busy).
+ * Figma "Loading": a turning purple arc on a quiet track, outlined by a thin light rim, with a soft
+ * glow behind. Decorative: the caller says what is loading (role="status" text or aria-busy).
  */
 export function RingLoader({ size = VIEW, glow = true, className = "" }: RingLoaderProps) {
-  const gradient = `ring-${useId().replace(/:/g, "")}`;
+  const id = useId().replace(/:/g, "");
+  const fade = `ring-fade-${id}`;
+  const rimMask = `ring-rim-${id}`;
+  const rim = quarterArc(RIM_RADIUS);
   return (
     <span aria-hidden className={`ring-loader relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
       {glow ? <span className="ring-loader__glow pointer-events-none absolute -inset-1/2 rounded-full" /> : null}
-      <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="relative size-full">
+      <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="relative size-full overflow-visible">
         <defs>
-          <linearGradient id={gradient} x1="50%" y1="0%" x2="100%" y2="60%">
-            <stop offset="0%" stopColor="var(--ring-loader-from)" />
-            <stop offset="100%" stopColor="var(--ring-loader-to)" />
+          {/* From the start cap (top) to the end cap (right): clear purple to full purple. */}
+          <linearGradient id={fade} gradientUnits="userSpaceOnUse" x1={CENTER} y1={CENTER - RADIUS} x2={CENTER + RADIUS} y2={CENTER}>
+            <stop offset="0%" stopColor="var(--ring-loader-arc)" stopOpacity={0.08} />
+            <stop offset="100%" stopColor="var(--ring-loader-arc)" stopOpacity={1} />
           </linearGradient>
+          {/* The rim is the outline of a capsule: a wide stroke with a narrower one cut out of it. */}
+          <mask id={rimMask} maskUnits="userSpaceOnUse" x={0} y={0} width={VIEW} height={VIEW}>
+            <path d={rim} fill="none" stroke="white" strokeWidth={TRACK + RIM_LINE} strokeLinecap="round" />
+            <path d={rim} fill="none" stroke="black" strokeWidth={TRACK - RIM_LINE} strokeLinecap="round" />
+          </mask>
         </defs>
-        <circle cx={VIEW / 2} cy={VIEW / 2} r={RADIUS} fill="none" stroke="var(--ring-loader-track)" strokeWidth={TRACK} />
+        <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="none" stroke="var(--ring-loader-track)" strokeWidth={TRACK} />
         <g className="ring-loader__arc">
-          <circle
-            cx={VIEW / 2}
-            cy={VIEW / 2}
-            r={RADIUS}
-            fill="none"
-            stroke="var(--ring-loader-rim)"
-            strokeWidth={TRACK + 2}
-            strokeLinecap="round"
-            strokeDasharray={`${ARC} ${CIRCUMFERENCE}`}
-            transform={`rotate(-90 ${VIEW / 2} ${VIEW / 2})`}
-          />
-          <circle
-            cx={VIEW / 2}
-            cy={VIEW / 2}
-            r={RADIUS}
-            fill="none"
-            stroke={`url(#${gradient})`}
-            strokeWidth={TRACK - 1}
-            strokeLinecap="round"
-            strokeDasharray={`${ARC} ${CIRCUMFERENCE}`}
-            transform={`rotate(-90 ${VIEW / 2} ${VIEW / 2})`}
-          />
+          <path d={quarterArc(RADIUS)} fill="none" stroke={`url(#${fade})`} strokeWidth={TRACK} strokeLinecap="round" className="ring-loader__fill" />
+          <path d={rim} fill="none" stroke="var(--ring-loader-rim)" strokeWidth={TRACK + RIM_LINE} strokeLinecap="round" mask={`url(#${rimMask})`} />
         </g>
       </svg>
     </span>

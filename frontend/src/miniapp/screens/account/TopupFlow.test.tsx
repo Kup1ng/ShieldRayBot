@@ -135,7 +135,7 @@ describe("add balance (amount step)", () => {
     expect(posts(api)).toHaveLength(1);
     expect(posts(api)[0].body).toEqual({ amount: 150000, method: "card", dest_id: "c1" });
     expect(screen.getByRole("heading", { name: "پرداخت" })).toBeTruthy();
-    expect(screen.getByText("6037 - 9911 - 1111 - 1111")).toBeTruthy();
+    expect(screen.getByText("6037 9911 1111 1111")).toBeTruthy();
     expect(screen.getByText("علی رضایی")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "کارت مقصد" })).getByText("۱۵۰,۰۰۰ تومان")).toBeTruthy();
     expect(screen.getByRole("button", { name: "قبلی" })).toBeTruthy();
@@ -237,7 +237,7 @@ describe("receipt (payment step, loading and ticket)", () => {
     });
     const file = photo();
     pickFile(file);
-    expect(screen.getByText("receipt.jpg")).toBeTruthy();
+    expect(await screen.findByText("receipt.jpg")).toBeTruthy();
     const submit = screen.getByRole("button", { name: "ثبت" });
     fireEvent.click(submit);
     fireEvent.click(submit);

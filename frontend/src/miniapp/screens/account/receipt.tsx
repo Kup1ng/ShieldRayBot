@@ -7,6 +7,7 @@ import { invalidateResource } from "../../state/resources";
 import { failureText, useMini, type MiniContextValue } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
+import { receiptKind } from "../../ui/flow/receiptFile";
 
 const RECEIPT_MAX_SIDE = 1600;
 const RECEIPT_QUALITY = 0.85;
@@ -14,7 +15,8 @@ export const RECEIPT_UNKNOWN_OUTCOME = "نتیجهٔ ارسال رسید مشخ�
 
 /** Re-encode as a bounded JPEG: smaller upload, and the photo's location data is dropped. */
 export async function prepareReceipt(file: File | null | undefined): Promise<Blob> {
-  if (!file || !/^image\//.test(String(file.type || ""))) throw new Error("تصویر رسید را انتخاب کنید");
+  // A HEIC often comes without a stated type; the drop zone already took only the five formats.
+  if (!file || !receiptKind(file)) throw new Error("تصویر رسید را انتخاب کنید");
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, RECEIPT_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -77,7 +79,7 @@ export function ReceiptForm({ paymentId, onDone }: { paymentId: number; onDone: 
         upload();
       }}
     >
-      <ReceiptDrop file={file} onFile={setFile} title="بارگذاری رسید واریز" hint="عکس JPG یا PNG، حداکثر ۸ مگابایت" />
+      <ReceiptDrop file={file} onFile={setFile} title="بارگذاری رسید واریز" hint="عکس نباید بیشتر از ۸ مگابایت باشد" />
       <ActionButton type="submit" tone="ink" icon="solar:upload-linear" fullWidth isPending={busy(key)}>
         ارسال رسید
       </ActionButton>

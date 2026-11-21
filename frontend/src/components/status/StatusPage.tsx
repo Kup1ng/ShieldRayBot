@@ -137,7 +137,7 @@ export function NoticeCard({ notice }: { notice: Notice }) {
 function CardPlaceholder() {
   return (
     <div className="glass flex flex-col items-center gap-4 rounded-xl p-6" aria-busy="true" aria-label="در حال بارگذاری">
-      <Skeleton className="size-10 rounded-[10px]" />
+      <Skeleton className="size-10 rounded-md" />
       <Skeleton className="h-7 w-2/3 rounded-lg" />
       <Skeleton className="h-4 w-full rounded-lg" />
     </div>

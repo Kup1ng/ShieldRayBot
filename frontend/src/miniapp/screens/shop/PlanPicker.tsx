@@ -9,7 +9,7 @@ import { haptic } from "../../core/telegram";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { hasOffer, priceView } from "./catalogPrice";
 import { PriceArrow, PriceText } from "./PriceText";
-import { Description, InkSegment, InsetBlock } from "./parts";
+import { Description, hasText, InkSegment, InsetBlock } from "./parts";
 import { durationKey, durationOptions, planMetaText, paidPlans, trialPlan, volumeOptions, type PlanKind } from "./planGroups";
 import type { Plan } from "./types";
 
@@ -108,7 +108,8 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
               ))}
             </RadioGroup>
           </InsetBlock>
-          {plan?.description?.trim() ? (
+          {/* A plan without a description (or one of spaces and invisible marks only) has no box at all. */}
+          {plan && hasText(plan.description) ? (
             <InsetBlock title="توضیحات پلن" labelId="shop-description">
               <Description text={plan.description} />
             </InsetBlock>

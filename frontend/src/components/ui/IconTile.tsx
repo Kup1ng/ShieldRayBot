@@ -24,7 +24,7 @@ type IconTileProps = {
 
 /** Solid tone square with a white glyph — the identity mark on rows, badges and shortcuts. */
 export function IconTile({ icon, tone = "purple", size = "md", className = "" }: IconTileProps) {
-  const box = size === "lg" ? "size-10 rounded-[10px]" : "size-8 rounded-[8px]";
+  const box = size === "lg" ? "size-10 rounded-md" : "size-8 rounded-sm";
   return (
     <span aria-hidden className={`inline-flex shrink-0 items-center justify-center text-white ${box} ${TONE_BG[tone]} ${className}`}>
       <Icon name={icon} size={size === "lg" ? 26 : 24} />
