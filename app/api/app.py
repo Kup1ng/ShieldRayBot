@@ -109,7 +109,6 @@ from app.api.cashback_pages import register_cashback_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
-from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.panel_brand_pages import register_panel_brand_pages
 from app.api.notice_page import NoticeGuide, NoticeStep, status_response
 from app.api.panel_fetch import (
@@ -1162,7 +1161,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
     register_trial_users_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
-    register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_assign_pages(app, require_staff=require_staff, get_db=get_db)
     register_entry_approval_pages(app, require_staff=require_staff, get_db=get_db)

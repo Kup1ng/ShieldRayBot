@@ -2,8 +2,6 @@
 
 Each item carries the same visibility rule as the route it opens, so the menu never offers a
 link that ends in «دسترسی مجاز نیست». Labels follow the panel glossary (docs/NAV_SETTINGS.md).
-The phone bottom bar is a view over the built sidebar, so it shows exactly the items, names, active
-state and unread dots the sidebar shows.
 """
 
 from __future__ import annotations
@@ -25,25 +23,6 @@ DOT_CANCEL = "cancel_alert"
 MARKETING_KEY = "marketing"
 # The marketing entry opens the list of the marketing area (app/api/marketing_pages.py).
 MARKETING_LIST_HREF = "/marketing"
-
-# Phone bottom bar: dashboard and action center, then the most used pages the viewer may open.
-# The owner can put other pages first (app/services/mobile_bar.py); these fill whatever is left.
-DOCK_SLOTS = 4
-DOCK_PRIORITY: tuple[str, ...] = (
-    "home", "inbox", "finance", "users", "customers", "tickets", "plans",
-)
-# Entries that open the same page for different roles are one choice in the bar settings: choosing the
-# first key also brings the others, so the setting works for the owner and for shops alike.
-DOCK_ALIASES: dict[str, tuple[str, ...]] = {
-    "users": ("users", "customers"),
-    "resellers": ("resellers", "my_resellers"),
-    "bot_settings": ("bot_settings", "shop_settings"),
-}
-# Labels in the settings list, which is one flat list in the panel's dropdown: each must say which page it is.
-_DOCK_CHOICE_LABELS: dict[str, str] = {
-    "users": "کاربران ربات / مشتریان",
-    "bot_settings": "تنظیمات ربات / فروشگاه",
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,12 +81,6 @@ class NavItem:
     icon: str
     active: bool = False
     dot: str = ""
-    short: str = ""
-
-    @property
-    def short_label(self) -> str:
-        """Label for the narrow phone bar; the glossary name unless a shorter one is registered."""
-        return self.short or self.label
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,14 +96,6 @@ ActiveRule = Callable[[NavLocation], bool]
 
 
 @dataclass(frozen=True, slots=True)
-class NavDock:
-    """Phone bottom bar: up to ``DOCK_SLOTS`` items; «منو» is lit when the page lives elsewhere."""
-
-    items: tuple[NavItem, ...]
-    more_active: bool
-
-
-@dataclass(frozen=True, slots=True)
 class _ItemSpec:
     key: str
     label: str
@@ -139,7 +104,6 @@ class _ItemSpec:
     visible: Rule
     active: ActiveRule
     dot: str = ""
-    short: str = ""
 
 
 def _starts(*prefixes: str) -> ActiveRule:
@@ -188,7 +152,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     # A shop sets what its customers pay for the Owner's plans.
     _ItemSpec("my_prices", "قیمت‌های من", "/my-prices", "tag",
               lambda v: v.is_reseller and not v.is_owner and "my_prices" in v.perms, _starts("/my-prices")),
-    _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
+    _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users")),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),
     _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers", _owner, _starts("/resellers")),
@@ -221,7 +185,7 @@ def _items(specs: Iterable[_ItemSpec], viewer: NavViewer, loc: NavLocation) -> l
             if marketing is not None:
                 items.append(marketing)
         elif spec.visible(viewer):
-            items.append(NavItem(spec.key, spec.label, spec.href, spec.icon, bool(spec.active(loc)), spec.dot, spec.short))
+            items.append(NavItem(spec.key, spec.label, spec.href, spec.icon, bool(spec.active(loc)), spec.dot))
     return items
 
 
@@ -246,59 +210,6 @@ def build_sidebar(viewer: NavViewer, *, path: str, tab: str = "") -> tuple[NavSe
     if pg_items:
         sections.append(NavSection(PG, "پاسارگارد", "pg", pg_items))
     return tuple(sections)
-
-
-def dock_order(preferred: Iterable[str] = ()) -> tuple[str, ...]:
-    """Bar keys in order: the configured choices (with their role aliases), then ``DOCK_PRIORITY``."""
-    order: list[str] = []
-    for key in (*preferred, *DOCK_PRIORITY):
-        for alias in DOCK_ALIASES.get(key, (key,)):
-            if alias not in order:
-                order.append(alias)
-    return tuple(order)
-
-
-def build_dock(sections: Iterable[NavSection], preferred: Iterable[str] = ()) -> NavDock:
-    """Phone bottom bar for the sidebar ``sections`` the viewer was given.
-
-    Items come in ``dock_order(preferred)``: pages the viewer may not open are skipped and the default order
-    fills the rest. A second entry for a page already in the bar (PasarGuard staff who also hold the shop's
-    ticket right see «پشتیبانی» twice in the sidebar) is skipped."""
-    by_key = {item.key: item for section in sections for item in section.items}
-    items: list[NavItem] = []
-    hrefs: set[str] = set()
-    for key in dock_order(preferred):
-        item = by_key.get(key)
-        if item is None or item.href in hrefs:
-            continue
-        items.append(item)
-        hrefs.add(item.href)
-    items = tuple(items[:DOCK_SLOTS])
-    return NavDock(items=items, more_active=not any(item.active for item in items))
-
-
-@dataclass(frozen=True, slots=True)
-class DockChoice:
-    """A page the owner can put in the phone bar, with the sidebar section it belongs to."""
-
-    key: str
-    label: str
-    section: str
-
-
-def dock_choices() -> tuple[DockChoice, ...]:
-    """Every sidebar page once, in sidebar order, for the bar settings; role aliases fold into one choice."""
-    folded = {alias for keys in DOCK_ALIASES.values() for alias in keys[1:]}
-    groups = (("سیستم", (*_SYSTEM_OWNER, *_SYSTEM_STAFF)), ("فروشگاه", _SHOP_ITEMS), ("پاسارگارد", _PG_ITEMS))
-    choices: list[DockChoice] = []
-    seen: set[str] = set()
-    for section, specs in groups:
-        for spec in specs:
-            if spec.key in folded or spec.key in seen:
-                continue
-            seen.add(spec.key)
-            choices.append(DockChoice(spec.key, _DOCK_CHOICE_LABELS.get(spec.key, spec.label), section))
-    return tuple(choices)
 
 
 _ALL_SPECS: dict[str, _ItemSpec] = {

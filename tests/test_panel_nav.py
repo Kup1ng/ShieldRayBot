@@ -1,5 +1,4 @@
-"""Web panel navigation registry: items per role, active item, real routes, Mini App shortcuts,
-and the phone bottom bar."""
+"""Web panel navigation registry: items per role, active item, real routes and Mini App shortcuts."""
 
 from __future__ import annotations
 
@@ -9,11 +8,9 @@ import unittest
 from app.api.app import create_api_app
 from app.services.guide_catalog import TOPICS
 from app.services.panel_nav import (
-    DOCK_SLOTS,
     MINIAPP_OWNER_SHORTCUTS,
     MINIAPP_RESELLER_SHORTCUTS,
     NavViewer,
-    build_dock,
     build_sidebar,
     miniapp_shortcuts,
 )
@@ -133,50 +130,6 @@ class MiniAppShortcutTests(unittest.TestCase):
         shop = miniapp_shortcuts(MINIAPP_RESELLER_SHORTCUTS)
         self.assertEqual([(s["id"], s["path"]) for s in shop],
                          [("home", "/home"), ("finance", "/finance"), ("tickets", "/tickets"), ("shop", "/shop-settings")])
-
-
-def dock_keys(v: NavViewer, path: str = "/home") -> list[str]:
-    return [i.key for i in build_dock(build_sidebar(v, path=path)).items]
-
-
-class BottomBarTests(unittest.TestCase):
-    def test_owner_bar_holds_dashboard_action_center_finance_and_users(self) -> None:
-        dock = build_dock(build_sidebar(OWNER, path="/home"))
-        self.assertEqual([i.key for i in dock.items], ["home", "inbox", "finance", "users"])
-        self.assertEqual([i.short_label for i in dock.items], ["داشبورد", "مرکز اقدام", "مالی", "کاربران"])
-
-    def test_reseller_bar_uses_customers_and_skips_pages_without_permission(self) -> None:
-        self.assertEqual(dock_keys(RESELLER), ["home", "inbox", "finance", "customers"])
-        self.assertEqual(dock_keys(viewer("reseller", perms=("dashboard", "tickets"))),
-                         ["home", "inbox", "customers", "tickets"])
-
-    def test_a_page_reached_from_two_sidebar_entries_is_in_the_bar_once(self) -> None:
-        both_supports = viewer("reseller", perms=("dashboard", "tickets"))
-        dock = build_dock(build_sidebar(both_supports, path="/tickets"))
-        hrefs = [i.href for i in dock.items]
-        self.assertEqual(hrefs.count("/tickets"), 1)
-        self.assertEqual(len(hrefs), len(set(hrefs)))
-        self.assertEqual(sum(i.active for i in dock.items), 1)
-
-    def test_bar_never_offers_an_item_the_sidebar_hides(self) -> None:
-        for v in (OWNER, RESELLER, viewer("reseller", perms=("dashboard",)), viewer("staff")):
-            sidebar_keys = {i.key for s in build_sidebar(v, path="/home") for i in s.items}
-            keys = dock_keys(v)
-            self.assertLessEqual(len(keys), DOCK_SLOTS)
-            self.assertTrue(set(keys) <= sidebar_keys, keys)
-
-    def test_menu_is_lit_only_when_the_page_is_not_in_the_bar(self) -> None:
-        on_finance = build_dock(build_sidebar(OWNER, path="/service-cancellations"))
-        self.assertEqual([i.key for i in on_finance.items if i.active], ["finance"])
-        self.assertFalse(on_finance.more_active)
-        on_plans = build_dock(build_sidebar(OWNER, path="/plans"))
-        self.assertFalse(any(i.active for i in on_plans.items))
-        self.assertTrue(on_plans.more_active)
-
-    def test_bar_keeps_the_unread_flag_of_its_items(self) -> None:
-        items = {i.key: i for i in build_dock(build_sidebar(OWNER, path="/home")).items}
-        self.assertEqual(items["inbox"].dot, "inbox_alert")
-        self.assertEqual(items["finance"].dot, "cancel_alert")
 
 
 if __name__ == "__main__":
