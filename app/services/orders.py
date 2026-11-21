@@ -630,8 +630,6 @@ async def create_order(
     if plan.is_trial:
         # One free trial per user per shop — unique claim closes the race window.
         shop_key = str(int(shop_rid)) if shop_rid is not None else "platform"
-        if shop_rid is None and plan.owner_reseller_id is not None:
-            raise ValueError("پلن تست این فروشگاه در دسترس نیست")
         from app.services.users import get_all_settings, on
 
         ui = await get_all_settings(session, reseller_id=shop_rid)

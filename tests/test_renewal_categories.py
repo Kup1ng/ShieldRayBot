@@ -51,12 +51,10 @@ class _RenewalFlow(unittest.IsolatedAsyncioTestCase):
         async with self.sim.Session() as session:
             me = await session.scalar(select(BotUser).where(BotUser.telegram_id == 5901))
             session.add_all([
-                BotUser(id=950, telegram_id=9500, referral_code="shop950", role="reseller"),
                 BotUser(id=951, telegram_id=9510, referral_code="other951"),
-                PlanCategory(id=10, name="اقتصادی", owner_reseller_id=None, audience="users"),
-                PlanCategory(id=11, name="ویژه", owner_reseller_id=None, audience="users"),
-                PlanCategory(id=12, name="خالی", owner_reseller_id=None, audience="users"),
-                PlanCategory(id=13, name="فروشگاه دیگر", owner_reseller_id=950, audience="users"),
+                PlanCategory(id=10, name="اقتصادی", audience="users"),
+                PlanCategory(id=11, name="ویژه", audience="users"),
+                PlanCategory(id=12, name="خالی", audience="users"),
             ])
             # Plans reference their categories by foreign key, so the categories go in first.
             await session.flush()
@@ -65,8 +63,6 @@ class _RenewalFlow(unittest.IsolatedAsyncioTestCase):
                 Plan(id=2, name="ماهانه ۲۰", price=80, data_limit_gb=20, duration_days=30, category_id=10, is_active=True),
                 Plan(id=3, name="سه‌ماهه", price=300, data_limit_gb=200, duration_days=90, category_id=11, is_active=True),
                 Plan(id=4, name="بدون دسته", price=90, data_limit_gb=40, duration_days=30, is_active=True),
-                Plan(id=5, name="پلن فروشگاه", price=90, data_limit_gb=40, duration_days=30, category_id=13,
-                     owner_reseller_id=950, is_active=True),
             ])
             await session.flush()
             session.add_all([
@@ -93,7 +89,6 @@ class GroupedRenewalTests(_RenewalFlow):
         self.assertEqual([d for _, d in self.buttons()[1:4]], ["svc:renewcat:70:10", "svc:renewcat:70:11", "svc:renewcat:70:none"])
         self.assertEqual([t for t in texts[1:4]], ["اقتصادی", "ویژه", "سایر"])
         self.assertNotIn("خالی", texts)
-        self.assertNotIn("فروشگاه دیگر", texts)
         self.assertNotIn("سه‌ماهه", " ".join(texts))
 
     async def test_a_category_lists_its_plans_with_their_relation_and_back_returns(self) -> None:
@@ -113,14 +108,13 @@ class GroupedRenewalTests(_RenewalFlow):
         await self.tap("svc:renewcat:70:none")
         self.assertEqual([d for _, d in self.buttons() if d.startswith("svc:renewpay:")], ["svc:renewpay:70:4"])
 
-    async def test_another_shops_or_an_empty_category_does_not_open(self) -> None:
+    async def test_an_empty_or_unknown_category_does_not_open(self) -> None:
         await self.tap("svc:renew:70")
         before = self.buttons()
-        for data in ("svc:renewcat:70:13", "svc:renewcat:70:12", "svc:renewcat:70:999"):
+        for data in ("svc:renewcat:70:12", "svc:renewcat:70:999"):
             with self.subTest(data=data):
                 await self.tap(data)
                 self.assertEqual(self.buttons(), before)
-        self.assertNotIn("پلن فروشگاه", " ".join(t for t, _ in self.buttons()))
         self.assertTrue(self.sim.telegram.alerts)
 
     async def test_another_customers_service_does_not_open(self) -> None:

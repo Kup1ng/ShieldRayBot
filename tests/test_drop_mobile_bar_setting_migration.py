@@ -71,10 +71,17 @@ class DropMobileBarSettingTests(unittest.TestCase):
         self.assertEqual(self.migration.down_revision, "0120_reseller_discounts")
 
 
+def _head() -> str:
+    heads = list(ScriptDirectory.from_config(alembic_config()).get_heads())
+    assert len(heads) == 1, heads
+    return heads[0]
+
+
 class DropMobileBarSettingHeadTests(unittest.TestCase):
-    def test_it_is_the_single_head(self) -> None:
+    def test_it_is_in_the_single_line_of_history(self) -> None:
         script = ScriptDirectory.from_config(alembic_config())
-        self.assertEqual(list(script.get_heads()), [REVISION])
+        self.assertEqual(len(script.get_heads()), 1)
+        self.assertIn(REVISION, {rev.revision for rev in script.iterate_revisions(_head(), "base")})
 
     def test_a_fresh_database_upgrades_twice_steps_back_and_upgrades_again(self) -> None:
         schema = ensure_schema(new_schema())
@@ -84,13 +91,16 @@ class DropMobileBarSettingHeadTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         with engine.begin() as conn:
             conn.execute(sa.text("INSERT INTO settings (key, value) VALUES (:key, 'plans')"), {"key": BAR_KEY})
+        # Step back revision by revision until the bar setting removal itself is undone.
+        while current_revision(url) != REVISION:
+            downgrade_one(url)
         downgrade_one(url)
         self.assertEqual(current_revision(url), "0120_reseller_discounts")
         upgrade_head(url)
         upgrade_head(url)
         with engine.connect() as conn:
             self.assertNotIn(BAR_KEY, _settings(conn))
-            self.assertEqual(current_revision(url), REVISION)
+            self.assertEqual(current_revision(url), _head())
 
 
 if __name__ == "__main__":

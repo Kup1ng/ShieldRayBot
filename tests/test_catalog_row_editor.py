@@ -39,17 +39,9 @@ class _Catalog(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=SHOP_A, telegram_id=9000, referral_code="a", role="reseller"),
                 BotUser(id=SHOP_B, telegram_id=9001, referral_code="b", role="reseller"),
-                PlanCategory(id=1, name="Platform cat", owner_reseller_id=None, audience="users",
-                             icon_custom_emoji_id="555"),
-                PlanCategory(id=2, name="Shop A cat", owner_reseller_id=SHOP_A, audience="users",
-                             icon_custom_emoji_id="555"),
-                PlanCategory(id=3, name="Shop B cat", owner_reseller_id=SHOP_B, audience="users"),
-                PlanCategory(id=4, name="Agency label", owner_reseller_id=None, audience="resellers"),
-                Plan(id=10, name="Platform plan", price=1000, owner_reseller_id=None, is_active=True),
-                Plan(id=11, name="Shop A plan", price=1000, owner_reseller_id=SHOP_A, is_active=True),
-                Plan(id=12, name="Shop B plan", price=1000, owner_reseller_id=SHOP_B, is_active=True),
-                Plan(id=13, name="Trial", price=0, owner_reseller_id=SHOP_A, is_active=True, is_trial=True),
-                Plan(id=14, name="Old", price=1000, owner_reseller_id=SHOP_A, is_active=False),
+                PlanCategory(id=1, name="Platform cat", audience="users", icon_custom_emoji_id="555"),
+                PlanCategory(id=4, name="Agency label", audience="resellers"),
+                Plan(id=10, name="Platform plan", price=1000, is_active=True),
             ])
             await session.commit()
 
@@ -64,16 +56,13 @@ class ScopeTests(_Catalog):
         self.assertEqual([c.id for c in platform.categories], [1])
         self.assertEqual([p.id for p in platform.plans], [10])
 
-    async def test_another_shops_rows_cannot_be_changed(self) -> None:
+    async def test_a_shop_changes_no_catalog_row_and_the_owner_no_agency_label(self) -> None:
         changes = (
-            lambda s: rows.rename_category(s, _shop_staff(SHOP_A), 3, name="x", icon_custom_emoji_id=None),
-            lambda s: rows.set_category_color(s, _shop_staff(SHOP_A), 3, "d"),
-            lambda s: rows.clear_category_icon(s, _shop_staff(SHOP_A), 3),
-            lambda s: rows.rename_plan(s, _shop_staff(SHOP_A), 12, name="x"),
-            lambda s: rows.set_plan_color(s, _shop_staff(SHOP_A), 12, "d"),
-            lambda s: rows.rename_plan(s, _shop_staff(SHOP_A), 10, name="x"),
-            lambda s: rows.rename_plan(s, OWNER_STAFF, 11, name="x"),
-            lambda s: rows.set_category_color(s, OWNER_STAFF, 2, "d"),
+            lambda s: rows.rename_category(s, _shop_staff(SHOP_A), 1, name="x", icon_custom_emoji_id=None),
+            lambda s: rows.set_category_color(s, _shop_staff(SHOP_B), 1, "d"),
+            lambda s: rows.clear_category_icon(s, _shop_staff(SHOP_A), 1),
+            lambda s: rows.rename_plan(s, _shop_staff(SHOP_B), 10, name="x"),
+            lambda s: rows.set_plan_color(s, _shop_staff(SHOP_A), 10, "d"),
             lambda s: rows.rename_category(s, OWNER_STAFF, 4, name="x", icon_custom_emoji_id=None),
         )
         for index, change in enumerate(changes):
@@ -82,14 +71,16 @@ class ScopeTests(_Catalog):
                     with self.assertRaises(ShopScopeError):
                         await change(session)
         async with self.Session() as session:
-            self.assertEqual((await session.get(PlanCategory, 3)).name, "Shop B cat")
-            self.assertEqual((await session.get(Plan, 12)).name, "Shop B plan")
-            self.assertIsNone((await session.get(Plan, 11)).button_style)
+            category = await session.get(PlanCategory, 1)
+            self.assertEqual((category.name, category.button_style, category.icon_custom_emoji_id), ("Platform cat", None, "555"))
+            plan = await session.get(Plan, 10)
+            self.assertEqual((plan.name, plan.button_style), ("Platform plan", None))
+            self.assertEqual((await session.get(PlanCategory, 4)).name, "Agency label")
 
     async def test_a_staff_member_without_a_shop_changes_nothing(self) -> None:
         async with self.Session() as session:
             with self.assertRaises(ShopScopeError):
-                await rows.rename_plan(session, {"role": "reseller"}, 11, name="x")
+                await rows.rename_plan(session, {"role": "reseller"}, 10, name="x")
 
 
 class ChangeTests(_Catalog):
@@ -168,8 +159,8 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
         async with self.sim.Session() as session:
             session.add_all([
-                PlanCategory(id=1, name="اقتصادی", owner_reseller_id=None, audience="users"),
-                Plan(id=10, name="یک ماهه", price=1000, owner_reseller_id=None, is_active=True),
+                PlanCategory(id=1, name="اقتصادی", audience="users"),
+                Plan(id=10, name="یک ماهه", price=1000, is_active=True),
             ])
             await session.commit()
         await self.sim.type("/start")

@@ -20,7 +20,6 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
             is_active=True,
             is_trial=False,
             price=5000,
-            owner_reseller_id=None,
         )
         captured: dict = {}
 
@@ -58,34 +57,10 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(subject.await_args.args[1], 42)
         self.assertEqual(precheck.await_args.args[1], 42)
 
-    async def test_get_catalog_plan_hides_other_shop(self):
-        from app.services.orders import get_catalog_plan
-
-        plan = SimpleNamespace(id=3, owner_reseller_id=7)
-        session = AsyncMock()
-        session.get = AsyncMock(return_value=plan)
-        with patch(
-            "app.services.users.current_shop_reseller_id",
-            return_value=42,
-        ):
-            self.assertIsNone(await get_catalog_plan(session, 3))
-
-    async def test_get_catalog_plan_hides_a_plan_the_current_shop_owns(self):
-        from app.services.orders import get_catalog_plan
-
-        plan = SimpleNamespace(id=3, owner_reseller_id=42)
-        session = AsyncMock()
-        session.get = AsyncMock(return_value=plan)
-        with patch(
-            "app.services.users.current_shop_reseller_id",
-            return_value=42,
-        ):
-            self.assertIsNone(await get_catalog_plan(session, 3))
-
     async def test_get_catalog_plan_sells_an_owner_plan_at_the_shop_price(self):
         from app.services.orders import get_catalog_plan
 
-        plan = Plan(id=3, owner_reseller_id=None, price=5000, category_id=None, is_trial=False)
+        plan = Plan(id=3, price=5000, category_id=None, is_trial=False)
         session = AsyncMock()
         session.get = AsyncMock(return_value=plan)
         session.scalar = AsyncMock(return_value="all")  # the shop's plan scope

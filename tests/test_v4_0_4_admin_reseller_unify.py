@@ -14,7 +14,6 @@ class DeleteCascadeSourceTests(unittest.TestCase):
         fn = src[src.find("async def delete_bot_user") : src.find("def friendly_user_delete_error")]
         for needle in (
             "ResellerSetting",
-            "owner_reseller_id",
             "PanelTicket",
             "TrialClaim",
         ):

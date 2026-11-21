@@ -20,7 +20,6 @@ from app.services.service_addons import (
     list_packs_for_service,
     update_pack,
 )
-from app.services.shop_scope import ShopScopeError
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.pgtest import pg_engine, pg_sync_engine
 
@@ -73,7 +72,6 @@ class AddonCase(unittest.IsolatedAsyncioTestCase):
                 ServiceAddonPack(id=4, name="ECO5", kind="volume", amount=5, price=500, category_id=2, is_general=False),
                 ServiceAddonPack(id=5, name="D7", kind="duration", amount=7, price=700, is_general=True),
                 ServiceAddonPack(id=6, name="OFF", kind="volume", amount=1, price=1, is_general=True, is_active=False),
-                ServiceAddonPack(id=7, name="SHOP10", kind="volume", amount=10, price=9000, owner_reseller_id=5, is_general=True),
             ])
             await session.commit()
 
@@ -104,9 +102,8 @@ class VisibilityTests(AddonCase):
             self.assertNotIn(name, await self.names(10, "volume"))
             self.assertNotIn(name, await self.names(11, "volume"))
 
-    async def test_a_shop_sells_the_owner_packs_and_never_its_old_own_pack(self):
+    async def test_a_shop_sells_the_owner_packs(self):
         self.assertEqual(await self.names(12, "volume", shop_id=5), ["G5", "VIP10"])
-        self.assertNotIn("SHOP10", await self.names(10, "volume"))
 
     async def test_a_pack_without_a_category_is_offered_everywhere_even_without_the_flag(self):
         async with self.Session() as session:
@@ -143,12 +140,6 @@ class PurchaseTests(AddonCase):
             with self.assertRaises(ValueError):
                 await create_addon_order(session, user_id=1, service=service, pack=pack)
 
-    async def test_a_shop_pack_is_refused_for_a_platform_customer(self):
-        async with self.Session() as session:
-            service, pack = await session.get(UserService, 10), await session.get(ServiceAddonPack, 7)
-            with self.assertRaises(ValueError):
-                await create_addon_order(session, user_id=1, service=service, pack=pack)
-
 
 class PackWriteTests(AddonCase):
     async def test_new_packs_default_to_general(self):
@@ -167,13 +158,6 @@ class PackWriteTests(AddonCase):
             self.assertEqual((pack.is_general, pack.category_id), (True, None))
             pack = await update_pack(session, OWNER, pack.id, category_id="2")
             self.assertEqual((pack.is_general, pack.category_id), (False, 2))
-
-    async def test_a_category_of_another_shop_cannot_be_chosen(self):
-        async with self.Session() as session:
-            session.add(PlanCategory(id=9, name="Shop cat", audience="users", owner_reseller_id=5))
-            await session.commit()
-            with self.assertRaises((ShopScopeError, ValueError)):
-                await create_pack(session, OWNER, name="X", kind="volume", amount=2, price=1, category_id="9")
 
 
 class CategoryDeleteTests(AddonCase):
@@ -205,15 +189,6 @@ class CategoryDeleteTests(AddonCase):
             await session.commit()
         for service_id in (10, 11):
             self.assertIn("VIP10", await self.names(service_id, "volume"))
-
-    async def test_another_shops_packs_do_not_block_a_category(self):
-        async with self.Session() as session:
-            session.add(PlanCategory(id=3, name="Empty", audience="users"))
-            session.add(ServiceAddonPack(id=9, name="Elsewhere", kind="volume", amount=1, price=1,
-                                         owner_reseller_id=5, category_id=3, is_general=False))
-            await session.commit()
-            await delete_category(session, OWNER, 3)
-            self.assertIsNone(await session.get(PlanCategory, 3))
 
 
 class MigrationTests(unittest.TestCase):

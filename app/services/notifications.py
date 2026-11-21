@@ -887,9 +887,6 @@ async def _addon_order_detail_lines(
     if parsed:
         pack_id, note_service_id, kind, amount = parsed
         pack = await session.get(ServiceAddonPack, pack_id)
-        # Every shop sells the Owner's packs; a pack of another catalog is never named.
-        if pack and pack.owner_reseller_id is not None:
-            pack = None
         # A mismatched note must never disclose an unrelated service.
         if service_id != note_service_id:
             service_id = None

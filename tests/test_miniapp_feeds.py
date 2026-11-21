@@ -178,7 +178,6 @@ class PlansAndActivityFeedTests(MiniAppFeedTestCase):
             Plan(id=1, name="monthly", price=100, sort_order=2),
             Plan(id=2, name="weekly", price=50, sort_order=1),
             Plan(id=3, name="trial", price=0, is_trial=True),
-            Plan(id=4, name="shop-plan", price=10, owner_reseller_id=3),
             Plan(id=5, name="retired", price=10, is_active=False),
         ])
         await self.session.commit()

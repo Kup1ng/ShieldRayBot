@@ -1,8 +1,7 @@
 """Bot manage parity for PlanCategory + ServiceAddonPack (web /plans modals).
 
-Only the platform Owner manages the catalog (``owner_reseller_id IS NULL``); shops sell the
-Owner's catalog and get no catalog management here. Reply-keyboard entry points live under
-the Owner's plans hub.
+Only the platform Owner manages the catalog; shops sell the Owner's catalog and get no catalog
+management here. Reply-keyboard entry points live under the Owner's plans hub.
 """
 
 from __future__ import annotations

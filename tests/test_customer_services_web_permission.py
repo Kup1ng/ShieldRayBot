@@ -25,7 +25,7 @@ class CustomerServicesWebPermissionTests(RoutesHarness):
             session.add(
                 BotUser(id=CUSTOMER_ID, telegram_id=107, referral_code="cust", role="user", reseller_id=SHOP_ID)
             )
-            session.add(Plan(id=PLAN_ID, name="Gold", price=1, duration_days=30, data_limit_gb=10, owner_reseller_id=SHOP_ID))
+            session.add(Plan(id=PLAN_ID, name="Gold", price=1, duration_days=30, data_limit_gb=10))
             await session.flush()
             session.add(
                 UserService(

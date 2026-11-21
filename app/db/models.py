@@ -118,7 +118,7 @@ class BotUser(Base):
 
 
 class PlanCategory(Base):
-    """Shop-scoped grouping label for plans — selectable when adding a plan.
+    """Grouping label for the Owner's plans — selectable when adding a plan.
 
     ``audience``: ``users`` (sales Plan).
     Not a replacement for plan kinds (fixed/trial/custom/…) — additive label.
@@ -131,10 +131,6 @@ class PlanCategory(Base):
     description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # users | resellers — which unified-modal audience can pick this label
     audience: Mapped[str] = mapped_column(String(16), default="users", index=True)
-    # NULL = platform (admin) catalog; set for reseller-owned shop categories
-    owner_reseller_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True, index=True
-    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     # NULL = inherit shop_kind_fixed; "" = Telegram default white; else primary/success/danger
@@ -167,10 +163,6 @@ class Plan(Base):
         ForeignKey("plan_categories.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
-    )
-    # NULL = platform (admin) catalog; set for reseller-owned shop plans
-    owner_reseller_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True, index=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -210,10 +202,6 @@ class ServiceAddonPack(Base):
     kind: Mapped[str] = mapped_column(String(16), index=True)
     amount: Mapped[float] = mapped_column(Float)  # GB or days
     price: Mapped[int] = mapped_column(Integer)  # toman
-    # NULL = platform (admin) catalog; set for reseller-owned shop packs
-    owner_reseller_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True, index=True
-    )
     category_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("plan_categories.id", ondelete="SET NULL"),
         nullable=True,

@@ -31,9 +31,8 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
             self.user,
             BotUser(id=2, telegram_id=200, referral_code="u2", role="user"),
             BotUser(id=SHOP, telegram_id=9000, referral_code="shop", role="reseller"),
-            PlanCategory(id=10, name="<b>اقتصادی</b>", owner_reseller_id=None, audience="users"),
-            PlanCategory(id=11, name="خالی", owner_reseller_id=None, audience="users"),
-            PlanCategory(id=12, name="فروشگاه", owner_reseller_id=SHOP, audience="users"),
+            PlanCategory(id=10, name="<b>اقتصادی</b>", audience="users"),
+            PlanCategory(id=11, name="خالی", audience="users"),
         ])
         await self.session.flush()
         self.session.add_all([
@@ -41,9 +40,6 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
             Plan(id=2, name="ماهانه کم", price=80, data_limit_gb=20, duration_days=30, category_id=10, is_active=True),
             Plan(id=3, name="بدون دسته", price=90, data_limit_gb=40, duration_days=30, is_active=True),
             Plan(id=4, name="تست", price=0, data_limit_gb=1, duration_days=1, is_active=True, is_trial=True),
-            # A shop-owned row from before shops lost their catalog: never offered anywhere.
-            Plan(id=5, name="پلن فروشگاه", price=70, data_limit_gb=40, duration_days=30, category_id=12,
-                 owner_reseller_id=SHOP, is_active=True),
             # The shop sells only the Owner plan selected for it.
             ResellerProfile(user_id=SHOP, plan_scope="selected"),
         ])
@@ -93,7 +89,6 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["plans"], [])
         every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
         self.assertNotIn(4, every_id, "a trial plan is never offered for renewal")
-        self.assertNotIn(5, every_id, "a shop-owned plan is never offered")
 
     async def test_without_categories_every_plan_is_listed_current_first(self) -> None:
         for plan in (1, 2):
@@ -110,9 +105,9 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual(data["current"]["id"], 1)
-        self.assertEqual([c["id"] for c in data["categories"]], [10], "the shop-owned category 12 is not offered")
+        self.assertEqual([c["id"] for c in data["categories"]], [10])
         every_id = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
-        self.assertEqual(every_id, {1}, "Owner plans outside the shop's scope and shop-owned plans are not offered")
+        self.assertEqual(every_id, {1}, "Owner plans outside the shop's scope are not offered")
 
     async def test_another_customers_or_another_shops_service_is_not_found(self) -> None:
         self.assertEqual((await self.options(71)).status_code, 404)

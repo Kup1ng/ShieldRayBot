@@ -27,21 +27,19 @@ def normalize_audience(raw: str | None, *, default: str = AUDIENCE_USERS) -> str
 def apply_category_owner_filter(query, staff: dict | None):
     """Categories a staff member manages: the Owner's for the Owner and internal callers, else none."""
     if not staff or is_catalog_manager(staff):
-        return query.where(PlanCategory.owner_reseller_id.is_(None))
+        return query
     return query.where(PlanCategory.id < 0)
 
 
 def category_belongs_to_staff(cat: PlanCategory | None, staff: dict | None) -> bool:
     if not cat:
         return False
-    if not staff or is_catalog_manager(staff):
-        return cat.owner_reseller_id is None
-    return False
+    return not staff or is_catalog_manager(staff)
 
 
 def category_matches_shop(cat: PlanCategory | None) -> bool:
     """Bot/runtime check: an active Owner category (shops group the Owner's plans by them)."""
-    return bool(cat and cat.is_active and cat.owner_reseller_id is None)
+    return bool(cat and cat.is_active)
 
 
 async def list_categories(
@@ -69,7 +67,6 @@ async def list_shop_categories(
 ) -> list[PlanCategory]:
     """Bot catalog listing: the Owner's categories, which also group the plans a shop sells."""
     q = select(PlanCategory).order_by(PlanCategory.sort_order, PlanCategory.id)
-    q = q.where(PlanCategory.owner_reseller_id.is_(None))
     if active_only:
         q = q.where(PlanCategory.is_active.is_(True))
     if audience is not None:
@@ -161,9 +158,7 @@ async def get_owned_category(
 async def _next_sort_order(session: AsyncSession, audience: str) -> int:
     """One past the last category of this audience."""
     last = await session.scalar(
-        select(func.max(PlanCategory.sort_order)).where(
-            PlanCategory.owner_reseller_id.is_(None), PlanCategory.audience == normalize_audience(audience)
-        )
+        select(func.max(PlanCategory.sort_order)).where(PlanCategory.audience == normalize_audience(audience))
     )
     return int(last) + 1 if last is not None else 0
 
@@ -303,11 +298,7 @@ async def find_or_create_user_category(
         raise ValueError("نام دسته‌بندی الزامی است")
     existing = await session.scalar(
         select(PlanCategory)
-        .where(
-            PlanCategory.owner_reseller_id.is_(None),
-            PlanCategory.audience == AUDIENCE_USERS,
-            func.lower(PlanCategory.name) == cleaned.lower(),
-        )
+        .where(PlanCategory.audience == AUDIENCE_USERS, func.lower(PlanCategory.name) == cleaned.lower())
         .order_by(PlanCategory.id)
         .limit(1)
     )
@@ -343,10 +334,7 @@ async def move_category(
         (
             await session.execute(
                 select(PlanCategory)
-                .where(
-                    PlanCategory.owner_reseller_id.is_(None),
-                    PlanCategory.audience == normalize_audience(cat.audience),
-                )
+                .where(PlanCategory.audience == normalize_audience(cat.audience))
                 .order_by(PlanCategory.sort_order, PlanCategory.id)
                 .with_for_update()
             )
@@ -368,7 +356,7 @@ async def _category_pack_count(session: AsyncSession, cat: PlanCategory) -> int:
     query = (
         select(func.count())
         .select_from(ServiceAddonPack)
-        .where(ServiceAddonPack.category_id == int(cat.id), ServiceAddonPack.owner_reseller_id.is_(None))
+        .where(ServiceAddonPack.category_id == int(cat.id))
     )
     return int(await session.scalar(query) or 0)
 
@@ -386,7 +374,7 @@ async def delete_category(
         )
     detach = (
         update(Plan)
-        .where(Plan.category_id == int(category_id), Plan.owner_reseller_id.is_(None))
+        .where(Plan.category_id == int(category_id))
         .values(category_id=None)
         .execution_options(synchronize_session=False)
     )
@@ -448,7 +436,7 @@ async def _linked_plan_names(
 ) -> list[str]:
     q = (
         select(Plan.name)
-        .where(Plan.category_id == int(cat.id), Plan.owner_reseller_id.is_(None))
+        .where(Plan.category_id == int(cat.id))
         .order_by(Plan.sort_order, Plan.id)
         .limit(limit)
     )

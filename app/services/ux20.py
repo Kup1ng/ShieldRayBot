@@ -37,7 +37,6 @@ from app.services.secret_box import reveal_bot_token
 from app.services.service_scope import shop_services_clause
 from app.services.staff_audit import StaffActor
 from app.services.ticket_scope import ticket_shop_clause
-from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
 
@@ -612,8 +611,6 @@ async def clone_plan(session: AsyncSession, plan_id: int) -> Plan:
     ).scalar_one_or_none()
     if not src:
         raise ValueError("پلن پیدا نشد")
-    if src.owner_reseller_id is not None:
-        raise ValueError(feedback.NO_ACCESS)
     copy = Plan(
         name=f"{src.name} (کپی)",
         description=src.description,
@@ -1058,7 +1055,7 @@ async def export_shop_bundle(
     # Keep operator-facing keys; drop secrets-ish if any sneak in
     settings = {k: v for k, v in values.items() if not _is_secret_setting(k)}
     # A shop has no catalog of its own (it sells the Owner's plans), so its bundle has no plans.
-    pq = select(Plan).where(Plan.owner_reseller_id.is_(None)).order_by(Plan.sort_order.asc(), Plan.id.asc())
+    pq = select(Plan).order_by(Plan.sort_order.asc(), Plan.id.asc())
     plan_rows = (await session.execute(pq)).scalars().all() if reseller_id is None else []
     plans = []
     for p in plan_rows:
@@ -1301,7 +1298,7 @@ def _plan_from_import(raw: dict[str, Any]) -> Plan:
 async def _retire_catalog_plans(session: AsyncSession) -> tuple[int, int]:
     """Delete the Owner's unused catalog plans and deactivate referenced ones; returns (deleted, deactivated)."""
     plans = (
-        (await session.execute(select(Plan).where(Plan.owner_reseller_id.is_(None), Plan.is_trial.is_(False))))
+        (await session.execute(select(Plan).where(Plan.is_trial.is_(False))))
         .scalars()
         .all()
     )

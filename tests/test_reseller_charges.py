@@ -52,7 +52,7 @@ from app.services.reseller_pricing import discount_standing, reseller_cost
 from tests.pgtest import pg_engine
 
 SHOP_A, SHOP_B, CUSTOMER = 5, 6, 9
-OWNER_PLAN, OTHER_PLAN, SHOP_PLAN, TRIAL_PLAN = 31, 32, 33, 34
+OWNER_PLAN, OTHER_PLAN, TRIAL_PLAN = 31, 32, 34
 PACK = 41
 SERVICE = 51
 
@@ -89,7 +89,6 @@ class _ShopDb(unittest.IsolatedAsyncioTestCase):
                 ResellerProfile(user_id=SHOP_B, discount_mode="level", plan_scope="selected"),
                 Plan(id=OWNER_PLAN, name="owner", price=10_000, duration_days=30, data_limit_gb=10, pg_group_ids="1"),
                 Plan(id=OTHER_PLAN, name="owner 2", price=20_000, duration_days=30, data_limit_gb=20, pg_group_ids="1"),
-                Plan(id=SHOP_PLAN, name="old shop plan", price=5_000, owner_reseller_id=SHOP_A, is_active=False),
                 ServiceAddonPack(id=PACK, name="5 GB", kind="volume", amount=5, price=3_000),
             ])
             await session.flush()
@@ -281,8 +280,6 @@ class CheckoutPrecheckTests(_ShopDb):
             self.assertEqual(subject.list_amount, 10_000)
             with self.assertRaises(ValueError):
                 await renewal_subject(session, SHOP_B, await session.get(Plan, OTHER_PLAN))
-            with self.assertRaises(ValueError):
-                await renewal_subject(session, SHOP_A, await session.get(Plan, SHOP_PLAN))
 
     async def test_a_short_wallet_refuses_the_sale_and_alerts_the_shop(self) -> None:
         async with self.Session() as session:

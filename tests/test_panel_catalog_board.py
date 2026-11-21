@@ -18,7 +18,7 @@ OWNER_GROUPS = ["PlatformCat", HOSTILE, "خاموش", "اقتصادی"]
 
 
 class BoardCase(CatalogApiCase):
-    """The Owner has four categories (one switched off); shops 2, 3 and 4 keep old rows nobody manages."""
+    """The Owner has four categories (one switched off); shops 2, 3 and 4 manage none of them."""
 
     async def _seed(self) -> None:
         await super()._seed()
@@ -27,10 +27,9 @@ class BoardCase(CatalogApiCase):
             await session.flush()
             session.add_all(
                 [
-                    PlanCategory(id=11, name="اقتصادی", owner_reseller_id=None, sort_order=5, button_style="danger"),
-                    PlanCategory(id=12, name=HOSTILE, owner_reseller_id=None, sort_order=1, button_style="success"),
-                    PlanCategory(id=13, name="خاموش", owner_reseller_id=None, sort_order=3, is_active=False, button_style=""),
-                    PlanCategory(id=15, name="دستهٔ فروشگاه سه", owner_reseller_id=3, sort_order=0),
+                    PlanCategory(id=11, name="اقتصادی", sort_order=5, button_style="danger"),
+                    PlanCategory(id=12, name=HOSTILE, sort_order=1, button_style="success"),
+                    PlanCategory(id=13, name="خاموش", sort_order=3, is_active=False, button_style=""),
                     Setting(key="btn_style_shop_kind_fixed", value="success"),
                     # A shop's own colour must never reach the Owner's board.
                     ResellerSetting(reseller_user_id=2, key="btn_style_shop_kind_fixed", value="danger"),
@@ -44,7 +43,6 @@ class BoardCase(CatalogApiCase):
                     Plan(id=23, name="پایه", price=1, duration_days=30, category_id=1),
                     Plan(id=24, name="بی‌دسته", price=1, duration_days=30),
                     Plan(id=25, name="در دستهٔ خاموش", price=1, duration_days=30, category_id=13, is_active=False),
-                    Plan(id=41, name="شاپ چهار", price=1, duration_days=30, owner_reseller_id=4),
                 ]
             )
             await session.commit()
@@ -84,7 +82,7 @@ class PlanBoardJsonTests(BoardCase):
 
     async def test_a_category_without_plans_still_has_a_group_that_explains_itself(self) -> None:
         async with self.Session() as session:
-            session.add(PlanCategory(id=16, name="خالی", owner_reseller_id=None, sort_order=9))
+            session.add(PlanCategory(id=16, name="خالی", sort_order=9))
             await session.commit()
         group = next(g for g in (await self._board())["groups"] if g["name"] == "خالی")
         self.assertEqual((group["plan_ids"], group["bot_note"]), ([], NOTE_NO_PLANS))
@@ -93,19 +91,15 @@ class PlanBoardJsonTests(BoardCase):
         async with self.Session() as session:
             await session.execute(update(Plan).values(category_id=None))
             await session.execute(update(ServiceAddonPack).values(category_id=None))
-            await session.execute(delete(PlanCategory).where(PlanCategory.owner_reseller_id.is_(None)))
+            await session.execute(delete(PlanCategory))
             await session.commit()
         board = await self._board()
         self.assertEqual((board["has_categories"], board["groups"]), (False, []))
         self.assertEqual(set(board["other"]["plan_ids"]), OWNER_PLAN_IDS)
 
-    async def test_a_shop_gets_no_board_and_the_owner_board_holds_no_shop_rows(self) -> None:
+    async def test_a_shop_gets_no_board(self) -> None:
         for staff in (SHOP2, SHOP3, SHOP4):
             self.assertEqual((await self.get(staff, "/api/panel/plans")).status_code, 403, staff["bot_user_id"])
-        board = await self._board()
-        self.assertEqual([g["name"] for g in board["groups"]], OWNER_GROUPS)
-        everything = {i for g in board["groups"] for i in g["plan_ids"]} | set(board["other"]["plan_ids"])
-        self.assertEqual(everything, OWNER_PLAN_IDS)
 
     async def test_category_rows_carry_the_tone_of_their_bot_button(self) -> None:
         categories = {c["name"]: c for c in (await self.get(OWNER, "/api/panel/plans")).json()["categories"]}
@@ -136,13 +130,9 @@ class PlanFormCategoriesTests(BoardCase):
         plan = (await self.get(OWNER, "/api/panel/plans/25")).json()["plan"]
         self.assertEqual(plan["category_id"], 13)
 
-    async def test_shop_categories_are_never_offered_and_shops_get_no_form(self) -> None:
-        offered = await self._offered(24)
-        self.assertNotIn("Shop2Cat", offered)
-        self.assertNotIn("دستهٔ فروشگاه سه", offered)
-        self.assertEqual((await self.get(SHOP3, "/api/panel/plans/3")).status_code, 403)
-        self.assertEqual((await self.get(SHOP4, "/api/panel/plans/41")).status_code, 403)
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/41")).status_code, 404)
+    async def test_shops_get_no_plan_form(self) -> None:
+        self.assertEqual((await self.get(SHOP3, "/api/panel/plans/1")).status_code, 403)
+        self.assertEqual((await self.get(SHOP4, "/api/panel/plans/24")).status_code, 403)
 
     async def test_the_colours_a_new_category_can_take_are_part_of_the_answer(self) -> None:
         body = (await self.get(OWNER, "/api/panel/plans/24")).json()

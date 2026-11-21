@@ -493,8 +493,6 @@ async def admin_provision_service(
         raise ValueError("پلن غیرفعال است")
     if plan.is_trial:
         raise ValueError("پلن تست برای اختصاص دستی مجاز نیست")
-    if plan.owner_reseller_id is not None:
-        raise ValueError("این پلن متعلق به فروشگاه شما نیست")
     if staff is not None and not plan_belongs_to_staff(plan, staff):
         raise ValueError("دسترسی به این پلن ندارید")
     # Shop isolation ∧ PasarGuard ACL (same axis as /pg/users create).

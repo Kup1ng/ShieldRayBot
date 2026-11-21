@@ -56,8 +56,8 @@ class MainAdminShopFenceTests(unittest.IsolatedAsyncioTestCase):
             ])
             await session.flush()
             session.add_all([
-                Plan(id=31, name="shop b plan", price=100, duration_days=30, data_limit_gb=10, owner_reseller_id=SHOP_B),
-                ServiceAddonPack(id=41, name="b pack", kind="volume", amount=5, price=50, owner_reseller_id=SHOP_B),
+                Plan(id=31, name="shop b plan", price=100, duration_days=30, data_limit_gb=10),
+                ServiceAddonPack(id=41, name="b pack", kind="volume", amount=5, price=50),
             ])
             await session.flush()
             session.add_all([

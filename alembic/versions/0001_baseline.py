@@ -7,10 +7,11 @@ Create Date: 2026-08-04
 Creates the full application schema via SQLAlchemy metadata and adds the
 referral partial unique index required for wallet race protection.
 
-The models no longer define the reseller package tables and columns that 0118 dropped, nor the
-principal and PasarGuard staff tables and columns that 0119 dropped, but earlier revisions still
-expect them, so they are created here in their last shape (the downgrades of 0118 and 0119) and
-the history replays on an empty database; 0118 and 0119 remove them again.
+The models no longer define the reseller package tables and columns that 0118 dropped, the
+principal and PasarGuard staff tables and columns that 0119 dropped, nor the shop-owner column of
+the catalog tables that 0122 dropped, but earlier revisions still expect them, so they are created
+here in their last shape (the downgrades of 0118, 0119 and 0122) and the history replays on an
+empty database; 0118, 0119 and 0122 remove them again.
 """
 
 from __future__ import annotations
@@ -38,7 +39,11 @@ REFERRAL_INDEX = (
 
 
 # Revisions that dropped what the models no longer define; their downgrades rebuild it here.
-RETIRED_SCHEMA_REVISIONS = ("0118_drop_reseller_packages", "0119_drop_principals")
+RETIRED_SCHEMA_REVISIONS = (
+    "0118_drop_reseller_packages",
+    "0119_drop_principals",
+    "0122_drop_reseller_catalog_owner",
+)
 # Fixed allow-list: the names go into DROP TABLE.
 RETIRED_TABLES = (
     "reseller_plan_extra_packs",

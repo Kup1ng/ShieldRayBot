@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from app.db.models import OrderStatus
 from app.services.orders import renew_service_with_plan
@@ -40,33 +40,11 @@ class HealthLeakTests(unittest.TestCase):
 
 
 class RenewTenancyTests(unittest.IsolatedAsyncioTestCase):
-    async def test_rejects_foreign_shop_plan(self):
-        session = MagicMock()
-        session.add = MagicMock()
-        session.commit = AsyncMock()
-        session.refresh = AsyncMock()
-        plan = MagicMock()
-        plan.is_active = True
-        plan.is_trial = False
-        plan.owner_reseller_id = 99
-        plan.price = 0
-        plan.id = 9
-        svc = MagicMock()
-        svc.id = 1
-        svc.bot_user_id = 5
-        with patch("app.services.users.current_shop_reseller_id", return_value=1):
-            with self.assertRaises(ValueError) as ctx:
-                await renew_service_with_plan(
-                    session, user_id=5, service=svc, plan=plan
-                )
-        self.assertIn("فروشگاه", str(ctx.exception))
-
     async def test_rejects_trial_renewal(self):
         session = MagicMock()
         plan = MagicMock()
         plan.is_active = True
         plan.is_trial = True
-        plan.owner_reseller_id = None
         plan.price = 0
         plan.id = 9
         svc = MagicMock()

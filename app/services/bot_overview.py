@@ -215,7 +215,7 @@ async def shop_totals(session: AsyncSession, viewer: Viewer) -> dict[str, int]:
             return await reseller_shop_summary(session, viewer.shop_id)
         summary = await bot_panel_summary(session)
         plans = await session.scalar(
-            select(func.count()).select_from(Plan).where(Plan.is_active.is_(True), Plan.owner_reseller_id.is_(None))
+            select(func.count()).select_from(Plan).where(Plan.is_active.is_(True))
         )
     except Exception:
         # Decorative figures: a failed aggregate shows zeros, never a broken page.

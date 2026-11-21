@@ -102,8 +102,6 @@ async def _list_prices(
     The platform sells its own products at their price. A shop sells the Owner's plans in its
     scope at its own sale price and the Owner's packs at the Owner's price.
     """
-    if any(product.owner_reseller_id is not None for product in products):
-        raise ValueError(PRODUCT_NOT_IN_SHOP)
     if shop_id is None:
         return {id(product): int(product.price) for product in products}
     plans = [product for product in products if isinstance(product, Plan)]

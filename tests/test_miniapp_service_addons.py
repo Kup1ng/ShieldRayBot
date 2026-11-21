@@ -51,11 +51,10 @@ class MiniAppAddonTests(unittest.IsolatedAsyncioTestCase):
         self.foreign_svc = UserService(id=20, bot_user_id=2, pg_user_id=120, pg_username="private-service")
         self.volume = ServiceAddonPack(id=1, name="بسته حجم", kind="volume", amount=2.5, price=1000)
         self.duration = ServiceAddonPack(id=2, name="بسته زمان", kind="duration", amount=7, price=2000)
-        self.foreign_pack = ServiceAddonPack(id=3, name="private-pack", kind="volume", amount=10, price=1, owner_reseller_id=2)
         self.inactive = ServiceAddonPack(id=4, name="inactive", kind="volume", amount=10, price=1, is_active=False)
         self.session.add_all([
             self.user, self.other, self.svc, self.foreign_svc,
-            self.volume, self.duration, self.foreign_pack, self.inactive,
+            self.volume, self.duration, self.inactive,
         ])
         await self.session.commit()
         self.shop_token = set_shop_reseller_id(None)
@@ -298,8 +297,8 @@ class MiniAppAddonTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/api/mini/service/20/addons")).status_code, 404)
         await self.assert_no_purchase()
 
-    async def test_inactive_foreign_and_missing_packs_are_rejected(self):
-        for pack_id in (3, 4, 999):
+    async def test_inactive_and_missing_packs_are_rejected(self):
+        for pack_id in (4, 999):
             self.assertEqual((await self.buy(pack_id)).status_code, 400)
         await self.assert_no_purchase()
 
@@ -421,10 +420,9 @@ class MiniAppAddonTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("my-service", text)
             self.assertIn("کیف پول", text)
 
-    async def test_notification_does_not_disclose_foreign_service_or_pack(self):
+    async def test_notification_does_not_disclose_a_foreign_service(self):
         order = Order(id=77, user_id=1, service_id=20, amount=1, payment_method="card", note="svc_addon:3:20:volume:10")
         kind, lines = await _pending_order_detail_lines(self.session, order, None)
         text = "\n".join(lines)
         self.assertEqual(kind, "افزایش حجم")
         self.assertNotIn("private-service", text)
-        self.assertNotIn("private-pack", text)

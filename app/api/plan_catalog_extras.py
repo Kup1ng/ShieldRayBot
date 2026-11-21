@@ -1,6 +1,6 @@
 """Plan categories + customer service-addon packs (web panel).
 
-Only the Owner manages them (``owner_reseller_id IS NULL``); shops sell the Owner's catalog.
+Only the Owner manages them; shops sell the Owner's catalog.
 """
 
 from __future__ import annotations

@@ -2199,7 +2199,6 @@ async def delete_bot_user(
         PanelTicketMessage,
         Payment,
         PaymentStatus,
-        Plan,
         ResellerApplication,
         ResellerSetting,
         Ticket,
@@ -2466,26 +2465,6 @@ async def delete_bot_user(
     # Shop/reseller rows that FK to bot_users (no ON DELETE CASCADE in schema)
     await session.execute(
         delete(ResellerSetting).where(ResellerSetting.reseller_user_id == user_id)
-    )
-    plan_ids = list(
-        (
-            await session.execute(select(Plan.id).where(Plan.owner_reseller_id == user_id))
-        ).scalars().all()
-    )
-    if plan_ids:
-        await session.execute(
-            update(Order).where(Order.plan_id.in_(plan_ids)).values(plan_id=None)
-        )
-        await session.execute(delete(Plan).where(Plan.id.in_(plan_ids)))
-    # Shop catalog labels / add-on packs (FK owner_reseller_id → bot_users, no CASCADE);
-    # without cleanup DELETE bot_users raises IntegrityError.
-    from app.db.models import PlanCategory, ServiceAddonPack
-
-    await session.execute(
-        delete(PlanCategory).where(PlanCategory.owner_reseller_id == user_id)
-    )
-    await session.execute(
-        delete(ServiceAddonPack).where(ServiceAddonPack.owner_reseller_id == user_id)
     )
     panel_ticket_ids = list(
         (

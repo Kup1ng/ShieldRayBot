@@ -356,15 +356,10 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.assertEqual((await self.snapshot())[0].wallet_balance, 800)
 
-    async def test_other_user_and_foreign_catalog_rejected(self):
+    async def test_another_users_service_is_rejected(self):
         async with self.Session() as session:
             other = BotUser(telegram_id=200, referral_code="OTHER200")
             session.add(other)
-            await session.flush()
-            foreign = Plan(
-                name="foreign", price=20, duration_days=30, owner_reseller_id=other.id
-            )
-            session.add(foreign)
             await session.commit()
             with self.assertRaises(ValueError):
                 await configure_automation(
@@ -374,15 +369,6 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
                     "renew",
                     enabled=True,
                     choice_id=self.plan_id,
-                )
-            with self.assertRaises(ValueError):
-                await configure_automation(
-                    session,
-                    await session.get(BotUser, self.user_id),
-                    self.service_id,
-                    "renew",
-                    enabled=True,
-                    choice_id=foreign.id,
                 )
 
     async def test_only_available_pack_kinds_are_shown(self):

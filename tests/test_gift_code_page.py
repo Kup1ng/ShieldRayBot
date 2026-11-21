@@ -300,7 +300,7 @@ class GiftCodeRedirectTests(GiftCodeHarness):
         from app.db.models import ChargeCode, Plan
 
         async with self.Session() as session:
-            session.add(Plan(id=81, name="پلن", price=10, duration_days=30, owner_reseller_id=None))
+            session.add(Plan(id=81, name="پلن", price=10, duration_days=30))
             await session.commit()
         self.staff.update(OWNER)
         created = await self.post_client.post(
@@ -344,11 +344,13 @@ class GiftCodeRedirectTests(GiftCodeHarness):
                 )
                 self.assertTrue(response.headers["location"].startswith("/gift-codes?err="), raw)
 
-    async def test_a_shop_cannot_limit_its_code_to_another_shops_plan(self):
-        from app.db.models import Plan
+    async def test_a_shop_cannot_limit_its_code_to_a_plan_outside_its_scope(self):
+        from app.db.models import Plan, ResellerProfile
 
         async with self.Session() as session:
-            session.add(Plan(id=82, name="پلن شش", price=10, duration_days=30, owner_reseller_id=6))
+            # The Owner selected no plan for shop 5.
+            session.add_all([Plan(id=82, name="پلن شش", price=10, duration_days=30),
+                             ResellerProfile(user_id=5, plan_scope="selected")])
             await session.commit()
         shop = _reseller(["gift_codes"], shop_id=5)
         self.staff.update(shop)

@@ -21,8 +21,6 @@ from tests.test_miniapp_shop_scope import MAIN_TOKEN, OTHER_SHOP_TOKEN, SHOP_TOK
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
-# A shop-owned row from before shops lost their catalog: sold nowhere.
-SHOP_OWNED_PLAN = 55
 SECOND_CUSTOMER = 1011
 RENEWABLE = 104
 CARDS = json.dumps([
@@ -68,8 +66,6 @@ class OrderPaymentFixture(ShopFixture):
                      is_active=True),
                 Plan(id=SHOP_TRIAL, name="shop trial", price=0, duration_days=1, data_limit_gb=1,
                      is_active=True, is_trial=True),
-                Plan(id=SHOP_OWNED_PLAN, name="shop-owned plan", price=2_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
                 UserService(id=RENEWABLE, bot_user_id=10, pg_username="renew_me", shop_id=SHOP, pg_user_id=77,
                             plan_id=SHOP_PLAN),
             ])
@@ -222,7 +218,7 @@ class PlanPaymentTests(OrderPaymentFixture):
             {"dest_id": "c9"}, {"dest_id": 5}, {"dest_id": "../../x"}, {"dest_id": None},
             {"request_key": "short"}, {"request_key": None}, {"request_key": "g" * 32},
             {"plan_id": PLATFORM_PLAN, "price": 3_000}, {"plan_id": OTHER_SHOP_PLAN, "price": 1_000},
-            {"plan_id": SHOP_TRIAL, "price": 0}, {"plan_id": SHOP_OWNED_PLAN, "price": 2_000}, {"plan_id": True}, {"plan_id": "51"}, {"price": 5000.0},
+            {"plan_id": SHOP_TRIAL, "price": 0}, {"plan_id": True}, {"plan_id": "51"}, {"price": 5000.0},
             {"price": -1}, {"order_id": 0},
         ]
         for extra in cases:
@@ -259,14 +255,11 @@ class PlanPaymentTests(OrderPaymentFixture):
         self.assertEqual((payment["asset"], payment["network"], payment["address"]), ("USDT", "TRC20", "TXaddress000001"))
         self.assertTrue(payment["needs_receipt"])
 
-    async def test_platform_mini_app_pays_platform_orders_only(self) -> None:
+    async def test_platform_mini_app_opens_a_platform_order(self) -> None:
         response = await self.pay(plan_id=PLATFORM_PLAN, price=3_000, key=None, token=MAIN_TOKEN)
         self.assertEqual(response.status_code, 200, response.text)
         [order] = await self.rows(Order)
         self.assertIsNone(order.reseller_id)
-        shop_owned = await self.pay(plan_id=SHOP_OWNED_PLAN, price=2_000, key=None, token=MAIN_TOKEN)
-        self.assertEqual(shop_owned.status_code, 400, "the platform Mini App cannot sell a shop-owned plan")
-        self.assertEqual(await self.count(Order), 1)
 
 
 class ConcurrentPaymentTests(OrderPaymentFixture):

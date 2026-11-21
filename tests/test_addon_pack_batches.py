@@ -28,7 +28,7 @@ class CreatePacksTests(AddonCase):
         self.assertEqual([p.name for p in packs], ["۵ گیگ", "۱۰ گیگ", "۲.۵ گیگ"])
         self.assertEqual([p.price for p in packs], [50_000, 90_000, 30_000])
         self.assertEqual([p.button_style for p in packs], [None, "success", None])
-        self.assertTrue(all(p.is_general and p.owner_reseller_id is None for p in packs))
+        self.assertTrue(all(p.is_general for p in packs))
 
     async def test_one_bad_row_saves_nothing(self) -> None:
         before = await self.count()

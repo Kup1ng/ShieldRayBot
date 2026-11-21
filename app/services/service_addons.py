@@ -36,7 +36,7 @@ from app.services.pasarguard import is_hard_panel_rejection
 from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
 from app.services.cashback import grant_after_delivery
 from app.services.random_discounts import apply_random_discount
-from app.services.reseller_catalog import in_scope_plan_ids, is_sellable_pack, sellable_pack_clause
+from app.services.reseller_catalog import in_scope_plan_ids, is_sellable_pack
 from app.services.reseller_charge_gate import (
     addon_subject,
     finish_failed_delivery,
@@ -159,16 +159,14 @@ def parse_addon_note(
 def apply_pack_owner_filter(query, staff: dict | None):
     """Packs a staff member manages: the Owner's for the Owner and internal callers, else none."""
     if not staff or is_catalog_manager(staff):
-        return query.where(ServiceAddonPack.owner_reseller_id.is_(None))
+        return query
     return query.where(ServiceAddonPack.id < 0)
 
 
 def pack_belongs_to_staff(pack: ServiceAddonPack | None, staff: dict | None) -> bool:
     if not pack:
         return False
-    if not staff or is_catalog_manager(staff):
-        return pack.owner_reseller_id is None
-    return False
+    return not staff or is_catalog_manager(staff)
 
 
 def pack_matches_shop(pack: ServiceAddonPack | None) -> bool:
@@ -176,7 +174,7 @@ def pack_matches_shop(pack: ServiceAddonPack | None) -> bool:
 
     Whether a plan-bound pack is in a shop's scope is checked by ``validate_addon_selection``.
     """
-    return bool(pack and pack.is_active and pack.owner_reseller_id is None)
+    return bool(pack and pack.is_active)
 
 
 def category_ids_equal(a: int | None, b: int | None) -> bool:
@@ -362,8 +360,6 @@ async def list_shop_packs(
     q = select(ServiceAddonPack).order_by(
         ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id
     )
-    # Every shop sells the Owner's packs.
-    q = q.where(sellable_pack_clause())
     if active_only:
         q = q.where(ServiceAddonPack.is_active.is_(True))
     if kind:
@@ -397,8 +393,6 @@ async def list_packs_for_plan(
     q = select(ServiceAddonPack).where(ServiceAddonPack.plan_id == int(plan_id)).order_by(
         ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id
     )
-    # Every shop sells the Owner's packs.
-    q = q.where(sellable_pack_clause())
     if active_only:
         q = q.where(ServiceAddonPack.is_active.is_(True))
     if kind:
@@ -425,8 +419,6 @@ async def plan_has_scoped_packs(
         if kind not in VALID_KINDS:
             raise ValueError("نوع بسته نامعتبر است")
         q = q.where(ServiceAddonPack.kind == kind)
-    # Every shop sells the Owner's packs.
-    q = q.where(sellable_pack_clause())
     return (await session.scalar(q)) is not None
 
 
@@ -584,8 +576,6 @@ async def _resolve_pack_scope(
         plan = await session.get(Plan, int(plan_id))
         if plan is None:
             raise ValueError("پلن یافت نشد")
-        if plan.owner_reseller_id is not None:
-            raise ValueError("پلن متعلق به این فروشگاه نیست")
         return int(plan.id), None
     if category_id is ...:
         return None, None
@@ -828,8 +818,6 @@ async def replace_plan_scoped_packs_from_form(
     plan = await session.get(Plan, int(plan_id))
     if plan is None:
         raise ValueError("پلن یافت نشد")
-    if plan.owner_reseller_id is not None:
-        raise ValueError("پلن متعلق به این فروشگاه نیست")
 
     existing = await list_packs_for_plan(session, plan_id=int(plan_id), active_only=False)
     for pack in existing:
@@ -1271,9 +1259,6 @@ async def apply_service_addon(
             raise ValueError("سرویس سفارش با یادداشت همخوان نیست")
         if int(service.bot_user_id) != int(order.user_id):
             raise ValueError("سرویس متعلق به خریدار نیست")
-        # Every shop sells the Owner's packs; the shop's scope is checked when it is charged.
-        if pack.owner_reseller_id is not None:
-            raise ValueError("بسته متعلق به این فروشگاه نیست")
 
         # Prefer snapshotted kind/amount from the order note; fall back to live pack
         # only for legacy notes written before snapshotting.

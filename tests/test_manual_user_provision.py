@@ -66,7 +66,6 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
             id=5,
             is_active=True,
             is_trial=False,
-            owner_reseller_id=None,
             data_limit_gb=10.0,
             duration_days=30,
             pg_template_id=None,
@@ -91,20 +90,9 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
         from app.services.bot_user_admin import admin_provision_service
 
         user = self._user(reseller_id=7)
-        plan = self._plan(owner_reseller_id=None)
+        plan = self._plan()
         with self.assertRaisesRegex(ValueError, "فروشگاه"):
             await admin_provision_service(AsyncMock(), user, plan, shop_id=7)
-
-    async def test_rejects_staff_plan_access(self):
-        from app.services.bot_user_admin import admin_provision_service
-
-        staff = {"role": "admin", "principal_id": 1}
-        user = self._user()
-        plan = self._plan(owner_reseller_id=99)
-        with self.assertRaisesRegex(ValueError, "فروشگاه"):
-            await admin_provision_service(
-                AsyncMock(), user, plan, shop_id=None, staff=staff
-            )
 
     async def test_provisions_platform_user(self):
         from app.services.bot_user_admin import admin_provision_service
@@ -246,7 +234,6 @@ class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
             id=5,
             is_active=True,
             is_trial=False,
-            owner_reseller_id=None,
             data_limit_gb=10.0,
             duration_days=30,
             pg_template_id=None,

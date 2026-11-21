@@ -50,7 +50,7 @@ class PanelUsersApiTestCase(unittest.IsolatedAsyncioTestCase):
             BotUser(id=SHOP_A, telegram_id=5010, referral_code="shopa", role="reseller"),
             BotUser(id=SHOP_B, telegram_id=5020, referral_code="shopb", role="reseller"),
             Plan(id=1, name="Monthly", price=100, duration_days=30, data_limit_gb=50),
-            Plan(id=2, name="Shop A plan", price=100, duration_days=30, data_limit_gb=10, owner_reseller_id=SHOP_A),
+            Plan(id=2, name="Shop A plan", price=100, duration_days=30, data_limit_gb=10),
         ])
         await self.session.flush()
         self.session.add_all([

@@ -113,16 +113,14 @@ def assert_catalog_manager(staff: dict | None) -> None:
 def apply_catalog_owner_filter(query, staff: dict | None):
     """Plans a staff member manages: the Owner's catalog for the Owner and internal callers, else none."""
     if not staff or is_catalog_manager(staff):
-        return query.where(Plan.owner_reseller_id.is_(None))
+        return query
     return query.where(Plan.id < 0)
 
 
 def plan_belongs_to_staff(plan: Plan | None, staff: dict | None) -> bool:
     if not plan:
         return False
-    if not staff or is_catalog_manager(staff):
-        return plan.owner_reseller_id is None
-    return False
+    return not staff or is_catalog_manager(staff)
 
 
 def _admin_pg_unrestricted(staff: dict | None) -> bool:

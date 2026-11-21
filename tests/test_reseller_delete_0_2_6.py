@@ -1,10 +1,8 @@
 """Regression: reseller delete must not HTTP 500 / IntegrityError.
 
-Root causes (v0.2.6):
-1. notify_reseller_revoked after revoke ran outside try/except and could raise
-   from notify_account_edit → unhandled 500 on /resellers/{id}/delete.
-2. delete_bot_user never cleaned PlanCategory / ServiceAddonPack rows owned by
-   the shop (owner_reseller_id FK, no CASCADE) — common on active shops.
+Root cause (v0.2.6): notify_reseller_revoked after revoke ran outside
+try/except and could raise from notify_account_edit → unhandled 500 on
+/resellers/{id}/delete.
 """
 
 from __future__ import annotations
@@ -70,15 +68,8 @@ class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
         self._tmpdir.cleanup()
 
-    async def test_delete_reseller_with_its_catalog(self):
-        from app.db.models import (
-            BotUser,
-            Plan,
-            PlanCategory,
-            ResellerProfile,
-            Role,
-            ServiceAddonPack,
-        )
+    async def test_delete_reseller_with_its_profile(self):
+        from app.db.models import BotUser, ResellerProfile, Role
         from app.services.users import delete_bot_user
 
         async with self.Session() as session:
@@ -98,34 +89,6 @@ class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
                     is_active=True,
                 )
             )
-            cat = PlanCategory(
-                name="ویژه",
-                audience="users",
-                owner_reseller_id=int(user.id),
-                is_active=True,
-            )
-            session.add(cat)
-            await session.flush()
-            session.add(
-                Plan(
-                    name="ماهانه",
-                    price=100_000,
-                    duration_days=30,
-                    owner_reseller_id=int(user.id),
-                    category_id=int(cat.id),
-                    is_active=True,
-                )
-            )
-            session.add(
-                ServiceAddonPack(
-                    name="۱۰ گیگ",
-                    kind="volume",
-                    amount=10.0,
-                    price=20_000,
-                    owner_reseller_id=int(user.id),
-                    is_active=True,
-                )
-            )
             await session.commit()
             uid = int(user.id)
 
@@ -141,20 +104,10 @@ class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(info["user_id"], uid)
             self.assertIsNone(await session.get(BotUser, uid))
             self.assertEqual(mock_pg.mock_calls, [])  # a shop owns no panel account
-            cats = (
-                await session.execute(
-                    select(PlanCategory).where(PlanCategory.owner_reseller_id == uid)
-                )
+            profiles = (
+                await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == uid))
             ).scalars().all()
-            self.assertEqual(cats, [])
-            packs = (
-                await session.execute(
-                    select(ServiceAddonPack).where(
-                        ServiceAddonPack.owner_reseller_id == uid
-                    )
-                )
-            ).scalars().all()
-            self.assertEqual(packs, [])
+            self.assertEqual(profiles, [])
 
 
 class ResellerDeleteSourceGuards(unittest.TestCase):

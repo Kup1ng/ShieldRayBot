@@ -68,7 +68,6 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
             BotUser(id=5, telegram_id=105, referral_code="buyer3", reseller_id=3),
             BotUser(id=6, telegram_id=106, referral_code="optout", reseller_id=2),
             PlanCategory(id=1, name="VIP", audience="users"),
-            PlanCategory(id=2, name="Shop VIP", owner_reseller_id=2, audience="users"),
         ])
         await self.session.flush()
         self.plan = Plan(id=1, name="Fixed", price=100, duration_days=30, data_limit_gb=10, category_id=1)
@@ -76,8 +75,6 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([
             self.plan, self.pack,
             Plan(id=2, name="Second", price=100, duration_days=30, data_limit_gb=10),
-            Plan(id=3, name="Other shop", price=100, owner_reseller_id=2, category_id=2),
-            Plan(id=4, name="Third shop", price=100, owner_reseller_id=3),
             Plan(id=5, name="Trial", price=0, is_trial=True),
             MarketingPreference(user_id=6, shop_key=2, enabled=False),
         ])
@@ -148,11 +145,8 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         row = await self.create(SHOP, scope="plan", plan_id=1)
         self.assertEqual(await active_discounts(self.session, shop_id=3), [])
         self.assertEqual(await active_discounts(self.session, shop_id=None), [])
-        for staff, kwargs in ((OTHER_SHOP, {"scope": "plan", "plan_id": 1}),
-                              (OTHER_SHOP, {"scope": "category", "category_id": 2}),
-                              (SHOP, {"scope": "plan", "plan_id": 3})):
-            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
-                await self.create(staff, **kwargs)
+        with self.assertRaises(ValueError):
+            await self.create(OTHER_SHOP, scope="plan", plan_id=1)
         with self.assertRaises(ValueError):
             await stop_discount(self.session, OTHER_SHOP, row.id)
         await self.session.refresh(row)
@@ -184,7 +178,7 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeated_creation_and_worker_do_not_send_twice(self) -> None:
         data = self.data(title="<img src=x onerror=alert(1)>")
         self.session.add_all([
-            Order(user_id=5, reseller_id=2, plan_id=3, amount=100, status="delivered"),
+            Order(user_id=5, reseller_id=2, plan_id=2, amount=100, status="delivered"),
             BotUser(id=8, telegram_id=108, referral_code="unrelated", reseller_id=3),
         ])
         await self.session.commit()

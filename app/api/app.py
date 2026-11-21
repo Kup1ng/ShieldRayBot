@@ -1924,7 +1924,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         uname_prefix, uname_suffix, uname_pattern = parse_naming_form(form)
         button_style = parse_plan_button_style_form(form)
 
-        q = select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        q = select(Plan).where(Plan.is_trial.is_(True))
         result = await session.execute(q)
         trial = result.scalar_one_or_none()
         if not trial:

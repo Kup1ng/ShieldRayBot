@@ -110,7 +110,7 @@ async def _profile(session: AsyncSession, reseller_id: int) -> ResellerProfile:
 async def _owner_plans(session: AsyncSession) -> list[Plan]:
     rows = await session.scalars(
         select(Plan)
-        .where(Plan.owner_reseller_id.is_(None), Plan.is_active.is_(True))
+        .where(Plan.is_active.is_(True))
         .order_by(Plan.sort_order, Plan.id)
         .limit(MAX_PLAN_ROWS)
     )
@@ -152,7 +152,7 @@ async def _owner_plan_ids(session: AsyncSession, plan_ids: tuple[int, ...]) -> s
     if not plan_ids:
         return set()
     rows = await session.scalars(
-        select(Plan.id).where(Plan.id.in_(plan_ids), Plan.owner_reseller_id.is_(None))
+        select(Plan.id).where(Plan.id.in_(plan_ids))
     )
     return {int(plan_id) for plan_id in rows.all()}
 

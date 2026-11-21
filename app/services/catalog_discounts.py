@@ -77,8 +77,7 @@ async def validate_target(session: AsyncSession, data: DiscountInput, shop_id: i
     if data.scope == "category":
         target = await session.scalar(select(PlanCategory.id).where(
             # Shops group the Owner's plans by the Owner's categories.
-            PlanCategory.id == data.category_id, PlanCategory.owner_reseller_id.is_(None),
-            PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
+            PlanCategory.id == data.category_id, PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
         ))
         if target is None:
             raise ValueError("دسته‌بندی این فروشگاه یافت نشد")
@@ -232,7 +231,7 @@ async def discount_dashboard(session: AsyncSession, staff: dict, *, before: int 
         await sellable_plan_clause(session, shop_id), Plan.is_active.is_(True), Plan.is_trial.is_(False),
     ).order_by(Plan.sort_order, Plan.id).limit(1000))).all())
     categories = list((await session.scalars(select(PlanCategory).where(
-        PlanCategory.owner_reseller_id.is_(None), PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
+        PlanCategory.is_active.is_(True), PlanCategory.audience == "users",
     ).order_by(PlanCategory.sort_order, PlanCategory.id).limit(1000))).all())
     campaign_ids = [row.campaign_id for row in rows if row.campaign_id is not None]
     statuses = dict((await session.execute(select(TargetedCampaign.id, TargetedCampaign.status).where(

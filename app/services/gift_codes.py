@@ -185,7 +185,7 @@ def validate_rules(
 
 
 async def check_code_plans(session: AsyncSession, plan_ids: str | None, *, shop_id: int | None) -> None:
-    """Refuse plans this shop does not sell (out of its scope, another catalog's, or a trial)."""
+    """Refuse plans this shop does not sell (out of its scope, or a trial)."""
     wanted = _plan_id_list(plan_ids)
     if not wanted:
         return

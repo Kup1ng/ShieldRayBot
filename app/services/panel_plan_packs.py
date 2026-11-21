@@ -53,7 +53,7 @@ async def user_plan_packs(session: AsyncSession, plan: Plan) -> dict[str, list[d
     rows = list(
         await session.scalars(
             select(ServiceAddonPack)
-            .where(ServiceAddonPack.plan_id == int(plan.id), ServiceAddonPack.owner_reseller_id.is_(None))
+            .where(ServiceAddonPack.plan_id == int(plan.id))
             .order_by(ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id)
             .limit(_PLAN_ROW_LIMIT)
         )

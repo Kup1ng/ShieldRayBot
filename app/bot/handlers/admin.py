@@ -1865,7 +1865,7 @@ async def adm_plan_cat_pick(
         return
     pid = int(callback.data.rsplit(":", 1)[-1])
     plan = await session.get(Plan, pid)
-    if not plan or plan.owner_reseller_id is not None:
+    if not plan:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
@@ -1897,7 +1897,7 @@ async def adm_plan_set_cat(
     pid = int(parts[3])
     raw = parts[4]
     plan = await session.get(Plan, pid)
-    if not plan or plan.owner_reseller_id is not None:
+    if not plan:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     from app.services.plan_categories import resolve_category_for_plan_write

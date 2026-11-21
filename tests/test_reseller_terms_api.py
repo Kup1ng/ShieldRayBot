@@ -23,7 +23,7 @@ from app.services.reseller_catalog import is_plan_in_shop_scope
 from tests.pgtest import pg_engine
 
 SHOP_A, SHOP_B = 5, 6
-PLAN_1, PLAN_2, SHOP_PLAN = 31, 32, 33
+PLAN_1, PLAN_2, UNKNOWN_PLAN = 31, 32, 999
 OWNER = {"role": "admin", "web_owner": True, "username": "owner"}
 
 
@@ -48,7 +48,6 @@ class ResellerTermsApiTests(unittest.IsolatedAsyncioTestCase):
                 ResellerProfile(user_id=SHOP_B, plan_scope="selected"),
                 Plan(id=PLAN_1, name="one", price=10_000, sort_order=1),
                 Plan(id=PLAN_2, name="two", price=20_000, sort_order=2),
-                Plan(id=SHOP_PLAN, name="shop own", price=1_000, owner_reseller_id=SHOP_A),
             ])
             await session.commit()
         self.staff: dict[str, Any] = OWNER
@@ -91,11 +90,11 @@ class ResellerTermsApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await is_plan_in_shop_scope(session, SHOP_B, await session.get(Plan, PLAN_1)))
             self.assertFalse(await is_plan_in_shop_scope(session, SHOP_B, await session.get(Plan, PLAN_2)))
 
-    async def test_the_owner_terms_refuse_bad_values_and_shop_plans(self) -> None:
+    async def test_the_owner_terms_refuse_bad_values_and_unknown_plans(self) -> None:
         good = {"discount_mode": "level", "discount_percent": 0, "plan_scope": "all", "selected_plan_ids": []}
         for change in (
             {"discount_percent": 101}, {"discount_percent": True}, {"discount_percent": 1.5},
-            {"discount_mode": "payg"}, {"plan_scope": "some"}, {"selected_plan_ids": [SHOP_PLAN]},
+            {"discount_mode": "payg"}, {"plan_scope": "some"}, {"selected_plan_ids": [UNKNOWN_PLAN]},
             {"selected_plan_ids": "31"},
         ):
             with self.subTest(change=change):
@@ -165,7 +164,7 @@ class ResellerTermsApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/api/panel/my-prices")).json()["plans"], [])
         refused = await self.client.put(f"/api/panel/my-prices/{PLAN_1}", json={"sale_price": 1})
         self.assertEqual(refused.status_code, 400)
-        refused = await self.client.put(f"/api/panel/my-prices/{SHOP_PLAN}", json={"sale_price": 1})
+        refused = await self.client.put(f"/api/panel/my-prices/{UNKNOWN_PLAN}", json={"sale_price": 1})
         self.assertIn(refused.status_code, (400, 404))
         self.staff = _shop(SHOP_A, "my_prices")
         await self.client.put(f"/api/panel/my-prices/{PLAN_2}", json={"sale_price": 25_000})
@@ -214,10 +213,8 @@ class ResellerTermsApiTests(unittest.IsolatedAsyncioTestCase):
             platform = await list_active_plans(session, reseller_id=None)
             self.assertEqual((await quote_product(session, platform[0], shop_id=None)).price, 10_000)
 
-    async def test_a_shop_never_quotes_its_old_plan_or_an_out_of_scope_plan(self) -> None:
+    async def test_a_shop_never_quotes_an_out_of_scope_plan(self) -> None:
         async with self.Session() as session:
-            with self.assertRaises(ValueError):
-                await quote_product(session, await session.get(Plan, SHOP_PLAN), shop_id=SHOP_A)
             with self.assertRaises(ValueError):
                 await quote_product(session, await session.get(Plan, PLAN_1), shop_id=SHOP_B)
             self.assertEqual(await list_active_plans(session, reseller_id=SHOP_B), [])

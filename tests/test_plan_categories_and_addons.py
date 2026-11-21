@@ -47,21 +47,13 @@ def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
 
 class PlanCategoryScopeTests(unittest.TestCase):
     def test_platform_category_owner_only(self):
-        cat = PlanCategory(id=1, name="A", owner_reseller_id=None, is_active=True)
+        cat = PlanCategory(id=1, name="A", is_active=True)
         self.assertTrue(category_belongs_to_staff(cat, _staff(role="admin")))
         self.assertFalse(
             category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=9))
         )
         # Every shop groups the Owner's plans by the Owner's categories.
         self.assertTrue(category_matches_shop(cat))
-
-    def test_old_shop_category_is_neither_managed_nor_shown(self):
-        cat = PlanCategory(id=2, name="B", owner_reseller_id=42, is_active=True)
-        self.assertFalse(category_belongs_to_staff(cat, _staff(role="admin")))
-        self.assertFalse(
-            category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=42))
-        )
-        self.assertFalse(category_matches_shop(cat))
 
     def test_audience_normalize(self):
         from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
@@ -81,26 +73,14 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             is_active=True,
         )
         self.assertTrue(pack_belongs_to_staff(pack, _staff(role="admin")))
         self.assertFalse(
             pack_belongs_to_staff(pack, _staff(role="reseller", bot_user_id=3))
         )
-        shop = ServiceAddonPack(
-            id=2,
-            name="7d",
-            kind=KIND_DURATION,
-            amount=7,
-            price=2000,
-            owner_reseller_id=5,
-            is_active=True,
-        )
-        # Shops sell the Owner's packs; an old shop-owned pack is sold nowhere.
+        # Shops sell the Owner's packs.
         self.assertTrue(pack_matches_shop(pack))
-        self.assertFalse(pack_matches_shop(shop))
-        self.assertFalse(pack_belongs_to_staff(shop, _staff(role="reseller", bot_user_id=5)))
 
     def test_pack_category_match_is_general_or_exact(self):
         self.assertTrue(category_ids_equal(None, None))
@@ -114,7 +94,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=5000,
-            owner_reseller_id=None,
             category_id=7,
             is_active=True,
         )
@@ -124,7 +103,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             category_id=None,
             is_general=True,
             is_active=True,
@@ -135,7 +113,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             category_id=None,
             is_general=False,
             is_active=True,

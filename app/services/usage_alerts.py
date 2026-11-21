@@ -20,7 +20,7 @@ from app.services.button_styles import style_kwargs
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.formatting import format_toman
 from app.services.replaceable_notices import replace_notices
-from app.services.reseller_catalog import sellable_pack_clause, sellable_plan_clause
+from app.services.reseller_catalog import sellable_plan_clause
 from app.services.service_automation import TOPUP_CALLBACK
 from app.services.users import on
 from app.services.wallet import wallet_balances_for_scope
@@ -66,7 +66,7 @@ async def _sells_volume_packs(session: AsyncSession) -> bool:
     """Every shop sells the Owner's packs, so one answer covers the platform and all shops."""
     found = await session.scalar(
         select(ServiceAddonPack.id)
-        .where(sellable_pack_clause(), ServiceAddonPack.is_active.is_(True), ServiceAddonPack.kind == "volume")
+        .where(ServiceAddonPack.is_active.is_(True), ServiceAddonPack.kind == "volume")
         .limit(1)
     )
     return found is not None

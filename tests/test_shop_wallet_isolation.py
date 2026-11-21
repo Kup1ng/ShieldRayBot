@@ -129,7 +129,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
                 duration_days=30,
                 data_limit_gb=10,
                 is_active=True,
-                owner_reseller_id=owner.id,
             )
             session.add(plan)
             await session.flush()
@@ -219,7 +218,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
                 duration_days=30,
                 data_limit_gb=5,
                 is_active=True,
-                owner_reseller_id=owner.id,
                 is_trial=False,
             )
             session.add(plan)
@@ -269,7 +267,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
                 duration_days=1,
                 data_limit_gb=1,
                 is_active=True,
-                owner_reseller_id=owner.id,
                 is_trial=True,
             )
             session.add(trial)

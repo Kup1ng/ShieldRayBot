@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy import ColumnElement, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ResellerPlanTerm, ResellerProfile, ServiceAddonPack
@@ -41,14 +41,13 @@ def _selected_plan_ids(reseller_id: int):
 
 async def shop_plan_clause(session: AsyncSession, reseller_id: int) -> ColumnElement[bool]:
     """SQL condition for the Owner's plans this shop may sell (activity is the caller's filter)."""
-    owner_plan = Plan.owner_reseller_id.is_(None)
     if await shop_plan_scope(session, reseller_id) == SCOPE_ALL:
-        return owner_plan
-    return and_(owner_plan, Plan.id.in_(_selected_plan_ids(reseller_id)))
+        return true()
+    return Plan.id.in_(_selected_plan_ids(reseller_id))
 
 
 async def is_plan_in_shop_scope(session: AsyncSession, reseller_id: int, plan: Plan | None) -> bool:
-    if plan is None or plan.owner_reseller_id is not None:
+    if plan is None:
         return False
     if await shop_plan_scope(session, reseller_id) == SCOPE_ALL:
         return True
@@ -64,7 +63,7 @@ async def is_plan_in_shop_scope(session: AsyncSession, reseller_id: int, plan: P
 
 async def is_pack_in_shop_scope(session: AsyncSession, reseller_id: int, pack: ServiceAddonPack | None) -> bool:
     """An Owner pack; one tied to a plan is sold only when that plan is in the shop's scope."""
-    if pack is None or pack.owner_reseller_id is not None:
+    if pack is None:
         return False
     if pack.plan_id is None:
         return True
@@ -105,20 +104,15 @@ async def shop_sale_price(session: AsyncSession, reseller_id: int, plan: Plan) -
 async def sellable_plan_clause(session: AsyncSession, shop_id: int | None) -> ColumnElement[bool]:
     """Plans a customer may buy in this context: the platform's own, or the shop's scope of them."""
     if shop_id is None:
-        return Plan.owner_reseller_id.is_(None)
+        return true()
     return await shop_plan_clause(session, int(shop_id))
-
-
-def sellable_pack_clause() -> ColumnElement[bool]:
-    """Packs are always the Owner's; a shop's scope of plan-bound packs is checked at purchase."""
-    return ServiceAddonPack.owner_reseller_id.is_(None)
 
 
 async def is_sellable_plan(session: AsyncSession, shop_id: int | None, plan: Plan | None) -> bool:
     if plan is None:
         return False
     if shop_id is None:
-        return plan.owner_reseller_id is None
+        return True
     return await is_plan_in_shop_scope(session, int(shop_id), plan)
 
 
@@ -126,7 +120,7 @@ async def is_sellable_pack(session: AsyncSession, shop_id: int | None, pack: Ser
     if pack is None:
         return False
     if shop_id is None:
-        return pack.owner_reseller_id is None
+        return True
     return await is_pack_in_shop_scope(session, int(shop_id), pack)
 
 

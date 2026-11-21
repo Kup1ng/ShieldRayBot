@@ -26,8 +26,7 @@ class PackFormDataTests(CatalogApiCase):
                     ServiceAddonPack(id=10, name="v", kind="volume", amount=20, price=1, plan_id=4, button_style="danger", sort_order=1, is_general=False),
                     ServiceAddonPack(id=11, name="v", kind="volume", amount=5, price=1, plan_id=4, button_style=None, sort_order=0, is_general=False),
                     ServiceAddonPack(id=12, name="d", kind="duration", amount=90, price=1, plan_id=4, button_style="", is_general=False),
-                    # Same plan id but a row a shop once owned, and another plan's row: never shown.
-                    ServiceAddonPack(id=13, name="x", kind="volume", amount=77, price=1, owner_reseller_id=3, plan_id=4, is_general=False),
+                    # Another plan's row: never shown.
                     ServiceAddonPack(id=14, name="y", kind="volume", amount=66, price=1, plan_id=1, is_general=False),
                 ]
             )
@@ -44,7 +43,7 @@ class PackFormDataTests(CatalogApiCase):
 
     async def test_a_shop_cannot_read_the_packs_of_any_plan(self) -> None:
         for staff in (SHOP2, SHOP3):
-            for plan_id in (2, 4):
+            for plan_id in (1, 4):
                 response = await self.get(staff, f"/api/panel/plans/{plan_id}")
                 self.assertEqual(response.status_code, 403, (staff["bot_user_id"], plan_id))
                 self.assertNotIn("packs", response.text)
@@ -91,23 +90,19 @@ class FormContractTests(CatalogApiCase):
             await replace_plan_scoped_packs_from_form(session, OWNER, plan_id=1, form=form)
             await session.commit()
             rows = await user_plan_packs(session, plan)
-            shop_row = await session.get(Plan, 3)
-            self.assertEqual(await user_plan_packs(session, shop_row), {"volume": [], "duration": []})
         self.assertEqual(rows["volume"], [{"amount": 5, "button_style": "inherit"}, {"amount": 20, "button_style": "danger"}])
         self.assertEqual(rows["duration"], [{"amount": 3, "button_style": "inherit"}])
 
-    async def test_no_shop_can_write_stairs_and_the_owner_not_onto_a_shop_row(self) -> None:
+    async def test_no_shop_can_write_stairs(self) -> None:
         from starlette.datastructures import FormData
 
         from app.services.service_addons import replace_plan_scoped_packs_from_form
 
         form = FormData([("plan_vol_amount", "5"), ("plan_vol_style", "inherit")])
         async with self.Session() as session:
-            for staff, plan_id in ((SHOP2, 2), (SHOP2, 1), (SHOP3, 2)):
+            for staff in (SHOP2, SHOP3):
                 with self.assertRaises(ShopScopeError):
-                    await replace_plan_scoped_packs_from_form(session, staff, plan_id=plan_id, form=form)
-            with self.assertRaises(ValueError):
-                await replace_plan_scoped_packs_from_form(session, OWNER, plan_id=2, form=form)
+                    await replace_plan_scoped_packs_from_form(session, staff, plan_id=1, form=form)
             await session.rollback()
-            count = await session.scalar(select(func.count()).select_from(ServiceAddonPack).where(ServiceAddonPack.plan_id.in_([1, 2])))
+            count = await session.scalar(select(func.count()).select_from(ServiceAddonPack).where(ServiceAddonPack.plan_id == 1))
         self.assertEqual(count, 0)

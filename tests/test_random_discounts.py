@@ -54,8 +54,8 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.service = UserService(id=1, bot_user_id=1, plan_id=1, pg_user_id=10, pg_username="random_buyer")
         self.session.add_all([
             self.plan, self.pack, self.service,
-            Plan(id=2, name="فروشگاه", price=1000, owner_reseller_id=2),
-            Plan(id=3, name="فروشگاه دیگر", price=1000, owner_reseller_id=3),
+            Plan(id=2, name="فروشگاه", price=1000),
+            Plan(id=3, name="فروشگاه دیگر", price=1000),
             Plan(id=4, name="تست", price=0, is_trial=True),
         ])
         await self.session.flush()

@@ -474,16 +474,11 @@ class MiniAppRenewalTests(RenewalFixture):
         await self.session.refresh(self.user)
         self.assertEqual(self.user.wallet_balance, 1000)
 
-    async def test_api_rejects_foreign_service_and_shop_plan_without_panel_read(self):
+    async def test_api_rejects_a_foreign_service_without_panel_read(self):
         self.service.bot_user_id = 2
         await self.session.commit()
         response = await self.client.get("/api/mini/service/1/renewal-preview?plan_id=1")
         self.assertEqual(response.status_code, 404)
-        self.service.bot_user_id = 1
-        self.plan.owner_reseller_id = 2
-        await self.session.commit()
-        response = await self.client.get("/api/mini/service/1/renewal-preview?plan_id=1")
-        self.assertEqual(response.status_code, 400)
         self.assertEqual(self.pg.writes, [])
 
     async def test_api_admin_commerce_and_force_join_are_enforced(self):

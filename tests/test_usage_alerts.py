@@ -88,9 +88,7 @@ class AlertCase(unittest.IsolatedAsyncioTestCase):
 
 
 class AlertExtrasTests(AlertCase):
-    async def test_every_shop_counts_the_owner_volume_packs_never_an_old_shop_pack(self):
-        self.session.add(ServiceAddonPack(name="Shop2 pack", kind="volume", amount=5, price=100, owner_reseller_id=2, is_active=True))
-        await self.session.commit()
+    async def test_every_shop_counts_the_owner_volume_packs(self):
         for shop_id, service_id in ((2, 11), (3, 12), (None, 10)):
             extras = await alert_extras(self.session, [await self.service(service_id)], shop_id=shop_id)
             self.assertFalse(extras.sells_volume_packs, shop_id)
@@ -212,7 +210,7 @@ class AlertJobTests(AlertCase):
 
     async def test_platform_customer_with_a_short_wallet_is_warned_with_every_offer(self):
         await self.session.execute(BotUser.__table__.update().where(BotUser.id == 1).values(wallet_balance=100))
-        self.session.add(ServiceAddonPack(name="Pack", kind="volume", amount=5, price=100, owner_reseller_id=None, is_active=True))
+        self.session.add(ServiceAddonPack(name="Pack", kind="volume", amount=5, price=100, is_active=True))
         await self.session.commit()
         bot = await self.run_job()
         calls = [c for c in bot.send_message.await_args_list if c.args[0] == 1001]

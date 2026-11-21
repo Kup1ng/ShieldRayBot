@@ -40,7 +40,7 @@ class TrialNoticeCase(unittest.IsolatedAsyncioTestCase):
             ResellerProfile(user_id=SHOP, is_active=True),
             Plan(id=TRIAL_PLAN, name="تست ۱ روزه", price=0, is_active=True, is_trial=True),
             Plan(id=PAID_PLAN, name="paid", price=100, is_active=True),
-            Plan(id=SHOP_TRIAL_PLAN, name="shop trial", price=0, is_active=True, is_trial=True, owner_reseller_id=SHOP),
+            Plan(id=SHOP_TRIAL_PLAN, name="shop trial", price=0, is_active=True, is_trial=True),
         ])
         await self.session.commit()
         self.send = AsyncMock(return_value=1)

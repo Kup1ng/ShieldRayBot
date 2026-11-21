@@ -551,6 +551,8 @@ tests/test_reseller_charge_review_bot.py
 tests/test_reseller_my_prices_bot.py
 tests/test_shop_staff_no_free_changes.py
 tests/test_reseller_discounts_migration.py
+# Shop-owned catalog removal: only shop rows go, orders and services keep their row without the plan link.
+tests/test_drop_reseller_catalog_owner_migration.py
 tests/test_shop_import_scope.py
 tests/test_auth_form_errors.py
 tests/test_help_pages.py

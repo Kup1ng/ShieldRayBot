@@ -109,20 +109,12 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
                 ]
             )
             await session.flush()
-            session.add_all(
-                [
-                    PlanCategory(id=1, name="PlatformCat", owner_reseller_id=None),
-                    PlanCategory(id=2, name="Shop2Cat", owner_reseller_id=2),
-                ]
-            )
+            session.add(PlanCategory(id=1, name="PlatformCat"))
             await session.flush()
             session.add_all(
                 [
-                    Plan(id=1, name="PlatformPlan", price=100, duration_days=30, owner_reseller_id=None, pg_template_id=99),
-                    Plan(id=2, name="Shop2Plan", price=200, duration_days=30, owner_reseller_id=2, category_id=2, pg_group_ids="1,2"),
-                    Plan(id=3, name="Shop3Plan", price=300, duration_days=30, owner_reseller_id=3),
-                    ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10, owner_reseller_id=None),
-                    ServiceAddonPack(id=2, name="Shop2Pack", kind="duration", amount=7, price=20, owner_reseller_id=2, category_id=2, is_general=False),
+                    Plan(id=1, name="PlatformPlan", price=100, duration_days=30, pg_template_id=99),
+                    ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10),
                     Setting(key="bot_token", value="SECRET-TOKEN-VALUE"),
                     Setting(key="trial_enabled", value="1"),
                     # Shop 2 sells every Owner plan; shop 3 sells only the ones the Owner selects (none).
@@ -134,7 +126,7 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
 
     async def add_owner_plan(self, **fields) -> None:
         async with self.Session() as session:
-            session.add(Plan(duration_days=30, owner_reseller_id=None, **fields))
+            session.add(Plan(duration_days=30, **fields))
             await session.commit()
 
     async def get(self, staff: dict, path: str) -> httpx.Response:
@@ -159,18 +151,12 @@ class PlansOverviewTests(CatalogApiCase):
             self.assertNotIn(gone, body)
         self.assertEqual(body["templates"], [{"id": 5, "name": "T5"}])
 
-    async def test_a_shop_manages_no_catalog_not_even_its_old_rows(self) -> None:
+    async def test_a_shop_manages_no_catalog(self) -> None:
         for staff in (SHOP2, SHOP3):
             response = await self.get(staff, "/api/panel/plans")
             self.assertEqual(response.status_code, 403, staff["bot_user_id"])
-            for name in ("Shop2Plan", "Shop3Plan", "PlatformPlan", "Shop2Cat", "Shop2Pack"):
+            for name in ("PlatformPlan", "PlatformCat", "PlatformPack"):
                 self.assertNotIn(name, response.text)
-
-    async def test_the_owner_never_sees_rows_a_shop_once_owned(self) -> None:
-        body = (await self.get(OWNER, "/api/panel/plans")).json()
-        text = str(body)
-        for name in ("Shop2Plan", "Shop3Plan", "Shop2Cat", "Shop2Pack"):
-            self.assertNotIn(name, text)
 
     async def test_settings_and_secrets_do_not_leak(self) -> None:
         for staff in (OWNER, SHOP2):
@@ -201,11 +187,8 @@ class PlansOverviewTests(CatalogApiCase):
 
 
 class PlanEditTests(CatalogApiCase):
-    async def test_a_shop_gets_no_plan_form_and_the_owner_none_of_a_shop_row(self) -> None:
-        for plan_id in (1, 2, 3):
-            self.assertEqual((await self.get(SHOP2, f"/api/panel/plans/{plan_id}")).status_code, 403, plan_id)
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/2")).status_code, 404)
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/3")).status_code, 404)
+    async def test_a_shop_gets_no_plan_form_and_the_owner_none_of_a_missing_plan(self) -> None:
+        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/1")).status_code, 403)
         self.assertEqual((await self.get(OWNER, "/api/panel/plans/404")).status_code, 404)
 
     async def test_the_owner_gets_the_form_data_of_an_owner_plan(self) -> None:
@@ -218,7 +201,7 @@ class PlanEditTests(CatalogApiCase):
         self.assertEqual(body["templates"], [{"id": 5, "name": "T5"}])
 
     async def test_permission_is_checked(self) -> None:
-        self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/plans/2")).status_code, 403)
+        self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/plans/1")).status_code, 403)
 
 
 class DiscountsApiTests(CatalogApiCase):
