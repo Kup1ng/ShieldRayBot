@@ -65,7 +65,7 @@ class GiftCodeRouteTests(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=lambda *a, **k: None, require_staff=lambda: self.staff,
+            app, require_staff=lambda: self.staff,
             require_admin=lambda: self.staff, get_db=get_db,
         )
         register_bulk_pages(

@@ -18,5 +18,6 @@ class HubRow:
 
 @dataclass(frozen=True, slots=True)
 class HubSection:
+    key: str
     label: str
     rows: tuple[HubRow, ...]

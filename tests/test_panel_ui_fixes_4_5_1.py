@@ -25,24 +25,6 @@ class VolumeSpacingTests(unittest.TestCase):
         self.assertFalse(text.startswith("گیگ"))
 
 
-class SwitchHoverThemeTests(unittest.TestCase):
-    def test_no_hardcoded_black_hover(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertNotIn(".ui-switch-row:hover,\n.toggle-row:hover,\n.notify-row:hover {\n  background: #101014;", css)
-        self.assertNotIn(".ui-switch-chip:hover {\n  background: #101014;", css)
-        self.assertIn("html[data-theme=\"light\"] .ui-switch-chip:hover", css)
-        self.assertIn(".ui-switch-row:hover", css)
-        self.assertIn("var(--bg-hover", css)
-
-
-class CancelButtonUnityTests(unittest.TestCase):
-    def test_ghost_link_matches_button(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        # One rule serves both themes: the neutral edge and fill are mixed from --foreground.
-        self.assertIn("a.btn.btn-ghost:hover", css)
-        self.assertNotIn('html[data-theme="light"] a.btn.btn-ghost', css)
-
-
 class DigitNormalizeTests(unittest.TestCase):
     def test_persian_and_arabic(self):
         self.assertEqual(normalize_number_text("۱۲۳"), "123")
@@ -50,13 +32,6 @@ class DigitNormalizeTests(unittest.TestCase):
         self.assertEqual(parse_int("۵۰"), 50)
         self.assertAlmostEqual(parse_float("۱٫۵"), 1.5)
         self.assertAlmostEqual(parse_float("١٫١٢"), 1.12)
-
-    def test_panel_js_has_normalizer(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("normalizePanelNumberText", js)
-        self.assertIn("unlockNumberInputs", js)
-        self.assertIn("wasNumber", js)
-
 
 if __name__ == "__main__":
     unittest.main()

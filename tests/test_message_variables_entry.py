@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-
-from starlette.requests import Request
-
-from app.services.users import DEFAULT_SETTINGS
+from app.services.panel_nav import build_sidebar, viewer_from_context
 
 OWNER = {
     "role": "admin",
@@ -17,41 +14,22 @@ OWNER = {
 SHOP_STAFF = {"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": 5}
 
 
-def _request(path: str, query: bytes = b"") -> Request:
-    return Request(
-        {
-            "type": "http",
-            "asgi": {"version": "3"},
-            "http_version": "1.1",
-            "method": "GET",
-            "scheme": "https",
-            "path": path,
-            "raw_path": path.encode(),
-            "query_string": query,
-            "headers": [(b"host", b"example.test")],
-            "client": ("127.0.0.1", 123),
-            "server": ("example.test", 443),
-            "state": {},
-        }
-    )
+# The settings entry of each role: the owner's bot settings, a shop's shop settings.
+SETTINGS_ITEM = {"admin": "bot_settings", "reseller": "shop_settings"}
 
 
-def _page(name: str, path: str, staff: dict, *, query: bytes = b"", **extra) -> str:
-    from app.api.app import render
-
-    ctx = {"staff": staff, "values": dict(DEFAULT_SETTINGS), "groups": {}, "tab_groups": [], **extra}
-    return render(_request(path, query), name, ctx).body.decode("utf-8")
-
-
-def _sidebar(html: str) -> str:
-    return html.split('data-side-nav>', 1)[1].split("</nav>", 1)[0]
+def _sidebar_items(staff: dict, path: str) -> dict:
+    viewer = viewer_from_context(staff, is_owner=staff is OWNER, marketing_sections=())
+    return {item.key: item for section in build_sidebar(viewer, path=path) for item in section.items}
 
 
 class MessageVariablesEntryTests(unittest.TestCase):
     def test_settings_sidebar_item_stays_active_on_the_variables_page(self):
-        html = _page("marketing.html", "/message-variables", OWNER)
-        item = _sidebar(html).split('href="/settings"', 1)[1].split("</a>", 1)[0]
-        self.assertIn("active", item)
+        for staff in (OWNER, SHOP_STAFF):
+            with self.subTest(role=staff["role"]):
+                items = _sidebar_items(staff, "/message-variables")
+                self.assertTrue(items[SETTINGS_ITEM[staff["role"]]].active)
+                self.assertNotIn("message-variables", items)
 
 
 if __name__ == "__main__":

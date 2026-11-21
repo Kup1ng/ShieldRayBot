@@ -321,7 +321,7 @@ class AdminDeleteChoiceTests(ImportCase):
 
         owner = {"role": "admin", "permissions": [], "web_owner": True}
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: owner, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: owner, get_db=get_db)
         with patch("app.services.bot_user_admin.admin_delete_service", AsyncMock(return_value={})) as delete:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
                 response = await client.post(

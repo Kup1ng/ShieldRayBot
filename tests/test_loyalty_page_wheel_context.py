@@ -1,28 +1,11 @@
-"""Loyalty wheel payloads carry their full shape; status pages match panel design."""
+"""Loyalty wheel payloads carry their full shape."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
-from pathlib import Path
-
-
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from tests.pgtest import pg_engine
-
-ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = ROOT / "app/web/templates"
-APP_PY = ROOT / "app/api/app.py"
-CSS = ROOT / "app/web/static/panel-status.css"
-
-
-def _jinja_env() -> Environment:
-    env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES)),
-        autoescape=select_autoescape(["html", "xml"]),
-    )
-    return env
 
 
 class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
@@ -68,49 +51,6 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             overview = await loyalty_overview(session, {"role": "admin", "permissions": ["loyalty"]}, None)
         self.assertEqual(set(overview["wheel"]), {"wheel_enabled", "active_prizes", "total_spins", "spin_cost"})
-
-
-class PanelStatusPageTests(unittest.TestCase):
-    def test_status_template_exists_and_renders(self):
-        env = _jinja_env()
-        tpl = env.get_template("panel_status.html")
-        html = tpl.render(
-            code=500,
-            title="خطای داخلی سرور",
-            message="مشکلی پیش آمد.",
-            ref="abc12345",
-            primary_href="/login",
-            primary_label="صفحه ورود",
-            secondary_href="/logout",
-            secondary_label="خروج",
-            app_version="9.0.0",
-            pwa_name="ShieldRay",
-        )
-        self.assertIn("panel-status", html)
-        self.assertIn("panel-status-card", html)
-        self.assertIn("خطای داخلی سرور", html)
-        self.assertIn("abc12345", html)
-        self.assertIn(">ref<", html)
-        # The status page is self-contained: it loads its own stylesheet and script, and no inline script.
-        self.assertIn("panel-status.css", html)
-        self.assertIn("panel-status.js", html)
-        self.assertNotIn("<script>", html)
-
-    def test_status_css_tokens(self):
-        css = CSS.read_text(encoding="utf-8")
-        self.assertIn(".panel-status {", css)
-        self.assertIn(".panel-status-card", css)
-        self.assertIn(".panel-status-watermark", css)
-        self.assertIn(".panel-status-badge", css)
-        self.assertIn("panel-status-card-in", css)
-
-    def test_app_uses_branded_status_not_inline_tahoma(self):
-        src = APP_PY.read_text(encoding="utf-8")
-        self.assertIn("panel_status.html", src)
-        self.assertIn("_status_page", src)
-        self.assertIn("StarletteHTTPException", src)
-        self.assertNotIn("font-family:Tahoma", src)
-        self.assertNotIn("خطای داخلی</title></head><body style=", src)
 
 
 if __name__ == "__main__":

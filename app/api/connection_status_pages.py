@@ -43,7 +43,7 @@ async def _action_result(session: AsyncSession, operation: Awaitable[object]) ->
     return RedirectResponse(STATUS_PATH + "?saved=1", status_code=303)
 
 
-def register_connection_status_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+def register_connection_status_pages(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
     async def require_access(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> MonitorAccess:
         try:
             return await owner_monitor_access(session, staff)

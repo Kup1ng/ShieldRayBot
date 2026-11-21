@@ -584,10 +584,7 @@ async def home_dashboard_context(staff: dict, session: AsyncSession) -> tuple[st
     return await _shop_home_context(staff, session, int(rid))
 
 
-def register_home_pages(app, *, render, require_admin, require_staff, get_db):
-    # ``render`` stays in the signature shared by every page registration; the React pages need none.
-    del render
-
+def register_home_pages(app, *, require_admin, require_staff, get_db):
     def _invalidate_inbox_caches(staff: dict) -> None:
         from app.services.panel_inbox import invalidate_inbox_sidebar_cache
         from app.services.panel_sidebar_cache import (

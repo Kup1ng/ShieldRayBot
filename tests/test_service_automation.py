@@ -478,7 +478,7 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             return await session.get(BotUser, self.user_id)
 
         app = FastAPI()
-        register_miniapp_pages(app, render=AsyncMock(), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         with (
             patch("app.api.miniapp_pages.load_mini_user", new=load_user),
             patch("app.api.miniapp_pages._require_commerce_ready", new=AsyncMock()),
@@ -545,7 +545,7 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             return await session.get(BotUser, self.user_id)
 
         app = FastAPI()
-        register_miniapp_pages(app, render=AsyncMock(), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         with (
             patch("app.api.miniapp_pages.load_mini_user", new=load_user),
             patch("app.api.miniapp_pages._fetch_pg_info", new=AsyncMock(return_value={})),

@@ -37,7 +37,7 @@ def redirect(path, error=""):
     return RedirectResponse(path + sep + "error=" + quote(flash), status_code=303)
 
 
-def register_customer_features(app, *, render, require_staff, get_db):
+def register_customer_features(app, *, require_staff, get_db):
     @app.get("/service-cancellations")
     async def cancellations(request: Request, staff=Depends(require_staff)):
         # Auth first so scopeless staff still get 403 (not a silent redirect).

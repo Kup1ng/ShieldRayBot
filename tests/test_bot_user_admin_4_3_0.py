@@ -73,16 +73,6 @@ class BotUserAdminServiceTests(unittest.IsolatedAsyncioTestCase):
 
 class UserEditUiTests(unittest.TestCase):
 
-    def test_panel_persian_form_validation(self):
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("setupPanelFormValidation", js)
-        self.assertIn("پر کردن این فیلد الزامی است.", js)
-        self.assertIn("panelValidateForm", js)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".form-field.is-invalid", css)
-        self.assertIn(".field-error", css)
-
-
     def test_bot_keyboards_and_handlers(self):
         kb = Path("app/bot/keyboards.py").read_text(encoding="utf-8")
         self.assertIn("adm:users:wcredit:", kb)

@@ -75,7 +75,6 @@ class GroupingTests(unittest.TestCase):
 
 class VariablesPageTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        from app.api.app import render
         from app.api.panel_catalog_api import register_panel_catalog_api
 
         self.staff: dict = {}
@@ -93,7 +92,7 @@ class VariablesPageTests(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         register_message_variables_pages(
-            app, render=render, require_perm=require_perm, require_admin=lambda: self.staff, get_db=get_db
+            app, require_perm=require_perm, require_admin=lambda: self.staff, get_db=get_db
         )
         register_panel_catalog_api(
             app,

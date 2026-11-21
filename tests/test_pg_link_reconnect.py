@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
@@ -27,7 +26,6 @@ from app.services.resellers import (
 )
 
 BASE = "https://panel.example"
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
 HOSTILE = "https://evil.example/secret-token SECRET_API_KEY=abc Traceback (most recent call last)"
 
 

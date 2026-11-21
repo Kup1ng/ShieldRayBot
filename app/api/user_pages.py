@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 from urllib.parse import quote
 
 from fastapi import Depends, Request
@@ -84,35 +83,35 @@ def _redirect_list_form(
     return RedirectResponse(href, status_code=303)
 
 
-async def _require_scoped_user(
-    session: AsyncSession,
-    staff: dict,
-    user_id: int,
-    *,
-    fragment: bool = False,
-) -> BotUser | RedirectResponse | HTMLResponse:
+class ScopedUserError(Exception):
+    """The customer does not exist or belongs to another shop; ``status_code`` is the HTTP answer for it."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+async def _scoped_user(session: AsyncSession, staff: dict, user_id: int) -> BotUser:
     user = await session.get(BotUser, int(user_id))
     if not user:
-        if fragment:
-            return HTMLResponse(
-                '<div class="flash err">کاربر یافت نشد</div>', status_code=404
-            )
-        return RedirectResponse(f"/users?err={_q('کاربر یافت نشد')}", status_code=303)
+        raise ScopedUserError("کاربر یافت نشد", 404)
     try:
         await assert_customer_in_staff_scope(session, staff, user)
     except ShopScopeError as e:
-        if fragment:
-            return HTMLResponse(
-                f'<div class="flash err">{html.escape(e.message)}</div>',
-                status_code=403,
-            )
-        return RedirectResponse(f"/users?err={_q(e.message)}", status_code=303)
+        raise ScopedUserError(e.message, 403) from e
     return user
 
 
-def register_user_pages(app, *, render=None, require_admin, get_db, require_perm=None) -> None:
-    # ``render`` is no longer used (the screens are the React export); the parameter keeps the
-    # registration call unchanged.
+async def _require_scoped_user(session: AsyncSession, staff: dict, user_id: int) -> BotUser | RedirectResponse:
+    """The customer, or the redirect back to the users list that says why not."""
+    try:
+        return await _scoped_user(session, staff, user_id)
+    except ScopedUserError as e:
+        return RedirectResponse(f"/users?err={_q(e.message)}", status_code=303)
+
+
+def register_user_pages(app, *, require_admin, get_db, require_perm=None) -> None:
     require_ops = require_perm("dashboard") if require_perm else require_admin
     require_service_ops = (
         require_perm(CUSTOMER_SERVICES_PERMISSION) if require_perm else require_admin
@@ -239,7 +238,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         # The screen is a React page fed by /api/panel/users/{id}/edit; an unknown or foreign
         # customer is turned away here, before the shell is served.
         loaded = await _require_scoped_user(session, staff, user_id)
-        if isinstance(loaded, (RedirectResponse, HTMLResponse)):
+        if isinstance(loaded, RedirectResponse):
             return loaded
         return spa_response("users/edit")
 
@@ -250,14 +249,15 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         session: AsyncSession = Depends(get_db),
     ):
         """The customer's Telegram photo as the viewer's own bot sees it; 404 shows the initial."""
-        loaded = await _require_scoped_user(session, staff, user_id, fragment=True)
-        if isinstance(loaded, (RedirectResponse, HTMLResponse)):
-            return Response(status_code=loaded.status_code)
+        try:
+            customer = await _scoped_user(session, staff, user_id)
+        except ScopedUserError as e:
+            return Response(status_code=e.status_code)
         try:
             bot = await photo_bot(session, shop_id=resolve_shop_scope_id(staff))
         except ShopScopeError:
             return Response(status_code=403)
-        bot_user_id, telegram_id = int(loaded.id), int(loaded.telegram_id)
+        bot_user_id, telegram_id = int(customer.id), int(customer.telegram_id)
         # End the read transaction: a cache miss waits on Telegram.
         await session.rollback()
         data = await user_photo(bot, bot_user_id=bot_user_id, telegram_id=telegram_id) if bot else None

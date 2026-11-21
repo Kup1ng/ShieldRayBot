@@ -27,7 +27,7 @@ from app.services.web_auth import (
 )
 
 
-def register_security_pages(app, *, render, require_staff, get_db, get_signer, cookie_secure):
+def register_security_pages(app, *, require_staff, get_db, get_signer, cookie_secure):
     def _refresh_session(request: Request, staff: dict, *, username: str, pv: str | None = None) -> RedirectResponse:
         from app.services.web_auth import admin_session_version
 

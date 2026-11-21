@@ -122,18 +122,5 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         self.assertIn("extract_delete_reason", src)
         self.assertIn("delete_reason_too_short", src)
 
-    def test_panel_js_root_fixes_delete_reason(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        # v9-compatible in-place update + IME-safe validation + native submit after confirm
-        self.assertIn("update existing hidden reason in place", js)
-        self.assertIn("form.id === 'confirm-form'", js)
-        self.assertIn("علت حذف باید حداقل", js)
-        self.assertNotIn('minlength="', js[js.find("setupPanelConfirm") : js.find("Normalize Persian")])
-        self.assertIn("compositionend", js)
-        self.assertIn("confirm_reason", js)
-        self.assertIn("stack: true", js)
-        self.assertIn("novalidate", js)
-
-
 if __name__ == "__main__":
     unittest.main()

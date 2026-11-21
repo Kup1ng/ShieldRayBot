@@ -171,6 +171,23 @@ class UserPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
         self.fetch.assert_not_awaited()
 
+    async def test_refused_photo_requests_answer_with_a_status_and_no_html_fragment(self) -> None:
+        self.staff = shop_staff(SHOP_B)
+        foreign = await self.client.get(f"/users/{CUSTOMER}/photo")
+        unknown = await self.client.get("/users/999/photo")
+        self.assertEqual((foreign.status_code, unknown.status_code), (403, 404))
+        self.assertEqual((foreign.content, unknown.content), (b"", b""))
+        self.fetch.assert_not_awaited()
+
+    async def test_the_edit_page_of_an_unknown_or_foreign_customer_redirects_to_the_list_with_the_reason(self) -> None:
+        self.staff = shop_staff(SHOP_B)
+        foreign = await self.client.get(f"/users/{CUSTOMER}/edit")
+        unknown = await self.client.get("/users/999/edit")
+        for response in (foreign, unknown):
+            self.assertEqual(response.status_code, 303)
+            self.assertTrue(response.headers["location"].startswith("/users?err="))
+            self.assertNotIn("<div", response.text)
+
     async def test_the_card_names_the_customer_whose_scoped_photo_the_page_loads(self) -> None:
         response = await self.client.get(f"/api/panel/users/{CUSTOMER}/card")
         self.assertEqual(response.status_code, 200)

@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import logging
 import secrets
-from html import escape
 from typing import Any, Callable
 
 from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.notice_page import Notice, NoticeField, NoticeForm, NoticeLink, notice_response
 from app.db.models import SettlementStatus
 
 logger = logging.getLogger(__name__)
@@ -41,69 +41,27 @@ _BROWSER_TITLE = {
 }
 
 
-async def _bot_return_href(
+async def _bot_return_link(
     session: AsyncSession | None,
     shop_owner_id: int | None,
-) -> str:
-    """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA."""
-    from app.services.ux20 import bot_deep_link, bot_tg_resolve_link, shop_bot_chat_url
+) -> NoticeLink | None:
+    """The «back to the bot» button: ``tg://resolve?domain=…`` with the https ``t.me`` address as fallback."""
+    from app.services.ux20 import bot_deep_link, bot_tg_resolve_link, resolve_shop_bot_username
 
     if session is not None:
-        return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
-    from app.config import get_settings
+        username = await resolve_shop_bot_username(session, shop_owner_id=shop_owner_id)
+    else:
+        from app.config import get_settings
 
-    uname = get_settings().bot_username
-    return bot_tg_resolve_link(uname) or bot_deep_link(uname, "") or ""
-
-
-def _simple_payment_page(
-    *,
-    browser_title: str,
-    heading: str,
-    message: str,
-    ok: bool = True,
-    status_code: int = 200,
-    body_html: str = "",
-    bot_href: str = "",
-) -> HTMLResponse:
-    """Compact card UI that used to complete the Paystar return happily."""
-    color = "#16a34a" if ok else "#dc2626"
-    bot_block = ""
-    if bot_href:
-        bot_block = (
-            f'<p><a class="btn" href="{escape(bot_href, quote=True)}">'
-            f"{escape(_BOT_RETURN_LABEL)}</a></p>"
-        )
-    extra = body_html or ""
-    doc = f"""<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>{escape(browser_title)}</title>
-<style>
-body{{font-family:Tahoma,Arial,sans-serif;background:#f4f4f5;margin:0;padding:24px;color:#18181b}}
-.card{{max-width:420px;margin:40px auto;background:#fff;border-radius:12px;padding:24px;
-box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center}}
-h1{{font-size:1.15rem;margin:0 0 12px;color:{color}}}
-p{{margin:8px 0;line-height:1.7;font-size:.95rem}}
-.btn{{display:inline-block;margin-top:16px;padding:10px 20px;background:#2563eb;color:#fff;
-text-decoration:none;border:0;border-radius:8px;font:inherit;cursor:pointer}}
-.muted{{color:#71717a;font-size:.85rem}}
-</style>
-</head>
-<body><div class="card">
-<h1>{escape(heading)}</h1>
-<p>{escape(message)}</p>
-{extra}
-{bot_block}
-</div></body>
-</html>"""
-    return HTMLResponse(doc, status_code=status_code)
+        username = get_settings().bot_username
+    https_href = bot_deep_link(username, "") or ""
+    href = bot_tg_resolve_link(username) or https_href
+    if not href:
+        return None
+    return NoticeLink(href, _BOT_RETURN_LABEL, https_href if href.startswith("tg:") else "")
 
 
 async def _status(
-    request: Request,
     session: AsyncSession | None = None,
     *,
     shop_owner_id: int | None = None,
@@ -111,22 +69,20 @@ async def _status(
     title: str,
     message: str,
     http_status: int = 200,
-    watermark: str | None = None,
-    body_html: str = "",
+    details: tuple[str, ...] = (),
+    form: NoticeForm | None = None,
 ):
-    del request, watermark  # kept for call-site compatibility
-    bot_href = await _bot_return_href(session, shop_owner_id)
-    ok = kind in {"ok", "200"}
-    browser_title = _BROWSER_TITLE.get(kind, title)
-    return _simple_payment_page(
-        browser_title=browser_title,
-        heading=title,
+    """The payer's result page (the public notice page, no panel chrome) with ``http_status``."""
+    notice = Notice(
+        tone=kind,
+        title=title,
         message=message,
-        ok=ok,
-        status_code=http_status,
-        body_html=body_html,
-        bot_href=bot_href,
+        details=details,
+        primary=await _bot_return_link(session, shop_owner_id),
+        form=form,
+        document_title=_BROWSER_TITLE.get(kind, title),
     )
+    return notice_response(notice, status_code=http_status)
 
 
 def _sig_from_headers(request: Request) -> str:
@@ -188,35 +144,29 @@ def _register_checkout_go(app: Any, get_db: Callable[..., Any]) -> None:
             or not secrets.compare_digest(token, expected)
         ):
             return await _status(
-                request,
                 session,
                 kind="error",
                 title="لینک نامعتبر است",
                 message="به ربات برگردید و دوباره پرداخت را شروع کنید.",
                 http_status=404,
-                watermark="404",
             )
         if settlement.status == SettlementStatus.SETTLED.value:
             return await _status(
-                request,
                 session,
                 shop_owner_id=settlement.shop_owner_id,
                 kind="ok",
                 title="قبلاً تأیید شده",
                 message="می‌توانید به تلگرام برگردید.",
-                watermark="OK",
             )
         target = (settlement.checkout_url or "").strip()
         if not target.startswith("https://"):
             return await _status(
-                request,
                 session,
                 shop_owner_id=settlement.shop_owner_id,
                 kind="error",
                 title="لینک پرداخت آماده نیست",
                 message="به ربات برگردید و دوباره تلاش کنید.",
                 http_status=400,
-                watermark="ERR",
             )
         return RedirectResponse(url=target, status_code=302)
 
@@ -264,7 +214,6 @@ def _register_mock_psp(app: Any, get_db: Callable[..., Any]) -> None:
             settlement_id = int(sid)
         except (TypeError, ValueError):
             return await _status(
-                request,
                 session,
                 kind="error",
                 title="درخواست نامعتبر",
@@ -278,13 +227,11 @@ def _register_mock_psp(app: Any, get_db: Callable[..., Any]) -> None:
             or settlement.provider != "mock"
         ):
             return await _status(
-                request,
                 session,
                 kind="error",
                 title="درخواست نامعتبر",
                 message="این صفحه درگاه آزمایشی یافت نشد.",
                 http_status=404,
-                watermark="404",
             )
         from app.services.payment_settlement import _require_mock_token
 
@@ -293,52 +240,45 @@ def _register_mock_psp(app: Any, get_db: Callable[..., Any]) -> None:
             _require_mock_token(settlement, token)
         except ValueError:
             return await _status(
-                request,
                 session,
                 shop_owner_id=shop_id,
                 kind="error",
                 title="درخواست نامعتبر",
                 message="توکن این درگاه آزمایشی درست نیست.",
                 http_status=403,
-                watermark="403",
             )
 
         if settlement.status == SettlementStatus.SETTLED.value:
             return await _status(
-                request,
                 session,
                 shop_owner_id=shop_id,
                 kind="ok",
                 title="قبلاً تسویه شده",
                 message="این پرداخت پیش‌تر تأیید شده است.",
-                watermark="OK",
             )
 
         amount = int(settlement.amount)
-        body = f"""
-<p>مبلغ: <b dir="ltr">{amount:,}</b> تومان</p>
-<form method="post" action="/payments/settlement/mock/pay">
-  <input type="hidden" name="settlement_id" value="{int(settlement.id)}"/>
-  <input type="hidden" name="amount" value="{amount}"/>
-  <input type="hidden" name="token" value="{escape(token)}"/>
-  <button class="btn" type="submit">پرداخت آزمایشی موفق</button>
-</form>
-<p class="muted">فقط با ALLOW_SETTLEMENT_MOCK=1</p>
-"""
+        form = NoticeForm(
+            action="/payments/settlement/mock/pay",
+            fields=(
+                NoticeField("settlement_id", str(int(settlement.id))),
+                NoticeField("amount", str(amount)),
+                NoticeField("token", token),
+            ),
+            submit_label="پرداخت آزمایشی موفق",
+        )
         return await _status(
-            request,
             session,
             shop_owner_id=shop_id,
             kind="pending",
             title="درگاه آزمایشی (Mock)",
             message="برای ادامه دکمهٔ زیر را بزنید.",
-            watermark="MOCK",
-            body_html=body,
+            details=(f"مبلغ: {amount:,} تومان", "فقط با ALLOW_SETTLEMENT_MOCK=1"),
+            form=form,
         )
 
     @app.post("/payments/settlement/mock/pay", response_class=HTMLResponse)
     async def mock_pay(
-        request: Request,
         settlement_id: int = Form(...),
         amount: int = Form(...),
         token: str = Form(...),
@@ -361,7 +301,6 @@ def _register_mock_psp(app: Any, get_db: Callable[..., Any]) -> None:
             )
         except ValueError:
             return await _status(
-                request,
                 session,
                 kind="error",
                 title="تسویه ناموفق",
@@ -374,18 +313,15 @@ def _register_mock_psp(app: Any, get_db: Callable[..., Any]) -> None:
             except Exception:
                 logger.exception("mock pay notify failed settlement=%s", settlement.id)
         return await _status(
-            request,
             session,
             shop_owner_id=settlement.shop_owner_id,
             kind="ok",
             title="پرداخت آزمایشی تأیید شد",
             message="می‌توانید به تلگرام برگردید.",
-            watermark="OK",
         )
 
 
 async def _psp_return_unverified_page(
-    request: Request,
     session: AsyncSession,
     settlement_id: int,
     params: dict[str, str],
@@ -405,7 +341,6 @@ async def _psp_return_unverified_page(
     shop_owner_id = settlement.shop_owner_id if settlement else None
     if settlement is None or settlement.status not in _OPEN_SETTLEMENT_STATUSES:
         return await _status(
-            request,
             session,
             shop_owner_id=shop_owner_id,
             kind="error",
@@ -415,7 +350,6 @@ async def _psp_return_unverified_page(
         )
     if callback_indicates_user_abort(params):
         return await _status(
-            request,
             session,
             shop_owner_id=shop_owner_id,
             kind="warn",
@@ -426,7 +360,6 @@ async def _psp_return_unverified_page(
             ),
         )
     return await _status(
-        request,
         session,
         shop_owner_id=shop_owner_id,
         kind="pending",
@@ -462,13 +395,11 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
         pre = await session.get(PaymentSettlement, settlement_id)
         if not pre:
             return await _status(
-                request,
                 session,
                 kind="error",
                 title="تسویه یافت نشد",
                 message="اگر مبلغ کم شده با پشتیبانی تماس بگیرید.",
                 http_status=404,
-                watermark="404",
             )
         reseller_id = pre.shop_owner_id
 
@@ -481,49 +412,41 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 reseller_id=reseller_id,
             )
         except ValueError:
-            return await _psp_return_unverified_page(request, session, settlement_id, params)
+            return await _psp_return_unverified_page(session, settlement_id, params)
         if settlement.status == SettlementStatus.SETTLED.value:
             try:
                 await deliver_psp_once(session, settlement)
             except Exception:
                 logger.exception("psp return notify failed settlement=%s", settlement.id)
             return await _status(
-                request,
                 session,
                 shop_owner_id=settlement.shop_owner_id,
                 kind="ok",
                 title="پرداخت تأیید شد",
                 message="می‌توانید به تلگرام برگردید.",
-                watermark="OK",
             )
         if settlement.status == SettlementStatus.AWAITING.value:
             return await _status(
-                request,
                 session,
                 shop_owner_id=settlement.shop_owner_id,
                 kind="pending",
                 title="پرداخت هنوز تأیید نشده",
                 message="اگر پرداخت را کامل کردید کمی صبر کنید یا به ربات برگردید.",
-                watermark="…",
             )
         if is_in_review(settlement):
             return await _status(
-                request,
                 session,
                 shop_owner_id=settlement.shop_owner_id,
                 kind="warn",
                 title="پرداخت در حال بررسی است",
                 message="پرداخت شما ثبت شد و فروشگاه آن را بررسی می‌کند؛ نتیجه در ربات اطلاع داده می‌شود.",
-                watermark="!",
             )
         return await _status(
-            request,
             session,
             shop_owner_id=settlement.shop_owner_id,
             kind="warn",
             title="پرداخت تکمیل نشد",
             message="می‌توانید به ربات برگردید و دوباره تلاش کنید.",
-            watermark="!",
         )
 
 
@@ -612,7 +535,6 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
 
 def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
     async def _bbc_finish(
-        request: Request,
         session: AsyncSession,
         *,
         tenant_key: int,
@@ -631,27 +553,23 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
             if as_html:
                 shop_id = int(tenant_key) if int(tenant_key) > 0 else None
                 return await _status(
-                    request,
                     session,
                     shop_owner_id=shop_id,
                     kind="error",
                     title="این لینک پرداخت معتبر نیست",
                     message="به ربات برگردید و وضعیت سفارش را آنجا ببینید.",
                     http_status=404,
-                    watermark="404",
                 )
             return JSONResponse({"ok": False}, status_code=404)
         if not as_html:
             return JSONResponse({"ok": True})
         kind, title, message = _bbc_return_page(settlement)
         return await _status(
-            request,
             session,
             shop_owner_id=settlement.shop_owner_id,
             kind=kind,
             title=title,
             message=message,
-            watermark="OK" if kind == "ok" else kind.upper()[:4],
         )
 
     @app.api_route(
@@ -666,7 +584,6 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
     ):
         token = (request.query_params.get("t") or "").strip()
         return await _bbc_finish(
-            request,
             session,
             tenant_key=tenant_key,
             settlement_id=settlement_id,
@@ -683,7 +600,6 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
     ):
         token = (request.query_params.get("t") or "").strip()
         return await _bbc_finish(
-            request,
             session,
             tenant_key=tenant_key,
             settlement_id=settlement_id,

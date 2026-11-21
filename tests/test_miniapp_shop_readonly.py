@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_codes import register_miniapp_codes
@@ -108,7 +107,7 @@ class ShopFixture(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_feeds(app, get_db=get_db)
         register_miniapp_guides(app, get_db=get_db)
         self.register_extra_routes(app, get_db)

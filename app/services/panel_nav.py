@@ -22,13 +22,6 @@ DOT_INBOX = "inbox_alert"
 DOT_TICKETS = "tickets_unread"
 DOT_CANCEL = "cancel_alert"
 
-# Accessible name of the unread dot per flag.
-DOT_LABELS: dict[str, str] = {
-    DOT_INBOX: "اعلان خوانده‌نشده",
-    DOT_TICKETS: "پیام خوانده‌نشده",
-    DOT_CANCEL: "درخواست لغو در انتظار",
-}
-
 MARKETING_KEY = "marketing"
 # The marketing entry opens the list of the marketing area (app/api/marketing_pages.py).
 MARKETING_LIST_HREF = "/marketing"
@@ -331,15 +324,3 @@ MINIAPP_RESELLER_SHORTCUTS: tuple[tuple[str, str], ...] = (
 def miniapp_shortcuts(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
     """Shortcut links with the sidebar's own labels and paths."""
     return [{"id": link_id, "label": _ALL_SPECS[key].label, "path": _ALL_SPECS[key].href} for link_id, key in pairs]
-
-
-def sidebar_for_template(
-    staff: Mapping[str, Any] | None,
-    is_owner: bool,
-    marketing_sections: Iterable[Any],
-    path: str,
-    tab: str,
-) -> tuple[NavSection, ...]:
-    """Jinja entry point used by ``base.html``."""
-    viewer = viewer_from_context(staff, is_owner=is_owner, marketing_sections=marketing_sections or ())
-    return build_sidebar(viewer, path=path, tab=tab)

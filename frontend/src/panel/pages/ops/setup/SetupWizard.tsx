@@ -14,7 +14,7 @@ import { CheckboxMark } from "@/components/ui/Glyphs";
 import { Icon } from "@/icons/Icon";
 
 import { panelAction } from "../../../core/api";
-import { useJson, useQuery } from "../../../core/data";
+import { useJson, useQuery, useUrlFlash } from "../../../core/data";
 import { Ltr, StatusChip } from "../../../ui/Data";
 import { SubmitButton, TextInput } from "../../../ui/Fields";
 import { Notice, ErrorBlock, LoadingBlock } from "../../../ui/States";
@@ -410,6 +410,8 @@ function Steps({ data, step, go, reload }: { data: SetupData; step: number; go: 
 function Wizard() {
   // The address carries the step (?step=2); the export renders without a location, the browser supplies it.
   const query = useQuery();
+  // A plain browser post that was refused comes back here with ?err=; the step stays in the address.
+  useUrlFlash();
   const step = clampStep(query.get("step"));
   const state = useJson<SetupData>(`/setup/data?step=${step >= LAST_STEP ? LAST_STEP : 0}`, { keepPrevious: true });
   const go = (next: number) => query.set({ step: String(next) }, { replace: true });

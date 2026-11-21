@@ -14,7 +14,6 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -217,7 +216,7 @@ class SupportScopeTests(unittest.IsolatedAsyncioTestCase):
             return await _require_shop_settings_for(self.staff)
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_brand_pages(app, require_admin=current_staff, require_shop_settings=shop_settings_staff, get_db=get_db)
         register_miniapp_support(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")

@@ -85,14 +85,6 @@ class SessionCookieHardeningTests(unittest.TestCase):
         self.assertIn('samesite="lax"', login_chunk)
         self.assertNotIn('samesite="strict"', login_chunk)
 
-    def test_logout_post_exists(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('@app.post("/logout")', src)
-        html = (ROOT / "app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn('action="/logout"', html)
-        self.assertIn('method="post"', html)
-
-
 class Version383Tests(unittest.TestCase):
     def test_version(self):
         from app.version import __version__

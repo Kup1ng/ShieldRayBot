@@ -90,20 +90,6 @@ class TicketLoadMessagesTests(unittest.TestCase):
         self.assertIn("load_messages=False", status)
 
 
-class ClientPerfTests(unittest.TestCase):
-    def test_panel_js_no_eager_font_scan(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertNotIn(
-            "document.querySelectorAll('input, select, textarea, [contenteditable=\"true\"]').forEach(enforce)",
-            js,
-        )
-        self.assertIn("focusin", js)
-
-    def test_panel_js_gates_table_work(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("if (!document.querySelector('.table-wrap, .section-tabs')) return;", js)
-
-
 class BotPerfTests(unittest.TestCase):
     def test_force_join_uses_gather(self):
         src = (ROOT / "app/bot/middlewares.py").read_text(encoding="utf-8")
@@ -128,22 +114,6 @@ class BotPerfTests(unittest.TestCase):
         src = (ROOT / "app/jobs/scheduler.py").read_text(encoding="utf-8")
         self.assertIn('ResellerSetting.key == "user_alert_low_enabled"', src)
         self.assertIn("UserService.shop_id.in_(reseller_ids_with_alerts)", src)
-
-
-class CssDeadCleanupTests(unittest.TestCase):
-    def test_unused_classes_gone(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        for needle in (
-            ".cmd-copy",
-            ".settings-jump",
-            ".pg-reseller-stats",
-            ".nav-section-panel",
-            ".link-quiet",
-            ".field-help",
-            ".ver-badge",
-            ".stats-grid",
-        ):
-            self.assertNotIn(needle, css)
 
 
 if __name__ == "__main__":

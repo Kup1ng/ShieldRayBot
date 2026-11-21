@@ -7,19 +7,36 @@ import type { ReactNode } from "react";
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
 import { Icon } from "@/icons/Icon";
 
-export function SettingsRow({ icon, tone = "purple", title, summary, onPress }: { icon: string; tone?: TileTone; title: string; summary?: ReactNode; onPress: () => void }) {
+type RowProps = { icon: string; tone?: TileTone; title: string; summary?: ReactNode };
+
+const ROW_CLASS = "inset-tile flex min-h-14 w-full items-center gap-3 rounded-lg px-4 py-3 text-start outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus";
+
+function RowContent({ icon, tone = "purple", title, summary }: RowProps) {
   return (
-    <button
-      type="button"
-      onClick={onPress}
-      className="inset-tile flex min-h-14 w-full items-center gap-3 rounded-lg px-4 py-3 text-start outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus"
-    >
+    <>
       <IconTile icon={icon} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold text-foreground">{title}</span>
         {summary ? <span className="truncate text-xs text-muted">{summary}</span> : null}
       </span>
       <Icon name="solar:alt-arrow-left-linear" size={20} className="shrink-0 text-muted" />
+    </>
+  );
+}
+
+export function SettingsRow({ onPress, ...row }: RowProps & { onPress: () => void }) {
+  return (
+    <button type="button" onClick={onPress} className={ROW_CLASS}>
+      <RowContent {...row} />
     </button>
+  );
+}
+
+/** The same row as a link to a page of its own (the marketing list); `href` is a same-site path from the server. */
+export function SettingsLinkRow({ href, ...row }: RowProps & { href: string }) {
+  return (
+    <a href={href} className={ROW_CLASS}>
+      <RowContent {...row} />
+    </a>
   );
 }

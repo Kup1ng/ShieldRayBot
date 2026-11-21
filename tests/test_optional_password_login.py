@@ -20,7 +20,6 @@ class OptionalPasswordUiTests(unittest.TestCase):
     def test_unauth_clears_session_cookie(self):
         src = Path("app/api/app.py").read_text(encoding="utf-8")
         self.assertIn('resp.delete_cookie("session", path="/")', src)
-        self.assertIn("login.html", src)
         # Login with err must not blind-redirect
         self.assertIn("if not err:", src)
 

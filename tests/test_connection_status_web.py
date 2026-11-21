@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from connection_monitor_support import MonitorDatabaseCase, OWNER_STAFF, subscription_fixture_key
 
-from app.api.app import create_api_app, render
+from app.api.app import create_api_app
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.panel_ops_api import register_panel_ops_api
 from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, UserService
@@ -116,7 +116,7 @@ class MonitorWebTests(MonitorDatabaseCase):
                 yield session
 
         self.app = FastAPI()
-        register_connection_status_pages(self.app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_connection_status_pages(self.app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_ops_api(
             self.app, require_staff=lambda: self.staff, require_admin=lambda: self.staff,
             require_perm=lambda _perm: (lambda: self.staff), get_db=get_db,

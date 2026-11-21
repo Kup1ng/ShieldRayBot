@@ -2,17 +2,21 @@
 
 The React panel posts the same forms the server-rendered panel posts (same fields, same CSRF
 double-submit token), marked with the ``X-Panel-Fetch: 1`` header. Those handlers finish with a
-303 redirect carrying a flash message (``?ok=…`` / ``?err=…``) or re-render a page with an error;
+303 redirect carrying a flash message (``?ok=…`` / ``?err=…``) or answer an error page;
 for a marked request this module turns that into ``{"ok", "message", "location"}`` JSON, so every
 handler keeps its own authorization, shop isolation and idempotency without being rewritten.
+
+``form_error_response`` is the one answer for a refused sign-in or setup post: JSON for the React forms,
+a redirect back to the page (``?err=…``) for a plain browser post.
 """
 
 from __future__ import annotations
 
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from collections.abc import Mapping
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.responses import Response
 
 PANEL_FETCH_HEADER = "x-panel-fetch"
@@ -35,9 +39,6 @@ STATUS_ERRORS = {
     413: "حجم فایل بیش از حد مجاز است.",
     429: "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.",
 }
-
-# A handler that re-renders a form with an error leaves its message here (see app.render).
-STATE_ERROR_ATTR = "panel_form_error"
 
 
 def wants_panel_json(request: Request) -> bool:
@@ -72,13 +73,35 @@ def redirect_payload(location: str) -> tuple[int, dict]:
     }
 
 
-def error_payload(request: Request, response: Response) -> dict:
-    message = str(getattr(request.state, STATE_ERROR_ATTR, "") or "").strip()
+def error_payload(response: Response) -> dict:
     return {
         "ok": False,
-        "message": message or STATUS_ERRORS.get(response.status_code, FALLBACK_ERROR),
+        "message": STATUS_ERRORS.get(response.status_code, FALLBACK_ERROR),
         "status": response.status_code,
     }
+
+
+def form_error_response(
+    request: Request,
+    *,
+    path: str,
+    message: str,
+    status_code: int,
+    params: Mapping[str, str] | None = None,
+) -> Response:
+    """Answer a form post that was refused, with ``message`` for the person.
+
+    A panel fetch gets ``{"ok": false, "message"}`` with ``status_code``; a plain browser post is sent back to
+    ``path`` with the message in ``?err=`` (``params`` are kept in the address, e.g. the wizard's step).
+    """
+    if wants_panel_json(request):
+        return JSONResponse(
+            {"ok": False, "message": message, "status": status_code},
+            status_code=status_code,
+            headers={"Cache-Control": "no-store"},
+        )
+    query = urlencode({**(params or {}), "err": message}, quote_via=quote)
+    return RedirectResponse(f"{path}?{query}", status_code=303)
 
 
 def install_panel_fetch(app: FastAPI) -> None:
@@ -94,7 +117,7 @@ def install_panel_fetch(app: FastAPI) -> None:
         elif "text/html" in content_type:
             # A form re-rendered with its error, or an error page: never hand HTML to the panel.
             status = response.status_code if response.status_code >= 400 else 422
-            json_response = JSONResponse(error_payload(request, response), status_code=status, headers={"Cache-Control": "no-store"})
+            json_response = JSONResponse(error_payload(response), status_code=status, headers={"Cache-Control": "no-store"})
         else:
             return response
         # Keep cookies the handler set (a fresh session after login, a rotated CSRF token).

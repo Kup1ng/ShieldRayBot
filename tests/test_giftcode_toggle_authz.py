@@ -46,7 +46,6 @@ class GiftCodeToggleAuthzTests(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         register_ux20_pages(
             self.app,
-            render=lambda *a, **k: None,
             require_staff=lambda: None,
             require_admin=lambda: None,
             get_db=lambda: None,

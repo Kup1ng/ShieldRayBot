@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
 import httpx
 from fastapi import FastAPI
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.settlement_pages import register_settlement_pages
@@ -26,82 +24,8 @@ from app.db.models import (
 )
 from app.services.payment_settlement import CHANNEL_PSP, public_checkout_button_url
 from app.services.users import clear_settings_cache
+from tests.notice_helpers import exported_notice_shell, notice_payload
 from tests.pgtest import pg_engine
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-class SettlementStatusTemplateTests(unittest.TestCase):
-    def render(self, **kwargs) -> str:
-        env = Environment(
-            loader=FileSystemLoader(str(ROOT / "app" / "web" / "templates")),
-            autoescape=select_autoescape(["html", "xml"]),
-        )
-        base = {
-            "code": "ok",
-            "title": "پرداخت تأیید شد",
-            "message": "می‌توانید به تلگرام برگردید.",
-            "watermark": "OK",
-            "kicker": "",
-            "kicker_ltr": False,
-            "ref": None,
-            "primary_href": "tg://resolve?domain=shopbot",
-            "primary_label": "بازگشت به ربات",
-            "primary_fallback_href": "https://t.me/shopbot",
-            "secondary_href": "",
-            "secondary_label": "",
-            "guide_heading": "",
-            "guide_steps": [],
-            "code_block": "",
-            "guide_note": "",
-            "body_html": "",
-            "show_close_button": False,
-            "close_button_label": "بستن",
-            "footer": "می‌توانید به تلگرام برگردید.",
-            "app_version": "0.0.0",
-            "pwa_name": "ShieldRay",
-        }
-        base.update(kwargs)
-        return env.get_template("panel_status.html").render(**base)
-
-    def test_success_tone_uses_ok_status(self) -> None:
-        html = self.render()
-        self.assertIn('data-status="ok"', html)
-        self.assertIn("پرداخت تأیید شد", html)
-        self.assertIn("می‌توانید به تلگرام برگردید", html)
-
-    def test_payment_page_uses_tg_resolve_not_plain_tme_alone(self) -> None:
-        html = self.render()
-        self.assertNotIn("panel-status-kicker", html)
-        self.assertNotIn("panel-status-close-btn", html)
-        self.assertNotIn("Telegram.WebApp.close", html)
-        self.assertIn("بازگشت به ربات", html)
-        self.assertIn('href="tg://resolve?domain=shopbot"', html)
-        self.assertIn('data-https="https://t.me/shopbot"', html)
-        # The Telegram hand-off lives in the page's external script (no inline script under the CSP).
-        self.assertIn("/static/panel-status.js", html)
-        self.assertNotIn("<script>", html)
-        self.assertIn("panel-status-actions--single", html)
-
-    def test_ascii_kicker_keeps_ltr(self) -> None:
-        html = self.render(
-            kicker="HTTP 404",
-            kicker_ltr=True,
-            primary_href="",
-            primary_label="",
-            primary_fallback_href="",
-            show_close_button=False,
-            code="404",
-            title="یافت نشد",
-        )
-        self.assertIn('dir="ltr"', html)
-        self.assertIn("HTTP 404", html)
-
-    def test_warn_and_error_tones(self) -> None:
-        warn = self.render(code="warn", title="در حال بررسی", watermark="WARN")
-        err = self.render(code="error", title="ناموفق", watermark="ERR")
-        self.assertIn('data-status="warn"', warn)
-        self.assertIn('data-status="error"', err)
 
 
 class ShopBotChatUrlTests(unittest.IsolatedAsyncioTestCase):
@@ -260,6 +184,8 @@ class SettlementGoEndpointTests(unittest.IsolatedAsyncioTestCase):
             self.engine, expire_on_commit=False, class_=AsyncSession
         )
         self._idem = 0
+        self._shell = exported_notice_shell()
+        self._shell.__enter__()
 
         async def get_db():
             async with self.Session() as session:
@@ -274,6 +200,7 @@ class SettlementGoEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self) -> None:
+        self._shell.__exit__(None, None, None)
         await self.client.aclose()
         await self.engine.dispose()
         self._tmp.cleanup()
@@ -352,11 +279,45 @@ class SettlementGoEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         resp = await self.client.get(f"/payments/settlement/go/{sid}?t=tok-done")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("قبلاً تأیید شده", resp.text)
-        self.assertIn("می‌توانید به تلگرام برگردید", resp.text)
-        self.assertIn("<title>موفق</title>", resp.text)
-        self.assertNotIn("panel-status", resp.text)
+        self.assertIn("status-shell", resp.text)
         self.assertIsNone(resp.headers.get("location"))
+        notice = notice_payload(resp.text)
+        self.assertEqual(notice["tone"], "ok")
+        self.assertEqual(notice["title"], "قبلاً تأیید شده")
+        self.assertEqual(notice["message"], "می‌توانید به تلگرام برگردید.")
+        self.assertEqual(notice["document_title"], "موفق")
+        # A payer's page carries no panel identity: no version, no panel buttons.
+        self.assertEqual(notice["version"], "")
+        self.assertIsNone(notice["secondary"])
+
+    async def test_result_pages_are_public_and_keep_their_status_codes(self) -> None:
+        bad_link = await self.client.get("/payments/settlement/go/999999?t=x")
+        self.assertEqual(bad_link.status_code, 404)
+        self.assertEqual(notice_payload(bad_link.text)["tone"], "error")
+        sid = await self._seed(token="tok-http", checkout_url="http://payment.example.ir/pay/abc")
+        not_ready = await self.client.get(f"/payments/settlement/go/{sid}?t=tok-http")
+        self.assertEqual(not_ready.status_code, 400)
+        self.assertEqual(notice_payload(not_ready.text)["title"], "لینک پرداخت آماده نیست")
+        # No session, cookie or CSRF token is needed to read a result.
+        self.assertFalse(self.client.cookies)
+
+    async def test_the_bot_return_button_uses_the_native_link_with_an_https_fallback(self) -> None:
+        sid = await self._seed(token="tok-bot", status=SettlementStatus.SETTLED.value)
+        with patch("app.config.get_settings") as gs:
+            gs.return_value = MagicMock(bot_username="ShopBot")
+            resp = await self.client.get(f"/payments/settlement/go/{sid}?t=tok-bot")
+        button = notice_payload(resp.text)["primary"]
+        self.assertEqual(button["href"], "tg://resolve?domain=ShopBot")
+        self.assertEqual(button["fallback_href"], "https://t.me/ShopBot")
+        self.assertEqual(button["label"], "بازگشت به ربات")
+
+    async def test_a_hostile_bot_username_cannot_break_out_of_the_page(self) -> None:
+        sid = await self._seed(token="tok-evil", status=SettlementStatus.SETTLED.value)
+        with patch("app.config.get_settings") as gs:
+            gs.return_value = MagicMock(bot_username='x"><script>alert(1)</script>')
+            resp = await self.client.get(f"/payments/settlement/go/{sid}?t=tok-evil")
+        self.assertNotIn("<script>alert", resp.text)
+        self.assertEqual(resp.text.count("<meta"), 2)
 
 
 class PspReturnMethodTests(unittest.IsolatedAsyncioTestCase):
@@ -378,12 +339,15 @@ class PspReturnMethodTests(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         register_settlement_pages(app, get_db=get_db)
+        self._shell = exported_notice_shell()
+        self._shell.__enter__()
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
         )
 
     async def asyncTearDown(self) -> None:
+        self._shell.__exit__(None, None, None)
         await self.client.aclose()
         await self.engine.dispose()
         self._tmp.cleanup()
@@ -395,7 +359,7 @@ class PspReturnMethodTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotEqual(resp.status_code, 405)
         self.assertEqual(resp.status_code, 404)
-        self.assertIn("تسویه یافت نشد", resp.text)
+        self.assertEqual(notice_payload(resp.text)["title"], "تسویه یافت نشد")
 
 
 if __name__ == "__main__":

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
-
+from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from app.api.marketing_pages import register_marketing_pages
+from app.api import spa_pages
+from app.api.marketing_pages import HUB_API_PATH, register_marketing_pages
 from app.services.marketing_nav import (
     SECTION_DESCRIPTIONS,
     SECTION_ICONS,
@@ -57,9 +60,14 @@ class MarketingListServiceTests(unittest.TestCase):
 
 class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        from app.api.app import render
-
         self.staff: dict | None = None
+        self._spa = tempfile.TemporaryDirectory()
+        spa_dir = Path(self._spa.name)
+        (spa_dir / "marketing").mkdir()
+        (spa_dir / "marketing" / "index.html").write_text("<html><body>marketing-shell</body></html>", encoding="utf-8")
+        self._spa_patch = patch.object(spa_pages, "SPA_DIR", spa_dir)
+        self._spa_patch.start()
+        spa_pages._cache.clear()
 
         async def require_staff() -> dict:
             if self.staff is None:
@@ -67,34 +75,55 @@ class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
             return self.staff
 
         app = FastAPI()
-        register_marketing_pages(app, render=render, require_staff=require_staff)
+        register_marketing_pages(app, require_staff=require_staff)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test")
 
     async def asyncTearDown(self) -> None:
+        self._spa_patch.stop()
+        spa_pages._cache.clear()
+        self._spa.cleanup()
         await self.client.aclose()
 
-    async def test_owner_gets_the_grouped_list(self) -> None:
-        self.staff = OWNER
-        response = await self.client.get(MARKETING_LIST_HREF)
+    async def _hub_hrefs(self, staff: dict | None) -> list[str]:
+        self.staff = staff
+        response = await self.client.get(HUB_API_PATH)
         self.assertEqual(response.status_code, 200)
-        self.assertIn('class="settings-hub', response.text)
-        self.assertIn('href="/catalog-discounts"', response.text)
-        self.assertIn('href="/broadcast"', response.text)
+        return [row["href"] for group in response.json()["groups"] for row in group["rows"]]
+
+    async def test_owner_gets_the_grouped_rows_with_a_solar_icon_each(self) -> None:
+        self.staff = OWNER
+        response = await self.client.get(HUB_API_PATH)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        groups = response.json()["groups"]
+        self.assertTrue(all(group["key"] and group["label"] for group in groups))
+        rows = [row for group in groups for row in group["rows"]]
+        self.assertEqual(sorted(row["href"] for row in rows), sorted(s.href for s in marketing_sections(OWNER)))
+        self.assertIn("/catalog-discounts", [row["href"] for row in rows])
+        self.assertIn("/broadcast", [row["href"] for row in rows])
+        for row in rows:
+            self.assertTrue(row["icon"].startswith("solar:"), row)
+            self.assertTrue(row["label"] and row["description"], row)
 
     async def test_a_shop_gets_only_its_own_sections(self) -> None:
-        self.staff = SHOP_DISCOUNTS_ONLY
-        hub = (await self.client.get(MARKETING_LIST_HREF)).text.split('class="settings-hub', 1)[1].split("</main>", 1)[0]
-        self.assertIn('href="/catalog-discounts"', hub)
-        for other in ("/broadcast", "/loyalty", "/gift-codes", "/cashback", "/funnel"):
-            self.assertNotIn(f'href="{other}', hub)
+        self.assertEqual(await self._hub_hrefs(SHOP_DISCOUNTS_ONLY), ["/catalog-discounts"])
 
-    async def test_staff_without_any_section_is_refused(self) -> None:
+    async def test_staff_without_any_section_is_refused_by_the_data_and_the_page(self) -> None:
         self.staff = SHOP_NOTHING
+        self.assertEqual((await self.client.get(HUB_API_PATH)).status_code, 403)
         self.assertEqual((await self.client.get(MARKETING_LIST_HREF)).status_code, 403)
 
     async def test_a_visitor_without_a_session_is_refused(self) -> None:
         self.staff = None
+        self.assertEqual((await self.client.get(HUB_API_PATH)).status_code, 401)
         self.assertEqual((await self.client.get(MARKETING_LIST_HREF)).status_code, 401)
+
+    async def test_the_page_is_the_exported_react_shell_for_allowed_staff(self) -> None:
+        for staff in (OWNER, SHOP_DISCOUNTS_ONLY):
+            self.staff = staff
+            page = await self.client.get(MARKETING_LIST_HREF)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("marketing-shell", page.text)
 
 
 if __name__ == "__main__":

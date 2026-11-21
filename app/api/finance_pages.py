@@ -60,7 +60,7 @@ def _legacy_finance_redirect(tab: str):
     return _redir
 
 
-def register_finance_pages(app, *, render, require_staff, get_db):
+def register_finance_pages(app, *, require_staff, get_db):
     @app.get("/finance", response_class=HTMLResponse)
     async def finance_page(request: Request, staff: dict = Depends(require_staff)):
         authz = authz_from_staff(staff)

@@ -580,7 +580,7 @@ async def _addon_already_ordered(session: AsyncSession, user: BotUser, preview: 
     return order_id is not None
 
 
-def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
+def register_miniapp_pages(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/service/{service_id}/cancellation")
     async def mini_cancellation(request: Request, service_id: int, session: AsyncSession = Depends(get_db)):
         from app.services.service_cancellations import cancellation_status

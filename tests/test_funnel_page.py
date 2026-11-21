@@ -80,15 +80,13 @@ class FunnelPageTests(unittest.IsolatedAsyncioTestCase):
     """The page route: access check, then the React shell; the data lives behind the JSON endpoint."""
 
     async def asyncSetUp(self):
-        from app.api.app import render
-
         self.staff: dict = {}
 
         async def get_db():
             yield AsyncMock()
 
         app = FastAPI()
-        register_funnel_pages(app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_funnel_pages(app, require_staff=lambda: self.staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         patcher = patch("app.api.funnel_pages.spa_response", lambda page: HTMLResponse(f"shell:{page}"))
         patcher.start()
@@ -153,7 +151,6 @@ class FunnelDataTests(unittest.IsolatedAsyncioTestCase):
 
 class FinanceBehaviorRedirectTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_behavior_tab_redirects_for_finance_staff_only(self):
-        from app.api.app import render
         from app.api.finance_pages import register_finance_pages
 
         staff: dict = {}
@@ -162,7 +159,7 @@ class FinanceBehaviorRedirectTests(unittest.IsolatedAsyncioTestCase):
             yield AsyncMock()
 
         app = FastAPI()
-        register_finance_pages(app, render=render, require_staff=lambda: staff, get_db=get_db)
+        register_finance_pages(app, require_staff=lambda: staff, get_db=get_db)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             staff.update(_reseller(["orders"]))
             moved = await client.get("/finance?tab=behavior")

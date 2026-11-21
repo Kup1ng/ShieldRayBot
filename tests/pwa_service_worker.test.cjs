@@ -55,53 +55,39 @@ function load() {
 }
 
 (async () => {
-  const keyA = "0123456789abcdef";
-  const keyB = "fedcba9876543210";
-
-  // A content-keyed file is fetched once, then served from the cache without the network.
+  // A static file is fetched once, then served from the cache without the network.
   {
     const sw = load();
-    const first = await sw.request(`/static/panel-ds.css?v=${keyA}`);
-    const second = await sw.request(`/static/panel-ds.css?v=${keyA}`);
-    assert.equal(first.body, `${ORIGIN}/static/panel-ds.css?v=${keyA}`);
+    const first = await sw.request("/static/spa/_next/static/chunks/app.js");
+    const second = await sw.request("/static/spa/_next/static/chunks/app.js");
+    assert.equal(first.body, `${ORIGIN}/static/spa/_next/static/chunks/app.js`);
     assert.equal(second.body, first.body);
-    assert.deepEqual(sw.calls, [`${ORIGIN}/static/panel-ds.css?v=${keyA}`]);
+    assert.deepEqual(sw.calls, [`${ORIGIN}/static/spa/_next/static/chunks/app.js`]);
   }
 
-  // The main panel files too, and a new key replaces the old copy instead of piling up.
+  // The brand's generated icons are cached the same way.
   {
     const sw = load();
-    await sw.request(`/static/panel.css?v=${keyA}`);
-    await sw.request(`/static/panel.css?v=${keyB}`);
-    await sw.request(`/static/panel.css?v=${keyB}`);
-    assert.equal(sw.calls.length, 2);
-    const cached = [...sw.caches.stores.values()].flatMap((s) => [...s.entries.keys()]);
-    assert.deepEqual(cached, [`${ORIGIN}/static/panel.css?v=${keyB}`]);
-  }
-
-  // Without a content key (a version number), panel.css keeps asking the network first.
-  {
-    const sw = load();
-    await sw.request("/static/panel.css?v=0.6.1");
-    await sw.request("/static/panel.css?v=0.6.1");
-    assert.equal(sw.calls.length, 2);
+    await sw.request("/pwa/icon/192");
+    await sw.request("/pwa/icon/192");
+    assert.equal(sw.calls.length, 1);
   }
 
   // A failed answer is never cached.
   {
     const sw = load();
     sw.setOk(false);
-    await sw.request(`/static/panel.js?v=${keyA}`);
+    await sw.request("/static/logo.png");
     sw.setOk(true);
-    await sw.request(`/static/panel.js?v=${keyA}`);
+    await sw.request("/static/logo.png");
     assert.equal(sw.calls.length, 2);
   }
 
   // Posts, other origins and non-static paths are left to the browser.
   {
     const sw = load();
-    assert.equal(await sw.request(`/static/panel.js?v=${keyA}`, "POST"), undefined);
-    assert.equal(await sw.request(`https://cdn.example/static/x.js?v=${keyA}`), undefined);
+    assert.equal(await sw.request("/static/logo.png", "POST"), undefined);
+    assert.equal(await sw.request("https://cdn.example/static/x.js"), undefined);
     assert.equal(await sw.request("/home"), undefined);
     assert.equal(sw.calls.length, 0);
   }

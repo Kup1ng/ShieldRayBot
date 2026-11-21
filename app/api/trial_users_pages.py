@@ -49,10 +49,8 @@ def parse_cursor(raw: str | None) -> int | None:
 
 
 def register_trial_users_pages(
-    app: FastAPI, *, render: Callable | None = None, require_staff: Callable, get_db: Callable,
+    app: FastAPI, *, require_staff: Callable, get_db: Callable,
 ) -> None:
-    # ``render`` is no longer used (the page is the React export); the parameter keeps the
-    # registration call unchanged.
     @app.get(TRIAL_USERS_PATH)
     async def trial_users_page(staff: dict = Depends(require_staff)) -> Response:
         # The screen is a React page fed by /api/panel/trial-users; the shell is served only

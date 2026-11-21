@@ -5,9 +5,8 @@ sees the brand of the shop they work for, falling back to the platform's and the
 product default, so one shop's brand never reaches another shop's staff. Settings are read
 for one explicit scope at a time (never through the bot's shop context).
 
-The colour is one of a fixed set of presets. The panel's stylesheet is generated from those
-presets (``BRAND_PRESET_CSS``), so a saved value can only ever select a known preset and no
-user text reaches CSS. The logo is re-encoded to a small PNG on upload and served from a file
+The colour is one of a fixed set of presets, so a saved value can only ever select a known preset
+and no user text reaches CSS. The logo is re-encoded to a small PNG on upload and served from a file
 name that carries its owner's scope, which is checked again on every read.
 """
 
@@ -23,7 +22,6 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
-from markupsafe import Markup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,41 +81,6 @@ PRESETS: tuple[BrandPreset, ...] = (
 DEFAULT_COLOR_LABEL = "پیش‌فرض (نارنجی)"
 DEFAULT_COLOR_HEX = "#f97316"
 PRESET_KEYS = frozenset(preset.key for preset in PRESETS)
-
-
-def _theme_block(preset: BrandPreset, *, light: bool) -> str:
-    """Variables a preset overrides for one theme.
-
-    ``--brand-base`` (washes, logo tile) keeps the lighter hue in both themes and ``--brand-deep`` the
-    darker one, as the orange default does. ``--accent*`` are re-declared because custom properties
-    computed on <html> do not follow a later override on the same or a nested element.
-    """
-    brand = preset.light_brand if light else preset.dark_brand
-    text = preset.light_text if light else preset.dark_text
-    soft = "var(--brand) 10%" if light else "var(--brand-base) 12%"
-    return (
-        f"--brand:{brand};--brand-fg:{text};--brand-base:{preset.dark_brand};--brand-deep:{preset.light_brand};"
-        f"--accent:var(--brand);--accent-fg:var(--brand-fg);"
-        f"--accent-soft:color-mix(in srgb,{soft},transparent);"
-    )
-
-
-def _preset_rules(preset: BrandPreset) -> str:
-    key = preset.key
-    return (
-        f'html[data-brand="{key}"],[data-brand="{key}"]{{{_theme_block(preset, light=False)}}}'
-        f'html[data-theme="light"][data-brand="{key}"],html[data-theme="light"] [data-brand="{key}"]'
-        f"{{{_theme_block(preset, light=True)}}}"
-    )
-
-
-def preset_css() -> str:
-    """Generated stylesheet text for every preset; built only from the constants above."""
-    return "".join(_preset_rules(preset) for preset in PRESETS)
-
-
-# Constant built from the table above (hex colours and fixed keys), never from user input.
-BRAND_PRESET_CSS = Markup(preset_css())
 
 
 @dataclass(frozen=True, slots=True)

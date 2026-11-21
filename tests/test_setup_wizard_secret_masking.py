@@ -1,16 +1,8 @@
-"""Regression test: setup wizard must never echo BOT_TOKEN/PG_PASSWORD back
-into the rendered HTML, and re-submitting the wizard with those fields left
-blank must keep the previously saved secret instead of erroring out or
-silently wiping it.
+"""Re-running the setup wizard with the secret fields left blank keeps the previously saved secret.
 
-Before the fix, ``setup.html`` pre-filled both fields with the live secret
-value straight from ``.env`` (``value="{{ values.BOT_TOKEN }}"``), so
-anyone who could view the page source during the (token/local-IP gated)
-setup window could read the real bot token / PasarGuard password. Because
-the fields were also ``required``, simply blanking them client-side (to
-avoid the leak) would have broken re-running the wizard to fix one field —
-hence the paired "empty stays blank in HTML" + "empty on submit means keep
-previous" fix.
+The wizard never receives the saved bot token or PasarGuard password (``/setup/data`` only says whether
+each is saved; see tests/test_panel_ops_api.py), so a blank submit has to mean "keep the saved value"
+instead of erroring out or wiping it.
 """
 
 from __future__ import annotations
@@ -19,90 +11,6 @@ import unittest
 from unittest.mock import patch
 
 from starlette.requests import Request
-
-from app.api.app import render
-
-
-def _fake_request(path: str = "/setup") -> Request:
-    scope = {
-        "type": "http",
-        "method": "GET",
-        "path": path,
-        "headers": [],
-        "query_string": b"",
-        "app": None,
-    }
-    return Request(scope)
-
-
-class SetupWizardTemplateMaskingTests(unittest.TestCase):
-    def _render(
-        self,
-        *,
-        has_bot_token: bool,
-        has_pg_password: bool,
-        has_pg_api_key: bool = False,
-    ) -> str:
-        resp = render(
-            _fake_request(),
-            "setup.html",
-            {
-                "values": {
-                    "BOT_TOKEN": "",
-                    "PG_PASSWORD": "",
-                    "PG_API_KEY": "",
-                    "BOT_USERNAME": "shopbot",
-                    "ADMIN_IDS": "123",
-                    "PG_BASE_URL": "https://pg.example.com",
-                    "PG_USERNAME": "admin",
-                    "WEB_PORT": "9000",
-                },
-                "has_bot_token": has_bot_token,
-                "has_pg_password": has_pg_password,
-                "has_pg_api_key": has_pg_api_key,
-                "initial_step": 2,
-                "show_done": False,
-            },
-        )
-        return resp.body.decode("utf-8")
-
-    def test_real_secrets_never_appear_in_rendered_html(self):
-        # Even if a caller accidentally passed the raw secret through
-        # `values`, the template itself must not interpolate it anymore —
-        # simulate the previous behavior's input to prove the template no
-        # longer echoes it.
-        html = self._render(has_bot_token=True, has_pg_password=True, has_pg_api_key=True)
-        self.assertNotIn('value="123456789:AAHdqTcv', html)
-        self.assertIn('name="bot_token" value=""', html)
-        self.assertIn('name="pg_password" type="password" value=""', html)
-        self.assertIn('name="pg_api_key" type="password" value=""', html)
-
-    def test_placeholder_shown_when_secret_already_saved(self):
-        html = self._render(has_bot_token=True, has_pg_password=True)
-        self.assertIn("قبلاً ذخیره شده", html)
-        # required attribute must be dropped so the browser allows blank resubmit
-        bot_token_tag = html[html.index('name="bot_token"') : html.index('name="bot_token"') + 200]
-        self.assertNotIn("required", bot_token_tag)
-
-    def test_required_attribute_present_when_no_secret_yet(self):
-        html = self._render(has_bot_token=False, has_pg_password=False)
-        bot_token_tag = html[html.index('name="bot_token"') : html.index('name="bot_token"') + 200]
-        self.assertIn("required", bot_token_tag)
-        self.assertNotIn("قبلاً ذخیره شده", html)
-
-    def test_password_not_required_when_api_key_already_saved(self):
-        html = self._render(
-            has_bot_token=True, has_pg_password=False, has_pg_api_key=True
-        )
-        pwd_tag = html[html.index('name="pg_password"') : html.index('name="pg_password"') + 180]
-        self.assertNotIn("required", pwd_tag)
-        self.assertIn("کلید API ذخیره‌شده", html)
-        self.assertIn('name="clear_pg_api_key"', html)
-
-    def test_api_key_field_present(self):
-        html = self._render(has_bot_token=False, has_pg_password=False)
-        self.assertIn('name="pg_api_key"', html)
-        self.assertIn("X-Api-Key", html)
 
 
 class SetupBotEmptyTokenKeepsPreviousTests(unittest.IsolatedAsyncioTestCase):
@@ -166,7 +74,10 @@ class SetupBotEmptyTokenKeepsPreviousTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_blank_token_with_no_existing_token_is_rejected(self):
         resp, mocked_save = await self._call_setup_bot(submitted_token="", existing_token="")
-        self.assertEqual(resp.status_code, 200)
+        # A plain post goes back to the bot step with the reason; a panel fetch gets it as JSON.
+        self.assertEqual(resp.status_code, 303)
+        self.assertIn("step=2", resp.headers["location"])
+        self.assertIn("err=", resp.headers["location"])
         mocked_save.assert_not_called()
 
 

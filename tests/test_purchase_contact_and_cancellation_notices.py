@@ -220,7 +220,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         async def db() -> AsyncSession:
             return self.session
 
-        register_miniapp_pages(app, render=None, get_db=db)
+        register_miniapp_pages(app, get_db=db)
         with patch("app.api.miniapp_pages.load_mini_user", AsyncMock(return_value=self.user)), patch("app.api.miniapp_pages._require_commerce_ready", AsyncMock()):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test") as client:
                 response = await client.post("/api/mini/buy", json={"plan_id": 1})

@@ -8,25 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class PlansModalDynamicKindTests(unittest.TestCase):
-
-    def test_panel_js_watches_all_select_option_mutations(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        # Must rebuild ui-select for every enhanced select, not only settings forms
-        self.assertIn("Always rebuild custom menu when <option> list is rewritten", js)
-        idx = js.find("function enhanceSelect")
-        self.assertGreaterEqual(idx, 0)
-        # enhanceSelect grew past a fixed window; read up to the next top-level function.
-        end = js.find("\n    function ", idx + 1)
-        block = js[idx : end if end != -1 else len(js)]
-        self.assertIn("MutationObserver", block)
-        # Old gated watch must be gone
-        self.assertNotIn(
-            "sel.closest('.settings-form, form[data-ui-select-watch], [data-ui-select-watch]')",
-            block,
-        )
-
-
 class VersionTests(unittest.TestCase):
     def test_version(self):
         from app.version import __version__

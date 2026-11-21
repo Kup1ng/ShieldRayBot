@@ -74,8 +74,8 @@ class PanelResellersApiCase(unittest.IsolatedAsyncioTestCase):
             raise AssertionError("the pages are served by the React export, not rendered")
 
         register_panel_resellers_api(self.app, require_admin=require_admin, get_db=get_db)
-        register_reseller_pages(self.app, render=render, require_admin=require_admin, get_db=get_db)
-        register_service_shop_review_pages(self.app, render=render, require_admin=require_admin, get_db=get_db)
+        register_reseller_pages(self.app, require_admin=require_admin, get_db=get_db)
+        register_service_shop_review_pages(self.app, require_admin=require_admin, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:

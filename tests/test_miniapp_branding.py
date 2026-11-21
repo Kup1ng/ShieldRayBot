@@ -14,7 +14,6 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_brand_pages import register_miniapp_brand_pages
@@ -148,7 +147,7 @@ class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
             return self.staff
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_brand_pages(app, require_admin=current_staff, require_shop_settings=current_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

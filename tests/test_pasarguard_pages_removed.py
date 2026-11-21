@@ -122,11 +122,16 @@ class RemovedPasarGuardPagesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(owner_only.status_code, {303, 403}, path)
 
     async def test_pasarguard_staff_credentials_no_longer_open_a_session(self) -> None:
-        response = await self.client.post(
-            "/login", headers=self.headers(), data={"username": "pgadmin", "password": STAFF_PASSWORD},
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertNotIn("session=", response.headers.get("set-cookie", "").replace('session=""', ""))
+        form = {"username": "pgadmin", "password": STAFF_PASSWORD}
+        # The React form posts as a panel fetch and reads the refusal as JSON; a plain post is sent back to /login.
+        panel = await self.client.post("/login", headers={**self.headers(), "x-panel-fetch": "1"}, data=form)
+        self.assertEqual(panel.status_code, 400)
+        self.assertFalse(panel.json()["ok"])
+        plain = await self.client.post("/login", headers=self.headers(), data=form)
+        self.assertEqual(plain.status_code, 303)
+        self.assertTrue(plain.headers["location"].startswith("/login?err="))
+        for response in (panel, plain):
+            self.assertNotIn("session=", response.headers.get("set-cookie", "").replace('session=""', ""))
 
 
 if __name__ == "__main__":

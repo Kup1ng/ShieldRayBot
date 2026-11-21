@@ -65,20 +65,6 @@ class TestMapPgRoleOverview(unittest.TestCase):
         self.assertIn("pg_users", feats)
 
 
-class TestUiPolish(unittest.TestCase):
-
-    def test_control_bg_css_var(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("--control-bg:", css)
-        self.assertIn("background: var(--control-bg)", css)
-        self.assertIn("background-color: var(--control-bg)", css)
-
-    def test_panel_js_clears_form_err_on_close(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("form_err", js)
-        self.assertIn("form-err", js)
-
-
 class TestGetAdminDirectPath(unittest.TestCase):
     def test_get_admin_tries_by_username_first(self):
         src = (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8")

@@ -94,7 +94,7 @@ class MarksHarness(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=lambda *a, **k: None, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
+            app, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
         )
         self.note_route = _route(app, "/users/{user_id}/staff-note")
         self.tag_route = _route(app, "/users/{user_id}/color-tag")

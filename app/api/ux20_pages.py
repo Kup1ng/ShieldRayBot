@@ -57,7 +57,7 @@ def _gift_rules(form, *, current_expiry: datetime | None = None) -> dict:
     )
 
 
-def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
+def register_ux20_pages(app, *, require_staff, require_admin, get_db):
     @app.post("/plans/{plan_id}/clone")
     async def plans_clone(
         plan_id: int,

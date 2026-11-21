@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -14,7 +13,6 @@ from app.services import pg_link_health as health
 from app.services import pg_read_resilience as resilience
 
 BASE = "https://panel.example"
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
 
 
 class FailureKindTests(unittest.TestCase):

@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 from itsdangerous import URLSafeTimedSerializer
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from starlette.requests import Request
 
 from app.api import app as app_module
 from app.db import Base
@@ -184,40 +183,25 @@ class UpdateNoticeVisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx["update"]["remote_version"], "9.9.9")
 
 
-def _request(path: str = "/inbox") -> Request:
-    return Request(
-        {
-            "type": "http", "asgi": {"version": "3"}, "http_version": "1.1", "method": "GET", "scheme": "https",
-            "path": path, "raw_path": path.encode(), "query_string": b"",
-            "headers": [(b"host", b"example.test")], "client": ("127.0.0.1", 123),
-            "server": ("example.test", 443), "state": {},
-        }
-    )
+class UpdateBadgeInTheSessionTests(unittest.TestCase):
+    """The header's version badge and update dot come from ``/api/panel/session``: the Owner only."""
 
+    def _version(self, staff: dict, *, is_owner: bool, cached: dict | None = None):
+        from app.api.panel_session import _version_payload
 
-class UpdateNoticeRenderingTests(unittest.TestCase):
-    def _inbox(self, staff: dict, **extra) -> str:
-        ctx = {
-            "staff": staff, "update": dict(UPDATE_AVAILABLE), "ticket_alert": None, "action_center": {},
-            "shop_maintenance": False, "capacity_warn": False, "inbox_count": 1, "inbox_has": True,
-        }
-        if extra.pop("update_from_cache", False):
-            del ctx["update"]
-        return app_module.render(_request(), "marketing.html", ctx).body.decode("utf-8")
+        with patch("app.services.updates.peek_update_cache", return_value=cached):
+            return _version_payload(staff, is_owner=is_owner)
 
-    def test_the_owner_sees_the_new_version_and_the_update_button(self):
-        html = self._inbox(OWNER_SESSION)
-        self.assertIn("brand-ver-dot-warn", html)
+    def test_the_owner_sees_the_new_version_and_the_update_dot(self):
+        badge = self._version(OWNER_SESSION, is_owner=True, cached=dict(UPDATE_AVAILABLE))
+        self.assertTrue(badge["update_available"])
 
-    def test_a_shop_owner_sees_no_new_version_no_update_button_and_no_warning_dot(self):
-        html = self._inbox(UpdateNoticeVisibilityTests.SHOP_STAFF)
-        self.assertNotIn("brand-ver-dot-warn", html)
+    def test_the_owner_without_a_pending_update_has_no_dot(self):
+        self.assertFalse(self._version(OWNER_SESSION, is_owner=True)["update_available"])
 
-    def test_the_cached_update_never_reaches_a_page_a_shop_owner_opens(self):
-        with patch("app.services.updates.peek_update_cache", return_value=dict(UPDATE_AVAILABLE)):
-            for staff, expected in ((OWNER_SESSION, True), (UpdateNoticeVisibilityTests.SHOP_STAFF, False)):
-                html = self._inbox(staff, update_from_cache=True)
-                self.assertEqual("brand-ver-dot-warn" in html, expected, staff["role"])
+    def test_a_shop_owner_sees_no_version_no_update_and_no_warning_dot(self):
+        for staff in (UpdateNoticeVisibilityTests.SHOP_STAFF, PG_STAFF_SESSION):
+            self.assertIsNone(self._version(staff, is_owner=False, cached=dict(UPDATE_AVAILABLE)), staff["role"])
 
 
 if __name__ == "__main__":

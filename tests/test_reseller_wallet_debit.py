@@ -57,7 +57,7 @@ class WalletFormTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_reseller_pages(app, render=None, require_admin=lambda: {"username": "owner"}, get_db=get_db)
+        register_reseller_pages(app, require_admin=lambda: {"username": "owner"}, get_db=get_db)
         # On the test's own event loop, where the asyncpg engine lives (TestClient runs another loop).
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
@@ -196,7 +196,7 @@ class UserPageResellerWalletTests(unittest.IsolatedAsyncioTestCase):
 
         owner = {"role": "admin", "web_owner": True, "username": "owner"}
         app = FastAPI()
-        register_user_pages(app, render=None, require_admin=lambda: owner, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: owner, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
         patcher = mock.patch.object(reseller_wallet, "schedule_followups")

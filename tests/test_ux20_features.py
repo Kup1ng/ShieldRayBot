@@ -88,32 +88,6 @@ class Ux20TemplatePresenceTests(unittest.TestCase):
         self.assertIn('("links", "لینک‌های سریع")', tabs)
 
 
-    def test_sidebar_no_tools_nav(self):
-        html = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertNotIn(">ابزارها<", html)
-        self.assertNotIn('href="/tools"', html)
-        ux = Path("app/api/ux20_pages.py").read_text(encoding="utf-8")
-        self.assertNotIn('"/tools"', ux)
-        self.assertNotIn("tools_hub", ux)
-
-
-    def test_settings_icons_distinct(self):
-        from jinja2 import Environment, FileSystemLoader
-
-        # The two settings areas draw different icons (sliders vs. robot), wherever the title icon comes from.
-        env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
-        draw = env.from_string('{% from "macros.html" import page_ico %}{{ page_ico(name) }}').render
-        self.assertNotEqual(draw(name="panel-settings"), draw(name="bot-settings"))
-        from app.services.panel_nav import build_sidebar, viewer_from_context
-
-        # Panel settings: sliders; bot settings: robot face (not identical gear).
-        owner = build_sidebar(viewer_from_context({"role": "admin"}, is_owner=True), path="/home")
-        icons = {i.key: i.icon for s in owner for i in s.items}
-        self.assertEqual((icons["system_settings"], icons["bot_settings"]), ("gear", "bot"))
-        self.assertNotIn("brand_primary_color", Path("app/web/templates/base.html").read_text(encoding="utf-8"))
-        self.assertNotIn("brand_primary_color", Path("app/api/app.py").read_text(encoding="utf-8"))
-
-
 class Ux20ModelsMigrationTests(unittest.TestCase):
     def test_models_have_new_fields(self):
         from app.db import models
@@ -188,29 +162,6 @@ class Ux20AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("entries", out)
         self.assertNotIn("items", out)
         self.assertFalse(out["has_items"])
-
-
-class FormatNumberSafetyTests(unittest.TestCase):
-    def test_undefined_does_not_raise(self):
-        from jinja2 import Undefined
-
-        from app.services.formatting import format_number
-
-        self.assertEqual(format_number(Undefined(name="shop_open")), "—")
-        self.assertEqual(format_number(None), "—")
-        self.assertEqual(format_number(12), "12")
-
-    def test_home_funnel_empty_dict_renders(self):
-        from jinja2 import BaseLoader, Environment
-
-        from app.services.formatting import format_number
-
-        env = Environment(loader=BaseLoader())
-        env.filters["num"] = format_number
-        tpl = env.from_string(
-            "{{ funnel.get('shop_open', 0) | num }}|{{ funnel.shop_open | num }}"
-        )
-        self.assertEqual(tpl.render(funnel={}), "0|—")
 
 
 class ButtonStyleTests(unittest.TestCase):

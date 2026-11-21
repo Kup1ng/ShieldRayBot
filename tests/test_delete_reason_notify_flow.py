@@ -90,31 +90,6 @@ class DeleteNotifyIncludesReasonTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(block.find("notify_account_edit"), block.find("delete_bot_user"))
 
 
-class PanelJsApplyReasonTests(unittest.TestCase):
-    def test_apply_reason_then_body_level_submit_form_post(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("update existing hidden reason in place", js)
-        # Delete-form success path inside setupPanelConfirm
-        success = js.split("applyReason(form, opts, result.reason);")[1].split(
-            "document.addEventListener('click'"
-        )[0]
-        self.assertIn("submitFormPost(form, overrides)", success)
-        self.assertIn("overrides.confirm_reason", success)
-        self.assertNotIn("requestSubmit(", success)
-        # Executable native submit of the (possibly display:none) origin form must go.
-        code_only = "\n".join(
-            ln for ln in success.splitlines()
-            if not ln.strip().startswith("/*") and "*/" not in ln
-        )
-        self.assertNotIn("form.submit();", code_only)
-        helper = js.split("function submitFormPost(")[1].split(
-            "window.panelSubmitFormPost"
-        )[0]
-        self.assertIn("URLSearchParams", helper)
-        self.assertIn("window.fetch(action", helper)
-        self.assertNotIn("requestSubmit", helper)
-
-
 class DeleteReasonCharsetTests(unittest.TestCase):
     """Any script (Persian, Latin, digits, mixed) of length >= 3 is accepted."""
 

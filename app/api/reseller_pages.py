@@ -90,7 +90,7 @@ def _feature_perms_from_form(form) -> str:
     return normalize_feature_perms(join_perms(selected) or DEFAULT_FEATURE_PERMS)
 
 
-def register_reseller_pages(app, *, render, require_admin, get_db):
+def register_reseller_pages(app, *, require_admin, get_db):
     @app.get("/resellers", response_class=HTMLResponse)
     async def resellers_page(staff: dict = Depends(require_admin)):
         return spa_response("resellers")

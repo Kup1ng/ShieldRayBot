@@ -6,7 +6,6 @@ import unittest
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
 
 from app.services.identity_chrome import resolve_staff_home, staff_identity
 
@@ -52,9 +51,6 @@ class HomeRoutingHttpTests(unittest.IsolatedAsyncioTestCase):
     async def _hit_home(self, staff: dict):
         from app.api.home_pages import register_home_pages
 
-        def render(request, name, context=None, status_code=200):
-            return HTMLResponse(name, status_code=status_code)
-
         app = FastAPI()
 
         async def require_staff():
@@ -66,7 +62,7 @@ class HomeRoutingHttpTests(unittest.IsolatedAsyncioTestCase):
         async def get_db():
             yield None
 
-        register_home_pages(app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
+        register_home_pages(app, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             return await client.get("/home", follow_redirects=False)

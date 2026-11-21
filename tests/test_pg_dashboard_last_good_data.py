@@ -8,18 +8,15 @@ and never used for reads that decide access or money.
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
-from jinja2 import Environment, FileSystemLoader
 
 from app.api.panel_connection import PanelConnectionMiddleware
 from app.services import pg_read_cache
 from app.services.pasarguard import PasarGuardClient
 
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
 
 
 class _Clock:
@@ -126,28 +123,6 @@ class LastGoodReadTests(unittest.IsolatedAsyncioTestCase):
         pg_read_cache.begin_last_good_notice()
         with self.assertRaises(httpx.ConnectError):
             await client.get_hosts(last_good_ok=True)
-
-
-class ConnectionNoticeTemplateTests(unittest.TestCase):
-    def _render(self, *, last_good_age: float | None) -> str:
-        env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
-        notice = pg_read_cache.LastGoodNotice(age=last_good_age)
-        request = SimpleNamespace(
-            state=SimpleNamespace(pg_read_budget=SimpleNamespace(failure="timeout"), pg_last_good=notice),
-            url=SimpleNamespace(path="/pg/body"),
-        )
-        return env.get_template("_pg_connection_notice.html").render(request=request)
-
-    def test_saved_data_is_announced_with_its_age(self) -> None:
-        html = self._render(last_good_age=180)
-        self.assertIn("آخرین اطلاعات دریافت‌شده نمایش داده می‌شود", html)
-        self.assertIn(">3</bdi> دقیقه پیش", html)
-        self.assertIn('href="/pg"', html)
-
-    def test_plain_outage_keeps_the_existing_message(self) -> None:
-        html = self._render(last_good_age=None)
-        self.assertIn("اطلاعات پاسارگارد در دسترس نیست", html)
-        self.assertNotIn("آخرین اطلاعات دریافت‌شده", html)
 
 
 class MiddlewareNoticeTests(unittest.IsolatedAsyncioTestCase):

@@ -295,7 +295,7 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
         def render(request: Request, name: str, context: dict) -> HTMLResponse:
             raise AssertionError("the discounts page is the React shell now")
-        register_catalog_discounts(app, render=render, require_staff=auth, get_db=db)
+        register_catalog_discounts(app, require_staff=auth, get_db=db)
         register_panel_catalog_api(
             app, require_staff=auth, require_admin=auth, require_perm=lambda _p: auth, get_db=db,
         )

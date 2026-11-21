@@ -77,7 +77,7 @@ def _wheel_redirect(err: str | None = None, *, saved: bool = False) -> RedirectR
         q += f"&err={quote(err)}"
     return RedirectResponse(q, status_code=303)
 
-def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
+def register_loyalty_pages(app, *, require_perm, require_admin, get_db):
     require_loyalty = require_perm("loyalty")
 
     @app.get("/loyalty")

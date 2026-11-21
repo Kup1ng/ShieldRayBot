@@ -197,3 +197,8 @@ export type RandomDiscountsData = {
   next_before: number | null;
   request_key: string;
 };
+
+/** The marketing list (app/api/marketing_pages.py): one group per topic, one row per section the staff member may open. */
+export type MarketingHubRow = { label: string; href: string; description: string; icon: string };
+export type MarketingHubGroup = { key: string; label: string; rows: MarketingHubRow[] };
+export type MarketingHub = { groups: MarketingHubGroup[] };

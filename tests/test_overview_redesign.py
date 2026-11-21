@@ -169,7 +169,7 @@ class MetricsRouteTests(unittest.TestCase):
 
         app = FastAPI()
         register_bot_overview_pages(
-            app, render=None, require_perm=lambda _key: (lambda: {}), require_admin=deny, get_db=lambda: None,
+            app, require_perm=lambda _key: (lambda: {}), require_admin=deny, get_db=lambda: None,
         )
         response = TestClient(app).get("/dashboard/metrics")
         self.assertEqual(response.status_code, 403)

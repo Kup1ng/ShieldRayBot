@@ -98,72 +98,11 @@ class GuideCatalogTests(unittest.TestCase):
         self.assertIn("resolveGuideHref(h.href)", js)
         self.assertIn("guideRoot +", js)
 
-    def test_page_title_macro_has_help(self):
-        macros = (ROOT / "app" / "web" / "templates" / "macros.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("page-help-btn", macros)
-        self.assertIn("help=None", macros)
-        # Direct link to guide — no intermediate popover / details menu
-        self.assertNotIn("page-help-pop", macros)
-        self.assertNotIn("<details", macros)
-        self.assertNotIn("مطالعه کامل", macros)
-        plans = (ROOT / "app" / "web" / "templates" / "plans.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("help='plans'", plans)
-
-    def test_page_title_macro_renders_help_from_globals(self):
-        """Macros imported without ``with context`` must see guide_topics globals."""
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-
-        from app.services.guide_catalog import panel_help_payload
-
-        env = Environment(
-            loader=FileSystemLoader(str(ROOT / "app" / "web" / "templates")),
-            autoescape=select_autoescape(["html"]),
-        )
-        panel_help_payload.cache_clear()
-        env.globals["guide_topics"] = panel_help_payload()
-        tpl = env.from_string(
-            '{% from "macros.html" import page_title %}'
-            "{{ page_title('plans', 'پلن‌ها', help='plans') }}"
-        )
-        html = tpl.render()
-        self.assertIn("page-help-btn", html)
-        self.assertIn('href="/help/plans/', html)
-        self.assertNotIn("مطالعه کامل", html)
-        self.assertNotIn("page-help-pop", html)
-        self.assertNotIn("<details", html)
-
     def test_help_mounted_in_app_factory(self):
         src = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
         self.assertIn('"/help"', src)
         self.assertIn("help_docs", src)
         self.assertIn("path.startswith(\"/help\")", src)
-
-    def test_sidebar_has_help_link(self):
-        base = (ROOT / "app" / "web" / "templates" / "base.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("side-help-btn", base)
-        self.assertIn('href="/help/"', base)
-        self.assertIn("راهنما", base)
-        self.assertNotIn("nav-section-help", base)
-        self.assertNotIn('data-nav-mode="help"', base)
-        # Footer no longer carries a second help entry
-        self.assertNotIn('href="/help/">راهنما</a>', base.split("site-footer", 1)[-1] if "site-footer" in base else "")
-        css = (ROOT / "app" / "web" / "static" / "panel.css").read_text(encoding="utf-8")
-        self.assertIn(".side-help-btn", css)
-        self.assertIn("rgba(34, 197, 94", css)
-        self.assertNotIn(".nav-section-help", css)
-        self.assertIn(".page-help-btn", css)
-        self.assertNotIn(".page-help-pop", css)
-        js = (ROOT / "app" / "web" / "static" / "panel.js").read_text(encoding="utf-8")
-        self.assertNotIn("placeHelpPop", js)
-        self.assertNotIn("details.page-help", js)
-
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -171,16 +110,6 @@ if __name__ == "__main__":
 
 class GuideCoverageTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
-
-    def test_every_help_link_in_templates_points_to_a_real_topic(self):
-        import re
-
-        from app.services.guide_catalog import TOPICS
-
-        used = set()
-        for path in (self.ROOT / "app/web/templates").rglob("*.html"):
-            used.update(re.findall(r"help=['\"]([a-z-]+)['\"]", path.read_text(encoding="utf-8")))
-        self.assertEqual(used - set(TOPICS), set())
 
     def test_every_topic_has_a_source_page_a_built_page_and_a_nav_slot(self):
         from app.services.guide_catalog import NAV_ORDER, TOPICS

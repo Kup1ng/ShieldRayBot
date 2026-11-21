@@ -71,39 +71,5 @@ class OrderBulkOpsTests(unittest.TestCase):
         self.assertEqual(order_bulk_ops(order, None), set())
 
 
-class BulkUiContractTests(unittest.TestCase):
-
-    def test_panel_js_uses_panel_confirm_and_eligible(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        # Scope to the bulk IIFE only — later page scripts may use window.confirm.
-        bulk = js.split("Table bulk row selection")[1].split("Capsule numeric steppers")[0]
-        self.assertIn("panelConfirm", bulk)
-        self.assertIn("eligibleIds", bulk)
-        self.assertIn("data-bulk-ops", bulk)
-        self.assertIn("cleanReturnTo", bulk)
-        self.assertIn("panelSubmitFormPost", bulk)
-        self.assertNotIn("showConfirmModal", bulk)
-        self.assertNotIn("window.confirm", bulk)
-
-
-    def test_backend_exports(self):
-        src = (ROOT / "app/services/table_bulk.py").read_text(encoding="utf-8")
-        self.assertIn("def sanitize_return_to", src)
-        self.assertIn("def redirect_bulk", src)
-        self.assertIn("def order_bulk_ops", src)
-        self.assertIn("async def bulk_delete_users", src)
-        self.assertIn("async def bulk_renew_users", src)
-        self.assertIn("async def bulk_retry_delivery", src)
-        ext = (ROOT / "app/services/table_bulk_ext.py").read_text(encoding="utf-8")
-        self.assertIn("async def bulk_reseller_app_action", ext)
-        self.assertIn("async def bulk_shop_plan_action", ext)
-        pages = (ROOT / "app/api/bulk_pages.py").read_text(encoding="utf-8")
-        self.assertIn("/finance/delivery/bulk-action", pages)
-        self.assertIn("/resellers/applications/bulk-action", pages)
-        self.assertIn("sanitize_return_to", pages)
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("findBulkBar", js)
-
-
 if __name__ == "__main__":
     unittest.main()

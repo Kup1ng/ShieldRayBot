@@ -8,18 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class LoginFlashFixTests(unittest.TestCase):
-    def test_css_hides_flash_when_hidden(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".flash[hidden]", css)
-        self.assertIn("display: none !important", css)
-
-    def test_login_restart_gate_strict(self):
-        html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
-        self.assertIn("restarting') != '1'", html)
-        self.assertIn("restarting') == '1'", html)
-
-
 class DeleteCascadeSourceTests(unittest.TestCase):
     def test_delete_bot_user_clears_reseller_fks(self):
         src = (ROOT / "app/services/users.py").read_text(encoding="utf-8")

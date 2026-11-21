@@ -9,7 +9,6 @@ from app.services.reseller_panel_list import create_options_payload
 from app.services.resellers import FEATURE_PERMS
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
 
 
 class ResellerCreateOptionsTests(unittest.TestCase):
@@ -17,13 +16,6 @@ class ResellerCreateOptionsTests(unittest.TestCase):
         options = create_options_payload()
         self.assertEqual(set(options), {"feature_perms", "color_tags"})
         self.assertEqual([p["key"] for p in options["feature_perms"]], [key for key, _ in FEATURE_PERMS])
-
-
-class PgAdminCreateResellerGateTests(unittest.TestCase):
-    def test_css_hides_gated_reseller_fields(self):
-        self.assertIn("#create-reseller-fields[hidden]", CSS)
-        self.assertIn("create-reseller-fields[hidden]", CSS)
-        self.assertIn("display: none !important", CSS)
 
 
 class VersionTests(unittest.TestCase):

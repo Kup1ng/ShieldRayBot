@@ -66,17 +66,5 @@ class PgHomeBundlePermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(nodes["error"])
 
 
-class SurfaceContractTests(unittest.TestCase):
-
-    def test_setup_hides_probe_and_writes_env_inline(self):
-        html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
-        self.assertIn("setup-audit-limits", html)
-        self.assertIn("فایل env را امن نگه دارید", html)
-        self.assertIn("progress.hidden = (n >= 4)", html)
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".setup-probe[hidden]", css)
-        self.assertIn("display: none !important", css.split(".setup-probe[hidden]")[1][:80])
-
-
 if __name__ == "__main__":
     unittest.main()

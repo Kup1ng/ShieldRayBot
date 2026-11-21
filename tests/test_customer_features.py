@@ -424,7 +424,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
         async def auth():
             return staff
-        register_customer_features(app, render=lambda *args, **kwargs: None, require_staff=auth, get_db=db)
+        register_customer_features(app, require_staff=auth, get_db=db)
         return app
 
     async def test_panel_pages_deny_bare_admin_and_missing_scope(self):
@@ -447,7 +447,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         async def db():
             yield self.session
-        register_miniapp_pages(app, render=lambda *args: None, get_db=db)
+        register_miniapp_pages(app, get_db=db)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             with patch("app.api.miniapp_pages.load_mini_user", AsyncMock(return_value=self.other)), patch("app.api.miniapp_pages.assert_mini_force_join", AsyncMock()):
                 self.assertEqual((await client.post("/api/mini/service/11/cancellation", json={"reason": "test"})).status_code, 404)

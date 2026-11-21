@@ -228,12 +228,6 @@ class AdminWalletAdjustUiContractTests(unittest.TestCase):
         self.assertNotIn("svcs:", wallet_row)
 
 
-    def test_confirm_preserves_submitter_mode(self):
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("const submitter = e.submitter", js)
-        self.assertIn("overrides[submitter.name] = submitter.value", js)
-
-
 if __name__ == "__main__":
     unittest.main()
 
@@ -474,7 +468,7 @@ class PlatformWalletIdempotencyTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         nonce = secrets.token_hex(8)
         with patch("app.services.manual_adjust_notices.schedule_customer_notice") as schedule:
             transport = httpx.ASGITransport(app=app)

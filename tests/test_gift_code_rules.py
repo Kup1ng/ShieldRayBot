@@ -449,7 +449,6 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_ux20_pages(
             app,
-            render=lambda *a, **k: None,
             require_staff=lambda: staff,
             require_admin=lambda: staff,
             get_db=get_db,
@@ -518,7 +517,7 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_ux20_pages(app, render=lambda *a, **k: None, require_staff=lambda: staff,
+        register_ux20_pages(app, require_staff=lambda: staff,
                             require_admin=lambda: staff, get_db=get_db)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             before = datetime.now(timezone.utc)

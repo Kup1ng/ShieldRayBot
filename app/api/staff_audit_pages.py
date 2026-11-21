@@ -14,11 +14,11 @@ STAFF_AUDIT_PATH = "/staff-actions"
 
 
 def register_staff_audit_pages(
-    app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable,
+    app: FastAPI, *, require_staff: Callable, get_db: Callable,
 ) -> None:
-    # ``render`` and ``get_db`` stay in the signature shared by every page registration; the React page
+    # ``get_db`` stays in the signature shared by every page registration; the React page
     # reads its rows from /api/panel/staff-actions.
-    del render, get_db
+    del get_db
 
     @app.get(STAFF_AUDIT_PATH)
     async def staff_actions_page(staff: dict = Depends(require_staff)) -> Response:

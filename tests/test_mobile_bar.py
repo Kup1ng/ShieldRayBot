@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import re
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.mobile_bar_settings import register_mobile_bar_settings
@@ -142,8 +141,6 @@ class StoreTests(StoreTestCase):
 class RouteTests(StoreTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        from app.api.app import render
-
         self.staff: dict = {}
 
         def require_admin() -> dict:
@@ -158,12 +155,6 @@ class RouteTests(StoreTestCase):
 
         app = FastAPI()
         register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
-
-        @app.get("/probe")
-        async def probe(request: Request, session=Depends(get_db)):
-            request.state.mobile_bar_order = await load_bar_order(session)
-            return render(request, "marketing.html", {"staff": OWNER, "is_owner": True})
-
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:
@@ -185,10 +176,9 @@ class RouteTests(StoreTestCase):
     async def test_the_bar_on_every_page_follows_the_saved_order(self) -> None:
         # The owner has no «اشتراک من» page, so it is skipped and the default order fills in.
         await self.post(OWNER, bar_slot_1="plans", bar_slot_2="my_subscription", bar_slot_3="tickets")
-        page = (await self.client.get("/probe")).text
-        bar_html = page.split("data-bottom-dock>")[1].split("</nav>")[0]
-        self.assertEqual(re.findall(r'<a href="([^"]+)" class="bottom-dock-item', bar_html),
-                         ["/plans", "/tickets", "/home", "/inbox"])
+        async with self.Session() as session:
+            order = await load_bar_order(session)
+        self.assertEqual(bar(OWNER_VIEW, order), ["plans", "tickets", "home", "inbox"])
 
     async def test_reset_returns_to_the_default_order(self) -> None:
         await self.post(OWNER, bar_slot_1="plans")

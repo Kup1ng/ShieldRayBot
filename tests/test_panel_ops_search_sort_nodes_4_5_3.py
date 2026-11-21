@@ -247,32 +247,6 @@ class SingleDeliveryGuaranteeTests(unittest.IsolatedAsyncioTestCase):
 
 class PanelTemplateContractTests(unittest.TestCase):
 
-    def test_panel_js_sortable(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("table[data-sortable]", js)
-        self.assertIn("data-sort-type", js)
-        self.assertIn("aria-sort", js)
-
-    def test_sort_idle_icon_not_box(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        block = css.split("th[data-sort-type]::after {", 1)[1].split("th[data-sort-type]:hover::after", 1)[0]
-        self.assertIn("mask-image:", block)
-        self.assertIn("data:image/svg+xml", block)
-        self.assertIn("background-color: currentColor", block)
-        # No CSS-triangle / gradient X hack
-        self.assertNotIn("linear-gradient(45deg", block)
-        self.assertNotIn("border-bottom-color", block)
-
-    def test_sort_active_icons_are_svg_chevrons(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        asc = css.split('th[data-sort-type][aria-sort="ascending"]::after {', 1)[1].split("}", 1)[0]
-        desc = css.split('th[data-sort-type][aria-sort="descending"]::after {', 1)[1].split("}", 1)[0]
-        self.assertIn("data:image/svg+xml", asc)
-        self.assertIn("data:image/svg+xml", desc)
-        self.assertNotIn("border-width", asc)
-        self.assertNotIn("border-width", desc)
-
-
     def test_api_wires_cancel_and_search(self):
         app = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
         self.assertIn("order_cancel", app)

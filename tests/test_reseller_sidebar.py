@@ -2,22 +2,16 @@
 
 from __future__ import annotations
 
-import re
 import unittest
-from types import SimpleNamespace
 
-from app.api.app import templates
+from app.services.panel_nav import build_sidebar, viewer_from_context
 
 
-def sidebar(**ctx) -> dict[str, list[str]]:
-    """Item labels per sidebar section, in order."""
-    request = SimpleNamespace(query_params={}, url=SimpleNamespace(path="/home"), state=SimpleNamespace())
-    html = templates.env.get_template("base.html").render(request=request, path="/home", app_version="t", **ctx)
-    sections = {}
-    for section_id, name in (("nav-panel-system", "web"), ("nav-panel-shop", "bot")):
-        part = html.split(f'id="{section_id}"')[1].split('<div class="nav-section')[0].split("</nav>")[0]
-        sections[name] = re.findall(r'class="nav-item[^"]*"[^>]*>\s*<svg[^>]*>.*?</svg>\s*<span>([^<]+)</span>', part, re.S)
-    return sections
+def sidebar(*, staff: dict, is_owner: bool = False) -> dict[str, list[str]]:
+    """Item labels per sidebar section, in order: ``web`` (the panel itself) and ``bot`` (the shop)."""
+    viewer = viewer_from_context(staff, is_owner=is_owner, marketing_sections=())
+    sections = {section.key: [item.label for item in section.items] for section in build_sidebar(viewer, path="/home")}
+    return {"web": sections.get("system", []), "bot": sections.get("shop", [])}
 
 
 RESELLER = {"role": "reseller", "permissions": ["dashboard", "shop_settings"]}

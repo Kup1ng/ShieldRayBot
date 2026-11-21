@@ -41,7 +41,7 @@ class MiniAddonPackTests(unittest.IsolatedAsyncioTestCase):
         async def db():
             yield self.session
 
-        register_miniapp_pages(app, render=lambda *args: None, get_db=db)
+        register_miniapp_pages(app, get_db=db)
         self.user_id = 1
         async def load_user(*_args):
             return await self.session.get(BotUser, self.user_id)

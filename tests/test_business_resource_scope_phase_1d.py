@@ -189,7 +189,6 @@ class RetryDeliveryRouteTests(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         register_ux20_pages(
             self.app,
-            render=lambda *a, **k: None,
             require_staff=lambda: None,
             require_admin=lambda: None,
             get_db=lambda: None,
@@ -308,7 +307,6 @@ class UserWalletRouteScopeTests(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         register_user_pages(
             self.app,
-            render=lambda *a, **k: None,
             require_admin=lambda: None,
             get_db=lambda: None,
         )
@@ -407,7 +405,6 @@ class LoyaltyAdjustRouteTests(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         register_loyalty_pages(
             self.app,
-            render=lambda *a, **k: None,
             require_perm=lambda _p: (lambda: None),
             require_admin=lambda: None,
             get_db=lambda: None,

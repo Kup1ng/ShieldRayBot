@@ -46,10 +46,16 @@ class OwnerChromeSourceTests(unittest.TestCase):
         self.assertNotIn("پشتیبانی", reseller)
         self.assertNotIn("تنظیمات فروشگاه", reseller)
 
-    def test_render_injects_is_owner(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('ctx["is_owner"]', src)
-        self.assertIn("is_explicit_owner_staff", src)
+    def test_the_session_marks_only_the_explicit_owner(self):
+        from types import SimpleNamespace
+
+        from app.api.panel_session import session_payload
+
+        request = SimpleNamespace(state=SimpleNamespace(), cookies={})
+        owner = {"role": "admin", "permissions": [], "web_owner": True}
+        self.assertTrue(session_payload(request, owner)["is_owner"])
+        # A sticky role=admin without the Owner identity is not the Owner.
+        self.assertFalse(session_payload(request, {"role": "admin", "permissions": []})["is_owner"])
 
     def test_identity_help_has_owner_checklist(self):
         from app.services.platform_identity import identity_help_fa

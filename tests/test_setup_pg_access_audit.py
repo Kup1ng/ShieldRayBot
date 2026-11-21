@@ -82,24 +82,6 @@ class PublicPgAccessAuditTests(unittest.TestCase):
 
 
 class WizardAndKeyboardSurfaceTests(unittest.TestCase):
-    def test_setup_template_has_probe_and_audit(self) -> None:
-        html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
-        self.assertIn("بررسی سطح دسترسی", html)
-        self.assertIn("setup-probe", html)
-        self.assertIn("X-Requested-With", html)
-        self.assertIn("setup-probe", html)
-        self.assertIn("pg_audit", html)
-        self.assertNotIn("flash_warn", html)
-        self.assertIn('name="pg_password" type="password" value=""', html)
-
-    def test_setup_other_single_endpoint(self) -> None:
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('x-requested-with', src.lower())
-        self.assertIn("setup-probe", src)
-        self.assertNotIn("/setup/pg-probe", src)
-        self.assertNotIn("pg_warn", src)
-        self.assertIn("setup_pg_access_audit", src)
-
     def test_admin_keyboards_always_offer_resellers_inside_people_group(self) -> None:
         from app.bot.keyboards import admin_people_reply_keyboard
 

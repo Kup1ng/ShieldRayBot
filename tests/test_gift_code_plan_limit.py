@@ -148,7 +148,6 @@ class PlanLimitPageTests(GiftCodeHarness):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        from app.api.app import render
         from app.api.ux20_pages import register_ux20_pages
 
         async with self.Session() as session:
@@ -173,7 +172,7 @@ class PlanLimitPageTests(GiftCodeHarness):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=render, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
+            app, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
         )
         self.post_client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

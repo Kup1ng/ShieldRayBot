@@ -24,7 +24,7 @@ BUNDLE = json.dumps({"settings": {}, "plans": []}).encode("utf-8")
 def _shop_import_endpoint():
     app = FastAPI()
     register_ux20_pages(
-        app, render=lambda *a, **k: None, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
+        app, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
     )
     for route in app.routes:
         if getattr(route, "path", None) == "/settings/shop-import" and "POST" in (getattr(route, "methods", None) or set()):

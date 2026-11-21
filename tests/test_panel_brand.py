@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import tempfile
 import unittest
 from io import BytesIO
@@ -17,11 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.panel_brand_pages import MAX_BODY_BYTES, register_panel_brand_pages
+from app.api.panel_session import register_panel_session
 from app.db import Base
 from app.db.models import BotUser, ResellerSetting, Role
 from app.services import panel_brand
 from app.services.panel_brand import (
-    BRAND_PRESET_CSS,
     DEFAULT_BRAND,
     LOGO_EDGE,
     LOGO_KEY,
@@ -79,15 +78,6 @@ class PresetTests(unittest.TestCase):
                 for background in ("#ffffff", "#fafafa"):
                     self.assertGreaterEqual(_contrast(preset.light_text, background), 4.5)
                     self.assertGreaterEqual(_contrast(preset.light_brand, background), 3.0)
-
-    def test_the_generated_stylesheet_covers_both_themes_and_holds_only_fixed_tokens(self) -> None:
-        css = str(BRAND_PRESET_CSS)
-        for preset in PRESETS:
-            self.assertIn(f'[data-brand="{preset.key}"]', css)
-            self.assertIn(f'html[data-theme="light"][data-brand="{preset.key}"]', css)
-        self.assertRegex(css, r'^[a-z0-9#:;,.()\[\]"=\-% {}\s]+$')
-        self.assertNotIn("<", css)
-        self.assertNotIn("url(", css)
 
     def test_keys_are_unique_and_the_default_is_not_a_preset(self) -> None:
         keys = [preset.key for preset in PRESETS]
@@ -295,21 +285,20 @@ class LogoFileTests(BrandStoreTestCase):
 class BrandRouteTests(BrandStoreTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        from app.api.app import render
-
         self.staff: dict = {}
 
         async def get_db():
             async with self.Session() as session:
                 yield session
 
+        async def require_staff(request: Request, session=Depends(get_db)) -> dict:
+            # As the panel's own dependency does: the brand of the shop this person works for.
+            request.state.panel_brand = await brand_for_staff(session, self.staff)
+            return self.staff
+
         app = FastAPI()
         register_panel_brand_pages(app, require_staff=lambda: self.staff, get_db=get_db)
-
-        @app.get("/probe")
-        async def probe(request: Request, session=Depends(get_db)):
-            request.state.panel_brand = await brand_for_staff(session, self.staff)
-            return render(request, "marketing.html", {"staff": self.staff})
+        register_panel_session(app, require_staff=require_staff, cookie_secure=lambda request: False)
 
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -322,11 +311,14 @@ class BrandRouteTests(BrandStoreTestCase):
         self.staff.update(staff)
         return await self.client.post("/panel-brand", data=form, files=files, follow_redirects=False)
 
-    async def _page(self, staff: dict) -> str:
+    async def _session(self, staff: dict) -> dict:
+        """What the React panel reads for its header: ``/api/panel/session``."""
         self.staff.clear()
         self.staff.update(staff)
         panel_brand.invalidate_brand_cache()
-        return (await self.client.get("/probe")).text
+        response = await self.client.get("/api/panel/session")
+        self.assertEqual(response.status_code, 200)
+        return response.json()
 
     async def test_the_owner_saves_the_platform_brand_and_lands_back_on_the_tab(self) -> None:
         response = await self._post(OWNER, panel_brand_name="Owner Co", panel_brand_color="green")
@@ -391,35 +383,32 @@ class BrandRouteTests(BrandStoreTestCase):
         png = ("logo.png", _image_bytes("PNG"), "image/png")
         await self._post(_shop_staff(self.shop_a.id), files={"panel_brand_logo": png}, panel_brand_name="Brand A", panel_brand_color="pink")
         await self._post(_shop_staff(self.shop_b.id), panel_brand_name="Brand B", panel_brand_color="green")
-        page_a = await self._page(_shop_staff(self.shop_a.id))
-        page_b = await self._page(_shop_staff(self.shop_b.id))
-        self.assertIn("Brand A", page_a)
-        self.assertRegex(page_a, r'<html[^>]*data-brand="pink"')
-        self.assertIn("/media/uploads/brand_r", page_a)
-        self.assertNotIn("Brand B", page_a)
-        self.assertIn("Brand B", page_b)
-        self.assertRegex(page_b, r'<html[^>]*data-brand="green"')
-        self.assertNotIn("Brand A", page_b)
-        self.assertNotIn(f"brand_r{self.shop_a.id}_", page_b)
+        brand_a = (await self._session(_shop_staff(self.shop_a.id)))["brand"]
+        brand_b = (await self._session(_shop_staff(self.shop_b.id)))["brand"]
+        self.assertEqual(brand_a["name"], "Brand A")
+        self.assertTrue(brand_a["has_custom_logo"])
+        self.assertIn("/media/uploads/brand_r", brand_a["logo_url"])
+        self.assertEqual(brand_b["name"], "Brand B")
+        self.assertFalse(brand_b["has_custom_logo"])
+        self.assertNotIn(f"brand_r{self.shop_a.id}_", brand_b["logo_url"])
 
-    async def test_a_hostile_name_is_escaped_in_the_header(self) -> None:
-        await self._post(OWNER, panel_brand_name='<img src=x onerror="alert(1)">', panel_brand_color="")
-        page = await self._page(OWNER)
-        self.assertNotIn('<img src=x onerror="alert(1)">', page)
-        self.assertIn("&lt;img src=x", page)
+    async def test_a_hostile_name_reaches_the_header_as_plain_data(self) -> None:
+        hostile = '<img src=x onerror="alert(1)">'
+        await self._post(OWNER, panel_brand_name=hostile, panel_brand_color="")
+        response_name = (await self._session(OWNER))["brand"]["name"]
+        # The header is a React component that shows the name as text; the API only ever carries JSON.
+        self.assertEqual(response_name, hostile)
+        self.assertTrue((await self.client.get("/api/panel/session")).headers["content-type"].startswith("application/json"))
 
     async def test_the_software_version_is_only_shown_to_the_owner(self) -> None:
-        owner_page = await self._page(OWNER)
-        shop_page = await self._page(_shop_staff(self.shop_a.id))
-        version = re.compile(r"brand-ver-(line|dot)|topbar-version")
-        self.assertRegex(owner_page, version)
-        self.assertNotRegex(shop_page, version)
+        self.assertIsNotNone((await self._session(OWNER))["version"])
+        self.assertIsNone((await self._session(_shop_staff(self.shop_a.id)))["version"])
 
     async def test_without_any_brand_the_header_keeps_the_default(self) -> None:
-        page = await self._page(_shop_staff(self.shop_a.id))
-        self.assertIn("ShieldRay", page)
-        self.assertIn("/static/logo-64.png", page)
-        self.assertNotRegex(page, r"<html[^>]*data-brand=")
+        brand = (await self._session(_shop_staff(self.shop_a.id)))["brand"]
+        self.assertEqual(brand["name"], "ShieldRay")
+        self.assertEqual(brand["logo_url"], "/static/logo-64.png")
+        self.assertFalse(brand["has_custom_logo"])
 
 
 class SettingsTabTests(BrandStoreTestCase):

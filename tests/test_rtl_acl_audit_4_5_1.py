@@ -6,40 +6,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-
-
-class RtlPlaceholderTests(unittest.TestCase):
-    def test_placeholder_right_aligned_and_theme_muted(self):
-        """Placeholders (examples) are always RTL + right + theme --placeholder."""
-        self.assertIn("color: var(--placeholder);", CSS)
-        self.assertIn("--placeholder:", CSS)
-        block_start = CSS.find("input::placeholder,\ntextarea::placeholder {")
-        self.assertGreaterEqual(block_start, 0)
-        block = CSS[block_start : block_start + 220]
-        self.assertIn("text-align: right;", block)
-        self.assertIn("direction: rtl;", block)
-        self.assertIn('input[dir="ltr"]::placeholder', CSS)
-        self.assertIn('input[dir="ltr"],\ntextarea[dir="ltr"]', CSS)
-        # Hardcoded dark-only grey must not return (breaks light theme mute).
-        self.assertNotIn(
-            "input::placeholder,\ntextarea::placeholder {\n  color: #52525b;",
-            CSS,
-        )
-
-
-class RtlLtrHotspotsTests(unittest.TestCase):
-    def test_login_fields_ltr(self):
-        src = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
-        self.assertIn('name="username"', src)
-        self.assertIn('dir="ltr"', src)
-        self.assertIn('name="password"', src)
-
-    def test_auth_form_inputs_right_aligned(self):
-        self.assertIn(".auth-form input[dir=\"ltr\"]", CSS)
-        block = CSS.split("Login / setup auth boxes", 1)[1].split("CRITICAL:", 1)[0]
-        self.assertIn("text-align: right;", block)
-        self.assertIn(".auth-form .pw-field input", block)
 
 
 class PlansTemplateCreateAclTests(unittest.TestCase):

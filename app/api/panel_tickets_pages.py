@@ -77,7 +77,7 @@ async def _notify_bot_ticket_staff_reply(
             logger.debug("_notify_bot_ticket_staff_reply: ignored failure", exc_info=True)
 
 
-def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db) -> None:
+def register_panel_tickets_pages(app: FastAPI, *, require_staff, get_db) -> None:
     @app.get("/tickets", response_class=HTMLResponse)
     async def tickets_page(staff: dict = Depends(require_staff)):
         # The page is the React app; its data comes from /api/panel/tickets.

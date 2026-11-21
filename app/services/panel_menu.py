@@ -1,7 +1,7 @@
 """The web panel's navigation for one signed-in staff member.
 
-A port of the sidebar gating in ``app/web/templates/base.html`` so the React panel shows exactly
-the sections and items the server-rendered panel showed. Presentation only: every page and
+The sidebar gating in one place, so the React panel shows exactly the sections and items this
+staff member may open. Presentation only: every page and
 action still checks permissions on the server; hiding an item here never grants or denies access.
 """
 

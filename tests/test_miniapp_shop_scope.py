@@ -17,7 +17,6 @@ from urllib.parse import urlencode
 import httpx
 import sqlalchemy as sa
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -106,7 +105,7 @@ class ShopScopeTests(unittest.IsolatedAsyncioTestCase):
             user = await load_mini_user(session, request)
             return {"user": int(user.id), "shop": mini_scope(request).shop_id}
 
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:

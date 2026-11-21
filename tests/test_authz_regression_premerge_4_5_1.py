@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import pathlib
-import re
 import unittest
 
 from app.services.pg_access import staff_pg_action, staff_user_actions
@@ -11,8 +10,6 @@ from app.services.plans_catalog import staff_can_create_pg_template
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP_PY = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
-PANEL_JS = (ROOT / "app" / "web" / "static" / "panel.js").read_text(encoding="utf-8")
-PANEL_CSS = (ROOT / "app" / "web" / "static" / "panel.css").read_text(encoding="utf-8")
 
 
 class PgWriteRouteStaticAudit(unittest.TestCase):
@@ -82,18 +79,6 @@ class RoleMatrixAuthz(unittest.TestCase):
 
 
 class RtlPayloadSafety(unittest.TestCase):
-    def test_panel_js_digit_normalize_targets_number_inputs_only(self):
-        self.assertIn('input[type="number"]', PANEL_JS)
-        self.assertIn("normalizeNumberText", PANEL_JS)
-        m = re.search(r"function unlockNumberInputs\([\s\S]*?\n      \}", PANEL_JS)
-        self.assertIsNotNone(m)
-        block = m.group(0)
-        self.assertIn('input[type="number"]', block)
-        self.assertNotIn('input[type="hidden"]', block)
-        self.assertIn("function isNumericField", PANEL_JS)
-        self.assertIn("function applyNormalize", PANEL_JS)
-
-
     def test_number_parser_accepts_persian_digits_same_int(self):
         from app.services.numbers import normalize_digits, parse_int
 

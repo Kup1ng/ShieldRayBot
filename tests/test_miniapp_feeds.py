@@ -64,7 +64,7 @@ class MiniAppFeedTestCase(unittest.IsolatedAsyncioTestCase):
         async def get_db():
             yield self.session
 
-        register_miniapp_pages(app, render=lambda *args: "", get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_feeds(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

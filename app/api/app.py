@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import time
-from functools import partial
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -12,7 +11,6 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, BadTimeSignature, URLSafeTimedSerializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +40,6 @@ from app.services.orders import (
 from app.api.body_limit import BodySizeLimitMiddleware
 from app.api.guide_media_pages import register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
-from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
-from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.payer_notify import notify_payer
@@ -62,9 +58,6 @@ from app.services.setup_wizard import (
     normalize_webhook_base_url,
     normalize_webhook_path,
     resolve_bot_update_mode,
-    setup_finish_login_url,
-    setup_pg_access_audit,
-    wizard_panel_url_hint,
     parse_admin_ids,
     revoke_setup_gate,
     rotate_setup_gate_token,
@@ -80,16 +73,9 @@ from app.services.security_policy import (
     request_host_allowed,
 )
 from app.services.updates import local_version
-from app.services.message_variables import template_variable_specs
-from app.services.panel_assets import asset_version, get_panel_asset_cache_key
 from app.services.redact import operator_error
-from app.services.shop_scope import is_platform_admin, payment_shop_id
-from app.services.mobile_bar import load_bar_order
-from app.services.panel_brand import (
-    BRAND_PRESET_CSS,
-    DEFAULT_BRAND,
-    brand_for_staff,
-)
+from app.services.shop_scope import payment_shop_id
+from app.services.panel_brand import brand_for_staff
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
 from app.services.users import (
@@ -124,7 +110,14 @@ from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.panel_brand_pages import register_panel_brand_pages
-from app.api.panel_fetch import STATE_ERROR_ATTR, STATUS_ERRORS, install_panel_fetch, wants_panel_json
+from app.api.notice_page import NoticeGuide, NoticeStep, status_response
+from app.api.panel_fetch import (
+    LOGIN_PATH,
+    STATUS_ERRORS,
+    form_error_response,
+    install_panel_fetch,
+    wants_panel_json,
+)
 from app.api.panel_session import register_panel_session
 from app.api.panel_home_api import register_panel_home_api
 from app.api.panel_users_api import register_panel_users_api
@@ -160,95 +153,6 @@ from app.api.login_guard import (
 logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
-templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
-
-templates.env.globals["app_version"] = local_version()
-# Request context overrides these; they keep templates that render without a signed-in person working.
-templates.env.globals["panel_brand"] = DEFAULT_BRAND
-templates.env.globals["panel_brand_css"] = BRAND_PRESET_CSS
-templates.env.globals["panel_script_cache_key"] = get_panel_asset_cache_key("panel.js")
-templates.env.globals["asset_v"] = partial(asset_version, fallback=local_version())
-templates.env.globals["panel_widget_cache_key"] = get_panel_asset_cache_key("panel_widget_request.js")
-templates.env.globals["panel_ok_flash_cache_key"] = get_panel_asset_cache_key("panel_ok_flash.js")
-templates.env.globals["money_inputs_cache_key"] = get_panel_asset_cache_key("money-inputs.js")
-templates.env.globals["list_inputs_cache_key"] = get_panel_asset_cache_key("list-inputs.js")
-try:
-    from app.services.update_channel import badge_context as _badge_context_boot
-
-    _badge_boot = _badge_context_boot()
-    templates.env.globals["deployed_channel"] = _badge_boot["deployed_channel"]
-    templates.env.globals["deployed_channel_label"] = _badge_boot["deployed_channel_label"]
-except Exception:
-    templates.env.globals["deployed_channel"] = "main"
-    templates.env.globals["deployed_channel_label"] = "پایدار"
-templates.env.globals["panel_sidebar"] = sidebar_for_template
-templates.env.globals["panel_dock"] = build_dock
-templates.env.globals["nav_dot_labels"] = NAV_DOT_LABELS
-templates.env.globals["template_variable_specs"] = template_variable_specs
-
-
-def render_panel_status(
-    request: Request,
-    *,
-    code: int | str,
-    title: str,
-    message: str,
-    ref: str | None = None,
-    primary_href: str | None = "/home",
-    primary_label: str = "بازگشت به داشبورد",
-    secondary_href: str | None = "/logout",
-    secondary_label: str = "خروج",
-    guide_heading: str | None = None,
-    guide_steps: list[dict] | None = None,
-    code_block: str | None = None,
-    guide_note: str | None = None,
-    footer: str | None = None,
-    http_status: int | None = None,
-    watermark: str | None = None,
-    kicker: str | None = None,
-    body_html: str = "",
-    show_close_button: bool = False,
-    close_button_label: str = "بستن",
-):
-    """Shared branded status page (404 / 403 / 500 / setup gate / payment returns)."""
-    from app.api.status_render import render_status_page
-
-    return render_status_page(
-        request,
-        kind=code,
-        title=title,
-        message=message,
-        http_status=http_status,
-        watermark=watermark,
-        kicker=kicker,
-        ref=ref,
-        primary_href=primary_href,
-        primary_label=primary_label,
-        secondary_href=secondary_href,
-        secondary_label=secondary_label,
-        guide_heading=guide_heading,
-        guide_steps=guide_steps,
-        code_block=code_block,
-        guide_note=guide_note,
-        body_html=body_html,
-        footer=footer,
-        show_close_button=show_close_button,
-        close_button_label=close_button_label,
-    )
-
-
-def _load_guide_topics() -> dict:
-    """Populate Jinja globals so macros see help topics without ``with context``."""
-    try:
-        from app.services.guide_catalog import panel_help_payload
-
-        panel_help_payload.cache_clear()
-        return panel_help_payload()
-    except Exception:
-        return {}
-
-
-templates.env.globals["guide_topics"] = _load_guide_topics()
 
 
 class NotAuthenticated(Exception):
@@ -267,115 +171,6 @@ class NotAdmin(Exception):
 
     def __init__(self, redirect: str | None = None):
         self.redirect = redirect
-
-
-def render(request: Request, name: str, context: dict | None = None, status_code: int = 200):
-    ctx = dict(context or {})
-    ctx.setdefault("flash_ok", None)
-    ctx.setdefault("flash_err", None)
-    ctx.setdefault("app_version", local_version())
-    if "deployed_channel" not in ctx or "deployed_channel_label" not in ctx:
-        try:
-            from app.services.update_channel import badge_context
-
-            badge = badge_context()
-            ctx.setdefault("deployed_channel", badge["deployed_channel"])
-            ctx.setdefault("deployed_channel_label", badge["deployed_channel_label"])
-        except Exception:
-            ctx.setdefault("deployed_channel", "main")
-            ctx.setdefault("deployed_channel_label", "پایدار")
-    try:
-        from app.services.csrf import ensure_csrf_token
-
-        ctx.setdefault("csrf_token", ensure_csrf_token(request))
-    except Exception:
-        ctx.setdefault("csrf_token", "")
-    nonce = getattr(request.state, "csp_nonce", None)
-    if not nonce:
-        import secrets as _secrets
-
-        nonce = _secrets.token_urlsafe(16)
-        request.state.csp_nonce = nonce
-    ctx.setdefault("csp_nonce", nonce)
-    ctx.setdefault("panel_brand", getattr(request.state, "panel_brand", None) or DEFAULT_BRAND)
-    ctx.setdefault("panel_brand_css", BRAND_PRESET_CSS)
-    ctx.setdefault("mobile_bar_order", getattr(request.state, "mobile_bar_order", ()))
-    if "pwa_name" not in ctx:
-        try:
-            from app.services.pwa import panel_display_name
-
-            ctx["pwa_name"] = panel_display_name()
-        except Exception:
-            ctx["pwa_name"] = "ShieldRay"
-    # Update availability is shown to the Owner only, like the update pages themselves.
-    if not is_platform_admin(ctx.get("staff")):
-        ctx["update"] = None
-    # Sidebar update badge — prefer explicit context, else request.state, else cache peek.
-    elif "update" not in ctx:
-        upd = getattr(request.state, "panel_update", None)
-        if upd is None:
-            try:
-                from app.services.updates import peek_update_cache
-
-                upd = peek_update_cache()
-            except Exception:
-                upd = None
-        if upd is not None:
-            ctx["update"] = upd
-    if "tickets_unread" not in ctx:
-        ctx["tickets_unread"] = int(getattr(request.state, "panel_tickets_unread", 0) or 0)
-    if "inbox_alert" not in ctx:
-        ctx["inbox_alert"] = bool(getattr(request.state, "panel_inbox_alert", False))
-    if "cancel_alert" not in ctx:
-        ctx["cancel_alert"] = bool(getattr(request.state, "panel_cancel_alert", False))
-    # Keep env global fresh too — macros import without ``with context``.
-    topics = _load_guide_topics()
-    templates.env.globals["guide_topics"] = topics
-    ctx.setdefault("guide_topics", topics)
-    if ctx.get("staff") and "identity" not in ctx:
-        try:
-            from app.services.identity_chrome import staff_identity
-
-            ctx["identity"] = staff_identity(ctx.get("staff"))
-        except Exception:
-            ctx["identity"] = {}
-    if ctx.get("staff") and "is_owner" not in ctx:
-        try:
-            from app.services.platform_identity import is_explicit_owner_staff
-
-            ctx["is_owner"] = bool(is_explicit_owner_staff(ctx.get("staff")))
-        except Exception:
-            ctx["is_owner"] = False
-    if wants_panel_json(request):
-        # The React panel gets this page's error as JSON (see app/api/panel_fetch.py).
-        setattr(request.state, STATE_ERROR_ATTR, ctx.get("error") or ctx.get("flash_err") or "")
-    if ctx.get("staff") and "marketing_sections" not in ctx:
-        try:
-            from app.services.marketing_nav import marketing_sections
-
-            ctx["marketing_sections"] = marketing_sections(ctx.get("staff"))
-        except Exception:
-            logging.getLogger(__name__).warning("marketing nav resolution failed", exc_info=True)
-            ctx["marketing_sections"] = ()
-    response = templates.TemplateResponse(request, name, ctx, status_code=status_code)
-    try:
-        from app.services.csrf import CSRF_COOKIE, ensure_csrf_token
-
-        token = ensure_csrf_token(request)
-        if getattr(request.state, "csrf_token_set", False) or CSRF_COOKIE not in request.cookies:
-            response.set_cookie(
-                CSRF_COOKIE,
-                token,
-                httponly=False,  # panel.js reads meta/cookie for XHR; value is not a secret session
-                samesite="lax",  # match session cookie; strict dropped csrf after cross-site landings
-                secure=_cookie_secure(request),
-                max_age=60 * 60 * 12,
-                path="/",
-            )
-            request.state.csrf_token_set = False
-    except Exception:
-        logger.debug("render: ignored failure", exc_info=True)
-    return response
 
 
 from app.api.safe_next import safe_internal_next
@@ -673,8 +468,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         await recover_session(session)
         # Header brand of the shop this person works for (default on any failure).
         request.state.panel_brand = await brand_for_staff(session, user)
-        # The owner's page order for the phone bar (cached; the default order on any failure).
-        request.state.mobile_bar_order = await load_bar_order(session)
         finish_panel_authentication(request)
         return user
 
@@ -766,8 +559,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                             path="/",
                         )
                 return response
-            return render_panel_status(
-                request,
+            return status_response(
                 code=403,
                 title="راه‌اندازی اولیه",
                 message=(
@@ -777,49 +569,48 @@ def create_api_app(lifespan=None) -> FastAPI:
                 ),
                 primary_href="",
                 secondary_href="",
-                guide_heading="چطور توکن / لینک راه‌اندازی بگیرم؟",
-                guide_steps=[
-                    {
-                        "title": "۱. به سرور وصل شوید",
-                        "body": "با SSH به همان سروری که شیلدری روی آن نصب است وارد شوید.",
-                    },
-                    {
-                        "title": "۲. وارد پوشهٔ نصب شوید و وضعیت را چاپ کنید",
-                        "body": (
-                            "<code dir=\"ltr\">pgclock.sh</code> فقط داخل پوشهٔ پروژه کار می‌کند. "
-                            "اول با دستور زیر وارد همان پوشه شوید، بعد وضعیت را بگیرید "
-                            "(لینک یک‌بارمصرف راه‌اندازی را نشان می‌دهد):"
+                guide=NoticeGuide(
+                    heading="چطور توکن / لینک راه‌اندازی بگیرم؟",
+                    steps=(
+                        NoticeStep(
+                            title="۱. به سرور وصل شوید",
+                            body="با SSH به همان سروری که شیلدری روی آن نصب است وارد شوید.",
                         ),
-                    },
-                    {
-                        "title": "۳. لینک را در مرورگر باز کنید",
-                        "body": (
-                            "آدرسی که شامل پارامتر "
-                            "<code dir=\"ltr\">?gate=…</code> "
-                            "است را کپی کنید. همان مقدار "
-                            "<code dir=\"ltr\">gate</code> "
-                            "توکن شماست — آن را در نوار آدرس مرورگر باز کنید."
+                        NoticeStep(
+                            title="۲. وارد پوشهٔ نصب شوید و وضعیت را چاپ کنید",
+                            body=(
+                                "`pgclock.sh` فقط داخل پوشهٔ پروژه کار می‌کند. "
+                                "اول با دستور زیر وارد همان پوشه شوید، بعد وضعیت را بگیرید "
+                                "(لینک یک‌بارمصرف راه‌اندازی را نشان می‌دهد):"
+                            ),
+                            code='cd "$(cat /usr/local/lib/pgclockbot/install_root)"\nbash pgclock.sh status',
                         ),
-                    },
-                ],
-                code_block=(
-                    'cd "$(cat /usr/local/lib/pgclockbot/install_root)"\n'
-                    "bash pgclock.sh status"
-                ),
-                guide_note=(
-                    "اگر مسیر بالا خطا داد، معمولاً "
-                    "<code dir=\"ltr\">cd /root/PGClockBot</code> "
-                    "یا "
-                    "<code dir=\"ltr\">cd ~/PGClockBot</code> "
-                    "است. بدون ورود به پوشه هم می‌توانید از هر جا "
-                    "<code dir=\"ltr\">pgclock status</code> "
-                    "بزنید. از خود سرور با "
-                    "<code dir=\"ltr\">127.0.0.1</code> "
-                    "یا "
-                    "<code dir=\"ltr\">::1</code> "
-                    "بدون لینک هم باز می‌شود. دسترسی از راه دور حتماً به "
-                    "<code dir=\"ltr\">?gate=…</code> "
-                    "نیاز دارد."
+                        NoticeStep(
+                            title="۳. لینک را در مرورگر باز کنید",
+                            body=(
+                                "آدرسی که شامل پارامتر "
+                                "`?gate=…` "
+                                "است را کپی کنید. همان مقدار "
+                                "`gate` "
+                                "توکن شماست — آن را در نوار آدرس مرورگر باز کنید."
+                            ),
+                        ),
+                    ),
+                    note=(
+                        "اگر مسیر بالا خطا داد، معمولاً "
+                        "`cd /root/PGClockBot` "
+                        "یا "
+                        "`cd ~/PGClockBot` "
+                        "است. بدون ورود به پوشه هم می‌توانید از هر جا "
+                        "`pgclock status` "
+                        "بزنید. از خود سرور با "
+                        "`127.0.0.1` "
+                        "یا "
+                        "`::1` "
+                        "بدون لینک هم باز می‌شود. دسترسی از راه دور حتماً به "
+                        "`?gate=…` "
+                        "نیاز دارد."
+                    ),
                 ),
                 footer="بعد از اتمام راه‌اندازی، این لینک و توکن دیگر کار نمی‌کنند.",
             )
@@ -850,15 +641,14 @@ def create_api_app(lifespan=None) -> FastAPI:
                         or path_now.startswith("/api/")
                         or "application/json" in accept
                         or "application/json" in ctype
-                        or xrw in {"fetch", "xmlhttprequest", "setup-probe"}
+                        or xrw in {"fetch", "xmlhttprequest"}
                     )
                     if wants_json:
                         return JSONResponse(
                             {"ok": False, "error": message},
                             status_code=403,
                         )
-                    return render_panel_status(
-                        request,
+                    return status_response(
                         code=403,
                         title="درخواست امنیتی رد شد",
                         message=message,
@@ -930,8 +720,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         path = request.url.path
         if request.method == "POST" and path in {"/login", "/setup", "/setup/save", "/"}:
             if not content_length_ok(request.headers.get("content-length"), PUBLIC_FORM_MAX_BODY_BYTES):
-                return render_panel_status(
-                    request,
+                return status_response(
                     code=413,
                     title="درخواست خیلی بزرگ است",
                     message="حجم دادهٔ ارسالی از حد مجاز بیشتر است. صفحه را تازه کنید و دوباره تلاش کنید.",
@@ -1080,7 +869,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         return RedirectResponse("/home", status_code=303)
 
     def _status_page(
-        request: Request,
         *,
         code: int,
         title: str,
@@ -1091,8 +879,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         secondary_href: str = "/logout",
         secondary_label: str = "خروج",
     ):
-        return render_panel_status(
-            request,
+        return status_response(
             code=code,
             title=title,
             message=message,
@@ -1118,7 +905,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
         if exc.status_code == 404:
             return _status_page(
-                request,
                 code=404,
                 title="صفحه پیدا نشد",
                 message="این آدرس وجود ندارد یا جابه‌جا شده است.",
@@ -1129,7 +915,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
         if exc.status_code in {401, 403}:
             return _status_page(
-                request,
                 code=exc.status_code,
                 title="دسترسی مجاز نیست",
                 message="برای دیدن این بخش وارد شوید یا سطح دسترسی کافی ندارید.",
@@ -1160,7 +945,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 except Exception:
                     safe_back = "/"
             return _status_page(
-                request,
                 code=405,
                 title="این عملیات از این آدرس ممکن نیست",
                 message=(
@@ -1179,7 +963,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             if not any(c in exc.detail for c in ("\n", "Traceback", "/", "\\")):
                 msg = exc.detail
         return _status_page(
-            request,
             code=exc.status_code,
             title="خطا",
             message=msg,
@@ -1212,7 +995,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 {"detail": "خطای داخلی سرور", "ref": ref}, status_code=500
             )
         return _status_page(
-            request,
             code=500,
             title="خطای داخلی سرور",
             message="مشکلی پیش آمد. چند لحظه دیگر دوباره تلاش کنید.",
@@ -1225,7 +1007,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_home_pages(
         app,
-        render=render,
         require_admin=require_admin,
         require_staff=require_staff,
         get_db=get_db,
@@ -1235,17 +1016,16 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_pg_link_pages(app, require_admin=require_admin)
     register_dashboard_trend_pages(app, require_staff=require_staff, get_db=get_db)
     register_bot_overview_pages(
-        app, render=render, require_perm=require_perm, require_admin=require_admin, get_db=get_db
+        app, require_perm=require_perm, require_admin=require_admin, get_db=get_db
     )
     from app.api.reseller_pages import register_reseller_pages
     from app.api.security import register_security_pages
     from app.api.shop_settings import register_shop_settings
     from app.api.user_pages import register_user_pages
 
-    register_reseller_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_reseller_pages(app, require_admin=require_admin, get_db=get_db)
     register_user_pages(
         app,
-        render=render,
         require_admin=require_admin,
         require_perm=require_perm,
         get_db=get_db,
@@ -1264,7 +1044,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.finance_pages import register_finance_pages
     register_finance_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
     )
@@ -1274,7 +1053,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.ux20_pages import register_ux20_pages
     register_ux20_pages(
         app,
-        render=render,
         require_staff=require_staff,
         require_admin=require_admin,
         get_db=get_db,
@@ -1284,7 +1062,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.user_link_search_pages import register_user_link_search_pages
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
-    register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_service_shop_review_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_settings(
         app,
         require_staff=require_staff,
@@ -1303,7 +1081,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_loyalty_pages(
         app,
-        render=render,
         require_perm=require_perm,
         require_admin=require_admin,
         get_db=get_db,
@@ -1312,17 +1089,15 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_message_variables_pages(
         app,
-        render=render,
         require_perm=require_perm,
         require_admin=require_admin,
         get_db=get_db,
     )
     from app.api.backup_pages import register_backup_pages
 
-    register_backup_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_backup_pages(app, require_admin=require_admin, get_db=get_db)
     register_security_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
         get_signer=get_signer,
@@ -1332,7 +1107,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_panel_tickets_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
     )
@@ -1350,7 +1124,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_support import register_miniapp_support
     from app.api.miniapp_topup import register_miniapp_topup
 
-    register_miniapp_pages(app, render=render, get_db=get_db)
+    register_miniapp_pages(app, get_db=get_db)
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
     register_miniapp_topup(app, get_db=get_db)
@@ -1365,7 +1139,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_onboarding(app, get_db=get_db)
     from app.api.customer_features import register_customer_features
 
-    register_customer_features(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_customer_features(app, require_staff=require_staff, get_db=get_db)
     from app.api.automation_review_pages import register_automation_review_pages
     from app.api.broadcast_queue_pages import register_broadcast_queue_pages
     from app.api.payment_void_pages import register_payment_void_pages
@@ -1376,28 +1150,28 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.shop_broadcast_pages import register_shop_broadcast_pages
 
     register_shop_broadcast_pages(app, require_staff=require_staff, get_db=get_db)
-    register_gift_code_pages(app, render=render, require_staff=require_staff, get_db=get_db)
-    register_catalog_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_gift_code_pages(app, require_staff=require_staff, get_db=get_db)
+    register_catalog_discounts(app, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, require_staff=require_staff, get_db=get_db)
-    register_funnel_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_funnel_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_search_pages(app, require_staff=require_staff)
-    register_marketing_pages(app, render=render, require_staff=require_staff)
+    register_marketing_pages(app, require_staff=require_staff)
     register_order_purge_pages(app, require_staff=require_staff, get_db=get_db)
     register_cleanup_settings_pages(app, require_staff=require_staff, get_db=get_db)
-    register_staff_audit_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_staff_audit_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_cleanup_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_wallet_pages(app, require_staff=require_staff, get_db=get_db)
     register_cashback_pages(app, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
-    register_trial_users_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_trial_users_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
     register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_assign_pages(app, require_staff=require_staff, get_db=get_db)
     register_entry_approval_pages(app, require_staff=require_staff, get_db=get_db)
-    register_connection_status_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_connection_status_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_session(app, require_staff=require_staff, cookie_secure=_cookie_secure)
     install_panel_fetch(app)
     register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
@@ -1437,7 +1211,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.get("/health/detail")
     async def health_detail(staff: dict = Depends(require_admin)):
         from app.runtime import BOOT_AT, BOOT_ID, PID
-        from app.services.updates import local_version
 
         creds = load_web_admin()
         settings = get_settings()
@@ -1504,68 +1277,15 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
 
     # -------- Setup wizard --------
-    def _setup_https_ready() -> bool:
-        try:
-            from app.services.ssl_certs import https_is_active
-
-            return bool(https_is_active())
-        except Exception:
-            return False
-
-    async def _setup_page(
-        request: Request,
-        *,
-        step: int = 0,
-        err: str | None = None,
-        ok: str | None = None,
-        show_done: bool = False,
-        pg_audit: dict | None = None,
-    ):
-        begin_setup()
-        values = current_setup_values()
-        from app.services.security_policy import is_placeholder_bot_token
-
-        has_bot_token = bool((values.get("BOT_TOKEN") or "").strip()) and not is_placeholder_bot_token(
-            values.get("BOT_TOKEN")
-        )
-        has_pg_password = bool((values.get("PG_PASSWORD") or "").strip())
-        has_pg_api_key = bool((values.get("PG_API_KEY") or "").strip())
-        # Never echo live secrets back into the HTML source — a re-run of the
-        # wizard (e.g. to change one unrelated field) must not require
-        # re-typing the bot token / PG password, but it also must not leak
-        # them in the page source. Leave both blank; the empty-field-keeps-
-        # previous-value logic lives in setup_bot()/setup_other().
-        display_values = dict(values)
-        display_values["BOT_TOKEN"] = ""
-        display_values["PG_PASSWORD"] = ""
-        display_values["PG_API_KEY"] = ""
-        if pg_audit is None and (show_done or step >= 4):
-            try:
-                pg_audit = await setup_pg_access_audit()
-            except Exception:
-                pg_audit = None
-        return render(
+    def _setup_refused(request: Request, step: int, message: str):
+        """A refused wizard step: JSON for the React wizard, back to that step with ``?err=`` for a plain post."""
+        return form_error_response(
             request,
-            "setup.html",
-            {
-                "values": display_values,
-                "has_bot_token": has_bot_token,
-                "has_pg_password": has_pg_password,
-                "has_pg_api_key": has_pg_api_key,
-                "initial_step": step,
-                "show_done": show_done,
-                "flash_err": err or request.query_params.get("err"),
-                "flash_ok": ok or request.query_params.get("ok"),
-                "panel_url": wizard_panel_url_hint(values.get("WEB_PORT", "9000")),
-                "finish_login_url": setup_finish_login_url(),
-                "https_ready": _setup_https_ready(),
-                "bot_username": (values.get("BOT_USERNAME") or "").lstrip("@"),
-                "pg_audit": pg_audit,
-            },
+            path="/setup",
+            message=message,
+            status_code=422,
+            params={"step": str(step)},
         )
-
-    def _setup_wants_json(request: Request) -> bool:
-        return (request.headers.get("x-requested-with") or "").strip() == "setup-probe"
 
     @app.get("/setup", response_class=HTMLResponse)
     async def setup_page():
@@ -1588,14 +1308,14 @@ def create_api_app(lifespan=None) -> FastAPI:
         p1 = password or ""
         p2 = password_confirm or ""
         if p1 != p2:
-            return await _setup_page(request, step=1, err="رمز عبور و تکرار آن یکسان نیستند.")
+            return _setup_refused(request, 1, "رمز عبور و تکرار آن یکسان نیستند.")
         ok, msg = validate_password_strength(p1)
         if not ok:
-            return await _setup_page(request, step=1, err=msg)
+            return _setup_refused(request, 1, msg)
         try:
             save_web_admin(user, p1)
         except ValueError as e:
-            return await _setup_page(request, step=1, err=str(e))
+            return _setup_refused(request, 1, str(e))
         ensure_web_secret()
         update_env_keys({"WEB_ADMIN_USER": user})
         return RedirectResponse("/setup?step=2", status_code=303)
@@ -1616,23 +1336,23 @@ def create_api_app(lifespan=None) -> FastAPI:
         uname = (bot_username or "").strip().lstrip("@")
         ids_raw = (admin_ids or "").strip()
         if not token:
-            # Wizard never re-displays the saved token (see _setup_page) — an
+            # The wizard never re-displays the saved token (see setup_wizard_panel) — an
             # empty submit here means "keep the existing one", not "clear it".
             existing = (current_setup_values().get("BOT_TOKEN") or "").strip()
             if existing and not is_placeholder_bot_token(existing):
                 token = existing
             else:
-                return await _setup_page(request, step=2, err="توکن ربات الزامی است.")
+                return _setup_refused(request, 2, "توکن ربات الزامی است.")
         if is_placeholder_bot_token(token):
-            return await _setup_page(request, step=2, err="توکن ربات نامعتبر است — یک توکن واقعی از BotFather وارد کنید.")
+            return _setup_refused(request, 2, "توکن ربات نامعتبر است — یک توکن واقعی از BotFather وارد کنید.")
         if not uname:
-            return await _setup_page(request, step=2, err="نام کاربری ربات الزامی است.")
+            return _setup_refused(request, 2, "نام کاربری ربات الزامی است.")
         try:
             ids = parse_admin_ids(ids_raw)
         except ValueError:
-            return await _setup_page(request, step=2, err="آیدی ادمین‌ها باید عدد باشد (با کاما جدا کنید).")
+            return _setup_refused(request, 2, "آیدی ادمین‌ها باید عدد باشد (با کاما جدا کنید).")
         if not ids:
-            return await _setup_page(request, step=2, err="حداقل یک آیدی ادمین وارد کنید.")
+            return _setup_refused(request, 2, "حداقل یک آیدی ادمین وارد کنید.")
         update_env_keys(
             {
                 "BOT_TOKEN": token,
@@ -1656,29 +1376,25 @@ def create_api_app(lifespan=None) -> FastAPI:
         public_base_url: str = Form(""),
         currency: str = Form("تومان"),
     ):
-        async def fail(err: str):
-            if _setup_wants_json(request):
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return await _setup_page(request, step=3, err=err)
+        def fail(err: str):
+            return _setup_refused(request, 3, err)
 
         if is_setup_complete():
-            if _setup_wants_json(request):
-                return JSONResponse({"ok": False, "error": "راه‌اندازی قبلاً کامل شده است"}, status_code=400)
             return RedirectResponse("/", status_code=303)
         begin_setup()
         try:
             sub_path = normalize_pg_subscription_path(pg_subscription_path)
         except ValueError as exc:
-            return await fail(str(exc))
+            return fail(str(exc))
         base = normalize_pg_base_url((pg_base_url or "").strip())
         if not base:
-            return await fail("آدرس پاسارگارد الزامی است.")
+            return fail("آدرس پاسارگارد الزامی است.")
         try:
             base = await asyncio.to_thread(assert_safe_pg_base_url, base)
         except UnsafePgUrlError as exc:
-            return await fail(str(exc))
+            return fail(str(exc))
         if not (pg_username or "").strip():
-            return await fail("نام کاربری پاسارگارد الزامی است.")
+            return fail("نام کاربری پاسارگارد الزامی است.")
         current_vals = current_setup_values()
         clear_key = str(clear_pg_api_key or "").strip().lower() in {
             "1",
@@ -1691,7 +1407,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             resolved_api_key = ""
         elif raw_key:
             if len(raw_key) < 16:
-                return await fail(
+                return fail(
                     "کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید."
                 )
             resolved_api_key = raw_key
@@ -1699,13 +1415,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Empty = keep previously saved key (never echoed in HTML).
             resolved_api_key = (current_vals.get("PG_API_KEY") or "").strip()
         if not (pg_password or "").strip():
-            # Wizard never re-displays the saved password (see _setup_page) —
+            # The wizard never re-displays the saved password (see setup_wizard_panel) —
             # an empty submit here means "keep the existing one".
             existing_pw = (current_vals.get("PG_PASSWORD") or "").strip()
             if existing_pw:
                 pg_password = existing_pw
             elif not resolved_api_key:
-                return await fail(
+                return fail(
                     "رمز یا کلید API پاسارگارد الزامی است "
                     "(حداقل یکی برای ادمین متصل)."
                 )
@@ -1715,7 +1431,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             if port_n < 1 or port_n > 65535:
                 raise ValueError
         except ValueError:
-            return await fail("پورت وب نامعتبر است.")
+            return fail("پورت وب نامعتبر است.")
         # Hybrid: probe credentials + role before saving (fail closed on bad login).
         from app.services.pg_access import (
             clear_platform_pg_capability_cache,
@@ -1731,7 +1447,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
         if not caps.get("ok"):
             detail = caps.get("error") or "نامعتبر"
-            return await fail(
+            return fail(
                 f"ورود به پاسارگارد ناموفق بود: {detail}. "
                 "علت محتمل: آدرس، نام کاربری، رمز یا کلید API اشتباه. "
                 "راه حل: اعتبارنامه همان ادمین متصل در پاسارگارد را وارد کنید "
@@ -1753,8 +1469,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         }
         update_env_keys(env_update)
         clear_platform_pg_capability_cache()
-        if _setup_wants_json(request):
-            return JSONResponse({"ok": True, "next": "/setup?step=4"})
         return RedirectResponse("/setup?step=4", status_code=303)
 
     @app.post("/setup/finish")
@@ -1823,13 +1537,10 @@ def create_api_app(lifespan=None) -> FastAPI:
         typed_user = (username or "").strip()
         limit_keys = login_limit_keys(ip, typed_user)
         if not admitted:
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "تعداد تلاش‌های ناموفق زیاد است. ۱۵ دقیقه دیگر دوباره تلاش کنید.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="تعداد تلاش‌های ناموفق زیاد است. ۱۵ دقیقه دیگر دوباره تلاش کنید.",
                 status_code=429,
             )
 
@@ -1839,13 +1550,10 @@ def create_api_app(lifespan=None) -> FastAPI:
         p = password or ""
         # Autofill / password-managers sometimes omit fields — never return raw 422 JSON.
         if not typed_user or not p:
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "نام کاربری و رمز دسترسی الزامی است.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="نام کاربری و رمز دسترسی الزامی است.",
                 status_code=400,
             )
         permissions: list[str] = []
@@ -1877,22 +1585,19 @@ def create_api_app(lifespan=None) -> FastAPI:
                     if not profile.is_active:
                         for k in limit_keys:
                             _login_fail(k)
-                        return render(
+                        return form_error_response(
                             request,
-                            "login.html",
-                            {"error": WEB_ACCESS_DISABLED_MSG, "username": typed_user},
+                            path=LOGIN_PATH,
+                            message=WEB_ACCESS_DISABLED_MSG,
                             status_code=403,
                         )
                     if not setup_is_complete(profile):
                         for k in limit_keys:
                             _login_fail(k)
-                        return render(
+                        return form_error_response(
                             request,
-                            "login.html",
-                            {
-                                "error": "راه‌اندازی پنل هنوز کامل نشده. از لینک تلگرام استفاده کنید.",
-                                "username": typed_user,
-                            },
+                            path=LOGIN_PATH,
+                            message="راه‌اندازی پنل هنوز کامل نشده. از لینک تلگرام استفاده کنید.",
                             status_code=400,
                         )
                     role = "reseller"
@@ -1906,13 +1611,10 @@ def create_api_app(lifespan=None) -> FastAPI:
         if not role:
             for k in limit_keys:
                 _login_fail(k)
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "نام کاربری یا رمز عبور اشتباه است. اگر تازه نصب کرده‌اید: python scripts/set_web_password.py",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="نام کاربری یا رمز عبور اشتباه است. اگر تازه نصب کرده‌اید: python scripts/set_web_password.py",
                 status_code=400,
             )
 
@@ -1948,13 +1650,10 @@ def create_api_app(lifespan=None) -> FastAPI:
             cookie_val = get_signer().dumps(payload)
         except Exception:
             logging.getLogger(__name__).exception("session cookie sign failed")
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "ورود انجام شد ولی ذخیره نشست ناموفق بود. WEB_SECRET یا دسترسی نوشتن .env را بررسی کنید.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="ورود انجام شد ولی ذخیره نشست ناموفق بود. WEB_SECRET یا دسترسی نوشتن .env را بررسی کنید.",
                 status_code=500,
             )
         resp.set_cookie(
@@ -3179,7 +2878,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     async def update_status(staff: dict = Depends(require_admin)):
         from app.runtime import BOOT_ID, PID
         from app.services.panel_update import resolve_stale_update_status
-        from app.services.updates import local_version
 
         st = resolve_stale_update_status()
         st["current_version"] = local_version()

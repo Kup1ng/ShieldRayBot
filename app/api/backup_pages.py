@@ -65,7 +65,7 @@ async def _after_manual_backup(session: AsyncSession, result: dict) -> str:
             "error": " — ارسال به تلگرام ناموفق بود"}.get(sent, "")
 
 
-def register_backup_pages(app, *, render, require_admin, get_db):
+def register_backup_pages(app, *, require_admin, get_db):
     @app.get("/settings/backup", response_class=HTMLResponse)
     async def backup_redirect(staff: dict = Depends(require_admin)):
         return RedirectResponse("/settings?tab=backup", status_code=303)

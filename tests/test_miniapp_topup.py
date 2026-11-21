@@ -113,7 +113,7 @@ class MiniAppTopupTestCase(unittest.IsolatedAsyncioTestCase):
             async with self.Session() as request_session:
                 yield request_session
 
-        register_miniapp_pages(app, render=lambda *args: "", get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_topup(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

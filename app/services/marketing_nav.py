@@ -188,32 +188,35 @@ SECTION_DESCRIPTIONS: dict[str, str] = {
     TRIAL_USERS: "اکانت تست و محدودیت‌های آن",
     FUNNEL: "از ورود به ربات تا خرید، مرحله به مرحله",
 }
+# Solar icon names, the same glyphs the section pages show in their headers.
 SECTION_ICONS: dict[str, str] = {
-    CLUB: "loyalty",
-    CLUB_TRANSACTIONS: "receipt",
-    DISCOUNTS: "discounts",
-    RANDOM_DISCOUNTS: "discounts",
-    GIFT_CODES: "gift",
-    CASHBACK: "wallet",
-    CAMPAIGNS: "megaphone",
-    BROADCAST: "megaphone",
-    SHOP_BROADCAST: "megaphone",
-    TRIAL_USERS: "users",
-    FUNNEL: "sales",
+    CLUB: "solar:cup-star-bold",
+    CLUB_TRANSACTIONS: "solar:bill-list-bold",
+    DISCOUNTS: "solar:sale-bold",
+    RANDOM_DISCOUNTS: "solar:shuffle-bold",
+    GIFT_CODES: "solar:gift-bold",
+    CASHBACK: "solar:wallet-money-bold",
+    CAMPAIGNS: "solar:target-bold",
+    BROADCAST: "solar:chat-round-dots-bold",
+    SHOP_BROADCAST: "solar:chat-round-dots-bold",
+    TRIAL_USERS: "solar:users-group-rounded-bold",
+    FUNNEL: "solar:routing-2-bold",
 }
+DEFAULT_SECTION_ICON = "solar:gift-bold"
 
 
 def marketing_hub_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubSection, ...]:
     """The list of the marketing area for the sections ``marketing_sections`` allowed."""
     return tuple(
         HubSection(
+            key=group.key,
             label=group.label,
             rows=tuple(
                 HubRow(
                     label=section.label,
                     href=section.href,
                     description=SECTION_DESCRIPTIONS.get(section.key, ""),
-                    icon=SECTION_ICONS.get(section.key, "megaphone"),
+                    icon=SECTION_ICONS.get(section.key, DEFAULT_SECTION_ICON),
                 )
                 for section in group.sections
             ),

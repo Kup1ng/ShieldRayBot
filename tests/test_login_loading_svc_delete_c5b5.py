@@ -1,56 +1,12 @@
-"""Login atmosphere + autofill auto-submit; service delete; nav clock pending."""
+"""Service delete surfaces."""
 
 from __future__ import annotations
 
 import unittest
-import subprocess
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class LoginAtmosphereTests(unittest.TestCase):
-    def test_login_reuses_status_atmosphere_without_top_accent(self):
-        html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("auth-wrap--atmo", html)
-        self.assertIn("auth-atmosphere", html)
-        self.assertIn("auth-orb-a", html)
-        self.assertIn("auth-form--card", html)
-        self.assertNotIn("panel-status-card-accent", html)
-        self.assertNotIn("auth-card-accent", html)
-        self.assertIn(".auth-wrap--atmo", css)
-        self.assertIn(".auth-form--card", css)
-        self.assertIn("auth-autofill-mark", css)
-
-    def test_setup_matches_login_atmosphere(self):
-        html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("auth-wrap--atmo", html)
-        self.assertIn("auth-atmosphere", html)
-        self.assertIn("auth-panel--stage", html)
-        self.assertIn("auth-form--card", html)
-        self.assertNotIn('class="auth-wrap"', html)
-        self.assertIn("auth-panel:not(.auth-panel--stage)", css)
-
-    def test_autofill_auto_submit_script(self):
-        html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
-        self.assertIn("autoSubmitAutofill", html)
-        self.assertIn("requestSubmit", html)
-        self.assertIn(":-webkit-autofill", html)
-        self.assertIn('id="login-form"', html)
-        self.assertIn("data-no-nav-clock", html)
-
-
-class NavClockWidgetsPendingTests(unittest.TestCase):
-    def test_pageshow_restores_usable_dashboard_while_widgets_pending(self) -> None:
-        result = subprocess.run(
-            ["node", "--test", "--test-name-pattern=widget reads never hold the navigation clock",
-             str(ROOT / "tests/panel_widget_request.test.cjs")],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
 
 
 class ServiceDeleteTests(unittest.TestCase):

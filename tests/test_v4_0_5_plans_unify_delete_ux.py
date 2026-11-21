@@ -8,12 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class NeutralRowActionsTests(unittest.TestCase):
-    def test_css_neutralizes_ops_except_danger_warn(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".row-actions-menu .btn:not(.btn-danger):not(.btn-warn)", css)
-
-
 class VersionTests(unittest.TestCase):
     def test_version_files_match(self):
         from app.version import __version__

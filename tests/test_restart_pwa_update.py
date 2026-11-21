@@ -37,10 +37,10 @@ class PwaTests(unittest.TestCase):
         from app.services.pwa import service_worker_js
 
         sw = service_worker_js()
-        self.assertIn("pgclock-shell-v54", sw)
-        self.assertIn("isVersionedPanelAsset", sw)
-        self.assertIn("matchExact", sw)
-        self.assertIn("/static/fonts.css", sw)
+        self.assertIn("pgclock-shell-v55", sw)
+        # The files of the removed server-rendered pages are no longer special-cased.
+        self.assertNotIn("/static/panel.css", sw)
+        self.assertNotIn("/static/fonts.css", sw)
         self.assertNotIn("self.clients.claim()", sw)
         self.assertNotIn("matchIgnoreSearch", sw)
         self.assertNotIn("/pwa/icon/192", sw)

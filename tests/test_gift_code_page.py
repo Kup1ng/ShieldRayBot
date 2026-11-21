@@ -128,8 +128,6 @@ class GiftCodeHarness(unittest.IsolatedAsyncioTestCase):
         self._spa_patch.start()
         spa_pages._cache.clear()
 
-        from app.api.app import render
-
         self.staff: dict = {}
 
         async def get_db():
@@ -137,7 +135,7 @@ class GiftCodeHarness(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_gift_code_pages(app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_gift_code_pages(app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_catalog_api(
             app,
             require_staff=lambda: self.staff,
@@ -280,7 +278,6 @@ class GiftCodeRedirectTests(GiftCodeHarness):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        from app.api.app import render
         from app.api.ux20_pages import register_ux20_pages
 
         async def get_db():
@@ -289,7 +286,7 @@ class GiftCodeRedirectTests(GiftCodeHarness):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=render, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
+            app, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
         )
         self.post_client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"

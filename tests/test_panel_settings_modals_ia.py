@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = ROOT / "app/web/templates"
 
 
 class DomainSettingsRedirectTests(unittest.TestCase):
@@ -53,11 +52,6 @@ class DomainModalTemplateTests(unittest.TestCase):
         shop = labels(owner_sidebar()["shop"])
         self.assertEqual(shop[-1], "تنظیمات ربات")
         self.assertLess(shop.index("بازاریابی"), shop.index("تنظیمات ربات"))
-
-
-    def test_legacy_order_payment_templates_removed(self):
-        self.assertFalse((TEMPLATES / "orders.html").exists())
-        self.assertFalse((TEMPLATES / "payments.html").exists())
 
 
 class DomainSettingGroupsTests(unittest.TestCase):
@@ -111,39 +105,3 @@ class SafeNextTests(unittest.TestCase):
         self.assertEqual(safe_internal_next("/finance\nLocation: x", "/home"), "/home")
         self.assertEqual(safe_internal_next("/not-allowed", "/home"), "/home")
         self.assertEqual(safe_internal_next("  /tickets?supports=1  ", "/home"), "/tickets?supports=1")
-
-
-class PanelSettingsNavPolishTests(unittest.TestCase):
-
-    def test_password_field_placeholders_are_clean_rtl(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("padding-right: var(--space-2)", css)
-        self.assertIn("padding-left: var(--space-5)", css)
-        # Physical padding lives on the main .pw-field input rule (not auth-form).
-        self.assertIn(
-            ".pw-field input {\n  width: 100%;\n  margin-top: 0;",
-            css,
-        )
-        field = css.split(".pw-field input {\n  width: 100%;", 1)[1].split("}", 1)[0]
-        self.assertIn("padding-right: var(--space-2)", field)
-        self.assertIn("padding-left: var(--space-5)", field)
-        self.assertIn("text-align: right", field)
-        ph = css.split(".pw-field input::placeholder {", 1)[1].split("}", 1)[0]
-        self.assertIn("direction: rtl", ph)
-        self.assertIn("text-align: right", ph)
-
-    def test_brand_logo_and_topbar_metrics(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        logo = css.split(".brand-logo {", 1)[1].split("}", 1)[0]
-        self.assertIn("var(--brand-logo-size)", logo)
-        self.assertIn("--brand-logo-size: 40px", css)
-        # Content band keeps the old 58px top air; bottom is half of --page-title-gap
-        self.assertIn("--topbar-content-h: 58px;", css)
-        self.assertIn("--topbar-pad-bottom: var(--space-1_5);", css)
-        self.assertIn(
-            "--topbar-h: calc(var(--topbar-content-h) + var(--topbar-pad-bottom));",
-            css,
-        )
-        self.assertNotIn("--topbar-pad-top:", css)
-        self.assertNotIn("--topbar-h: 58px", css)
-

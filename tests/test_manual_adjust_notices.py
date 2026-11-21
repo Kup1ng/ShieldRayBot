@@ -96,7 +96,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for note in ("", "  ", "ab"):
@@ -127,7 +127,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         internal = "جبران قطعی <b>شبکه</b> & outage"
         with patch("app.services.manual_adjust_notices.schedule_customer_notice") as schedule:
             transport = httpx.ASGITransport(app=app)

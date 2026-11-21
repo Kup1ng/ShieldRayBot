@@ -21,20 +21,7 @@ class SslAutoEnableTests(unittest.TestCase):
         self.assertIn("enable_https(restart=restart)", block)
         self.assertNotIn("needs_enable", block)
 
-class LoginFlashTests(unittest.TestCase):
-    def test_login_no_yellow_restart_flash(self):
-        html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
-        self.assertNotIn("flash warn", html)
-        self.assertIn("auth-restart-hint", html)
-        self.assertIn("restarting') != '1'", html)
-
-
 class WizardFinishUrlTests(unittest.TestCase):
-    def test_setup_finish_uses_http_login_url(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("setup_finish_login_url()", src)
-        self.assertNotIn('RedirectResponse("/login?restarting=1"', src)
-
     def test_setup_finish_login_url_http_when_ssl_off(self):
         from app.services.setup_wizard import setup_finish_login_url
 
