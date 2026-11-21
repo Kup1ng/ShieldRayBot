@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Panel UI audit (DESIGN_SYSTEM.md §11): opens every page, its tabs and settings sections, and every modal a button
+/* Panel UI audit (DESIGN.md): opens every page, its tabs and settings sections, and every modal a button
    opens, then reports layout defects that the design rules forbid:
      TOUCH / TOUCH-H  two boxes touching (gap under 6px)
      GAP / PAD        box-to-box gap or box padding that is not 16
@@ -65,7 +65,7 @@ async function scan(p, where) {
     // (e) text spilling out of a control
     for (const e of root.querySelectorAll('.btn, a.btn, .badge, .ds-tag, .ui-switch-chip, .list-editor-chip, .section-tabs a')) { if (!vis(e)) continue; const s2=getComputedStyle(e); if (s2.overflow==='hidden' || s2.textOverflow==='ellipsis') continue;
       if (e.scrollWidth > e.clientWidth + 2) out.push(`OVERFLOW ${e.scrollWidth}>${e.clientWidth} ${name(e)}`); }
-    // (f) box padding and box-to-box gap: 16 (DESIGN_SYSTEM.md §1)
+    // (f) box padding and box-to-box gap: 16 (DESIGN.md, «Spacing and layout»)
     const cards=[...root.querySelectorAll('.card, .settings-card, .ds-card, .edit-section, .stat, .home-panel')].filter(c=>vis(c) && !c.closest('.ui-modal-head'));
     for (const c of cards) { const s3=getComputedStyle(c); if (parseFloat(s3.borderTopWidth)===0) continue; if (c.matches('[class*="flush"], details')) continue;
       const pads=[s3.paddingTop,s3.paddingRight,s3.paddingBottom,s3.paddingLeft].map(parseFloat); if (pads.some(v=>Math.abs(v-16)>0.5)) out.push(`PAD ${pads.join('/')} ${name(c)}`); }

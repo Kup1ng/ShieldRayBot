@@ -1,6 +1,6 @@
 "use client";
 
-/** A row of a settings list (DESIGN_SYSTEM §6-2): icon tile, title, one summary line and a chevron; it opens the detail. */
+/** A row of a settings list (DESIGN.md, «Settings areas»): icon tile, title, one summary line and a chevron; it opens the detail. */
 
 import type { ReactNode } from "react";
 

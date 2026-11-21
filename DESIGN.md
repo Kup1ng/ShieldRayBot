@@ -249,6 +249,8 @@ components:
 
 # ShieldRay
 
+This file is the single design reference for the React web panel and the Mini App (`frontend/`, exported to `app/web/static/spa`). The sections up to and including «Do's and Don'ts» are the HeroUI Pro token export; the sections after them are the ShieldRay rules that sit on top of it. Every page, dialog and Mini App screen is built from HeroUI (`@heroui/react`) and HeroUI Pro (`@heroui-pro/react`) components and the panel kit in `frontend/src/panel/ui`; there is no other component library, CSS framework or template engine. A new pattern is written here first, in the same pull request that needs it.
+
 ## Colors
 Use semantic HeroUI tokens and Tailwind utilities in product code. The raw values below are resolved color values for each mode; component code should still use the same token name and let CSS resolve light or dark mode.
 
@@ -430,3 +432,170 @@ Use HeroUI's default rounded shape language and Tailwind radius utilities. Custo
 - Don't misuse warning for neutral emphasis or decoration; reserve it for genuine caution.
 - Don't allow floating controls to overlap content; add enough spacing or padding for close buttons, badges, and overlay actions.
 - Don't add hover or transition behavior to non-interactive content; reserve feedback for actual interactions.
+
+## Where the design lives
+- **Source:** `frontend/src` (Next.js). `npm run export` builds it into `app/web/static/spa`; the export is generated and never edited by hand.
+- **Theme:** "mouve" in `frontend/src/app/globals.css`, light and dark (`.mouve-light`, `.mouve-dark`), with the page set to `lang="fa"` and `dir="rtl"`. Persian text is set in Yekan Bakh (`--font-sans`); the Inter rows in the Typography table are the export's size defaults.
+- **Surfaces:** `.glass` is a frosted section over the crystal backdrop, `.inset-tile` is a neutral row inside a glass section, `.raised` is the lifted shadow, `.button--ink` is the dark primary button. Everything else is a HeroUI token (`bg-accent`, `text-muted`, `border-border`) or a tile tone (`var(--tile-*)`); no raw colour in a component.
+- **Panel kit** (`frontend/src/panel/ui`):
+
+| File | Components |
+| --- | --- |
+| `Page.tsx` | `PageHeader`, `GlassSection`, `StatTile` |
+| `Fields.tsx` | `TextInput`, `TextAreaInput`, `MoneyInput`, `SelectInput`, `SwitchInput`, `CheckInput`, `CheckGroup`, `FormGrid`, `FormSection`, `FormModal`, `SubmitButton` |
+| `Data.tsx` | `StatusChip`, `Ltr`, `SearchBar`, `PagerBar`, `RowMenu`, `BulkBar` |
+| `States.tsx` | `Loadable`, `LoadingBlock`, `ErrorBlock`, `EmptyBlock`, `Notice` |
+| `SectionTabs.tsx` | `SectionTabs` |
+| `SettingsRow.tsx` | `SettingsRow` |
+
+- **Shared pieces** used by both the panel and the Mini App: `IconTile` and `InfoRow` (`components/ui`), the toast and the confirm dialog (`components/feedback`), `Icon` (`icons`). Panel data and actions come from `panel/core`: `useJson`, `useQuery`, `run`, `confirm`, and the formatters `fa`, `toman`, `formatDate`.
+
+## Page anatomy
+- A route file in `frontend/src/app/<route>/page.tsx` renders one page component wrapped in `PanelShell`: crystal backdrop, floating glass sidebar on the right, glass top bar (help, theme switch, account menu) and a content column of at most 1280px with `px-3` side padding on a phone and `md:px-6` from the tablet width. On a phone the sidebar is a drawer opened from the menu button. The top bar's heading is screen-reader only; the page's own `PageHeader` names the page.
+- The page starts with `PageHeader`: an `IconTile` (size `lg`), the title, one line of description in muted text, and the actions at the end. Actions wrap under the title on a phone. No breadcrumb or path line goes under the title.
+- The body is a stack of `GlassSection`s, each with one purpose, an optional title, description and actions. A strip of sibling pages (`SectionTabs`) sits between the header and the sections.
+- Each data source loads through `Loadable`, so one failed call never blanks the page.
+
+## Spacing and layout
+- Spacing comes from Tailwind utilities on the theme's 4.25px base (so `gap-4` is 17px). Between page blocks (header, tabs, sections): `mb-6` / `gap-6`. Inside a section or a dialog body, between fields and blocks: `gap-4`. Between rows and inside a row: `gap-3`. Label, help text, chips and button groups: `gap-2`. Heading to its description: `gap-0.5`. `GlassSection` padding is `p-5`, `md:p-6`. Nothing touches: the smallest gap between two things is `gap-2`.
+- Inside a section, a flex or grid parent's `gap` spaces its children and the children add no margins of their own (`PageHeader` and `SectionTabs` carry their own `mb-6` because they sit directly in the page column). Do not double a parent's and a child's padding in the same direction.
+- **One column or two.** `FormGrid` is one column on a phone and two from `sm` (three or four from `lg` only when asked). Two columns are for short related values (minimum and maximum, duration and volume); names, descriptions, URLs, tokens, text areas, switches and long lists take a full row. A field with no partner takes the whole row.
+- **Nesting.** At most one level: a glass section holds inset rows or tiles, or a bordered `FormSection` for one group of fields. No box inside a box inside a box. Hierarchy comes from spacing, type and surface level before borders.
+- `StatTile`s sit in a grid of `gap-3`: one column on a phone, two from `sm`, four from `lg` (`LimitBoard` in `catalog/PlanParts.tsx`).
+
+## Type scale
+Sizes are the Tailwind steps of the table above; each text uses one of these:
+
+| Step | Where |
+| --- | --- |
+| `text-xs` | help text under a field, hints, captions, chips, table meta |
+| `text-sm` | body, labels, buttons, table cells, row titles |
+| `text-base` | section title, dialog title, brand name |
+| `text-lg` | the value of a `StatTile` |
+| `text-xl` | page title |
+| `text-2xl`, `text-3xl` | big figures only: dashboard numbers, balance, Mini App gate titles |
+
+Weights: normal for text, `font-medium` for labels and buttons, `font-semibold` for titles, `font-bold` for the page title and figures. Figures use `num` (tabular digits). Do not set another size or add `text-[..px]`.
+
+## Shape and radius
+| Radius | Where |
+| --- | --- |
+| `rounded-lg` | buttons, inset rows, tiles inside rows, skeleton rows |
+| `rounded-xl` | glass sections, dialogs, sheets, the top bar, toasts |
+| 8px and 10px | `IconTile` sizes `md` and `lg` |
+| `--field-radius` | HeroUI fields; leave it to the component |
+| `rounded-full` | avatars, status dots, loaders |
+
+An inner shape has a smaller radius than the one around it. Shape means role: an `IconTile` is a mark (solid tone square, white glyph, `aria-hidden`) and is never a control; the row around it is the control (`SettingsRow`). An icon-only control is a HeroUI `Button isIconOnly` with an `aria-label`. A fixed place in the UI is never sometimes a button and sometimes a mark.
+
+## Colour
+- Use semantic tokens only; the same token in light and dark, never a branch in component code.
+- Accent marks selection and focus (the selected tab, the focus ring, the Mini App price pill); the primary button is the ink button. `success`, `warning` and `danger` are for status only (`StatusChip`, `Notice`, `Alert`, a danger button) and always come with text, never as colour alone.
+- Tile tones (`TileTone`) identify an area or a kind of row; meaning is carried by status colour and text.
+- Charts use `--chart-1` to `--chart-5`.
+
+## Buttons and actions
+- **One primary action per page and per dialog**: the ink button (`button--ink`; `SubmitButton` in forms, `ActionButton tone="ink"` in the Mini App). In a page header it is the last action and has an icon and a short verb phrase («افزودن پلن»). Other header actions are `variant="outline"` or ghost. There is no filled coloured variant besides ink.
+- **Destructive actions** use `variant="danger"` (or `danger-soft`) and ask first through `confirm()` or `run(path, fields, { ask })`; the question says what will happen. The tone is `danger`.
+- **Row actions** live in a «⋯» menu (`RowMenu`, or `RowActions` in `catalog/Tables.tsx`), a ghost icon button with `aria-label` and a menu whose danger item is last and in the danger tone. A row never carries a line of inline buttons.
+- **Size.** `!h-12` for page and form buttons, `!h-10` inside dialogs and compact bars; `!rounded-lg`.
+- **Feedback.** A pressed button shows `isPending` and cannot be pressed twice. The result of an action is a toast (`run()` shows success or danger); the text is the server's safe message, never an exception string.
+
+## Dialogs
+- **Form dialog** (`FormModal`): blurred backdrop, `!rounded-xl`, close button in the corner. `panel/pages/users/FormModal.tsx` is the short-form dialog: tile, title and an optional one-line description, the fields at `gap-4`, then a footer with an outline cancel («انصراف») and the ink submit at the end. Enter submits; Esc, the backdrop, the close button and cancel close it, but not while a save is pending, and closing never changes anything on the server. `ui/Fields.tsx` `FormModal` is the frame for a longer form: title, description, a body that scrolls inside, and the form brings its own submit row.
+- **Confirmation** (`confirm()` and the shell's `ConfirmHost`): one question, a short description of the consequence, a neutral cancel («الان نه» by default) and an ink confirm (the verb, «تأیید» by default), with a tone icon. Closing it counts as «no».
+- **A long or multi-section form is a page, not a dialog** (`PlanEditPages`, `UserEditPage`, `ResellerEditPage`).
+- **Mini App:** secondary tasks and forms open in a bottom `Sheet` (handle, close button, blurred backdrop) rather than a centred modal; only the confirmation is centred.
+
+## Tables and lists
+- A HeroUI `Table` (`variant="secondary"`) inside `Table.ScrollContainer` with a minimum width (`min-w-[760px]`, or `minWidth` on `SelectableTable`), so a phone scrolls sideways instead of squashing the columns. Secondary columns hide on narrow screens (`hidden sm:table-cell`, `hidden md:table-cell`); the name column and the «⋯» column always stay.
+- Selecting rows uses checkboxes and the `BulkBar` (selected count, the operations that apply with their counts, a clear button). A bulk operation asks first, with the count in the question.
+- Search is `SearchBar` (submit on Enter, `role="search"`), paging is `PagerBar` (drawn only when there is more than one page), sorting only where it helps (`Table.SortableColumnHeader`).
+- Status is a `StatusChip` (soft, small), coloured by meaning.
+- A section's count and its empty message come from the same data. Two lists on one page each get their own `GlassSection` and title.
+- A table cell stays right-to-left and never gets `dir="ltr"` itself, which would flip the Persian text in it; a Latin value inside it (username, id, port) is wrapped in `Ltr` (`<bdi dir="ltr">`).
+
+## Settings areas: tabs and list → detail
+- **Sibling pages of one area** (marketing, PasarGuard) are linked by `SectionTabs`: the server sends only the tabs the role may open, a single link draws no strip, and the strip scrolls sideways on a phone.
+- **Settings pages with groups** use HeroUI `Tabs`: the group tabs on the first row and, when a group has several pages, a `variant="secondary"` row under it (`settings/SettingsPage.tsx`).
+- **List → detail.** A settings entry that opens its own form is a `SettingsRow` (tile, title, one summary line that truncates, a chevron). Pressing it opens the detail on the same page through the `?section=<key>` query (`useQuery().set`), and the detail has a back button that clears the query (`resellers/ResellerEditPage.tsx` with `ShopTerms.tsx`). Only rows the role may open are shown, and the server checks the same right when the detail loads.
+
+## Empty, loading and error states
+- **Loading:** `Loadable` shows `LoadingBlock`, skeleton rows about the size of the content, not a spinner in the middle of the page. A reload keeps the old content on screen.
+- **Error:** `ErrorBlock` with a safe message and «تلاش دوباره». A failed section replaces only that section; if a reload fails, the error shows above the content that was kept. The shell never goes blank. Raw text from the panel, the database or a provider is never shown.
+- **Empty:** `EmptyBlock`: an icon, one sentence saying why it is empty, and the action that fills it when the user can do it (the same action as the page header's, not a second one).
+- **Inline notice:** `Notice` inside a section for a warning that does not block the page (PasarGuard unreachable, a limit reached); the page shows its local data in the meantime.
+- **Mini App:** `Settled`, with `LoadingState` (the ring), `ErrorState` and `EmptyState` from `miniapp/ui/ScreenState.tsx`.
+
+## Numbers, Persian text and direction
+- Numbers shown to the user use Persian digits with «٬» as the thousands separator and «٫» as the decimal mark: `fa()`, `toman()` (adds «تومان»), `compactToman()`, `formatDate()` and `formatDateTime()` from `panel/core/format`, or `toLocaleString("fa-IR")`. The Mini App has its own `miniapp/core/format`.
+- Technical values (URL, username, token, code, port, version) stay Latin and left-to-right: `Ltr`, `<bdi dir="ltr">`, or the `ltr` prop of `TextInput`. A number field is left-to-right and starts at the start edge (`type="number"` does this).
+- Entered numbers accept both digit systems (`digitsOnly()`); `MoneyInput` echoes the grouped amount under the field.
+- Interface text is Persian, short and specific. Text an admin can edit goes through settings, not a string in the component.
+
+## Icons
+One set: Solar, through `Icon` from `@/icons/Icon`. The icons are bundled at build time (`npm run icons`) and an unknown name fails the build; no hand-written SVG in a page and no other icon library. Sizes: 18 in a menu item, 20 in a button or chevron, 22 in the top bar, 24 in an empty state or alert. One concept has one icon everywhere («تنظیمات» is always the gear).
+
+## Motion
+- Components bring their own HeroUI motion; do not override their durations or curves.
+- A custom animation moves only `transform`, `opacity` or `clip-path` (the loading ring rotates and fades; the theme switch reveals the new theme with a `clip-path` circle). Width, height, position, `filter`, `backdrop-filter`, shadows and the background of a large surface are never animated. At most two layers animate at once, and `will-change` is set only for the duration of a motion.
+- `prefers-reduced-motion` turns all animation and transition off in `globals.css`; a motion driven from script checks the same media query (`lib/themeTransition.ts` does).
+
+## Accessibility
+- Every icon-only control has an `aria-label`, and a `Tooltip` when its meaning is not obvious. A custom clickable element keeps a visible keyboard focus (`focus-visible:ring-2 focus-visible:ring-focus`).
+- A state is never shown by colour alone; active, selected and applied states stay visible. Hover feedback is for interactive elements only.
+- One heading level 1 per screen (the shell's screen-reader heading, or `ScreenTitle` in the Mini App). Tab strips, paging and tables have an `aria-label`; a loading block has `aria-busy`.
+- A destructive action asks first and says what will happen.
+
+## The Mini App
+- One centred column of at most `max-w-[480px]` (`MINI_MAX_W`), padded by `--mini-safe-top` and `--mini-safe-bottom`; Telegram Desktop and tablets get the same phone layout.
+- The frame is `MiniShell`: a `GlassBar` header (brand, theme switch, «داشبورد» when not on the home screen) and one `glass` panel holding the screen, blocks `gap-6` apart. One screen at a time through `ScreenRouter`; a screen starts with `ScreenTitle` and loads through `Settled`.
+- Buttons are `ActionButton` (size `lg` is `!h-12`, `md` is `!h-10`; tones accent, ink, neutral, yellow, success, danger). A multi-step flow ends in `StepFooter`: the ink action at the end with its arrow, a neutral «قبلی» at the start, and on the first step the price pill beside the action.
+- Secondary tasks open in a `Sheet`, confirmations use the Mini App `ConfirmHost`, results are toasts, and the screen supports pull to refresh.
+- Server text is escaped by React and never put in `dangerouslySetInnerHTML`; a URL from the server is validated before it reaches an `href` or a Telegram link.
+
+## Building a new page or modal (ساخت صفحه یا مودال جدید)
+Start from the kit; with it the rules above hold by construction.
+
+**A panel page.** Copy `frontend/src/panel/pages/catalog/GiftCodesPage.tsx` and its route file `frontend/src/app/gift-codes/page.tsx`:
+
+```tsx
+export function ThingsPage() {
+  const list = useJson<ThingsData>("/api/panel/things");
+  useUrlFlash();
+  return (
+    <PanelShell title="عنوان">
+      <PageHeader icon="solar:gift-bold" tone="blue" title="عنوان" description="یک خط توضیح" actions={primaryAction} />
+      <Loadable state={list} rows={4}>
+        {(data) => <ThingsBody data={data} reload={list.reload} />}
+      </Loadable>
+    </PanelShell>
+  );
+}
+```
+
+- Body: `GlassSection`s at `gap-6`; fields from `Fields.tsx` in a `FormGrid`; tables from `Data.tsx` pieces or `SelectableTable`; `EmptyBlock` for nothing yet; `StatTile` for figures.
+- Writes go through `run()`, which asks first when `ask` is set, shows the toast and reloads; the page never posts twice after a lost reply.
+- A new icon name must exist in the Solar set, or `npm run icons` fails.
+
+**A dialog.** A short form is `pages/users/FormModal.tsx` (see `UserDialogs.tsx`); a longer one is `FormModal` from `ui/Fields.tsx`; a yes/no question is `confirm()`. A form too long for a dialog is its own page (`catalog/PlanEditPages.tsx`).
+
+**Existing pages to copy**
+
+| Need | Copy |
+| --- | --- |
+| List with bulk actions and a dialog | `catalog/GiftCodesPage.tsx` |
+| Table with search, paging, selection and a row menu | `users/UsersPage.tsx`, `users/UsersTable.tsx` |
+| Settings list → detail | `resellers/ResellerEditPage.tsx`, `resellers/ShopTerms.tsx` |
+| Settings with grouped tabs | `settings/SettingsPage.tsx` |
+| Long edit page | `catalog/PlanEditPages.tsx` |
+| Mini App screen | `miniapp/screens/support/SupportScreen.tsx` |
+
+## Before a pull request
+- [ ] Built from HeroUI, HeroUI Pro and the panel kit; colours, radii and type only from tokens and the steps above. A new pattern is written in this file in the same pull request.
+- [ ] One primary action; row actions in a «⋯» menu; icons from `Icon`.
+- [ ] Loading, error and empty states exist, and one failed call does not blank the page.
+- [ ] Persian digits through the formatters; Latin values wrapped in `Ltr`; RTL checked.
+- [ ] Both themes and a 390px phone width looked at, and the screenshot in the pull request description.
+- [ ] Motion follows the rules above and is off under `prefers-reduced-motion`.
+- [ ] `npx tsc --noEmit -p .`, `npx vitest run` and `npx eslint src --quiet` pass in `frontend/`.

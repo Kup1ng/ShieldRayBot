@@ -4,10 +4,11 @@ React UI for ShieldRay, built with Next.js (static export), Tailwind CSS v4, Her
 with the ShieldRay design system (theme "mouve", see `../DESIGN.md`). Persian, right-to-left, light and dark.
 
 It contains the Telegram Mini App (`/miniapp`, `/miniapp/s/<shop key>/`), the web panel (every staff page:
-`/home`, `/users`, `/finance`, `/pg/...`, `/settings`, ...), the login page and the first-run setup wizard. The
-FastAPI backend serves the exported pages through `spa_response(...)`, so authentication, redirects and the CSP
-nonce stay on the server; there is no Node.js process in production. The server-rendered error page
-(`app/web/templates/panel_status.html`) stays in Jinja so it works even without a build.
+`/home`, `/users`, `/finance`, `/settings`, ...), the login page, the first-run setup wizard and the public
+status page (`/status`). The FastAPI backend serves the exported pages through `spa_response(...)`, so
+authentication, redirects and the CSP nonce stay on the server; there is no Node.js process in production. Error
+pages and the payment-return page are the status page with a notice the server writes into its `<head>`
+(`app/api/notice_page.py`); without a build they answer plain text with the same status code.
 
 ## Build and ship
 

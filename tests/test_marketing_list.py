@@ -1,4 +1,4 @@
-"""The marketing area opens on a list of exactly the sections a role may open (DESIGN_SYSTEM.md §6-2)."""
+"""The marketing area opens on a list of exactly the sections a role may open (DESIGN.md, «Settings areas»)."""
 
 from __future__ import annotations
 

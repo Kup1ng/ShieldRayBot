@@ -22,11 +22,13 @@ app/services/  business logic and integrations                      (all rules l
 app/db/        SQLAlchemy 2.0 models, session, schema helpers
 app/jobs/      APScheduler jobs                                      (orchestration only, logic stays in services)
 app/cli/       operator CLI
-app/web/       Jinja templates and static assets
+app/web/       the static React export (static/spa) and assets; no Jinja templates
+frontend/      React source of the web panel and the Mini App (Next.js, HeroUI Pro), built into app/web/static/spa
 alembic/       migrations
-tests/         pytest + unittest tests, Node tests for browser code
+tests/         pytest + unittest tests (the React tests sit next to their code in frontend/src and run with vitest)
 ```
 
+- The panel and the Mini App are React pages in `frontend/`; `app/api` serves the exported files and the JSON endpoints they call. Never edit `app/web/static/spa` by hand: change `frontend/src` and rebuild with `npm run export` in `frontend/`.
 - **MUST** put business rules in `app/services/`. A handler or route parses input, checks permission, calls one service function, and renders the result. It does not contain pricing, wallet, quota, or state-machine logic.
 - **MUST** keep dependencies flowing downward: `api`/`bot`/`jobs` -> `services` -> `db`. A service never imports from `app.api` or `app.bot`.
 - **MUST NOT** add routes to `app/api/app.py` or handlers to `reply_nav.py`. These files are already far too large. Add a new module with its own `register_*` function or `APIRouter`/`Router` and register it in one line.
@@ -44,7 +46,7 @@ Money, quota and access paths are the most expensive place to be wrong.
 - **Order of side effects.** Commit the claim before the network call. Never hold a database transaction open across a network call. Never send a Telegram message inside a transaction that can still roll back.
 - **Authorization.** Use the existing `authz` helpers (`can_shop`, `authz_from_staff`, the `require_*` dependencies). A new capability gets its own permission key, added to `FEATURE_PERMS` and documented in the pull request. Deny by default.
 - **Secrets.** Never log, return, or template tokens, passwords, API keys, subscription tokens or card numbers. Use `redact.py` and `secret_box.py`. Compare secrets with `secrets.compare_digest`. Generate tokens with `secrets`, never `random`.
-- **Input.** Treat all customer text as hostile. Escape with `html.escape` for Telegram HTML, rely on Jinja autoescape for templates, and escape on insertion in browser code (`esc()` in `miniapp.js`). Never use `|safe` or `innerHTML` with unescaped data. Validate type and range of every numeric field (reject `bool`, NaN, negatives, values above the column range).
+- **Input.** Treat all customer text as hostile. Escape with `html.escape` for Telegram HTML, and rely on React's escaping for text in the panel and the Mini App. Never pass untrusted data to `dangerouslySetInnerHTML`, and check the scheme of every URL that comes from the server or a customer before it goes into an `href`, `src` or Telegram link. Validate type and range of every numeric field (reject `bool`, NaN, negatives, values above the column range).
 - **SQL.** Use SQLAlchemy expressions or bound parameters. **MUST NOT** build SQL with f-strings from external input. Identifiers that must be interpolated (schema helpers) come from a fixed allow-list in code.
 - **Error text.** Show customers a safe message (`user_safe_error`). Log the detail server-side. Do not echo exception text from the panel, the database or a provider to a user.
 - **Single panel.** Do not add a second panel connection, panel abstraction layer, or alternative panel backend.
@@ -113,16 +115,15 @@ ShieldRay serves many shops and customers from one process and one PasarGuard pa
 
 ## 9. User interface, Persian text and accessibility
 
-- **MUST** build every web panel page, modal and component to [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). It is the single source for sizes, spacing, dividers, colours, motion and the cancel-button rule, and its "Building a new page or modal" section lists the markup and macros to start from. A new UI pattern is added to that document first, in the same pull request; do not invent one-off spacing, sizes or colours.
-- **MUST** keep `python scripts/design_check.py` passing: a template or stylesheet you change must not gain design findings (modal outside `.ds`, «انصراف» in a form modal, inline `style=`, literal colours in CSS). CI runs it on every pull request.
-- **MUST** keep one design language everywhere, on desktop and phone, in pages and modals: the five-step type scale and the radius scale (§2), shape-means-role (a circle is always a button, a tinted square is never one), one primary action per page with the rest in the «⋯» menu, the capsule header for page titles on phones (§7), the list → detail pattern for every settings area and settings modal (§6-2), the empty, loading and error states (§6-3), Persian digits for displayed numbers (§2), and the motion rules (§7-1: only `transform`, `opacity` and `clip-path` animate, durations from tokens, off under reduced motion). Go through the checklist in §11 before opening a pull request that changes the UI.
-- User-facing strings are Persian and RTL. Use `dir="ltr"` for URLs, usernames and numbers inside RTL text. Use the shared number and date formatters instead of hand-formatting.
-- Reuse the existing CSS variables (`var(--space-*)`, `var(--card)`, `var(--border)`) and component classes (`.card`, `.btn`, `.form-field`). Do not add one-off colors or inline styles.
-- Templates extend `base.html`, include the CSRF token in every POST form, and rely on autoescape. Inline scripts must be compatible with the CSP nonce handling in `csp_nonce.py`; prefer an external file.
+- **MUST** build every web panel page, modal and Mini App screen with HeroUI (`@heroui/react`) and HeroUI Pro (`@heroui-pro/react`) components and the panel kit in `frontend/src/panel/ui`, following [DESIGN.md](DESIGN.md) and the existing pages. The panel and the Mini App are React in `frontend/`. **MUST NOT** add Jinja templates, another CSS framework, component library or design system, or a new UI dependency.
+- **MUST** add a new UI pattern to `DESIGN.md` first, in the same pull request. Its "Building a new page or modal" section lists what to start from. Do not invent one-off spacing, sizes, radii or colours: use the HeroUI tokens and Tailwind utilities, not raw values.
+- **MUST** keep one design language on desktop and phone, in pages, dialogs and sheets: the type and radius scales, shape-means-role, one primary action per page with row actions in a «⋯» menu, list → detail for settings, the empty, loading and error states, Persian digits for displayed numbers, and the motion rules (only `transform`, `opacity` and `clip-path` animate, off under reduced motion). All of them are in `DESIGN.md`; go through its checklist before opening a pull request that changes the UI.
+- User-facing strings are Persian and RTL. Keep URLs, usernames, codes and numbers inside RTL text left-to-right (`Ltr`, `dir="ltr"`). Use the shared number and date formatters (`panel/core/format.ts`, `miniapp/core/format.ts`) instead of hand-formatting.
 - Every interactive control needs a text label or `aria-label`, keyboard focus, and a visible state. Destructive actions ask for confirmation and say what will happen.
 - Show empty, loading and error states. A failed panel call must not blank the whole page.
 - Admin-editable bot texts go through settings and `message_variables`/`safe_format`, which validate placeholders.
-- Browser code is plain JavaScript in `app/web/static`. Keep functions small, escape all inserted data, avoid global state, and add a Node test (`tests/*.test.cjs`) for non-trivial logic.
+- Keep components and hooks small and avoid global state. Add a vitest test beside the code (`*.test.ts` or `*.test.tsx`) for non-trivial logic.
+- A change under `frontend/src` ships with the rebuilt export in `app/web/static/spa` (`npm run export` in `frontend/`).
 
 ## 10. Testing
 
@@ -139,10 +140,11 @@ How to verify a change (the tests need PostgreSQL: `tests/conftest.py` creates a
 ```bash
 export PGCLOCK_TEST_DATABASE_URL=postgresql+asyncpg://<user>:<password>@127.0.0.1:5432/postgres
 python -m pytest tests/test_<area>.py -q          # focused tests first
-node tests/<name>.test.cjs                        # browser logic, if touched
+(cd frontend && npx tsc --noEmit -p .)            # React code, if touched
+(cd frontend && npx vitest run)
+(cd frontend && npx eslint src --quiet)
 bash scripts/run_security_tests.sh               # what CI runs
 scripts/lint_changed.sh                          # lint ratchet, see section 11
-python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
 python -m pytest tests -q -p no:cacheprovider    # full suite before opening the PR
 ```
 
@@ -160,7 +162,8 @@ scripts/lint_changed.sh --details  # also prints the findings of the failing fil
 
 - **MUST** keep `scripts/lint_changed.sh` passing: a file you edit must not have more findings than before.
 - Fixing existing findings in a file you are already editing is welcome when it is small and clearly safe. Large mechanical sweeps go in their own pull request (see the remediation plan).
-- Do not silence a finding with `# noqa` or `# type: ignore` without a reason on the same line.
+- **MUST** keep `npx tsc --noEmit -p .` and `npx eslint src --quiet` passing in `frontend/` for a change under it.
+- Do not silence a finding with `# noqa`, `# type: ignore`, `eslint-disable` or `@ts-ignore` without a reason on the same line.
 
 ## 12. Git, pull requests and releases
 
@@ -183,5 +186,5 @@ scripts/lint_changed.sh --details  # also prints the findings of the failing fil
 - [ ] Migration added, idempotent, works on PostgreSQL, has a downgrade, and the revision number is current.
 - [ ] Focused tests, the security manifest, and the full suite were run; no new failures.
 - [ ] `scripts/lint_changed.sh` passes.
-- [ ] UI changes follow docs/DESIGN_SYSTEM.md and `python scripts/design_check.py` passes; new patterns are documented there.
+- [ ] UI changes are built from HeroUI Pro and the panel kit as DESIGN.md describes, and new patterns are documented there; `npx tsc --noEmit -p .`, `npx vitest run` and `npx eslint src --quiet` pass in `frontend/`, and the export is rebuilt.
 - [ ] No stray files in the diff; the description is complete and accurate.

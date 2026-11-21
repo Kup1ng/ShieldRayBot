@@ -173,7 +173,7 @@ def marketing_groups(sections: tuple[MarketingSection, ...]) -> tuple[MarketingG
     return tuple(groups)
 
 
-# The marketing area as a list (DESIGN_SYSTEM.md §6-2): one card per group, one row per section the staff member may
+# The marketing area as a list (DESIGN.md, «Settings areas»): one card per group, one row per section the staff member may
 # open. The sidebar entry opens this list (panel_nav.MARKETING_LIST_HREF); every section page leads back to it.
 SECTION_DESCRIPTIONS: dict[str, str] = {
     CLUB: "امتیاز، سطح‌ها، جوایز و دعوت دوستان",

@@ -1,4 +1,4 @@
-"""The rows of a settings area's list page (DESIGN_SYSTEM.md §6-2): one titled card per group, one row per page."""
+"""The rows of a settings area's list page (DESIGN.md, «Settings areas»): one titled card per group, one row per page."""
 
 from __future__ import annotations
 
