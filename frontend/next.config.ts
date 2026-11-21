@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_ASSET_PREFIX: isDev ? "" : ASSET_PREFIX,
   },
   turbopack: {
+    // HeroUI Pro's code blocks import the full "shiki" (17 MB of grammars, WebAssembly the CSP blocks).
+    resolveAlias: { shiki: "./src/help/shikiLite.ts" },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -43,7 +45,6 @@ const nextConfig: NextConfig = {
               { source: "/api/:path*", destination: `${backend}/api/:path*` },
               { source: "/media/:path*", destination: `${backend}/media/:path*` },
               { source: "/static/:path*", destination: `${backend}/static/:path*` },
-              { source: "/help/:path*", destination: `${backend}/help/:path*` },
             ],
             fallback: [],
           };

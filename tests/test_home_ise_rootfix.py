@@ -7,8 +7,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from jinja2 import DictLoader, Environment
-
 
 class SessionRollbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_rollback_quiet_calls_session(self):
@@ -59,20 +57,6 @@ class HomeOverviewFailSoftTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("cpu_percent", overview["host"])
         self.assertIn("users", overview["bot_summary"])
         self.assertIn("nodes", overview["nodes"])
-
-
-class HomeTemplateGaugeTests(unittest.TestCase):
-    def test_missing_cpu_percent_does_not_raise(self):
-        tpl = (
-            "{% set host = ov.host %}"
-            "{% if host.cpu_percent is number %}"
-            "{{ '%.0f'|format(host.cpu_percent) }}٪"
-            "{% else %}—{% endif %}"
-        )
-        env = Environment(loader=DictLoader({"t": tpl}))
-        # Incomplete host used to 500 via is not none + format(Undefined).
-        html = env.get_template("t").render(ov={"host": {}})
-        self.assertEqual(html, "—")
 
 
 class WebAdminCorruptFileTests(unittest.TestCase):

@@ -39,6 +39,7 @@ from app.services.orders import (
 )
 from app.api.body_limit import BodySizeLimitMiddleware
 from app.api.guide_media_pages import register_guide_media_pages
+from app.api.help_pages import register_help_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
@@ -287,13 +288,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             return await super().get_response(path, scope)
 
     app.mount("/static", _CachedStatic(directory=str(WEB_DIR / "static")), name="static")
-    guide_dir = WEB_DIR / "static" / "guide"
-    if guide_dir.is_dir():
-        app.mount(
-            "/help",
-            _CachedStatic(directory=str(guide_dir), html=True),
-            name="help_docs",
-        )
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
@@ -1072,6 +1066,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_guide_media_pages(
         app, require_admin=require_admin, require_shop_settings=require_perm("shop_settings"), get_db=get_db
     )
+    register_help_pages(app)
     from app.api.miniapp_brand_pages import register_miniapp_brand_pages
 
     register_miniapp_brand_pages(
@@ -1203,10 +1198,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             {"ok": True},
             headers={"Access-Control-Allow-Origin": "*"},
         )
-
-    @app.get("/help")
-    async def help_docs_redirect():
-        return RedirectResponse("/help/", status_code=307)
 
     @app.get("/health/detail")
     async def health_detail(staff: dict = Depends(require_admin)):

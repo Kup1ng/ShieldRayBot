@@ -352,3 +352,14 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Help guide (/help): code and technical values stay left to right inside the Persian page. */
+.help-article [data-slot="code-block"] {
+  direction: ltr;
+  text-align: left;
+}
+
+.help-article .markdown__inline-code {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

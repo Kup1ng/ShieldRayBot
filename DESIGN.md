@@ -554,6 +554,13 @@ One set: Solar, through `Icon` from `@/icons/Icon`. The icons are bundled at bui
 - Secondary tasks open in a `Sheet`, confirmations use the Mini App `ConfirmHost`, results are toasts, and the screen supports pull to refresh.
 - Server text is escaped by React and never put in `dangerouslySetInnerHTML`; a URL from the server is validated before it reaches an `href` or a Telegram link.
 
+## The help guide
+- The public guide (`/help/`, `/help/<topic>/`) is React too: `frontend/src/app/help` and `frontend/src/help`, statically generated from `docs/guide` (the pages in `pages/*.md`, the topic list and order in `topics.json`, which `app/services/guide_catalog.py` reads as well). Nothing under `docs/guide` or `app/web/static` is a hand-built site.
+- The frame is the panel's without a session: crystal backdrop, the floating glass sidebar on the right (drawer on a phone) listing the topics by group, a glass top bar with «بازگشت به پنل» and the theme switch. The sidebar's search box filters the topics (title, aliases, summary).
+- A topic page is a `PageHeader` (the topic's icon in its group tone, the summary as the description, «باز کردن در پنل» as the one outline action), one `GlassSection` holding the audience chips and the text, and previous / next links. The guide's home page ends with every topic as `SettingsLinkRow`s by group. The text column is at most 860px wide.
+- The text is HeroUI Pro's `Markdown` (`GuideBody.tsx`). `:::tip`, `:::warn`, `:::error` and `:::info` are a `Notice` (success, warning, danger, accent) with the title «نکته», «هشدار», «خطای رایج», «راهنما». A table sits in a sideways-scrolling region, code is a `CodeBlock` (left to right, with a copy button), and a link goes through `resolveGuideLink`: guide links stay on `/help/`, other sites open in a new tab with `rel="noopener noreferrer"`, any other scheme is plain text. Raw HTML in a page is shown as text.
+- On screens of 1400px and wider `FloatingToc` (`OnThisPage.tsx`) shows the page's `##` / `###` headings at the edge opposite the sidebar and follows the reader.
+
 ## Building a new page or modal (ساخت صفحه یا مودال جدید)
 Start from the kit; with it the rules above hold by construction.
 

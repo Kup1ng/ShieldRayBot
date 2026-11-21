@@ -1,17 +1,22 @@
-"""Guide catalog + built static help site."""
+"""Guide catalog: one shared topic file for the panel's links and the React guide pages."""
 
 from __future__ import annotations
 
+import json
+import re
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+from app.services import guide_catalog as gc
+from app.services.guide_catalog import CATALOG_FILE, NAV_ORDER, PAGES_DIR, ROLE_ALL, TOPICS, load_catalog, topic
+
+FRONT_MATTER_ID = re.compile(r"\A\ufeff?---\r?\n(?:[^\n]*\n)*?id:[ \t]*(\S+)[ \t]*\r?\n")
 
 
 class GuideCatalogTests(unittest.TestCase):
     def test_topics_have_required_fields(self):
-        from app.services.guide_catalog import NAV_ORDER, TOPICS, topic
-
         self.assertEqual(set(NAV_ORDER), set(TOPICS))
         for tid in NAV_ORDER:
             t = topic(tid)
@@ -21,101 +26,92 @@ class GuideCatalogTests(unittest.TestCase):
             self.assertTrue(t["slug"])
             self.assertTrue(t["nav_group"])
 
-    def test_help_href_default_and_external(self):
-        from app.services import guide_catalog as gc
+    def test_the_catalog_is_the_shared_json_file(self):
+        shared = json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(TOPICS, shared["topics"])
+        self.assertEqual(NAV_ORDER, shared["nav_order"])
 
+    def test_every_role_is_a_known_role_and_slugs_are_unique(self):
+        for tid, meta in TOPICS.items():
+            with self.subTest(topic=tid):
+                self.assertTrue(meta["roles"])
+                self.assertTrue(set(meta["roles"]) <= set(ROLE_ALL))
+        slugs = [meta["slug"] for meta in TOPICS.values()]
+        self.assertEqual(len(slugs), len(set(slugs)))
+
+    def test_a_nav_entry_without_a_topic_is_refused(self):
+        broken = {"nav_order": ["ghost"], "topics": {}}
+        with self.assertRaises(ValueError):
+            self._load(broken)
+
+    def test_an_unknown_role_is_refused(self):
+        meta = {**TOPICS["start"], "roles": ["owner", "stranger"]}
+        with self.assertRaises(ValueError):
+            self._load({"nav_order": ["start"], "topics": {"start": meta}})
+
+    def test_a_topic_missing_a_field_is_refused(self):
+        meta = {key: value for key, value in TOPICS["start"].items() if key != "summary"}
+        with self.assertRaises(ValueError):
+            self._load({"nav_order": ["start"], "topics": {"start": meta}})
+
+    def _load(self, data: dict) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "topics.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            load_catalog(path)
+
+
+class GuideHrefTests(unittest.TestCase):
+    def setUp(self):
         gc.panel_help_payload.cache_clear()
-        href = gc.help_href("plans")
-        self.assertTrue(href.startswith("/help/plans"))
+        self.addCleanup(gc.panel_help_payload.cache_clear)
 
-    def test_built_guide_present(self):
-        guide = ROOT / "app" / "web" / "static" / "guide"
-        self.assertTrue((guide / "index.html").is_file())
-        self.assertTrue((guide / "plans" / "index.html").is_file())
-        self.assertTrue((guide / "search-index.json").is_file())
-        self.assertTrue((guide / "catalog.json").is_file())
-        html = (guide / "plans" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("پلن‌ها", html)
-        self.assertIn("guide-search", html)
-        self.assertIn("guide-nav-group-title", html)
-        self.assertIn("guide-pager-btn", html)
-        self.assertIn("guide-hero-icon", html)
-        self.assertIn("guide-nav-group--bot", html)
-        self.assertIn("guide-nav-group--pg", html)
-        css = (guide / "guide.css").read_text(encoding="utf-8")
-        self.assertIn("--bot-line", css)
-        self.assertIn("--pg-line", css)
-        self.assertIn(".guide-hero--bot", css)
-        self.assertIn(".guide-hero--pg", css)
-        # Safe header/footer insets match web panel tokens
-        self.assertIn("--safe-top-extra", css)
-        self.assertIn("--bottom-inset", css)
-        self.assertIn("--page-title-gap", css)
-        self.assertIn("--foot-gap", css)
-        self.assertIn(
-            "--safe-top: calc(env(safe-area-inset-top, 0px) + var(--safe-top-extra));",
-            css,
+    def test_help_href_defaults_to_the_same_origin_guide(self):
+        with patch("app.config.get_settings", return_value=SimpleNamespace(docs_base_url="")):
+            self.assertEqual(gc.help_href("plans"), "/help/plans/")
+            self.assertEqual(gc.help_href("unknown-topic"), "/help/")
+
+    def test_help_href_follows_a_docs_domain_when_set(self):
+        with patch("app.config.get_settings", return_value=SimpleNamespace(docs_base_url=" https://docs.example.com/ ")):
+            self.assertEqual(gc.help_href("plans"), "https://docs.example.com/plans/")
+
+    def test_panel_help_payload_gives_title_summary_and_href_per_topic(self):
+        with patch("app.config.get_settings", return_value=SimpleNamespace(docs_base_url="")):
+            payload = gc.panel_help_payload()
+        self.assertEqual(set(payload), set(TOPICS))
+        self.assertEqual(
+            payload["plans"],
+            {"title": TOPICS["plans"]["title"], "summary": TOPICS["plans"]["summary"], "href": "/help/plans/"},
         )
-        self.assertIn("padding-bottom: var(--bottom-inset);", css)
-        self.assertIn(
-            "padding: var(--page-title-gap) var(--space-2) calc(var(--page-title-gap) + var(--bottom-inset));",
-            css,
-        )
-        self.assertIn('class="guide-callout guide-callout--error"', html)
-        self.assertNotIn("&lt;div", html)
-        self.assertNotIn("{% for", html)
 
-    def test_tables_are_scroll_wrapped(self):
-        guide = ROOT / "app" / "web" / "static" / "guide"
-        roles = (guide / "roles" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("guide-table-wrap", roles)
-        self.assertIn("<table>", roles)
-        css = (guide / "guide.css").read_text(encoding="utf-8")
-        self.assertIn(".guide-table-wrap", css)
-        self.assertIn("overflow: auto", css)
-        self.assertNotIn("position: sticky;\n  right: 0;", css)
-        js = (guide / "guide.js").read_text(encoding="utf-8")
-        self.assertIn("resolveGuideHref", js)
-        self.assertIn("guide-table-wrap", js)
 
-    def test_search_index_hrefs_are_guide_root_relative(self):
-        import json
+class GuidePagesTests(unittest.TestCase):
+    def test_every_topic_has_a_markdown_page_named_after_its_id(self):
+        for tid in TOPICS:
+            with self.subTest(topic=tid):
+                self.assertTrue((PAGES_DIR / f"{tid}.md").is_file())
 
-        guide = ROOT / "app" / "web" / "static" / "guide"
-        items = json.loads((guide / "search-index.json").read_text(encoding="utf-8"))
-        self.assertGreater(len(items), 5)
-        for it in items:
-            href = it["href"]
-            self.assertFalse(href.startswith("../"), msg=href)
-            self.assertFalse(href.startswith("/"), msg=href)
-            self.assertTrue(
-                href.endswith("/index.html") or href.endswith("index.html"),
-                msg=href,
-            )
-            slug = href.split("/")[0]
-            self.assertTrue((guide / slug / "index.html").is_file(), msg=href)
-        js = (guide / "guide.js").read_text(encoding="utf-8")
-        self.assertIn("resolveGuideHref(h.href)", js)
-        self.assertIn("guideRoot +", js)
+    def test_the_front_matter_id_matches_the_file_name(self):
+        for path in sorted(PAGES_DIR.glob("*.md")):
+            with self.subTest(page=path.name):
+                found = FRONT_MATTER_ID.search(path.read_text(encoding="utf-8"))
+                self.assertIsNotNone(found)
+                self.assertEqual(found.group(1), path.stem)
 
-    def test_help_mounted_in_app_factory(self):
-        src = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
-        self.assertIn('"/help"', src)
-        self.assertIn("help_docs", src)
-        self.assertIn("path.startswith(\"/help\")", src)
+    def test_the_guide_home_page_exists_and_no_page_is_orphaned(self):
+        names = {path.stem for path in PAGES_DIR.glob("*.md")}
+        self.assertIn("index", names)
+        self.assertEqual(names - {"index"}, set(TOPICS))
+
+    def test_internal_links_point_at_real_topics(self):
+        link = re.compile(r"\]\((?:\.\./|/help/)([a-z0-9-]+)/(?:index\.html)?(?:#[^)]*)?\)")
+        for path in sorted(PAGES_DIR.glob("*.md")):
+            for slug in link.findall(path.read_text(encoding="utf-8")):
+                with self.subTest(page=path.name, slug=slug):
+                    self.assertIn(slug, {meta["slug"] for meta in TOPICS.values()})
+
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class GuideCoverageTests(unittest.TestCase):
-    ROOT = Path(__file__).resolve().parents[1]
-
-    def test_every_topic_has_a_source_page_a_built_page_and_a_nav_slot(self):
-        from app.services.guide_catalog import NAV_ORDER, TOPICS
-
-        for topic_id, meta in TOPICS.items():
-            with self.subTest(topic=topic_id):
-                self.assertTrue((self.ROOT / "docs/guide/pages" / f"{meta['slug']}.md").is_file())
-                self.assertTrue((self.ROOT / "app/web/static/guide" / meta["slug"] / "index.html").is_file())
-                self.assertIn(topic_id, NAV_ORDER)
