@@ -4,8 +4,7 @@ import { Button, FieldError, InputGroup, TextField, Tooltip } from "@heroui/reac
 
 import { Icon } from "@/icons/Icon";
 
-import { faDigits } from "../../core/format";
-import { NAME_INPUT_MAX, NAME_MAX, NAME_MIN, randomServiceName, serviceNameProblem } from "./serviceName";
+import { NAME_INPUT_MAX, NAME_RULE_LINES, randomServiceName, serviceNameProblem } from "./serviceName";
 
 type ServiceNameFieldProps = {
   value: string;
@@ -16,13 +15,16 @@ type ServiceNameFieldProps = {
   locked: boolean;
   /** Show the rule that failed (after the customer tried to pay). */
   showProblem: boolean;
+  /** The server's reason for refusing the name (e.g. already in use); cleared when the name changes. */
+  serverProblem?: string;
 };
 
-const RULES = ["فقط حروف کوچک و اعداد انگلیسی و _", `با یک حرف شروع شود؛ ${faDigits(NAME_MIN)} تا ${faDigits(NAME_MAX)} نویسه و بدون فاصله`];
-
-/** Figma "New service" step 2: «نام سرویس» with its icon, a random-name button inside the field, and the rules under it. */
-export function ServiceNameField({ value, onChange, required, locked, showProblem }: ServiceNameFieldProps) {
-  const problem = showProblem && (required || value.trim()) ? serviceNameProblem(value) : null;
+/**
+ * Figma "New service" step 2: «نام سرویس» with its icon at the start, a random-name button at the end,
+ * and the rules under it; the rule that failed, or the server's reason, shows as the field's error.
+ */
+export function ServiceNameField({ value, onChange, required, locked, showProblem, serverProblem = "" }: ServiceNameFieldProps) {
+  const problem = (showProblem && (required || value.trim()) ? serviceNameProblem(value) : null) || serverProblem || null;
   return (
     <div className="flex flex-col gap-3">
       <TextField
@@ -34,16 +36,24 @@ export function ServiceNameField({ value, onChange, required, locked, showProble
         isRequired={required}
         isInvalid={Boolean(problem)}
       >
-        <InputGroup className="!h-14 !rounded-lg">
-          <InputGroup.Prefix>
-            <Icon name="solar:user-id-linear" size={24} className="text-muted" />
+        <InputGroup className="!h-16 !rounded-lg !px-2">
+          {/* No dividers: icon, name and the shuffle button share one surface, as in the design. */}
+          <InputGroup.Prefix className="!border-0 !ps-2">
+            <Icon name="solar:user-id-linear" size={24} className="text-foreground/70" />
           </InputGroup.Prefix>
-          {/* dir="auto": the empty field follows the page, a typed Latin name reads left to right. */}
-          <InputGroup.Input placeholder="نام سرویس" dir="auto" autoComplete="off" autoCapitalize="none" spellCheck={false} className="text-start" />
-          <InputGroup.Suffix>
+          {/* The empty field follows the page, so «نام سرویس» sits at the start; a typed Latin name reads left to right. */}
+          <InputGroup.Input
+            placeholder="نام سرویس"
+            dir={value ? "ltr" : "rtl"}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="text-start text-base font-medium placeholder:text-foreground/80"
+          />
+          <InputGroup.Suffix className="!border-0 !ps-0">
             <Tooltip delay={600}>
-              <Button isIconOnly size="sm" variant="ghost" aria-label="نام تصادفی" isDisabled={locked} onPress={() => onChange(randomServiceName())}>
-                <Icon name="solar:shuffle-linear" size={20} />
+              <Button isIconOnly variant="ghost" aria-label="نام تصادفی" isDisabled={locked} onPress={() => onChange(randomServiceName())}>
+                <Icon name="solar:shuffle-linear" size={24} />
               </Button>
               <Tooltip.Content>
                 <p>نام تصادفی</p>
@@ -56,8 +66,8 @@ export function ServiceNameField({ value, onChange, required, locked, showProble
       {locked ? (
         <p className="text-xs text-muted">نام این سفارش ثبت شده است.</p>
       ) : (
-        <ul className="flex list-disc flex-col gap-1 ps-5 text-xs text-muted marker:text-muted">
-          {RULES.map((rule) => (
+        <ul className="flex list-disc flex-col gap-1.5 ps-5 text-xs leading-5 text-muted marker:text-muted">
+          {NAME_RULE_LINES.map((rule) => (
             <li key={rule}>{rule}</li>
           ))}
         </ul>

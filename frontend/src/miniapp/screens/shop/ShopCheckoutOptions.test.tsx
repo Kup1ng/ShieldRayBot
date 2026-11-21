@@ -74,10 +74,10 @@ describe("the checkout of a shop that has no extras", () => {
     stubBrowserConfirm(true);
     const api = shop(withCheckout({}));
     await toCheckout(user);
-    await user.type(nameInput(), " Own_Svc ");
+    await user.type(nameInput(), " OwnSvc1 ");
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findByRole("status", { name: "پرداخت موفقیت‌آمیز" });
-    expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "own_svc" });
+    expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "ownsvc1" });
   });
 
   it("refuses an invalid optional name before sending anything", async () => {
@@ -86,7 +86,7 @@ describe("the checkout of a shop that has no extras", () => {
     await toCheckout(user);
     await user.type(nameInput(), "has space");
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
-    expect((await screen.findAllByText(/حروف انگلیسی کوچک/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/استفاده از فاصله در نام سرویس مجاز نیست/)).length).toBeGreaterThan(0);
     expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 });
@@ -103,7 +103,7 @@ describe("the required service name", () => {
     expect((await screen.findAllByText("نام سرویس را وارد کنید.")).length).toBeGreaterThan(0);
     await user.type(nameInput(), "Ab");
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
-    expect((await screen.findAllByText(/حروف انگلیسی کوچک/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/دست‌کم ۳ کاراکتر/)).length).toBeGreaterThan(0);
     expect(confirm).not.toHaveBeenCalled();
     expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
@@ -113,12 +113,12 @@ describe("the required service name", () => {
     const confirm = stubBrowserConfirm(true);
     const api = shop(required());
     await toCheckout(user);
-    await user.type(nameInput(), " @My_Svc ");
+    await user.type(nameInput(), " @MySvc ");
     await user.dblClick(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findByRole("status", { name: "پرداخت موفقیت‌آمیز" });
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(buys(api)).toHaveLength(1);
-    expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "my_svc" });
+    expect(buys(api)[0].body).toEqual({ plan_id: 2, price: 100000, service_name: "mysvc" });
   });
 
   it("fills a valid random name from the button inside the field", async () => {
@@ -148,10 +148,10 @@ describe("the required service name", () => {
     await user.type(screen.getByRole("textbox", { name: /کد تخفیف/ }), "OFF20");
     await user.click(screen.getByRole("button", { name: "اعمال" }));
     await screen.findByText("حذف کد و انصراف");
-    await user.type(nameInput(), "svc_code");
+    await user.type(nameInput(), "svccode");
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findByRole("status", { name: "پرداخت موفقیت‌آمیز" });
-    expect(api.callsTo("POST", "/api/mini/checkout/77/pay")[0].body).toEqual({ service_name: "svc_code" });
+    expect(api.callsTo("POST", "/api/mini/checkout/77/pay")[0].body).toEqual({ service_name: "svccode" });
   });
 
   it("sends the name with a card payment, reuses the request key on a retry and then fixes the name", async () => {
@@ -161,7 +161,7 @@ describe("the required service name", () => {
       "POST /api/mini/order/pay": () => (lose ? "network-error" : { json: { order_id: 90, payment: CARD } }),
     });
     await toCheckout(user);
-    await user.type(nameInput(), "card_svc");
+    await user.type(nameInput(), "cardsvc");
     await user.click(await screen.findByRole("radio", { name: /کارت به کارت/ }));
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findAllByText(/نتیجهٔ ثبت پرداخت مشخص نشد/);
@@ -173,7 +173,7 @@ describe("the required service name", () => {
     const starts = api.callsTo("POST", "/api/mini/order/pay");
     expect(starts).toHaveLength(2);
     expect(starts[1].body).toEqual(starts[0].body);
-    expect((starts[0].body as Record<string, unknown>).service_name).toBe("card_svc");
+    expect((starts[0].body as Record<string, unknown>).service_name).toBe("cardsvc");
   });
 
   it("shows a refusal as text and keeps the field editable", async () => {

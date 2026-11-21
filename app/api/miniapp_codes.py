@@ -12,10 +12,10 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.miniapp_buy_extras import service_name_field
+from app.api.miniapp_buy_extras import service_name_field, service_name_refusal
 from app.api.miniapp_pages import _no_store, _require_commerce_ready, _scope_ui, _scope_wallet
 from app.db.models import Order
-from app.services.custom_service_name import name_order_at_checkout
+from app.services.custom_service_name import ServiceNameError, name_order_at_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.discount_checkout import (
     CodeError,
@@ -103,6 +103,9 @@ def register_miniapp_codes(app: FastAPI, *, get_db) -> None:
                 session, user=user, shop_id=mini_scope(request).shop_id, order_id=_valid_id(order_id)
             )
             await session.refresh(user)
+        except ServiceNameError as exc:
+            await rollback_quiet(session)
+            raise service_name_refusal(user_safe_error(exc)) from None
         except ValueError as exc:
             await rollback_quiet(session)
             raise HTTPException(400, user_safe_error(exc, fallback="پرداخت ناموفق بود")) from None

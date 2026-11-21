@@ -16,9 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order
 from app.services.custom_service_name import (
     NAME_REQUIRED,
+    ServiceNameError,
     name_step_enabled,
     normalize_service_name,
 )
+from app.services.miniapp_auth import ERROR_HEADER
 from app.services.miniapp_shop import MiniScope
 from app.services.redact import user_safe_error
 from app.services.staff_free_checkout import deliver_staff_free_order, may_use_staff_free
@@ -26,6 +28,8 @@ from app.services.staff_free_checkout import deliver_staff_free_order, may_use_s
 logger = logging.getLogger(__name__)
 
 STAFF_FREE_MODE = "staff_free"
+# ``X-Mini-Error`` value on every 400 caused by the service name, so the page can mark the field.
+SERVICE_NAME_ERROR_CODE = "service_name"
 SERVICE_NAME_MAX_INPUT = 64
 DELIVERY_UNDER_REVIEW = (
     "پنل به ساخت سرویس پاسخ نداد. سفارش در «تحویل‌های ناموفق» ثبت شد؛ سفارش دیگری ثبت نکنید."
@@ -42,12 +46,17 @@ async def checkout_options(session: AsyncSession, user: BotUser, scope: MiniScop
     }
 
 
+def service_name_refusal(message: str) -> HTTPException:
+    """A 400 whose reason header tells the page the service name field is the problem."""
+    return HTTPException(400, message, headers={ERROR_HEADER: SERVICE_NAME_ERROR_CODE})
+
+
 def service_name_field(body: dict) -> str | None:
     raw = body.get("service_name")
     if raw is None:
         return None
     if not isinstance(raw, str) or len(raw) > SERVICE_NAME_MAX_INPUT:
-        raise HTTPException(400, "نام سرویس نامعتبر است")
+        raise service_name_refusal("نام سرویس نامعتبر است")
     return raw
 
 
@@ -65,12 +74,12 @@ async def check_buy_extras(
         raise HTTPException(403, "دریافت رایگان برای شما فعال نیست")
     if not (service_name or "").strip():
         if await name_step_enabled(session, scope.shop_id):
-            raise HTTPException(400, NAME_REQUIRED)
+            raise service_name_refusal(NAME_REQUIRED)
         return
     try:
         normalize_service_name(service_name)
-    except ValueError as exc:
-        raise HTTPException(400, user_safe_error(exc)) from None
+    except ServiceNameError as exc:
+        raise service_name_refusal(user_safe_error(exc)) from None
 
 
 async def deliver_free(session: AsyncSession, order: Order, user: BotUser) -> Order:

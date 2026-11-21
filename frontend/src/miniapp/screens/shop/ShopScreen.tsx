@@ -113,6 +113,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         const res = await api<PurchaseResult>("/api/mini/buy", { method: "POST", body: { plan_id: plan.id, price: plan.price, ...name.field() } });
         await succeed(res, Number(plan.price) || 0);
       } catch (err) {
+        name.reject(err);
         notify(failureText(err, UNKNOWN_OUTCOME), "err");
         // The wallet may have been charged: show fresh state, never retry on our own.
         if (isUnknownOutcome(err)) await showFreshState({ view: "services" });
@@ -130,6 +131,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         const res = await api<PurchaseResult>(`/api/mini/checkout/${current.order_id}/pay`, { method: "POST", body: name.field() });
         await succeed(res, current.amount);
       } catch (err) {
+        name.reject(err);
         // Paying the same order again is safe: the server never debits it twice.
         notify(failureText(err, PAY_UNKNOWN_OUTCOME), "err");
       } finally {
@@ -150,6 +152,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         });
         await succeed({ ...res, message: res.message || "سرویس تحویل شد" }, 0, FREE_TICKET);
       } catch (err) {
+        name.reject(err);
         notify(failureText(err, UNKNOWN_OUTCOME), "err");
         // The order may exist (delivered, or waiting under failed deliveries): show fresh state, never retry on our own.
         if (isUnknownOutcome(err)) await showFreshState({ view: "services" });
@@ -193,6 +196,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         name.pin();
         setStep("pay");
       } catch (err) {
+        name.reject(err);
         notify(failureText(err, CARD_PAY_UNKNOWN), "err");
         // The order may already carry the name it was sent with.
         if (isUnknownOutcome(err)) name.pin();
@@ -310,7 +314,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         onTopup={() => openTopup(mini)}
         picked={payPick}
         onPicked={setPayPick}
-        name={{ required: name.required, value: name.value, onChange: name.setValue, locked: name.pinned, showProblem: name.tried }}
+        name={{ required: name.required, value: name.value, onChange: name.setValue, locked: name.pinned, showProblem: name.tried, serverProblem: name.serverProblem }}
         onPayFree={staffFree ? () => void buyFree() : null}
       />
     );

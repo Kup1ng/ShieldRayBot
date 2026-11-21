@@ -35,8 +35,9 @@ from app.api.miniapp_buy_extras import (
     deliver_free,
     is_staff_free_request,
     service_name_field,
+    service_name_refusal,
 )
-from app.services.custom_service_name import name_order_at_checkout
+from app.services.custom_service_name import ServiceNameError, name_order_at_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.panel_nav import MINIAPP_OWNER_SHORTCUTS, MINIAPP_RESELLER_SHORTCUTS, miniapp_shortcuts
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
@@ -893,6 +894,9 @@ def register_miniapp_pages(app: FastAPI, *, get_db) -> None:
             await session.refresh(user)
         except HTTPException:
             raise
+        except ServiceNameError as exc:
+            await rollback_quiet(session)
+            raise service_name_refusal(str(exc)) from None
         except ValueError as exc:
             await rollback_quiet(session)
             raise HTTPException(

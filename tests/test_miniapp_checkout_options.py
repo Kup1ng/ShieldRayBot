@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import select, update
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, ResellerProfile
+from app.services import custom_service_name as naming
 from tests.test_miniapp_shop_purchase import SHOP_PLAN, ShopPurchaseTests
 from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, PERMS, SHOP
 from tests.test_miniapp_shop_scope import SHOP_TOKEN, signed
@@ -102,6 +103,59 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         self.assertEqual((await self.post("/api/mini/buy", body)).status_code, 400)
         self.assertEqual(await self.orders(), [])
         self.assertEqual(await self.purses(), (50_000, 7_000))
+
+    async def hold_name(self, name: str) -> None:
+        """Another open order of this shop already chose ``name``."""
+        async with self.Session() as session:
+            session.add(Order(user_id=SHOP, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=5_000, requested_username=name))
+            await session.commit()
+
+    def assert_name_refusal(self, response, message: str) -> None:
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.json()["detail"], message)
+        self.assertEqual(response.headers.get("X-Mini-Error"), "service_name")
+
+    async def test_every_name_rule_is_refused_with_its_message_and_the_field_code(self) -> None:
+        await self.grant("custom_service_name")
+        cases = {
+            "has space": naming.NAME_HAS_SPACE,
+            "ali_1": naming.NAME_BAD_CHARACTERS,
+            "علی": naming.NAME_BAD_CHARACTERS,
+            "ab": naming.NAME_TOO_SHORT,
+            "a" * 17: naming.NAME_TOO_LONG,
+            "": naming.NAME_REQUIRED,
+        }
+        for name, message in cases.items():
+            with self.subTest(name=name):
+                body = {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": name}
+                self.assert_name_refusal(await self.post("/api/mini/buy", body), message)
+        self.assertEqual(await self.orders(), [])
+
+    async def test_a_name_taken_by_another_open_order_is_refused_and_nothing_is_charged(self) -> None:
+        await self.grant("")
+        await self.hold_name("ali")
+        body = {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "Ali"}
+
+        self.assert_name_refusal(await self.post("/api/mini/buy", body), naming.NAME_TAKEN)
+
+        self.assertEqual(await self.purses(), (50_000, 7_000))
+        self.assertEqual([o.requested_username for o in await self.orders()], ["ali", None])
+
+    async def test_the_discounted_checkout_refuses_a_taken_name_with_the_field_code(self) -> None:
+        await self.grant("custom_service_name")
+        await self.hold_name("ali")
+        async with self.Session() as session:
+            order = Order(user_id=10, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=4_000, discount_amount=1_000)
+            session.add(order)
+            await session.commit()
+            order_id = order.id
+        pay = AsyncMock()
+        with patch("app.api.miniapp_codes.pay_checkout", pay):
+            taken = await self.post(f"/api/mini/checkout/{order_id}/pay", {"service_name": "ali"})
+            invalid = await self.post(f"/api/mini/checkout/{order_id}/pay", {"service_name": "a b"})
+        self.assert_name_refusal(taken, naming.NAME_TAKEN)
+        self.assert_name_refusal(invalid, naming.NAME_HAS_SPACE)
+        pay.assert_not_awaited()
 
     async def test_a_customer_cannot_take_an_order_free(self) -> None:
         await self.grant("free_checkout")

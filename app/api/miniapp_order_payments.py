@@ -14,9 +14,10 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.miniapp_buy_extras import check_buy_extras, service_name_field
+from app.api.miniapp_buy_extras import check_buy_extras, service_name_field, service_name_refusal
 from app.api.miniapp_pages import _no_store, _require_commerce_ready, _scope_ui
 from app.api.miniapp_topup import _json_object, _read_capped, _valid_id
+from app.services.custom_service_name import ServiceNameError
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_order_payments import (
@@ -45,6 +46,8 @@ def _refusal(exc: ValueError, *, fallback: str) -> HTTPException:
         return HTTPException(404, str(exc))
     if isinstance(exc, OrderPayConflict):
         return HTTPException(409, str(exc))
+    if isinstance(exc, ServiceNameError):
+        return service_name_refusal(user_safe_error(exc))
     return HTTPException(400, user_safe_error(exc, fallback=fallback))
 
 

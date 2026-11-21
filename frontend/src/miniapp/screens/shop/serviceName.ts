@@ -1,15 +1,26 @@
 /**
- * The service name a shop may require before paying. The rules are the server's
- * (app/services/custom_service_name.py): a lower-case letter, then 2 to 19 letters, digits or «_».
+ * The service name a buyer may give a new service. The rules are the server's
+ * (app/services/custom_service_name.py): 3 to 16 English letters or digits, no space; a name already
+ * in use is refused by the server when the order is paid for.
  */
+import { faDigits } from "../../core/format";
+
 export const NAME_MIN = 3;
-export const NAME_MAX = 20;
+export const NAME_MAX = 16;
 /** The server refuses anything longer than this before reading it (miniapp_buy_extras). */
 export const NAME_INPUT_MAX = 64;
-export const NAME_RULES = `فقط حروف انگلیسی کوچک، عدد و _ ؛ بین ${NAME_MIN} تا ${NAME_MAX} نویسه و با یک حرف شروع شود.`;
 export const NAME_REQUIRED = "نام سرویس را وارد کنید.";
+export const NAME_HAS_SPACE = "استفاده از فاصله در نام سرویس مجاز نیست.";
+export const NAME_BAD_CHARS = "نام سرویس فقط حروف و اعداد انگلیسی می‌پذیرد.";
+export const NAME_TOO_LONG = `نام سرویس حداکثر ${faDigits(NAME_MAX)} کاراکتر است.`;
+export const NAME_TOO_SHORT = `نام سرویس دست‌کم ${faDigits(NAME_MIN)} کاراکتر است.`;
+/** The rules listed under the field, as the Owner worded them. */
+export const NAME_RULE_LINES = [
+  `حداکثر ${faDigits(NAME_MAX)} کاراکتر شامل حروف و اعداد انگلیسی`,
+  "استفاده از فاصله مجاز نیست",
+  "نام کاربری تکراری مجاز نیست",
+];
 
-const NAME_PATTERN = new RegExp(`^[a-z][a-z0-9_]{${NAME_MIN - 1},${NAME_MAX - 1}}$`);
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 const LETTERS_AND_DIGITS = `${LETTERS}0123456789`;
 const RANDOM_LENGTH = 8;
@@ -19,10 +30,15 @@ export function cleanServiceName(raw: string): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
 
-/** Why `raw` cannot be sent, or null when it is a valid name. */
+/** Why `raw` cannot be sent, or null when it is a valid name (the server checks the same, in the same order). */
 export function serviceNameProblem(raw: string): string | null {
-  if (!raw.trim()) return NAME_REQUIRED;
-  return NAME_PATTERN.test(cleanServiceName(raw)) ? null : NAME_RULES;
+  const name = cleanServiceName(raw);
+  if (!name) return NAME_REQUIRED;
+  if (/\s/.test(name)) return NAME_HAS_SPACE;
+  if (!/^[a-z0-9]+$/.test(name)) return NAME_BAD_CHARS;
+  if (name.length > NAME_MAX) return NAME_TOO_LONG;
+  if (name.length < NAME_MIN) return NAME_TOO_SHORT;
+  return null;
 }
 
 /** «تصادفی»: a letter, then seven letters or digits (`random` returns [0, 1)). */

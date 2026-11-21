@@ -5,9 +5,13 @@ When the platform grants a shop ``custom_service_name`` (or turns on
 required name step (a typed name or «🎲 اسم تصادفی») before the payment screen. In
 the Mini App every buyer may name the service; there the name is required only where
 the step above is on. The name is stored on the order and takes the place of the naming pattern's ``{random}``
-part at delivery, so the shop's prefix and suffix stay. A name already in use gets a
-short random ending without asking the buyer, here and again at delivery if the
-panel still holds it (see ``orders.create_with_name_fallback``).
+part at delivery, so the shop's prefix and suffix stay.
+
+The name is English letters and digits, 3 to 16 characters, without spaces. A name that
+breaks a rule, or that is already in use, is refused with a message that says why
+(``ServiceNameError``) and the buyer picks another; nothing is renamed at checkout. Only
+at delivery, when the buyer can no longer be asked, a name the panel took in the
+meantime gets a short random ending (see ``orders.create_with_name_fallback``).
 """
 
 from __future__ import annotations
@@ -21,24 +25,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, Plan, UserService
-from app.services.orders import (
-    CHOSEN_NAME_MAX_LENGTH,
-    chosen_name_variant,
-    generate_pg_username,
-    is_mutation_order_note,
-)
+from app.services.orders import generate_pg_username, is_mutation_order_note
 from app.services.resellers import get_reseller_profile, has_perm
 from app.services.users import get_all_settings, on
 
 # Platform bot switch (main bot settings); shops use the permission below.
 SETTING_KEY = "custom_service_name_enabled"
 PERMISSION = "custom_service_name"
+# 3 is the PasarGuard minimum for a username; 16 leaves room for a shop's prefix and suffix.
 MIN_LENGTH = 3
-MAX_LENGTH = CHOSEN_NAME_MAX_LENGTH
-# A free variant is found in one or two tries; the bound only stops a pathological loop.
-MAX_VARIANT_TRIES = 8
+MAX_LENGTH = 16
 RANDOM_NAME_LENGTH = 8
-_NAME_RE = re.compile(rf"^[a-z][a-z0-9_]{{{MIN_LENGTH - 1},{MAX_LENGTH - 1}}}$")
+# ASCII only: a unicode-aware test (``str.isalnum``) would let Persian digits and other scripts through.
+_NAME_CHARS_RE = re.compile(r"[A-Za-z0-9]*")
 _EDITABLE_STATUSES = (
     OrderStatus.PENDING.value,
     OrderStatus.REJECTED.value,
@@ -46,12 +45,23 @@ _EDITABLE_STATUSES = (
 )
 _HELD_STATUSES = (*_EDITABLE_STATUSES, OrderStatus.PAID.value, OrderStatus.DELIVERING.value)
 
+# The three rules the buyer sees under the field; the messages below say which one was broken.
 NAME_RULES = (
-    f"فقط حروف انگلیسی کوچک، عدد و _ ؛ بین {MIN_LENGTH} تا {MAX_LENGTH} نویسه و با یک حرف شروع شود."
+    "• حداکثر ۱۶ کاراکتر شامل حروف و اعداد انگلیسی\n"
+    "• استفاده از فاصله مجاز نیست\n"
+    "• نام کاربری تکراری مجاز نیست"
 )
+NAME_HAS_SPACE = "استفاده از فاصله در نام سرویس مجاز نیست."
+NAME_BAD_CHARACTERS = "نام سرویس فقط حروف و اعداد انگلیسی می‌پذیرد."
+NAME_TOO_LONG = "نام سرویس حداکثر ۱۶ کاراکتر است."
+NAME_TOO_SHORT = "نام سرویس دست‌کم ۳ کاراکتر است."
+NAME_TAKEN = "این نام قبلاً استفاده شده است؛ نام دیگری انتخاب کنید."
 ORDER_LOCKED = "نام این سفارش دیگر قابل تغییر نیست."
-NO_FREE_NAME = "برای این نام جای خالی پیدا نشد؛ نام دیگری بفرستید."
 NAME_REQUIRED = "نام سرویس را وارد کنید."
+
+
+class ServiceNameError(ValueError):
+    """The buyer's name was refused (rule broken, already in use, or missing); the message says why."""
 
 
 def _is_nameable(order: Order | None) -> bool:
@@ -89,11 +99,17 @@ async def needs_service_name(session: AsyncSession, order: Order | None) -> bool
 
 
 def normalize_service_name(raw: str | None) -> str:
-    """Validated lower-case name."""
-    text = (raw or "").strip().lstrip("@").lower()
-    if not _NAME_RE.fullmatch(text):
-        raise ValueError(NAME_RULES)
-    return text
+    """The lower-case name, or ``ServiceNameError`` saying which rule it breaks."""
+    text = (raw or "").strip().lstrip("@")
+    if any(char.isspace() for char in text):
+        raise ServiceNameError(NAME_HAS_SPACE)
+    if not _NAME_CHARS_RE.fullmatch(text):
+        raise ServiceNameError(NAME_BAD_CHARACTERS)
+    if len(text) > MAX_LENGTH:
+        raise ServiceNameError(NAME_TOO_LONG)
+    if len(text) < MIN_LENGTH:
+        raise ServiceNameError(NAME_TOO_SHORT)
+    return text.lower()
 
 
 def random_service_name() -> str:
@@ -135,17 +151,6 @@ async def _name_in_use(session: AsyncSession, order: Order, name: str, username:
     return claimed is not None
 
 
-async def _free_name(session: AsyncSession, order: Order, wanted: str) -> tuple[str, str]:
-    """``wanted`` if free, else the first free variant with a random ending; returns (name, username)."""
-    name = wanted
-    for _ in range(MAX_VARIANT_TRIES):
-        username = await preview_username(session, order, name)
-        if not await _name_in_use(session, order, name, username):
-            return name, username
-        name = chosen_name_variant(wanted)
-    raise ValueError(NO_FREE_NAME)
-
-
 async def _store_name(session: AsyncSession, order_id: int, *, buyer_id: int, name: str) -> None:
     # A savepoint, so a lost race undoes only this write and leaves the caller's objects loaded.
     async with session.begin_nested():
@@ -167,21 +172,20 @@ async def _store_name(session: AsyncSession, order_id: int, *, buyer_id: int, na
 async def set_service_name(session: AsyncSession, order: Order, *, buyer_id: int, raw: str | None) -> str:
     """Store the name on the buyer's own unpaid order; returns the panel username.
 
-    A name already in use silently gets a short random ending. Two buyers sending
-    the same name at the same moment both pass the lookup; the unique index on open
-    orders refuses the second write, and the retry finds the name taken.
+    A name already in use is refused with ``NAME_TAKEN``. Two buyers sending the same
+    name at the same moment both pass the lookup; the unique index on open orders
+    refuses the second write, which is reported the same way.
     """
-    wanted = normalize_service_name(raw)
-    order_id = int(order.id)
-    for _ in range(MAX_VARIANT_TRIES):
-        name, username = await _free_name(session, order, wanted)
-        try:
-            await _store_name(session, order_id, buyer_id=buyer_id, name=name)
-        except IntegrityError:
-            continue
-        await session.refresh(order)
-        return username
-    raise ValueError(NO_FREE_NAME)
+    name = normalize_service_name(raw)
+    username = await preview_username(session, order, name)
+    if await _name_in_use(session, order, name, username):
+        raise ServiceNameError(NAME_TAKEN)
+    try:
+        await _store_name(session, int(order.id), buyer_id=buyer_id, name=name)
+    except IntegrityError:
+        raise ServiceNameError(NAME_TAKEN) from None
+    await session.refresh(order)
+    return username
 
 
 async def name_order_at_checkout(session: AsyncSession, order: Order, *, buyer_id: int, raw: str | None) -> None:
@@ -189,13 +193,13 @@ async def name_order_at_checkout(session: AsyncSession, order: Order, *, buyer_i
 
     Any buyer may name the service there; a blank field keeps the shop's naming
     pattern unless the shop requires a name, which fails before payment. An invalid
-    name fails too. An order that is already named, or cannot carry a name, is left
+    or taken name fails too. An order that is already named, or cannot carry a name, is left
     as it is.
     """
     if not _is_nameable(order) or order.requested_username:
         return
     if not (raw or "").strip():
         if await offers_custom_name(session, order):
-            raise ValueError(NAME_REQUIRED)
+            raise ServiceNameError(NAME_REQUIRED)
         return
     await set_service_name(session, order, buyer_id=buyer_id, raw=raw)
