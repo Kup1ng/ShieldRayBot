@@ -3,6 +3,7 @@
 import { Button, Input, Label, TextField } from "@heroui/react";
 import { useState, type FormEvent } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../core/actions";
@@ -89,17 +90,17 @@ function CredentialsForm({ data, onSaved }: { data: SecurityData; onSaved: () =>
           رمز جدید طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          <TextField name="old_username" isRequired value={fields.old_username} onChange={set("old_username")} autoComplete="off">
+          <LatinTextField name="old_username" isRequired value={fields.old_username} onChange={set("old_username")} autoComplete="off">
             <Label>یوزر قدیم</Label>
             <Input dir="ltr" className="text-start" placeholder="user_name" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={USERNAME_MAX} />
             <p className="text-xs text-muted">همان نام کاربری فعلی ورود</p>
-          </TextField>
+          </LatinTextField>
           <PasswordField name="current_password" label="رمز قدیم" hint="رمز فعلی پنل" value={fields.current_password} onChange={set("current_password")} autoComplete="current-password" />
-          <TextField name="new_username" isRequired value={fields.new_username} onChange={set("new_username")} autoComplete="off">
+          <LatinTextField name="new_username" isRequired value={fields.new_username} onChange={set("new_username")} autoComplete="off">
             <Label>یوزر جدید</Label>
             <Input dir="ltr" className="text-start" placeholder="new_user" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={USERNAME_MAX} />
             <p className="text-xs text-muted">فقط حروف انگلیسی، عدد و _</p>
-          </TextField>
+          </LatinTextField>
           <PasswordField
             name="new_password"
             label="رمز جدید"

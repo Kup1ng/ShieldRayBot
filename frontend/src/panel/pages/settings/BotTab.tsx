@@ -196,7 +196,7 @@ export function BotTab({ data, reload }: TabProps<BotExtra>) {
             />
           </div>
           <TextInput label="نام کاربری (بدون @)" value={username} onChange={setUsername} ltr required />
-          <ListField label="آیدی ادمین‌ها" help="آیدی هر ادمین را جداگانه اضافه کنید." value={adminIds} onChange={setAdminIds} kind="telegram" placeholder="123456789" />
+          <ListField label="آیدی ادمین‌ها" help="آیدی هر ادمین را جداگانه اضافه کنید." value={adminIds} onChange={setAdminIds} kind="telegram" placeholder="۱۲۳۴۵۶۷۸۹" />
         </div>
       </GlassSection>
       <GlassSection title="دریافت پیام تلگرام" description="پیش‌فرض Long Polling است. Webhook برای بار بالاتر مناسب‌تر است و به HTTPS عمومی نیاز دارد.">

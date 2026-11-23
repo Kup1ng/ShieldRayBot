@@ -4,6 +4,7 @@ import { toast } from "@heroui/react";
 import { useState, type ReactNode } from "react";
 
 import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
+import { faId } from "@/lib/digits";
 
 export type Person = { id: number; name: string; username: string; telegram_id: number };
 
@@ -29,7 +30,8 @@ function Photo({ id, name }: { id: number; name: string }) {
   );
 }
 
-function IdChip({ label, copyLabel, value }: { label: string; copyLabel: string; value: string }) {
+/** `shown` is what the chip reads (Persian digits for a number); `value` is what a tap copies. */
+function IdChip({ label, copyLabel, value, shown }: { label: string; copyLabel: string; value: string; shown?: string }) {
   const { copied, copy } = useCopyFeedback();
   const onCopy = async () => {
     if (!(await copy(value))) toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
@@ -43,7 +45,7 @@ function IdChip({ label, copyLabel, value }: { label: string; copyLabel: string;
     >
       <span className="text-xs text-muted">{label}</span>
       <bdi dir="ltr" className="num text-foreground">
-        {value}
+        {shown ?? value}
       </bdi>
       <CopyGlyph copied={copied} size={16} className="text-muted" />
     </button>
@@ -69,7 +71,7 @@ export function UserIdentity({ person, badges, children }: { person: Person; bad
       </div>
       <div className="flex flex-wrap gap-2">
         {person.username ? <IdChip label="یوزرنیم" copyLabel="کپی یوزرنیم" value={`@${person.username}`} /> : null}
-        <IdChip label="آیدی" copyLabel="کپی آیدی عددی" value={String(person.telegram_id)} />
+        <IdChip label="آیدی" copyLabel="کپی آیدی عددی" value={String(person.telegram_id)} shown={faId(person.telegram_id)} />
       </div>
       {children}
     </div>

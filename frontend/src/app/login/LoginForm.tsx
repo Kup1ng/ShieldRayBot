@@ -7,6 +7,7 @@ import { AppToastProvider } from "@/components/feedback/AppToast";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CrystalBackdrop } from "@/components/shell/CrystalBackdrop";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 import { useLocation } from "@/lib/location";
 import { safeNext } from "@/lib/safeNext";
@@ -95,10 +96,10 @@ export function LoginForm() {
             </Alert>
           ) : null}
           <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} noValidate>
-            <TextField name="username" isRequired value={username} onChange={setUsername} autoComplete="username">
+            <LatinTextField name="username" isRequired value={username} onChange={setUsername} autoComplete="username">
               <Label>نام کاربری</Label>
               <Input dir="ltr" className="text-start" placeholder="admin" />
-            </TextField>
+            </LatinTextField>
             <TextField name="password" type="password" isRequired value={password} onChange={setPassword} autoComplete="current-password">
               <Label>رمز ورود</Label>
               <Input dir="ltr" className="text-start" />

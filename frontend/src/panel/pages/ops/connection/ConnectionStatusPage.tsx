@@ -7,7 +7,7 @@ import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../../core/data";
-import { fa } from "../../../core/format";
+import { fa, faText } from "../../../core/format";
 import { PanelShell } from "../../../layout/PanelShell";
 import { StatusChip } from "../../../ui/Data";
 import { SelectInput, SubmitButton, TextInput } from "../../../ui/Fields";
@@ -204,10 +204,10 @@ function TargetCard({ target, monitorOn, reload }: { target: MonitorTarget; moni
     <GlassSection title={<bdi dir="auto">{title}</bdi>} actions={<StatusChip color={target.status_color}>{target.status_label}</StatusChip>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile icon="solar:bolt-linear" tone="blue" label="تأخیر واقعی" value={target.delay_ms !== null ? <>{fa(target.delay_ms)} <span className="text-xs font-normal">میلی‌ثانیه</span></> : "—"} />
-        <StatTile icon="solar:clock-circle-linear" tone="purple" label="آخرین تست" value={<span className="text-sm">{target.checked_text}</span>} />
+        <StatTile icon="solar:clock-circle-linear" tone="purple" label="آخرین تست" value={<span className="text-sm">{faText(target.checked_text)}</span>} />
         <StatTile icon="solar:routing-2-linear" tone="green" label="مسیرهای بررسی‌شده" value={`${fa(target.covered)} از ${fa(target.expected)}`} />
       </div>
-      {target.reason_text ? <small className="text-xs text-muted">{target.reason_text}</small> : null}
+      {target.reason_text ? <small className="text-xs text-muted">{faText(target.reason_text)}</small> : null}
       {target.manual_pending ? <Notice tone="accent">تست در صف است؛ نتیجه بعد از اجرا نمایش داده می‌شود.</Notice> : null}
       {target.test_enabled ? (
         <>

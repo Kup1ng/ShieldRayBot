@@ -53,7 +53,7 @@ describe("gift code form", () => {
     const user = userEvent.setup();
     renderForm();
     await user.type(screen.getByRole("textbox", { name: /^مبلغ شارژ/ }), "50000");
-    await user.type(screen.getByRole("spinbutton", { name: /مدت اعتبار/ }), "30");
+    await user.type(screen.getByRole("textbox", { name: /مدت اعتبار/ }), "30");
     await user.click(screen.getByRole("button", { name: "ساخت کد" }));
     const { path, fields } = await posted();
     expect(path).toBe("/plans/gift-codes");
@@ -67,23 +67,27 @@ describe("gift code form", () => {
   it("makes a code without an expiry by default, and the «بدون انقضا» box brings the days back", async () => {
     const user = userEvent.setup();
     renderForm();
-    const days = screen.getByRole("spinbutton", { name: /مدت اعتبار/ }) as HTMLInputElement;
+    const days = screen.getByRole("textbox", { name: /مدت اعتبار/ }) as HTMLInputElement;
     const none = screen.getByRole("checkbox", { name: "بدون انقضا" });
     expect(days.value).toBe("");
     expect((none as HTMLInputElement).checked).toBe(true);
     await user.click(none);
-    expect(days.value).toBe("30");
+    expect(days.value).toBe("۳۰");
     await user.click(none);
     expect(days.value).toBe("");
-    expect(days.getAttribute("max")).toBe("3650");
-    expect(days.getAttribute("min")).toBe("1");
+    await user.type(days, "۴۰۰۰");
+    expect(days.value).toBe("۴۰۰۰");
+    expect(days.validity.valid).toBe(false);
+    await user.clear(days);
+    await user.type(days, "۳۶۵۰");
+    expect(days.validity.valid).toBe(true);
   });
 
   it("keeps the exact expiry on an edit by sending the days it was opened with, and shows the current one", async () => {
     const user = userEvent.setup();
     renderForm(CODE);
-    expect((screen.getByRole("spinbutton", { name: /مدت اعتبار/ }) as HTMLInputElement).value).toBe("5");
-    expect(screen.getByText("2030/01/01 12:00")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: /مدت اعتبار/ }) as HTMLInputElement).value).toBe("۵");
+    expect(screen.getByText("۲۰۳۰/۰۱/۰۱ ۱۲:۰۰")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "ذخیره تنظیمات" }));
     const { path, fields } = await posted();
     expect(path).toBe("/plans/gift-codes/9/edit");
@@ -101,9 +105,9 @@ describe("gift code form", () => {
 
   it("lets an expired code be saved as it is: its field starts at 0 days", () => {
     renderForm({ ...CODE, expiry_days: "0", state: "منقضی" });
-    const days = screen.getByRole("spinbutton", { name: /مدت اعتبار/ }) as HTMLInputElement;
-    expect(days.value).toBe("0");
-    expect(days.getAttribute("min")).toBe("0");
+    const days = screen.getByRole("textbox", { name: /مدت اعتبار/ }) as HTMLInputElement;
+    expect(days.value).toBe("۰");
+    expect(days.validity.valid).toBe(true);
   });
 
   it("sends an empty cap for a limit switched to «نامحدود» and the number again when it is switched back", async () => {
@@ -125,7 +129,7 @@ describe("gift code form", () => {
     await user.click(await screen.findByRole("option", { name: "تخفیف درصدی خرید" }));
     expect(screen.getByText(`${HOSTILE} (غیرفعال)`)).toBeTruthy();
     expect(document.querySelector("img[onerror]")).toBeNull();
-    await user.type(screen.getByRole("spinbutton", { name: "درصد تخفیف" }), "20");
+    await user.type(screen.getByRole("textbox", { name: "درصد تخفیف" }), "20");
     await user.click(screen.getByRole("checkbox", { name: "پلن یک" }));
     await user.click(screen.getByRole("button", { name: "ساخت کد" }));
     const { fields } = await posted();

@@ -187,7 +187,7 @@ class TopupStartTests(MiniAppTopupTestCase):
     async def test_rejects_bad_amounts_methods_and_destinations(self) -> None:
         cases = [
             {"amount": True}, {"amount": 999}, {"amount": 500_000_001}, {"amount": 1000.5},
-            {"amount": "100000"}, {"amount": None}, {"method": "bbc"}, {"method": "wallet"},
+            {"amount": "abc"}, {"amount": "۱۲٫۵"}, {"amount": None}, {"method": "bbc"}, {"method": "wallet"},
             {"method": ["card"]}, {"dest_id": "c9"}, {"dest_id": "../../etc"}, {"dest_id": 5},
             {"dest_id": None},
         ]

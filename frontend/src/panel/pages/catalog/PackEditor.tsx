@@ -2,13 +2,14 @@
 
 /** The per-plan quick-buy pack editor: one line per pack (amount, computed price, button colour). */
 
-import { Button, Input, ListBox, Select, TextField } from "@heroui/react";
+import { Button, Input, ListBox, Select } from "@heroui/react";
 import { useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
 import { fa, toman } from "../../core/format";
 import type { PackLineData, StyleOption } from "./types";
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 export type PackLine = { key: number; amount: string; style: string };
@@ -117,9 +118,9 @@ function PackRow({ spec, line, styleOptions, onChange, onRemove }: RowProps) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
       <div className="order-1 flex items-center gap-2">
-        <TextField aria-label={spec.amountLabel} type="number" value={line.amount} onChange={(amount) => onChange({ amount })} className="min-w-0 flex-1">
-          <Input dir="ltr" className="text-start" min={1} max={spec.max} step={1} inputMode="numeric" placeholder="مقدار" />
-        </TextField>
+        <NumericTextField aria-label={spec.amountLabel} value={line.amount} onChange={(amount) => onChange({ amount })} min={1} max={spec.max} className="min-w-0 flex-1">
+          <Input dir="ltr" className="text-start" placeholder="مقدار" />
+        </NumericTextField>
         <span className="shrink-0 text-xs text-muted">{spec.unit}</span>
       </div>
       <span className="order-4 text-end text-sm text-muted sm:order-2 sm:text-start">

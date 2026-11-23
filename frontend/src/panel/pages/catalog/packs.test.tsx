@@ -80,7 +80,7 @@ describe("customer plan add-on packs", () => {
     await user.click(screen.getByRole("tab", { name: /زمان/ }));
     // 3 months × 9,000 toman.
     expect(screen.getByText(/۲۷٬۰۰۰ تومان/)).toBeTruthy();
-    const months = screen.getByRole("spinbutton", { name: "مقدار ماه بسته" });
+    const months = screen.getByRole("textbox", { name: "مقدار ماه بسته" });
     await user.clear(months);
     await user.type(months, "6");
     expect(screen.getByText(/۵۴٬۰۰۰ تومان/)).toBeTruthy();
@@ -117,7 +117,7 @@ describe("customer plan add-on packs", () => {
     expect(screen.queryByRole("tab", { name: /زمان/ })).toBeNull();
     await user.click(screen.getByRole("switch", { name: /کاربر بتواند حجم و زمان اضافه بخرد/ }));
     const panel = screen.getByRole("tabpanel");
-    expect(within(panel).getAllByRole("spinbutton", { name: "مقدار حجم بسته" })).toHaveLength(4);
+    expect(within(panel).getAllByRole("textbox", { name: "مقدار حجم بسته" })).toHaveLength(4);
     await user.type(screen.getByRole("textbox", { name: /^نام پلن/ }), "جدید");
     await user.type(screen.getByRole("textbox", { name: /^قیمت \(تومان\)/ }), "1000");
     await user.click(screen.getByRole("button", { name: "ذخیره پلن" }));
@@ -134,7 +134,7 @@ describe("pack editor lines", () => {
   it("adds, edits and removes a line and shows the computed price of each", async () => {
     const user = userEvent.setup();
     render(<PlanEditForm data={userEdit()} onDone={() => undefined} onCancel={() => undefined} />);
-    const volumeRows = () => screen.getAllByRole("spinbutton", { name: "مقدار حجم بسته" });
+    const volumeRows = () => screen.getAllByRole("textbox", { name: "مقدار حجم بسته" });
     expect(volumeRows()).toHaveLength(2);
     // 20 GB × 700 toman, grouped with Persian digits.
     expect(screen.getByText(/۱۴٬۰۰۰ تومان/)).toBeTruthy();
@@ -177,7 +177,7 @@ describe("general add-on pack create form", () => {
     const user = userEvent.setup();
     render(<AddonPackCreateForm data={data} kind="volume" onDone={() => undefined} onCancel={() => undefined} />);
     await user.type(screen.getByRole("textbox", { name: /^نام بسته/ }), "ده گیگ");
-    await user.type(screen.getByRole("spinbutton", { name: "مقدار بسته" }), "10");
+    await user.type(screen.getByRole("textbox", { name: "مقدار بسته" }), "10");
     await user.type(screen.getByRole("textbox", { name: "قیمت بسته (تومان)" }), "50000");
     await user.click(screen.getByRole("button", { name: "افزودن بسته" }));
     const { path, fields } = await posted();
@@ -189,10 +189,10 @@ describe("general add-on pack create form", () => {
     const user = userEvent.setup();
     render(<AddonPackCreateForm data={data} kind="duration" onDone={() => undefined} onCancel={() => undefined} />);
     await user.type(screen.getByRole("textbox", { name: /^نام بسته/ }), "نام");
-    await user.type(screen.getByRole("spinbutton", { name: "مقدار بسته" }), "7");
+    await user.type(screen.getByRole("textbox", { name: "مقدار بسته" }), "7");
     await user.type(screen.getByRole("textbox", { name: "قیمت بسته (تومان)" }), "1000");
     await user.click(screen.getByRole("button", { name: "افزودن ردیف" }));
-    const amounts = screen.getAllByRole("spinbutton", { name: "مقدار بسته" });
+    const amounts = screen.getAllByRole("textbox", { name: "مقدار بسته" });
     await user.type(amounts[1], "30");
     await user.type(screen.getAllByRole("textbox", { name: "قیمت بسته (تومان)" })[1], "4000");
     await user.click(screen.getAllByRole("button", { name: /رنگ دکمه بسته در ربات/ })[1]);
@@ -206,11 +206,11 @@ describe("general add-on pack create form", () => {
     const user = userEvent.setup();
     render(<AddonPackCreateForm data={data} kind="volume" onDone={() => undefined} onCancel={() => undefined} />);
     for (let i = 0; i < 5; i += 1) if (!screen.getByRole("button", { name: "افزودن ردیف" }).hasAttribute("disabled")) await user.click(screen.getByRole("button", { name: "افزودن ردیف" }));
-    expect(screen.getAllByRole("spinbutton", { name: "مقدار بسته" })).toHaveLength(3);
+    expect(screen.getAllByRole("textbox", { name: "مقدار بسته" })).toHaveLength(3);
     expect(screen.getByRole("button", { name: "افزودن ردیف" }).hasAttribute("disabled")).toBe(true);
     await user.click(screen.getByRole("button", { name: /پلن اختصاصی/ }));
     await user.click(await screen.findByRole("option", { name: "ویژه" }));
-    for (const input of screen.getAllByRole("spinbutton", { name: "مقدار بسته" })) await user.type(input, "1");
+    for (const input of screen.getAllByRole("textbox", { name: "مقدار بسته" })) await user.type(input, "1");
     for (const input of screen.getAllByRole("textbox", { name: "قیمت بسته (تومان)" })) await user.type(input, "5");
     await user.click(screen.getByRole("button", { name: "افزودن بسته‌ها" }));
     const { fields } = await posted();

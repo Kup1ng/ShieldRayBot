@@ -1,15 +1,27 @@
 "use client";
 
-import { Button, Input, Label, TextField } from "@heroui/react";
-import { useState } from "react";
+import { Button, Input, Label } from "@heroui/react";
+import { useState, type ReactNode } from "react";
 
+import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
-import { digitsOnly, fa } from "../core/format";
+import { fa, faId } from "../core/format";
 import { checkListItem, parseListItems, serializeListItems, type ListKind } from "./logic";
 
 function shown(value: string, kind: ListKind): string {
-  return kind === "money" && /^\d+$/.test(value) ? fa(Number(value)) : value;
+  if (kind === "text" || !/^\d+$/.test(value)) return value;
+  return kind === "money" ? fa(Number(value)) : faId(value);
+}
+
+/** The entry being typed: numbers in any digit script (shown Persian), anything else with English digits. */
+function DraftField({ kind, children, ...props }: { kind: ListKind; children: ReactNode; className: string; value: string; onChange: (value: string) => void; isInvalid: boolean }) {
+  if (kind === "text") return <LatinTextField {...props}>{children}</LatinTextField>;
+  return (
+    <NumericTextField {...props} keepSpaces={kind === "telegram"}>
+      {children}
+    </NumericTextField>
+  );
 }
 
 /**
@@ -104,10 +116,11 @@ export function ListField({
         <p className="text-sm text-muted">هنوز موردی اضافه نشده است.</p>
       )}
       <div className="flex items-end gap-2">
-        <TextField
+        <DraftField
+          kind={kind}
           className="min-w-0 flex-1"
           value={draft}
-          onChange={(raw) => setDraft(kind === "money" ? digitsOnly(raw) : raw)}
+          onChange={setDraft}
           isInvalid={Boolean(error)}
         >
           <Label>{editing >= 0 ? "ویرایش مقدار" : "مقدار جدید"}</Label>
@@ -115,7 +128,6 @@ export function ListField({
             dir="ltr"
             className="text-start"
             placeholder={placeholder || "مقدار جدید"}
-            inputMode={kind === "text" ? undefined : "numeric"}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
@@ -123,7 +135,7 @@ export function ListField({
               }
             }}
           />
-        </TextField>
+        </DraftField>
         <Button variant="outline" onPress={commit} className="!h-10">
           {editing >= 0 ? "ثبت ویرایش" : "افزودن"}
         </Button>

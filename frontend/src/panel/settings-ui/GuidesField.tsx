@@ -49,11 +49,11 @@ function GuideMedia({ guideId, base, items, saved, onItems }: { guideId: string;
     const sure = await confirm("این فایل از آموزش حذف شود؟", { description: "این کار برگشت ندارد.", confirmLabel: "حذف فایل", tone: "danger" });
     if (sure) await send("delete", { media_id: item.id });
   };
-  const label = (item: GuideMediaItem, index: number) => `${item.kind === "video" ? "ویدیو" : "عکس"} ${index + 1}`;
+  const label = (item: GuideMediaItem, index: number) => `${item.kind === "video" ? "ویدیو" : "عکس"} ${(index + 1).toLocaleString("fa-IR")}`;
 
   return (
     <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      <legend className="px-1 text-sm font-medium text-foreground">{`عکس و ویدیو (حداکثر ${MAX_MEDIA} فایل)`}</legend>
+      <legend className="px-1 text-sm font-medium text-foreground">{`عکس و ویدیو (حداکثر ${MAX_MEDIA.toLocaleString("fa-IR")} فایل)`}</legend>
       {items.length ? (
         <ul className="flex flex-col gap-1.5">
           {items.map((item, index) => (

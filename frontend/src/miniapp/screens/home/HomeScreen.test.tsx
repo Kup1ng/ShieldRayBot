@@ -39,7 +39,7 @@ describe("dashboard layout (Figma)", () => {
     renderMini(<HomeScreen />);
     const account = screen.getByRole("region", { name: "حساب" });
     expect(within(account).getByText("شناسه حساب")).toBeTruthy();
-    expect(within(account).getByText("10")).toBeTruthy();
+    expect(within(account).getByText("۱۰")).toBeTruthy();
     expect(await within(account).findByText("3v53")).toBeTruthy();
     expect(within(account).getByRole("button", { name: "کپی کد دعوت" })).toBeTruthy();
     expect(within(account).getByText("۲۴۰,۰۰۰ تومان")).toBeTruthy();

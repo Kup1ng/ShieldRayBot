@@ -74,9 +74,9 @@ export function AppearanceTab({ data, reload }: TabProps<AppearanceExtra>) {
           ) : extra.sync_ok ? (
             <Notice tone="success">مقادیر فعلی از تلگرام خوانده شد.</Notice>
           ) : null}
-          <TextInput label="نام نمایشی ربات" value={name} onChange={setName} required maxLength={NAME_MAX} help={`حداکثر ${NAME_MAX} کاراکتر — در هدر چت و پروفایل دیده می‌شود`} />
-          <TextAreaInput label="کپشن / درباره ربات" rows={3} value={about} onChange={(value) => setAbout(value.slice(0, SHORT_MAX))} help={`حداکثر ${SHORT_MAX} کاراکتر — متن About در صفحه پروفایل و هنگام اشتراک‌گذاری ربات`} />
-          <TextAreaInput label="متن وسط صفحه (اولین نمایش)" rows={4} value={middle} onChange={(value) => setMiddle(value.slice(0, DESCRIPTION_MAX))} help={`حداکثر ${DESCRIPTION_MAX} کاراکتر — همان متنی که وسط چت خالی قبل از /start دیده می‌شود`} />
+          <TextInput label="نام نمایشی ربات" value={name} onChange={setName} required maxLength={NAME_MAX} help={`حداکثر ${NAME_MAX.toLocaleString("fa-IR")} کاراکتر — در هدر چت و پروفایل دیده می‌شود`} />
+          <TextAreaInput label="کپشن / درباره ربات" rows={3} value={about} onChange={(value) => setAbout(value.slice(0, SHORT_MAX))} help={`حداکثر ${SHORT_MAX.toLocaleString("fa-IR")} کاراکتر — متن About در صفحه پروفایل و هنگام اشتراک‌گذاری ربات`} />
+          <TextAreaInput label="متن وسط صفحه (اولین نمایش)" rows={4} value={middle} onChange={(value) => setMiddle(value.slice(0, DESCRIPTION_MAX))} help={`حداکثر ${DESCRIPTION_MAX.toLocaleString("fa-IR")} کاراکتر — همان متنی که وسط چت خالی قبل از /start دیده می‌شود`} />
           <div className="flex flex-col gap-2">
             <strong className="text-sm font-medium text-foreground">عکس پروفایل</strong>
             {extra.photo_url && !photo ? (

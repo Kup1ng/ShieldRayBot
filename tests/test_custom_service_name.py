@@ -46,8 +46,12 @@ class NameRulesTests(unittest.TestCase):
             self.assertEqual(self.refusal(raw), naming.NAME_HAS_SPACE, repr(raw))
 
     def test_other_characters_are_refused_with_the_letters_and_digits_message(self) -> None:
-        for raw in ("ali_22", "ali-22", "علی", "ali۲۲", "ali.22", "ali@22", "ali\u212a22", "ali😀"):
+        for raw in ("ali_22", "ali-22", "علی", "علی۲۲", "ali.22", "ali@22", "ali\u212a22", "ali😀"):
             self.assertEqual(self.refusal(raw), naming.NAME_BAD_CHARACTERS, repr(raw))
+
+    def test_digits_typed_in_persian_or_arabic_script_are_the_same_english_digits(self) -> None:
+        self.assertEqual(naming.normalize_service_name("ali۲۲"), "ali22")
+        self.assertEqual(naming.normalize_service_name("Ali\u0662\u0662"), "ali22")
 
     def test_the_rules_are_checked_in_the_documented_order(self) -> None:
         self.assertEqual(self.refusal("a b" + "c" * 20), naming.NAME_HAS_SPACE)

@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, Chip, Input, Label, TextField } from "@heroui/react";
+import { Button, Chip, Input, Label } from "@heroui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { ApiError, FALLBACK_ERROR, api, isGateError, isUnknownOutcome } from "../../core/api";
@@ -76,7 +77,7 @@ function ReferralStep({ step, notice, pending, act }: StepProps<"referral">) {
       }}
     >
       <p className="text-sm leading-7 whitespace-pre-line text-foreground">{step.text}</p>
-      <TextField value={code} onChange={setCode} maxLength={REFERRAL_MAX} isInvalid={empty} fullWidth variant="secondary">
+      <LatinTextField value={code} onChange={setCode} maxLength={REFERRAL_MAX} isInvalid={empty} fullWidth variant="secondary">
         <Label className="sr-only">کد معرف</Label>
         <div className="relative">
           <Input
@@ -91,7 +92,7 @@ function ReferralStep({ step, notice, pending, act }: StepProps<"referral">) {
             <Icon name="solar:ticket-linear" size={24} />
           </span>
         </div>
-      </TextField>
+      </LatinTextField>
       <Notice text={empty ? EMPTY_CODE : notice || (step.invalid ? BAD_LINK_CODE : "")} />
       <ActionButton type="submit" tone="ink" trailingIcon="solar:arrow-left-linear" fullWidth isPending={pending}>
         ثبت‌نام

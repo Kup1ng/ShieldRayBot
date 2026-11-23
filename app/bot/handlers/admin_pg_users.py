@@ -22,7 +22,7 @@ from app.bot.auth import (
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_input import form_origin
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.credential_policy import validate_pg_username
 from app.db.models import BotUser
 from app.services.action_reasons import bot_actor
@@ -1467,7 +1467,7 @@ async def pg_create_gb(
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb = float(raw)
+        gb = parse_bot_float(raw)
         if gb < 0:
             raise ValueError
     except ValueError:
@@ -1523,7 +1523,7 @@ async def pg_create_days(
         return
     raw = (message.text or "").strip()
     try:
-        days = int(float(raw))
+        days = parse_bot_int(raw)
         if days < 0:
             raise ValueError
     except ValueError:
@@ -1787,7 +1787,7 @@ async def pg_edit_gb_save(
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb = float(raw)
+        gb = parse_bot_float(raw)
         if gb < 0:
             raise ValueError
     except ValueError:
@@ -1888,7 +1888,7 @@ async def pg_edit_days_save(
         return
     raw = (message.text or "").strip()
     try:
-        days = int(float(raw))
+        days = parse_bot_int(raw)
         if days < 0:
             raise ValueError
     except ValueError:

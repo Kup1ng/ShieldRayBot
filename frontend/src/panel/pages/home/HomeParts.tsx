@@ -8,7 +8,7 @@ import { Icon } from "@/icons/Icon";
 
 import { GlassSection } from "../../ui/Page";
 import { run, usePending } from "../../core/actions";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { StatusChip, Ltr } from "../../ui/Data";
 import { describeChange } from "./format";
 import type { ActionCenter, HomeWidgets, LinkHealth, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
@@ -206,10 +206,10 @@ function QuotaMeter({ meter, label }: { meter: Meter; label: string }) {
     <div className="inset-tile rounded-lg p-4">
       <MeterBar
         label={label}
-        value={meter.has_limit ? <Ltr>{meter.ratio_text}</Ltr> : <Ltr>{meter.used_text}</Ltr>}
+        value={meter.has_limit ? <Ltr>{faText(meter.ratio_text)}</Ltr> : <Ltr>{faText(meter.used_text)}</Ltr>}
         percent={meter.has_limit ? meter.pct : 0}
         tone={tone}
-        hint={meter.has_limit ? `باقی‌مانده ${meter.remain_text}` : "بدون سقف"}
+        hint={meter.has_limit ? `باقی‌مانده ${faText(meter.remain_text)}` : "بدون سقف"}
       />
     </div>
   );
@@ -235,8 +235,8 @@ export function PgLimitsCard({ limits }: { limits: PgLimits }) {
               <span className="truncate text-xs text-muted" title={box.label}>
                 {box.label}
               </span>
-              <span className="truncate text-sm font-semibold text-foreground" title={box.value_text}>
-                {box.value_text}
+              <span className="truncate text-sm font-semibold text-foreground" title={faText(box.value_text)}>
+                {faText(box.value_text)}
               </span>
             </div>
           ))}
@@ -244,7 +244,7 @@ export function PgLimitsCard({ limits }: { limits: PgLimits }) {
       ) : null}
       {limits.lifetime_text ? (
         <p className="text-sm text-muted">
-          مصرف lifetime: <Ltr className="font-semibold text-foreground">{limits.lifetime_text}</Ltr>
+          مصرف lifetime: <Ltr className="font-semibold text-foreground">{faText(limits.lifetime_text)}</Ltr>
         </p>
       ) : null}
     </GlassSection>

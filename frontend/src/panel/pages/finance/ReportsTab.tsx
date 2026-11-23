@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { useJson, useQuery } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { Ltr } from "../../ui/Data";
 import { Loadable } from "../../ui/States";
 import { StatTile, GlassSection } from "../../ui/Page";
@@ -76,7 +76,7 @@ function Panels({ data, goTab }: { data: ReportsPayload; goTab: (tab: FinanceTab
   const { active, ops } = data;
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <GlassSection title={`فروش — ${data.period_label}`} description="بازه انتخاب‌شده · میانگین روی فروش موفق">
+      <GlassSection title={`فروش — ${faText(data.period_label)}`} description="بازه انتخاب‌شده · میانگین روی فروش موفق">
         <div className="grid gap-3">
           <StatTile icon="solar:wallet-money-bold" tone="green" label="مبلغ کل فروش" value={<Ltr>{fa(active.revenue)}</Ltr>} />
           <StatTile icon="solar:cart-large-2-bold" tone="blue" label="تعداد فروش" value={fa(active.delivered)} />
@@ -122,7 +122,7 @@ function ShareBar({ segments }: { segments: MethodSegment[] }) {
         {segments.map((s) => (
           <li key={s.tone} className="flex items-center gap-1.5">
             <i aria-hidden className="inline-block size-2.5 rounded-full" style={{ background: segmentColor(s.tone) }} />
-            {s.label} <Ltr>{s.share_pct}%</Ltr>
+            {s.label} <Ltr>{fa(s.share_pct)}٪</Ltr>
           </li>
         ))}
       </ul>
@@ -156,7 +156,7 @@ function MethodsTable({ methods }: { methods: MethodRow[] }) {
                     <i className="block h-full rounded-full bg-accent" style={{ width: `${m.share_pct}%` }} />
                   </div>
                   <small className="num text-xs text-muted">
-                    <Ltr>{m.share_pct}%</Ltr>
+                    <Ltr>{fa(m.share_pct)}٪</Ltr>
                   </small>
                 </div>
               </td>
@@ -206,7 +206,7 @@ function Report({ data, onPeriod, goTab }: { data: ReportsPayload; onPeriod: (pe
       </div>
       <Panels data={data} goTab={goTab} />
       {data.payment_methods.length ? (
-        <GlassSection title={`روش پرداخت — ${data.period_label}`} description="فقط فروش موفق در بازه">
+        <GlassSection title={`روش پرداخت — ${faText(data.period_label)}`} description="فقط فروش موفق در بازه">
           {data.method_segments.length ? <ShareBar segments={data.method_segments} /> : null}
           <MethodsTable methods={data.payment_methods} />
         </GlassSection>

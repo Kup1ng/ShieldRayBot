@@ -6,7 +6,7 @@ import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
 import { api, ApiError, isUnknownOutcome } from "../../core/api";
-import { formatDate } from "../../core/format";
+import { faId, formatDate } from "../../core/format";
 import { failureText, useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { BankCard } from "../../ui/flow/BankCard";
@@ -147,7 +147,7 @@ function Tracker({
       message={message ?? "رسید شما ثبت شد و در انتظار تأیید است. نتیجه در ربات و بخش «سرویس‌ها» اعلام می‌شود؛ می‌توانید از اینجا بروید."}
     >
       <p className="num text-xs text-muted">
-        پیگیری: سفارش <bdi>{orderId}</bdi>
+        پیگیری: سفارش <bdi>{faId(orderId)}</bdi>
       </p>
       <ActionButton tone="ink" trailingIcon="solar:arrow-left-linear" fullWidth onPress={onLeave}>
         مشاهده سرویس‌ها

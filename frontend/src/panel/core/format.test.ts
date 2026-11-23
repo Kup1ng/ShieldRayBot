@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compactToman, digitsOnly, fa, formatDate, formatDateTime, isNumeric, toman } from "./format";
+import { compactToman, digitsOnly, fa, faId, faText, formatDate, formatDateTime, isNumeric, toman } from "./format";
 
 describe("panel number formatting", () => {
   it("groups Persian digits and shows a dash for nothing", () => {
@@ -29,6 +29,17 @@ describe("panel number formatting", () => {
     expect(digitsOnly("۱۵۰٬۰۰۰")).toBe("150000");
     expect(digitsOnly("١٢٣")).toBe("123");
     expect(digitsOnly("")).toBe("");
+  });
+
+  it("shows the digits of a server text and of an id in Persian", () => {
+    expect(faText("27.9 از 30 گیگ")).toBe("۲۷٫۹ از ۳۰ گیگ");
+    expect(faText(null)).toBe("");
+    expect(faId(1234567)).toBe("۱۲۳۴۵۶۷");
+  });
+
+  it("accepts plain decimals typed in any digit script as numeric", () => {
+    expect(isNumeric("۱۲.۵")).toBe(true);
+    expect(isNumeric("١٢")).toBe(true);
   });
 
   it("accepts plain decimals only as numeric", () => {

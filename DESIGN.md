@@ -532,9 +532,11 @@ An inner shape has a smaller radius than the one around it; inside a padded trac
 - **Mini App:** `Settled`, with `LoadingState` (the ring), `ErrorState` and `EmptyState` from `miniapp/ui/ScreenState.tsx`.
 
 ## Numbers, Persian text and direction
-- Numbers shown to the user use Persian digits with «٬» as the thousands separator and «٫» as the decimal mark: `fa()`, `toman()` (adds «تومان»), `compactToman()`, `formatDate()` and `formatDateTime()` from `panel/core/format`, or `toLocaleString("fa-IR")`. The Mini App has its own `miniapp/core/format`.
-- Technical values (URL, username, token, code, port, version) stay Latin and left-to-right: `Ltr`, `<bdi dir="ltr">`, or the `ltr` prop of `TextInput`. A number field is left-to-right and starts at the start edge (`type="number"` does this).
-- Entered numbers accept both digit systems (`digitsOnly()`); `MoneyInput` echoes the grouped amount under the field.
+- **Digits: the code holds English digits, the screen shows numbers in Persian digits.** State, props, requests and stored data always use English digits (`"150000"`, `42`); only what is rendered changes script.
+- **Numeric values are shown in Persian digits** with «٬» as the thousands separator and «٫» as the decimal mark: amounts, prices, counts, quantities, days, GB, percentages, dates and times, limits, stats, chart labels, and numeric ids shown as numbers (order #, ticket #, a Telegram id): `fa()`, `faId()` (an id, never grouped), `toman()` (adds «تومان»), `compactToman()`, `formatDate()`, `formatDateTime()` and `faText()` (a text the server built, such as «۲۷٫۹ از ۳۰ گیگ») from `panel/core/format`, or `toLocaleString("fa-IR")`. The Mini App has its own `miniapp/core/format` (`num`, `money`, `faDigits`, `faId`). A raw `{count}` or `String(n)` in JSX is a bug.
+- **Identifiers stay Latin** exactly as they are, so copying them gives the exact value: usernames and service names, discount and gift codes, links, IPs, ports, hosts, tokens, card numbers (the bank card keeps its Latin digits in IBM Plex Mono), file names and version strings. Keep them left-to-right: `Ltr`, `<bdi dir="ltr">`, or the `ltr` prop of `TextInput`. A copy button copies the value, not the shown text.
+- **Typing.** Every numeric input is a `TextInput type="number"`, `MoneyInput` or `NumericTextField` (`components/ui/DigitFields`), never a native `type="number"` input: the person may type Persian, Arabic-Indic or English digits, the field shows Persian digits, and the value in state is English digits (`min`, `max`, a fractional `step` and `multiple` work as before). An identifier input (service name, code, username, link, search over usernames) is a `TextInput ltr` or `LatinTextField` / `LatinSearchField`: typed Persian digits become English ones in the value and the field. Passwords and ordinary Persian text are left as typed. The helpers live in `lib/digits` (`toLatinDigits`, `toPersianDigits`, `normalizeNumberText`, `faId`).
+- The server accepts Persian and Arabic-Indic digits wherever it parses a person's numeric input (`app/services/numbers.py`) and always stores English digits.
 - Interface text is Persian, short and specific. Text an admin can edit goes through settings, not a string in the component.
 
 ## Icons
@@ -610,7 +612,7 @@ export function ThingsPage() {
 - [ ] Built from HeroUI, HeroUI Pro and the panel kit; colours, radii and type only from tokens and the steps above. A new pattern is written in this file in the same pull request.
 - [ ] One primary action; row actions in a «⋯» menu; icons from `Icon`.
 - [ ] Loading, error and empty states exist, and one failed call does not blank the page.
-- [ ] Persian digits through the formatters; Latin values wrapped in `Ltr`; RTL checked.
+- [ ] Numbers shown in Persian digits through the formatters; identifiers Latin and wrapped in `Ltr`; numeric inputs built from `TextInput type="number"`/`MoneyInput`, identifier inputs from `ltr`/`LatinTextField`; RTL checked.
 - [ ] Both themes and a 390px phone width looked at, and the screenshot in the pull request description.
 - [ ] Motion follows the rules above and is off under `prefers-reduced-motion`.
 - [ ] `npx tsc --noEmit -p .`, `npx vitest run` and `npx eslint src --quiet` pass in `frontend/`.

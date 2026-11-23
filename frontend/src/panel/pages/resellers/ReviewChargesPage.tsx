@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { confirm } from "../../core/confirm";
 import { useJson, useUrlFlash } from "../../core/data";
-import { fa, formatDateTime, toman } from "../../core/format";
+import { fa, faId, formatDateTime, toman } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { Ltr, StatusChip } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
@@ -68,7 +68,7 @@ function ChargeCard({ charge, busy, onDecide }: { charge: ReviewCharge; busy: bo
         <StatusChip color="default">{CHARGE_KIND_LABELS[charge.kind] ?? charge.kind}</StatusChip>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-3">
-        <Field label="سفارش">{charge.order_id === null ? "—" : <Ltr>{`#${charge.order_id}`}</Ltr>}</Field>
+        <Field label="سفارش">{charge.order_id === null ? "—" : <Ltr>{`#${faId(charge.order_id)}`}</Ltr>}</Field>
         <Field label="قیمت مالک">
           <Ltr>{toman(charge.list_amount)}</Ltr>
         </Field>

@@ -15,6 +15,7 @@ import { Icon } from "@/icons/Icon";
 
 import { panelAction } from "../../../core/api";
 import { useJson, useQuery, useUrlFlash } from "../../../core/data";
+import { fa, faId } from "../../../core/format";
 import { Ltr, StatusChip } from "../../../ui/Data";
 import { SubmitButton, TextInput } from "../../../ui/Fields";
 import { Notice, ErrorBlock, LoadingBlock } from "../../../ui/States";
@@ -88,8 +89,8 @@ function IdListInput({ label, ids, onChange, help }: { label: string; ids: strin
           {ids.map((id) => (
             <li key={id}>
               <StatusChip color="default">
-                <Ltr>{id}</Ltr>
-                <button type="button" aria-label={`حذف ${id}`} className="ms-1 align-middle" onClick={() => onChange(ids.filter((x) => x !== id))}>
+                <Ltr>{faId(id)}</Ltr>
+                <button type="button" aria-label={`حذف ${faId(id)}`} className="ms-1 align-middle" onClick={() => onChange(ids.filter((x) => x !== id))}>
                   <Icon name="solar:close-circle-linear" size={14} />
                 </button>
               </StatusChip>
@@ -98,7 +99,7 @@ function IdListInput({ label, ids, onChange, help }: { label: string; ids: strin
         </ul>
       ) : null}
       <div className="flex items-end gap-2">
-        <TextInput label="افزودن آیدی" value={draft} onChange={setDraft} ltr placeholder="123456789" className="flex-1" />
+        <TextInput label="افزودن آیدی" type="number" min={0} value={draft} onChange={setDraft} placeholder="۱۲۳۴۵۶۷۸۹" className="flex-1" />
         <Button variant="outline" className="!h-10" onPress={add}>
           افزودن
         </Button>
@@ -427,7 +428,7 @@ function Wizard() {
         <h1 className="text-2xl font-bold text-foreground">راه‌اندازی اولیه</h1>
         <p className="text-sm text-muted">{CAPTIONS[step]}</p>
         {step < LAST_STEP ? (
-          <div className="flex items-center gap-1.5" aria-label={`مرحله ${step + 1} از ${STEP_COUNT}`} role="img">
+          <div className="flex items-center gap-1.5" aria-label={`مرحله ${fa(step + 1)} از ${fa(STEP_COUNT)}`} role="img">
             {Array.from({ length: STEP_COUNT }, (_, index) => (
               <span key={index} className={`h-1.5 w-6 rounded-full ${index < step ? "bg-success" : index === step ? "bg-accent" : "bg-surface-secondary"}`} />
             ))}

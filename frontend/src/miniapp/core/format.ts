@@ -1,5 +1,7 @@
 /** Persian number, money and date formatting plus the URL guards the screens rely on. */
 
+import { faId, toLatinDigits, toPersianDigits } from "@/lib/digits";
+
 let currency = "تومان";
 
 export function setCurrency(value: string | null | undefined): void {
@@ -21,19 +23,16 @@ export function money(value: unknown): string {
 
 /** Persian/Arabic digits to ASCII, separators and spaces removed; null when not a whole number. */
 export function parseAmount(value: unknown): number | null {
-  const ascii = String(value ?? "")
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[,٬،\s]/g, "");
+  const ascii = toLatinDigits(value).replace(/[,٬،\s]/g, "");
   return /^\d{1,12}$/.test(ascii) ? Number(ascii) : null;
 }
 
 /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
 export function faDigits(value: unknown): string {
-  return String(value ?? "")
-    .replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])
-    .replace(/\./g, "٫");
+  return toPersianDigits(value);
 }
+
+export { faId };
 
 function validDate(iso: unknown): Date | null {
   if (!iso) return null;

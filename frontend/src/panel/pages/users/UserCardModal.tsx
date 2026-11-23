@@ -5,7 +5,7 @@ import { Button, Chip, Modal } from "@heroui/react";
 import { IconTile } from "@/components/ui/IconTile";
 
 import { useJson } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { ErrorBlock, LoadingBlock } from "../../ui/States";
 import { cardEditHref, expireToneClass, money, roleLabel } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
@@ -107,11 +107,11 @@ function CardBody({ card, onMessage }: { card: UserCard; onMessage: () => void }
             <div key={service.id} className="flex flex-col gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0">
               <div className="flex items-center justify-between gap-2">
                 <strong className="text-sm text-foreground">{service.plan_name || service.label}</strong>
-                <span className={`text-sm ${expireToneClass(service.expire_tone)}`}>{service.expire_text}</span>
+                <span className={`text-sm ${expireToneClass(service.expire_tone)}`}>{faText(service.expire_text)}</span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-muted">
                 {service.pg_username ? <bdi dir="ltr">{service.pg_username}</bdi> : <span />}
-                <span>{service.volume_text}</span>
+                <span>{faText(service.volume_text)}</span>
               </div>
             </div>
           ))

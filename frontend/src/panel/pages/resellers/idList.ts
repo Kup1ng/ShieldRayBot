@@ -1,11 +1,13 @@
 /** The shop bot's extra admin ids: a comma-separated list of Telegram ids, kept as digits only. */
 
+import { toLatinDigits } from "@/lib/digits";
+
 const ID_PATTERN = /^\d{1,15}$/;
 
 export function parseIdList(csv: string): string[] {
   const seen = new Set<string>();
   for (const part of csv.split(/[\s,،؛;]+/)) {
-    const digits = part.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+    const digits = toLatinDigits(part);
     if (ID_PATTERN.test(digits)) seen.add(digits);
   }
   return [...seen];

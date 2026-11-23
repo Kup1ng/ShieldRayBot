@@ -7,7 +7,7 @@ import { IconTile } from "@/components/ui/IconTile";
 import { InfoRow } from "@/components/ui/InfoRow";
 import { Icon } from "@/icons/Icon";
 
-import { money, num } from "../../core/format";
+import { faId, money, num } from "../../core/format";
 import { useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
@@ -87,7 +87,7 @@ function CustomerHome() {
           icon="solar:user-bold"
           tone="blue"
           label="شناسه حساب"
-          value={<span className="ltr num">{String(me.user.id)}</span>}
+          value={<span className="ltr num">{faId(me.user.id)}</span>}
           action={<HomeCopyButton label="شناسه" value={String(me.user.id)} onFail={() => notify("کپی انجام نشد", "err")} />}
         />
         <InviteRow />

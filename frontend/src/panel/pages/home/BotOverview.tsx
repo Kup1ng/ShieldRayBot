@@ -10,7 +10,7 @@ import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
 import { panelGet } from "../../core/api";
 import { useJson } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId, faText } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { Ltr, StatusChip } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
@@ -73,7 +73,7 @@ function ServerMeters({ initial }: { initial: HostGauges }) {
             value={mem === null ? "—" : `${fa(Math.round(mem))}٪`}
             percent={mem}
             tone={toneOf(host.mem_tone)}
-            hint={host.memory_ratio_text ? <Ltr>{host.memory_ratio_text}</Ltr> : undefined}
+            hint={host.memory_ratio_text ? <Ltr>{faText(host.memory_ratio_text)}</Ltr> : undefined}
           />
         </div>
       </div>
@@ -164,7 +164,7 @@ function PaymentsTable({ rows }: { rows: PaymentRow[] }) {
         {rows.map((row) => (
           <Table.Row key={row.id} id={row.id}>
             <Table.Cell>
-              <Ltr>{row.id}</Ltr>
+              <Ltr>{faId(row.id)}</Ltr>
             </Table.Cell>
             <Table.Cell>
               <Ltr>{fa(row.amount)}</Ltr>
@@ -192,7 +192,7 @@ function OrdersTable({ rows }: { rows: OverviewRow[] }) {
         {rows.map((row) => (
           <Table.Row key={row.id} id={row.id}>
             <Table.Cell>
-              <Ltr>{row.id}</Ltr>
+              <Ltr>{faId(row.id)}</Ltr>
             </Table.Cell>
             <Table.Cell>
               <Ltr>{fa(row.amount)}</Ltr>

@@ -3,6 +3,8 @@
 import { Button, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useCallback, useState } from "react";
 
+import { NumericTextField } from "@/components/ui/DigitFields";
+
 import { run } from "../../core/actions";
 import { useJson, useQuery } from "../../core/data";
 import { fa } from "../../core/format";
@@ -42,10 +44,10 @@ function ApproveForm({ row, refresh }: { row: CancellationRow; refresh: () => vo
         void submit();
       }}
     >
-      <TextField isRequired isReadOnly={locked} value={amount} onChange={setAmount} inputMode="numeric">
+      <NumericTextField isRequired isReadOnly={locked} value={amount} onChange={setAmount}>
         <Label>اعتبار برگشتی (تومان)</Label>
         <Input dir="ltr" className="text-start" />
-      </TextField>
+      </NumericTextField>
       <TextField value={note} onChange={setNote}>
         <Label>توضیح برای مشتری</Label>
         <TextArea rows={3} maxLength={NOTE_LIMIT} />

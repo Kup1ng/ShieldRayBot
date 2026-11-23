@@ -16,7 +16,8 @@ from app.bot.auth import bot_admin_settings_in_flow, is_platform_admin as _is_ad
 from app.bot.auth import require_bot_owner
 from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
+from app.services.numbers import normalize_number_text
 from app.db.models import BotUser, Plan
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.notifications import NOTIFY_PREFS, PLATFORM_NOTIFY_PREFS
@@ -495,8 +496,6 @@ def _is_toggleable_setting_key(key: str) -> bool:
 
 def _parse_bounded_int(raw: str, lo: int, hi: int) -> int:
     """Whole number in ``[lo, hi]``; rejects floats, NaN, and signs outside the range."""
-    from app.services.numbers import normalize_number_text
-
     text = normalize_number_text(raw)
     if not text or text in {".", "-", "+"} or any(ch in text for ch in ".eE"):
         raise ValueError("not an integer")
@@ -1385,11 +1384,11 @@ async def settings_edit_save(
                 return
         else:
             try:
-                float(raw)
+                parse_bot_float(raw)
             except ValueError:
                 await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
                 return
-            text = raw
+            text = normalize_number_text(raw)
         await set_setting(session, key, text)
     elif key in TEXT_NORMALIZERS:
         try:
@@ -1900,7 +1899,7 @@ async def trial_save_days(
         await _silent_settings_cancel(message, state, session, db_user)
         return
     try:
-        days = max(1, int(text))
+        days = max(1, parse_bot_int(text))
     except ValueError:
         await message.answer("عدد معتبر")
         return
@@ -1949,7 +1948,7 @@ async def trial_save_gb(
         await _silent_settings_cancel(message, state, session, db_user)
         return
     try:
-        gb = float(text)
+        gb = parse_bot_float(text)
     except ValueError:
         await message.answer("عدد معتبر")
         return

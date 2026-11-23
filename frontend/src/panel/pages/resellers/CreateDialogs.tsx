@@ -51,7 +51,7 @@ function CreateForm({ options, onDone, onClose }: { options: CreateOptions; onDo
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <p className="text-sm text-muted">بعد از ثبت، اطلاعات ورود به وب‌پنل در تلگرام فرستاده می‌شود.</p>
-      <TextInput label="آیدی عددی تلگرام" type="number" value={telegramId} onChange={setTelegramId} required ltr placeholder="123456789" help="مثال: 123456789" />
+      <TextInput label="آیدی عددی تلگرام" type="number" value={telegramId} onChange={setTelegramId} required ltr placeholder="۱۲۳۴۵۶۷۸۹" help="مثال: ۱۲۳۴۵۶۷۸۹" />
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground">تگ ریسک</span>
         <RiskTagPicker tags={options.color_tags} value={tag} onChange={setTag} />

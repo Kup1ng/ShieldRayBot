@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, Input, TextField } from "@heroui/react";
+import { Button, Input } from "@heroui/react";
 import { useState } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
@@ -138,9 +139,9 @@ function DiscountForm({ applying, onApply }: { applying: boolean; onApply: (code
         onApply(code.trim());
       }}
     >
-      <TextField aria-label="کد تخفیف" className="min-w-0 flex-1" value={code} onChange={setCode} maxLength={CODE_MAX}>
+      <LatinTextField aria-label="کد تخفیف" className="min-w-0 flex-1" value={code} onChange={setCode} maxLength={CODE_MAX}>
         <Input placeholder="کد تخفیف" dir={code ? "ltr" : "rtl"} autoComplete="off" autoCapitalize="characters" spellCheck={false} className={CODE_INPUT} />
-      </TextField>
+      </LatinTextField>
       <Button type="submit" isPending={applying} className={ON_BLUE_BUTTON}>
         اعمال
       </Button>

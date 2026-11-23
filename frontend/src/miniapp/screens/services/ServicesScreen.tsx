@@ -3,6 +3,7 @@
 import { SearchField } from "@heroui/react";
 import { useEffect, useState } from "react";
 
+import { LatinSearchField } from "@/components/ui/DigitFields";
 import { SearchClear, SearchGlyph } from "@/components/ui/Glyphs";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
@@ -74,14 +75,14 @@ export function ServicesScreen() {
   return (
     <>
       <ScreenTitle title="سرویس‌ها" />
-      <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
+      <LatinSearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
         <SearchField.Group className="!h-12 gap-2 !ps-1.5">
           <SearchGlyph />
           {/* Empty, the field follows the page so the placeholder sits at the start (right); a typed name keeps its own direction. */}
           <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir={text ? "auto" : "rtl"} className="text-start" />
           <SearchClear />
         </SearchField.Group>
-      </SearchField>
+      </LatinSearchField>
       {/* The box fills the rest of the screen, empty or full; a long list scrolls inside it and «بیشتر» sits at its end. */}
       <section className="inset-tile flex min-h-0 flex-1 flex-col rounded-xl p-4" aria-label="سرویس‌های من">
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pe-1">

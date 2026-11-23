@@ -111,7 +111,7 @@ function RuleForm({ rule, requestKey, limits, onSaved, onCancel }: { rule: Cashb
         <SelectInput label="نوع" value={mode} onChange={(value) => setMode(value === "fixed" ? "fixed" : "percent")} options={MODES} />
         <FormGrid>
           {mode === "percent" ? (
-            <TextInput label="درصد (٪)" type="number" min={0} max={MAX_PERCENT} step="any" value={percent} onChange={setPercent} placeholder="10" ltr />
+            <TextInput label="درصد (٪)" type="number" min={0} max={MAX_PERCENT} step="any" value={percent} onChange={setPercent} placeholder="۱۰" ltr />
           ) : (
             <MoneyInput label="مبلغ ثابت (تومان)" value={fixedAmount} onChange={setFixedAmount} />
           )}

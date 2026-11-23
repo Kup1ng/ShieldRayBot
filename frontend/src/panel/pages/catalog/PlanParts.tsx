@@ -3,6 +3,7 @@
 import { Button } from "@heroui/react";
 import type { ReactNode } from "react";
 
+import { faId, faText } from "../../core/format";
 import { GlassSection, StatTile } from "../../ui/Page";
 import { CheckGroup, CheckInput, FormGrid, FormSection, SelectInput, TextInput } from "../../ui/Fields";
 import { namingSample } from "./format";
@@ -16,7 +17,7 @@ export function groupFields(selected: string[]): Record<string, string> {
 }
 
 export const asOptions = (rows: PgOption[]) => rows.map((r) => ({ id: String(r.id), label: r.name || String(r.id) }));
-export const templateOptions = (rows: PgOption[]) => [{ id: "", label: "— انتخاب کنید —" }, ...rows.map((r) => ({ id: String(r.id), label: `#${r.id} — ${r.name || "بدون نام"}` }))];
+export const templateOptions = (rows: PgOption[]) => [{ id: "", label: "— انتخاب کنید —" }, ...rows.map((r) => ({ id: String(r.id), label: `#${faId(r.id)} — ${r.name || "بدون نام"}` }))];
 
 export function FormActions({ submitLabel, pending, onCancel, cancelLabel = "انصراف" }: { submitLabel: string; pending: boolean; onCancel?: () => void; cancelLabel?: string }) {
   return (
@@ -60,7 +61,7 @@ export function volumeHelp(limits: Limits): ReactNode {
   return (
     <>
       برای حجم نامحدود فیلد را خالی بگذارید — عدد صفر نامحدود نیست
-      {limits.per_user_data_max_text ? ` — سقف زنده: ${limits.per_user_data_max_text}` : null}
+      {limits.per_user_data_max_text ? ` — سقف زنده: ${faText(limits.per_user_data_max_text)}` : null}
     </>
   );
 }

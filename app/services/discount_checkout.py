@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import to_latin_digits
 from app.services.orders import apply_discount_to_order, cancel_order, create_order, pay_with_wallet
 from app.services.ux20 import redeem_charge_code
 from app.services.wallet import get_wallet_balance
@@ -84,7 +85,7 @@ def release_code_attempt(user_id: int, stamp: float) -> None:
 def clean_code(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > CODE_MAX_LENGTH:
         raise CodeError("کد را درست وارد کنید")
-    return value.strip()
+    return to_latin_digits(value.strip())
 
 
 @dataclass(slots=True)

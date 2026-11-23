@@ -77,7 +77,7 @@ describe("the user card", () => {
     mountCard(card());
     expect(await screen.findByRole("heading", { name: "علی" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "کپی یوزرنیم" }).textContent).toContain("@ali_shop");
-    expect(screen.getByRole("button", { name: "کپی آیدی عددی" }).textContent).toContain("5501");
+    expect(screen.getByRole("button", { name: "کپی آیدی عددی" }).textContent).toContain("۵۵۰۱");
     expect(screen.getByText("فعال")).toBeTruthy();
     expect(screen.getByText("پرریسک")).toBeTruthy();
   });
@@ -189,7 +189,7 @@ describe("one identity header", () => {
     );
     // The handle and the blocked state arrive from the users API; the header is there at once without them.
     expect(screen.getByRole("heading", { name: "علی" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "کپی آیدی عددی" }).textContent).toContain("5501");
+    expect(screen.getByRole("button", { name: "کپی آیدی عددی" }).textContent).toContain("۵۵۰۱");
     expect(await screen.findByRole("button", { name: "کپی یوزرنیم" })).toBeTruthy();
     expect(screen.getByText("نماینده")).toBeTruthy();
     expect(screen.getByText("مسدود")).toBeTruthy();

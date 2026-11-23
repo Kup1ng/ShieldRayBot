@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { run } from "../../core/actions";
 import { useJson, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { StatusChip } from "../../ui/Data";
 import { FormModal } from "../../ui/Fields";
@@ -77,12 +77,12 @@ function GiftCodesBody({ data, reload }: { data: GiftCodesData; reload: () => vo
                 <span>هر کاربر: {c.max_uses_per_user !== null ? fa(c.max_uses_per_user) : "نامحدود"}</span>
                 {c.kind === "discount" ? (
                   <span className="text-xs text-muted">
-                    {c.first_purchase_only ? "فقط خرید اول" : c.purchase_label}
-                    {c.plan_ids.length ? <> · <bdi>{c.plans_label}</bdi></> : null}
+                    {c.first_purchase_only ? "فقط خرید اول" : faText(c.purchase_label)}
+                    {c.plan_ids.length ? <> · <bdi>{faText(c.plans_label)}</bdi></> : null}
                   </span>
                 ) : null}
               </span>,
-              <bdi key="e" dir="ltr" className="num">{c.expiry_label}</bdi>,
+              <bdi key="e" dir="ltr" className="num">{faText(c.expiry_label)}</bdi>,
               <StatusChip key="s" color={c.state === "فعال" ? "success" : "warning"}>{c.state}</StatusChip>,
               <RowActions
                 key="r"

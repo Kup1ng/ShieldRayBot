@@ -20,6 +20,12 @@ describe("service name rules", () => {
     expect(serviceNameProblem("a".repeat(16))).toBeNull();
   });
 
+  it("reads Persian digits typed in a name as the same English digits", () => {
+    expect(cleanServiceName("Ali۱۲")).toBe("ali12");
+    expect(serviceNameProblem("ali۱۲")).toBeNull();
+    expect(serviceNameProblem("علی۱۲")).toBe(NAME_BAD_CHARS);
+  });
+
   it("asks for a name when it is empty", () => {
     expect(serviceNameProblem("")).toBe(NAME_REQUIRED);
     expect(serviceNameProblem("   ")).toBe(NAME_REQUIRED);

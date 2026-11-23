@@ -5,8 +5,10 @@
 import { Button, Checkbox, Description, Input, Label, ListBox, Modal, Select, Switch, TextArea, TextField } from "@heroui/react";
 import type { ReactNode } from "react";
 
-import { digitsOnly, fa } from "../core/format";
+import { fa } from "../core/format";
+import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
 import { CheckboxMark, ModalClose, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
+import { toLatinDigits } from "@/lib/digits";
 
 export type Option = { id: string; label: string };
 
@@ -15,7 +17,7 @@ const NONE = "__none__";
 
 /** A «0» default is selected on focus, so typing replaces it instead of producing «050». */
 function selectZero(event: React.FocusEvent<HTMLInputElement>): void {
-  if (event.currentTarget.value === "0") event.currentTarget.select();
+  if (toLatinDigits(event.currentTarget.value) === "0") event.currentTarget.select();
 }
 
 type TextFieldProps = {
@@ -31,6 +33,8 @@ type TextFieldProps = {
   min?: number;
   max?: number;
   step?: number | string;
+  /** A number field that takes several numbers one after another (ids): separators become spaces. */
+  multiple?: boolean;
   maxLength?: number;
   readOnly?: boolean;
   disabled?: boolean;
@@ -38,12 +42,42 @@ type TextFieldProps = {
   className?: string;
 };
 
-export function TextInput({ label, value, onChange, help, type = "text", placeholder, required, ltr, min, max, step, maxLength, readOnly, disabled, name, className }: TextFieldProps) {
-  return (
-    <TextField name={name} type={type} value={value} onChange={onChange} isRequired={required} isReadOnly={readOnly} isDisabled={disabled} className={`min-w-0 ${className ?? ""}`}>
+/** Only a fractional step (0.1, "any") lets a number field take a decimal point, as the browser's own number input did. */
+function allowsDecimal(step: number | string | undefined): boolean {
+  return step === "any" || (typeof step === "number" && !Number.isInteger(step));
+}
+
+/**
+ * A text field. `type="number"` is a number field that shows Persian digits, accepts any digit script and
+ * keeps English digits in the value; `ltr` text (links, codes, usernames) keeps English digits too.
+ */
+export function TextInput({ label, value, onChange, help, type = "text", placeholder, required, ltr, min, max, step, multiple, maxLength, readOnly, disabled, name, className }: TextFieldProps) {
+  const isNumber = type === "number";
+  const shared = { name, isRequired: required, isReadOnly: readOnly, isDisabled: disabled, className: `min-w-0 ${className ?? ""}` };
+  const body = (
+    <>
       <Label>{label}</Label>
-      <Input dir={ltr || type === "number" ? "ltr" : undefined} className={ltr || type === "number" ? "text-start" : undefined} placeholder={placeholder} min={min} max={max} step={step} maxLength={maxLength} inputMode={type === "number" ? "decimal" : undefined} onFocus={selectZero} />
+      <Input dir={ltr || isNumber ? "ltr" : undefined} className={ltr || isNumber ? "text-start" : undefined} placeholder={placeholder} maxLength={maxLength} onFocus={selectZero} />
       {help ? <Description>{help}</Description> : null}
+    </>
+  );
+  if (isNumber) {
+    return (
+      <NumericTextField {...shared} value={value} onChange={onChange} decimal={allowsDecimal(step)} negative={min === undefined || min < 0} keepSpaces={multiple} min={min} max={max}>
+        {body}
+      </NumericTextField>
+    );
+  }
+  if (ltr && type === "text") {
+    return (
+      <LatinTextField {...shared} value={value} onChange={onChange}>
+        {body}
+      </LatinTextField>
+    );
+  }
+  return (
+    <TextField {...shared} type={type} value={value} onChange={onChange}>
+      {body}
     </TextField>
   );
 }
@@ -238,7 +272,7 @@ export function FormModal({
   );
 }
 
-/** An amount in toman: digits only (a pasted «150,000» works), with the grouped number echoed back. */
+/** An amount in toman: digits only in any script (a pasted «150,000» works), with the grouped number echoed back. */
 export function MoneyInput({
   label,
   value,
@@ -262,13 +296,14 @@ export function MoneyInput({
   return (
     <TextInput
       label={label}
+      type="number"
+      min={0}
       value={value}
-      onChange={(raw) => onChange(digitsOnly(raw))}
+      onChange={onChange}
       placeholder={placeholder}
       required={required}
       disabled={disabled}
       className={className}
-      ltr
       help={
         help || echo ? (
           <>

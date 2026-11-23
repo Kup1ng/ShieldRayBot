@@ -2,13 +2,13 @@
 
 /** The general «بسته حجم / زمان» create form: several packs of one kind in one save, each with its own button colour. */
 
-import { Button, Input, TextField } from "@heroui/react";
+import { Button, Input } from "@heroui/react";
 import { useState, type FormEvent } from "react";
 
 import { Icon } from "@/icons/Icon";
 
 import type { ActionResult } from "../../core/api";
-import { digitsOnly } from "../../core/format";
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { FormGrid, SelectInput, TextInput } from "../../ui/Fields";
 import { PackStyleSelect } from "./PackEditor";
 import { FormActions } from "./PlanParts";
@@ -99,23 +99,24 @@ export function AddonPackCreateForm({ data, kind, onDone, onCancel }: { data: Pl
         {rows.map((row) => (
           <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
             <div className="order-1 flex items-center gap-2">
-              <TextField aria-label="مقدار بسته" type="number" isRequired value={row.amount} onChange={(amount) => patch(row.key, { amount })} className="min-w-0 flex-1">
-                <Input
-                  dir="ltr"
-                  className="text-start"
-                  min={kind === "duration" ? 1 : 0.1}
-                  max={kind === "duration" ? batch.max_days : batch.max_volume_gb}
-                  step={kind === "duration" ? 1 : "any"}
-                  inputMode="decimal"
-                  placeholder="۱۰"
-                />
-              </TextField>
+              <NumericTextField
+                aria-label="مقدار بسته"
+                isRequired
+                value={row.amount}
+                onChange={(amount) => patch(row.key, { amount })}
+                decimal={kind !== "duration"}
+                min={kind === "duration" ? 1 : 0.1}
+                max={kind === "duration" ? batch.max_days : batch.max_volume_gb}
+                className="min-w-0 flex-1"
+              >
+                <Input dir="ltr" className="text-start" placeholder="۱۰" />
+              </NumericTextField>
               <span className="shrink-0 text-xs text-muted">{text.unit}</span>
             </div>
             <div className="order-4 sm:order-2">
-              <TextField aria-label="قیمت بسته (تومان)" isRequired value={row.price} onChange={(raw) => patch(row.key, { price: digitsOnly(raw) })} className="min-w-0">
-                <Input dir="ltr" className="text-start" inputMode="numeric" placeholder="50000" />
-              </TextField>
+              <NumericTextField aria-label="قیمت بسته (تومان)" isRequired value={row.price} onChange={(price) => patch(row.key, { price })} className="min-w-0">
+                <Input dir="ltr" className="text-start" placeholder="۵۰۰۰۰" />
+              </NumericTextField>
             </div>
             <div className="order-3 min-w-0">
               <PackStyleSelect label="رنگ دکمه بسته در ربات" value={row.style} options={data.pack_style_options} onChange={(style) => patch(row.key, { style })} />

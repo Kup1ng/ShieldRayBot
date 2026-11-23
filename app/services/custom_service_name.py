@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, Plan, UserService
+from app.services.numbers import to_latin_digits
 from app.services.orders import generate_pg_username, is_mutation_order_note
 from app.services.resellers import get_reseller_profile, has_perm
 from app.services.users import get_all_settings, on
@@ -36,7 +37,8 @@ PERMISSION = "custom_service_name"
 MIN_LENGTH = 3
 MAX_LENGTH = 16
 RANDOM_NAME_LENGTH = 8
-# ASCII only: a unicode-aware test (``str.isalnum``) would let Persian digits and other scripts through.
+# ASCII only: a unicode-aware test (``str.isalnum``) would let other scripts through; Persian digits are
+# converted to English ones before this test.
 _NAME_CHARS_RE = re.compile(r"[A-Za-z0-9]*")
 _EDITABLE_STATUSES = (
     OrderStatus.PENDING.value,
@@ -100,7 +102,7 @@ async def needs_service_name(session: AsyncSession, order: Order | None) -> bool
 
 def normalize_service_name(raw: str | None) -> str:
     """The lower-case name, or ``ServiceNameError`` saying which rule it breaks."""
-    text = (raw or "").strip().lstrip("@")
+    text = to_latin_digits((raw or "").strip()).lstrip("@")
     if any(char.isspace() for char in text):
         raise ServiceNameError(NAME_HAS_SPACE)
     if not _NAME_CHARS_RE.fullmatch(text):

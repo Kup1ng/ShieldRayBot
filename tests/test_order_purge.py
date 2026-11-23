@@ -50,9 +50,10 @@ class TagAndScopeTests(unittest.TestCase):
 
     def test_days(self):
         self.assertEqual(parse_days("30"), 30)
-        for bad in ("0", "-1", "3651", "1.5", "", "abc", "۳۰", True):
+        for bad in ("0", "-1", "3651", "1.5", "", "abc", True):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 parse_days(bad)
+        self.assertEqual(parse_days("۳۰"), 30)
 
     def test_scope(self):
         self.assertIsNone(purge_scope(OWNER))

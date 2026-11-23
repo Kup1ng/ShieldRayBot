@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 
 import { run, type Ask } from "../../core/actions";
 import { useJson, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { BulkBar, Ltr, RowMenu, StatusChip, type BulkButton, type MenuAction } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
@@ -118,7 +118,7 @@ function ApplicationsTable({ rows, refresh }: { rows: ApplicationRow[]; refresh:
                         <UserNameLink userId={row.user_id} name={row.user_name || "—"} page="applications" />
                         {row.telegram_id ? (
                           <span className="text-xs text-muted">
-                            <Ltr>{row.telegram_id}</Ltr>
+                            <Ltr>{faId(row.telegram_id)}</Ltr>
                           </span>
                         ) : null}
                         {row.note ? <span className="text-xs text-muted md:hidden">{row.note}</span> : null}

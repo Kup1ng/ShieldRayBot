@@ -8,7 +8,7 @@ import { useLocation } from "@/lib/location";
 
 import { run, type Ask } from "../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { SectionTabs } from "../../ui/SectionTabs";
@@ -136,7 +136,7 @@ function TrialTable({ data, selectable, selected, onSelect, onOp }: { data: Tria
                 ) : null}
                 <Table.Cell className="hidden md:table-cell">
                   <bdi dir="ltr" className="num text-muted">
-                    {row.trial_order_id}
+                    {faId(row.trial_order_id)}
                   </bdi>
                 </Table.Cell>
                 <Table.Cell>
@@ -144,7 +144,7 @@ function TrialTable({ data, selectable, selected, onSelect, onOp }: { data: Tria
                 </Table.Cell>
                 <Table.Cell className="hidden lg:table-cell">
                   <bdi dir="ltr" className="num text-muted">
-                    {row.telegram_id}
+                    {faId(row.telegram_id)}
                   </bdi>
                 </Table.Cell>
                 <Table.Cell>

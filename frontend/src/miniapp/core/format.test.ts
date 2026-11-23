@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { faDigits, formatRelative, money, num, parseAmount, safePanelPath, safeUrl, setCurrency } from "./format";
+import { faDigits, faId, formatRelative, money, num, parseAmount, safePanelPath, safeUrl, setCurrency } from "./format";
 
 describe("money and numbers", () => {
   it("formats amounts with Persian digits, a Latin comma and the currency", () => {
@@ -21,6 +21,11 @@ describe("money and numbers", () => {
 
   it("turns server labels with ASCII digits into Persian ones", () => {
     expect(faDigits("27.9 از 30 گیگ")).toBe("۲۷٫۹ از ۳۰ گیگ");
+  });
+
+  it("keeps a full stop that ends a sentence and shows an id without grouping", () => {
+    expect(faDigits("۳ روز مانده.")).toBe("۳ روز مانده.");
+    expect(faId(1234567)).toBe("۱۲۳۴۵۶۷");
   });
 });
 

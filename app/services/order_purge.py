@@ -43,6 +43,7 @@ from app.db.models import (
 )
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import read_whole_number
 from app.services.orders import release_unpaid_order_holds
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.stale_order_cleanup import disable_all_legacy_soft_cancel
@@ -137,11 +138,8 @@ def join_tags(tokens: Iterable[str]) -> str:
 
 def parse_days(raw: object) -> int:
     """Whole days between the limits; raises ``ValueError`` for anything else."""
-    text = str(raw or "").strip()
-    if not text.isascii() or not text.isdigit() or len(text) > 5:
-        raise ValueError(f"تعداد روز باید عدد صحیح بین {MIN_DAYS} و {MAX_DAYS} باشد")
-    days = int(text)
-    if not MIN_DAYS <= days <= MAX_DAYS:
+    days = read_whole_number(str(raw or ""), max_digits=5)
+    if days is None or not MIN_DAYS <= days <= MAX_DAYS:
         raise ValueError(f"تعداد روز باید عدد صحیح بین {MIN_DAYS} و {MAX_DAYS} باشد")
     return days
 

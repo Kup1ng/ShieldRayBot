@@ -94,8 +94,4 @@ export function changeText(pct: number | null, days: number, none: string): { te
   return { text: `${pct > 0 ? "▲" : "▼"} ${fa(Math.abs(pct))}٪ ${against}`, tone: pct > 0 ? "up" : "down" };
 }
 
-/** An identifier (order, payment, request number) in Persian digits, never grouped. */
-export function faId(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  return Number(value).toLocaleString("fa-IR", { useGrouping: false });
-}
+export { faId } from "../../core/format";

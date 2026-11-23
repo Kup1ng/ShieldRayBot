@@ -14,6 +14,32 @@ def to_fa_digits(value: int | str | None) -> str:
     return str(value if value is not None else "").translate(_TO_FA_DIGITS)
 
 
+def to_latin_digits(text: str | None) -> str:
+    """Map Persian/Arabic digits to ASCII and leave every other character alone.
+
+    For identifiers (service names, codes, usernames) where spaces and separators are meaningful.
+    """
+    return (text or "").translate(_FA_DIGITS).translate(_AR_DIGITS)
+
+
+def read_whole_number(raw: object, *, max_digits: int = 12) -> int | None:
+    """A non-negative whole number typed in any digit script, or ``None``.
+
+    An ``int`` passes through; text may carry grouping marks and Persian/Arabic digits. Booleans,
+    decimals, signs and anything longer than ``max_digits`` digits give ``None``.
+    """
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 0 else None
+    if not isinstance(raw, str):
+        return None
+    text = normalize_digits(raw)
+    if not (text.isascii() and text.isdigit()) or len(text) > max_digits:
+        return None
+    return int(text)
+
+
 def normalize_digits(text: str | None) -> str:
     """Map Persian/Arabic digits to ASCII and strip common thousand separators/spaces.
 

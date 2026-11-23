@@ -3,6 +3,8 @@
 import { Input, Label, TextArea, TextField } from "@heroui/react";
 import { useState } from "react";
 
+import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
+
 import { confirm } from "../../core/confirm";
 import { run } from "../../core/actions";
 import { FormModal } from "./FormModal";
@@ -135,15 +137,15 @@ function CreateForm({ tags, listReturn, onClose, onDone }: { tags: RiskTag[]; li
       }}
     >
       <p className="text-sm text-muted">کاربر با نقش «کاربر» ساخته می‌شود. اگر بعداً در ربات /start بزند، پروفایل تلگرام به‌روز می‌شود.</p>
-      <TextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
+      <NumericTextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
         <Label>شناسه تلگرام (عددی)</Label>
-        <Input dir="ltr" className="text-start" inputMode="numeric" placeholder="مثلاً 123456789" autoComplete="off" autoFocus />
+        <Input dir="ltr" className="text-start" placeholder="مثلاً ۱۲۳۴۵۶۷۸۹" autoComplete="off" autoFocus />
         <p className="text-xs text-muted">همان عددی که در @userinfobot یا پروفایل تلگرام می‌بینید — نه @username</p>
-      </TextField>
-      <TextField value={username} onChange={setUsername} fullWidth>
+      </NumericTextField>
+      <LatinTextField value={username} onChange={setUsername} fullWidth>
         <Label>نام کاربری تلگرام</Label>
         <Input dir="ltr" className="text-start" maxLength={64} placeholder="@username (اختیاری)" autoComplete="off" />
-      </TextField>
+      </LatinTextField>
       <TextField value={fullName} onChange={setFullName} fullWidth>
         <Label>نام نمایشی</Label>
         <Input maxLength={255} placeholder="نام کامل (اختیاری)" autoComplete="off" />

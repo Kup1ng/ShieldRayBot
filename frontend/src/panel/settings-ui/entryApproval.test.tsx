@@ -161,7 +161,7 @@ function ownerLimits(enabled: boolean): TabData {
   };
 }
 
-const hoursWrapper = () => screen.getByRole("spinbutton", { name: /درخواست دوباره/, hidden: true }).closest("[hidden]");
+const hoursWrapper = () => screen.getByRole("textbox", { name: /درخواست دوباره/, hidden: true }).closest("[hidden]");
 const textWrapper = () => screen.getByRole("textbox", { name: "پیام در انتظار تأیید", hidden: true }).closest("[hidden]");
 
 describe("the owner's limits tab", () => {

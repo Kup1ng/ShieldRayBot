@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ShopStaffAction
 from app.services.authz import authz_from_staff, can_shop
+from app.services.numbers import read_whole_number
 from app.services.reseller_access import is_bot_admin_id
 from app.services.resellers import get_reseller_profile
 from app.services.shop_membership import is_shop_customer
@@ -50,10 +51,9 @@ def manual_adjust_shop(staff: dict, permission: str, *, denied: str) -> int:
 
 
 def parse_whole_number(raw: object, *, low: int, high: int, label: str) -> int:
-    text = str(raw or "").strip().replace(",", "").replace("٬", "")
-    if not text.isdigit() or len(text) > 12:
+    value = read_whole_number(str(raw or ""))
+    if value is None:
         raise ManualAdjustError(f"{label} باید عدد صحیح مثبت باشد")
-    value = int(text)
     if not low <= value <= high:
         raise ManualAdjustError(f"{label} باید بین {low:,} و {high:,} باشد")
     return value

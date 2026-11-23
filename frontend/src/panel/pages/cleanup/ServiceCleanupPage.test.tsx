@@ -96,7 +96,7 @@ describe("service cleanup page", () => {
     mount();
     await screen.findByRole("button", { name: "ذخیره تنظیمات" });
     await user.click(screen.getByRole("switch", { name: /^حذف سرویس بی‌حجم/ }));
-    expect(((await screen.findByLabelText(/^مهلت بعد از اتمام حجم/)) as HTMLInputElement).value).toBe("30");
+    expect(((await screen.findByLabelText(/^مهلت بعد از اتمام حجم/)) as HTMLInputElement).value).toBe("۳۰");
     await user.click(screen.getByRole("button", { name: "ذخیره تنظیمات" }));
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
     expect(action).toHaveBeenCalledWith("/service-cleanup", { time_on: true, time_days: "7", warn_first: "3", warn_last: "1", volume_on: true, volume_days: "30" });

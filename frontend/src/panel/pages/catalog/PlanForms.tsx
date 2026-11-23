@@ -12,6 +12,7 @@ import { ButtonStyleField, FormActions, NamingFields, PgSourceFields, durationHe
 import type { CustomPlan, Naming, PlanEdit, PlansOverview, TrialPlan, WholesalePlan } from "./types";
 import { useFormSubmit } from "./useFormSubmit";
 import { UserExtraSalesSection, useUserExtraSales } from "./UserExtraSales";
+import { faText } from "../../core/format";
 
 type Done = (result: ActionResult) => void;
 type Common = { data: PlansOverview; onDone: Done; onCancel: () => void; onCategoryAdded?: () => void };
@@ -70,7 +71,7 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
       <TextInput label="نام پلن" value={name} onChange={setName} required placeholder="مثلاً ویژه ۴۰ گیگ" />
       <PlanCategoryField value={category} onChange={setCategory} categories={usersCategories(data)} styleOptions={data.category_style_options} onCategoryAdded={onCategoryAdded} />
       <FormGrid>
-        <MoneyInput label="قیمت (تومان)" value={price} onChange={setPrice} required placeholder="150000" />
+        <MoneyInput label="قیمت (تومان)" value={price} onChange={setPrice} required placeholder="۱۵۰۰۰۰" />
         <TextInput label="مدت (روز)" type="number" min={0} value={days} onChange={setDays} placeholder="خالی = نامحدود" help={durationHelp(data.limits)} />
         <TextInput label="حجم (گیگ)" type="number" min={0} step={0.1} value={gb} onChange={setGb} placeholder="خالی = نامحدود" help={volumeHelp(data.limits)} />
       </FormGrid>
@@ -216,7 +217,7 @@ export function CustomForm({ data, onDone, onCancel }: Common) {
             <TextInput label="حداقل گیگ" type="number" min={1} value={minGb} onChange={setMinGb} />
             <TextInput label="حداکثر گیگ" type="number" min={1} value={maxGb} onChange={setMaxGb} />
           </FormGrid>
-          {data.limits.per_user_data_max_text ? <p className="text-xs text-muted">سقف زنده حداکثر: {data.limits.per_user_data_max_text}</p> : null}
+          {data.limits.per_user_data_max_text ? <p className="text-xs text-muted">سقف زنده حداکثر: {faText(data.limits.per_user_data_max_text)}</p> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <FormGrid>
@@ -368,7 +369,7 @@ export function AddonPackForm({ data, initial, onDone, onCancel }: Common & { in
           placeholder="۱۰"
           help={days ? "تعداد روز — فقط عدد صحیح" : "حجم به گیگ — اعشار مجاز است"}
         />
-        <MoneyInput label="قیمت (تومان)" value={draft.price} onChange={(price) => set({ price })} required placeholder="50000" />
+        <MoneyInput label="قیمت (تومان)" value={draft.price} onChange={(price) => set({ price })} required placeholder="۵۰۰۰۰" />
         <TextInput label="ترتیب" type="number" value={draft.sort} onChange={(sort) => set({ sort })} />
       </FormGrid>
       <TextInput label="توضیح (اختیاری)" value={draft.description} onChange={(description) => set({ description })} maxLength={255} placeholder="نمایش در بات" />

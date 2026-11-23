@@ -54,7 +54,7 @@ function ContactsForm({ payload, reload }: { payload: SupportsPayload; reload: (
           <div key={row.id} className="inset-tile flex flex-col gap-3 rounded-lg p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="عنوان" value={row.title} onChange={(title) => patch(index, { title })} maxLength={TITLE_MAX} placeholder="مثلاً پشتیبان ربات" />
-              <TextInput label="آیدی / یوزرنیم تلگرام" value={row.telegram} onChange={(telegram) => patch(index, { telegram })} ltr placeholder="@username یا 123456789" />
+              <TextInput label="آیدی / یوزرنیم تلگرام" value={row.telegram} onChange={(telegram) => patch(index, { telegram })} ltr placeholder="@username یا ۱۲۳۴۵۶۷۸۹" />
               <TextInput label="ترتیب" value={String(row.sort)} onChange={(sort) => patch(index, { sort: Number.parseInt(sort, 10) || 0 })} type="number" />
               <SelectInput label="رنگ دکمه در ربات" value={row.style} onChange={(style) => patch(index, { style })} options={options(payload.style_options)} />
             </div>

@@ -36,6 +36,7 @@ from app.services.order_payment_expiry import (
     make_open_payment_room,
 )
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.numbers import read_whole_number
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
 from app.services.payment_destinations import (
     card_by_id,
@@ -238,9 +239,10 @@ class TopupStart:
 
 
 def _validate_amount(amount: object) -> int:
-    if type(amount) is not int or not MIN_TOPUP_AMOUNT <= amount <= MAX_TOPUP_AMOUNT:
+    value = read_whole_number(amount)
+    if value is None or not MIN_TOPUP_AMOUNT <= value <= MAX_TOPUP_AMOUNT:
         raise TopupError(f"مبلغ شارژ باید بین {MIN_TOPUP_AMOUNT:,} و {MAX_TOPUP_AMOUNT:,} باشد")
-    return amount
+    return value
 
 
 def _choose_destination(method: str, ui: dict, dest_id: object, seed: str) -> dict[str, Any]:

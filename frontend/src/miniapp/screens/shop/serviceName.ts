@@ -3,6 +3,8 @@
  * (app/services/custom_service_name.py): 3 to 16 English letters or digits, no space; a name already
  * in use is refused by the server when the order is paid for.
  */
+import { toLatinDigits } from "@/lib/digits";
+
 import { faDigits } from "../../core/format";
 
 export const NAME_MIN = 3;
@@ -25,9 +27,9 @@ const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 const LETTERS_AND_DIGITS = `${LETTERS}0123456789`;
 const RANDOM_LENGTH = 8;
 
-/** The name as the server reads it: trimmed, without a leading «@», lower-cased. */
+/** The name as the server reads it: trimmed, Persian digits as English ones, without a leading «@», lower-cased. */
 export function cleanServiceName(raw: string): string {
-  return raw.trim().replace(/^@+/, "").toLowerCase();
+  return toLatinDigits(raw.trim()).replace(/^@+/, "").toLowerCase();
 }
 
 /** Why `raw` cannot be sent, or null when it is a valid name (the server checks the same, in the same order). */

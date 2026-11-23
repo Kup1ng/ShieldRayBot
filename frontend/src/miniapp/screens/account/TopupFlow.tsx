@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, Input, Label, TextField } from "@heroui/react";
+import { Button, Input, Label } from "@heroui/react";
 import { useRef, useState } from "react";
 
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { IconTile } from "@/components/ui/IconTile";
 import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
@@ -119,16 +120,16 @@ function AmountStep({
       }}
     >
       <div className="flex flex-col gap-3">
-        <TextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary">
+        <NumericTextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary">
           <Label className="sr-only">مبلغ</Label>
           {/* The money mark sits bare at the start, as in the design; digits read left to right. */}
           <div className="relative">
-            <Input dir="ltr" inputMode="numeric" autoComplete="off" placeholder="مبلغ" className="num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
+            <Input dir="ltr" autoComplete="off" placeholder="مبلغ" className="num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
             <span aria-hidden className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-foreground">
               <Icon name="solar:dollar-bold" size={22} />
             </span>
           </div>
-        </TextField>
+        </NumericTextField>
         <p className="text-xs text-muted">
           از <bdi className="num">{money(options.min_amount)}</bdi> تا <bdi className="num">{money(options.max_amount)}</bdi>
         </p>

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
+import { faId, faText } from "../../core/format";
 import { expireToneClass, money, roleLabel, selectedIds, sortRows, type SortColumn } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { ServiceSummary, UserRow, UsersList } from "./types";
@@ -163,12 +164,12 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell">
                     <bdi dir="ltr" className="num text-muted">
-                      {row.id}
+                      {faId(row.id)}
                     </bdi>
                   </Table.Cell>
                   <Table.Cell className="hidden lg:table-cell">
                     <bdi dir="ltr" className="num text-muted">
-                      {row.telegram_id}
+                      {faId(row.telegram_id)}
                     </bdi>
                   </Table.Cell>
                   <Table.Cell>
@@ -197,9 +198,9 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                   <Table.Cell>
                     <ServiceCell row={row} active={active} onPick={(serviceId) => setPicked((prev) => ({ ...prev, [row.id]: serviceId }))} />
                   </Table.Cell>
-                  <Table.Cell className="hidden sm:table-cell">{volume}</Table.Cell>
+                  <Table.Cell className="hidden sm:table-cell">{faText(volume)}</Table.Cell>
                   <Table.Cell>
-                    <span className={expireToneClass(tone)}>{expire}</span>
+                    <span className={expireToneClass(tone)}>{faText(expire)}</span>
                   </Table.Cell>
                   <Table.Cell className="hidden sm:table-cell">
                     <bdi dir="ltr" className="num">

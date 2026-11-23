@@ -222,7 +222,7 @@ describe("categories dialog", () => {
   it("has no order field: a category keeps its place in the bot until it is moved from the list", async () => {
     const user = userEvent.setup();
     const onSaved = renderDialog(request({ back: "" }));
-    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /ترتیب/ })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "ترتیب" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: /^نام برچسب/ }), "تازه");
     await user.click(screen.getByRole("button", { name: "افزودن برچسب" }));

@@ -2,7 +2,7 @@
 
 import { Checkbox, Chip, Table, type Selection } from "@heroui/react";
 
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { Ltr, RowMenu, StatusChip, type MenuAction } from "../../ui/Data";
 import { UserNameLink } from "../../ui/UserNameLink";
 import { roleLabel, SETUP_LABELS, STATUS_LABELS } from "./labels";
@@ -34,7 +34,7 @@ function NameCell({ row }: { row: ResellerRow }) {
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <UserNameLink userId={row.user_id} name={name} page="resellers" />
         <span className="text-xs text-muted md:hidden">
-          (<Ltr>{row.telegram_id}</Ltr>)
+          (<Ltr>{faId(row.telegram_id)}</Ltr>)
         </span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
@@ -104,7 +104,7 @@ export function ResellersTable({
                     <NameCell row={row} />
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell">
-                    <Ltr>{row.telegram_id}</Ltr>
+                    <Ltr>{faId(row.telegram_id)}</Ltr>
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell">
                     <Chip size="sm" variant="soft" color={row.role === "admin" ? "accent" : row.role === "reseller" ? "success" : "default"}>

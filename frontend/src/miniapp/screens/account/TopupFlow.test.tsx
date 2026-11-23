@@ -103,6 +103,17 @@ describe("add balance (amount step)", () => {
     expect(screen.getByText(/^از/).textContent).toMatch(/تا/);
   });
 
+  it("shows the amount in Persian digits and sends English digits, whichever script was typed", async () => {
+    const user = userEvent.setup();
+    const api = topup({ "POST /api/mini/topup": () => CARD_START() });
+    await ready();
+    await typeAmount(user, "150000");
+    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰۰۰۰");
+    await user.click(payButton());
+    await screen.findByText("بارگذاری رسید کارت به کارت");
+    expect(posts(api)[0].body).toMatchObject({ amount: 150000 });
+  });
+
   it("asks the server again for the methods and limits every time the flow opens", async () => {
     const user = userEvent.setup();
     const me = meWithWallet(0);
@@ -195,7 +206,7 @@ describe("going back and forth", () => {
     const user = userEvent.setup();
     const api = await startCard(user);
     await user.click(screen.getByRole("button", { name: "قبلی" }));
-    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰٬۰۰۰");
+    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰۰۰۰");
     await user.click(payButton());
     await screen.findByText("بارگذاری رسید کارت به کارت");
     expect(posts(api)).toHaveLength(1);

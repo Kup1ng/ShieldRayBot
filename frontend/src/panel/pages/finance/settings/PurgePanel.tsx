@@ -1,7 +1,9 @@
 "use client";
 
-import { Button, Input, Label, Switch, TextField } from "@heroui/react";
+import { Button, Input, Label, Switch } from "@heroui/react";
 import { useState } from "react";
+
+import { NumericTextField } from "@/components/ui/DigitFields";
 
 import { run } from "../../../core/actions";
 import { fa, type ChipColor } from "../../../core/format";
@@ -130,10 +132,10 @@ function Rules({ purge, refresh }: { purge: PurgePayload; refresh: () => void })
             <Switch.Thumb />
           </Switch.Control>
         </Switch>
-        <TextField isRequired value={state.days} onChange={(next) => setState((prev) => ({ ...prev, days: next }))} inputMode="numeric" isInvalid={!validDays}>
+        <NumericTextField isRequired value={state.days} onChange={(next) => setState((prev) => ({ ...prev, days: next }))} isInvalid={!validDays}>
           <Label>قدیمی‌تر از (روز)</Label>
           <Input dir="ltr" className="text-start" />
-        </TextField>
+        </NumericTextField>
       </div>
       <div>
         <Button type="submit" className="button--ink" isPending={pending} isDisabled={!validDays}>

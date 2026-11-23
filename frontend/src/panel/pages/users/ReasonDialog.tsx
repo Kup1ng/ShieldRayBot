@@ -52,7 +52,7 @@ function ReasonForm({ request, onClose }: { request: ReasonRequest; onClose: () 
     >
       <TextField value={reason} onChange={setReason} isRequired fullWidth>
         <Label>{request.reasonLabel}</Label>
-        <TextArea rows={request.rows ?? 3} maxLength={request.maxLength ?? 200} placeholder={request.placeholder ?? `حداقل ${REASON_MIN} کاراکتر`} autoFocus />
+        <TextArea rows={request.rows ?? 3} maxLength={request.maxLength ?? 200} placeholder={request.placeholder ?? `حداقل ${REASON_MIN.toLocaleString("fa-IR")} کاراکتر`} autoFocus />
       </TextField>
     </FormModal>
   );

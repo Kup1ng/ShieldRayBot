@@ -104,7 +104,7 @@ describe("owner create dialog", () => {
     get.mockResolvedValue(options);
     action.mockResolvedValue({ ok: true, message: "" });
     render(<CreateDialog open onClose={() => undefined} onDone={() => undefined} />);
-    await user.type(await screen.findByRole("spinbutton", { name: /آیدی عددی تلگرام/ }), "123456");
+    await user.type(await screen.findByRole("textbox", { name: /آیدی عددی تلگرام/ }), "123456");
     expect(screen.queryByText("پلن نمایندگی")).toBeNull();
     expect(screen.queryByText(/پاسارگارد/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "ذخیره و ارسال اطلاعات" }));
