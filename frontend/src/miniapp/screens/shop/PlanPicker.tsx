@@ -8,7 +8,7 @@ import { money } from "../../core/format";
 import { haptic } from "../../core/telegram";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { hasOffer, priceView } from "./catalogPrice";
-import { PriceArrow, PriceText } from "./PriceText";
+import { PriceText } from "./PriceText";
 import { Description, hasText, InkSegment, InsetBlock } from "./parts";
 import { durationKey, durationOptions, planMetaText, paidPlans, trialPlan, volumeOptions, type PlanKind } from "./planGroups";
 import type { Plan } from "./types";
@@ -120,17 +120,9 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
       <StepFooter
         price={
           plan ? (
+            // Only the price to pay: a discounted plan is marked in the volume list, never with a struck price here.
             <span className="inline-flex items-baseline gap-1.5">
               <span>قیمت:</span>
-              {offer && offer.previous !== null ? (
-                <>
-                  <s className="num text-xs opacity-70">
-                    <span className="sr-only">قیمت پیشین: </span>
-                    <bdi>{money(offer.previous)}</bdi>
-                  </s>
-                  <PriceArrow />
-                </>
-              ) : null}
               <b className="num font-semibold">
                 <bdi>{money(offer?.price)}</bdi>
               </b>

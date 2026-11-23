@@ -9,7 +9,7 @@ import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { FALLBACK_ERROR, api, isUnknownOutcome } from "../../core/api";
-import { formatDate, money, num, parseAmount } from "../../core/format";
+import { formatDate, money, num } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
@@ -44,7 +44,10 @@ function methodLabel(options: TopupOptions, key: string): string {
   return options.methods.find((m) => m.key === key)?.label ?? key;
 }
 
-/** Figma "Add balance": the amount pill with its presets, the invoice and the payment methods. */
+/**
+ * Figma "Add balance": the amount field with the shop's limits, the invoice and the payment methods,
+ * spread down the screen with «پرداخت» at the bottom. The buyer types the amount; no amounts are suggested.
+ */
 function AmountStep({
   options,
   onStarted,
@@ -56,7 +59,6 @@ function AmountStep({
 }) {
   const { run, busy, notify } = useMini();
   const methods = options.methods ?? [];
-  const presets = options.presets ?? [];
   const [text, setText] = useState("");
   const [methodKey, setMethodKey] = useState<string>(methods[0]?.key ?? "");
   const [dests, setDests] = useState<Record<string, string>>(() =>
@@ -74,7 +76,6 @@ function AmountStep({
 
   const method: TopupMethod = methods.find((m) => m.key === methodKey) ?? methods[0];
   const dest = method.choices?.length ? dests[method.key] : undefined;
-  const parsed = parseAmount(text);
   const valid = topupAmount("custom", text, options);
 
   const methodOptions: PayMethodOption[] = methods.map((m) => ({
@@ -120,33 +121,14 @@ function AmountStep({
       <div className="flex flex-col gap-3">
         <TextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary">
           <Label className="sr-only">مبلغ</Label>
+          {/* The money mark sits bare at the start, as in the design; digits read left to right. */}
           <div className="relative">
-            <Input dir="ltr" inputMode="numeric" autoComplete="off" placeholder="مبلغ" className="num !h-12 !rounded-lg !pr-14 !pl-4 text-end" />
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
-              <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--tile-gray)] text-white">
-                <Icon name="solar:dollar-bold" size={20} />
-              </span>
+            <Input dir="ltr" inputMode="numeric" autoComplete="off" placeholder="مبلغ" className="num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-foreground">
+              <Icon name="solar:dollar-bold" size={22} />
             </span>
           </div>
         </TextField>
-        {presets.length ? (
-          <div role="group" aria-label="مبلغ‌های پیشنهادی" className="flex flex-wrap gap-2">
-            {presets.map((n) => (
-              <Button
-                key={n}
-                size="sm"
-                variant={parsed === n ? "primary" : "secondary"}
-                aria-pressed={parsed === n}
-                className="!rounded-lg"
-                onPress={() => setText(String(n))}
-              >
-                <span className="num">
-                  <bdi>{money(n)}</bdi>
-                </span>
-              </Button>
-            ))}
-          </div>
-        ) : null}
         <p className="text-xs text-muted">
           از <bdi className="num">{money(options.min_amount)}</bdi> تا <bdi className="num">{money(options.max_amount)}</bdi>
         </p>
@@ -154,20 +136,20 @@ function AmountStep({
 
       <InvoiceCard subtitle="افزایش موجودی" amount={valid ?? 0} />
 
-      <PayMethods options={methodOptions} value={method.key} onChange={setMethodKey} />
-      {method.choices && method.choices.length > 1 ? (
-        <PayMethods
-          title="مقصد پرداخت"
-          options={method.choices.map((c) => ({ id: c.id, label: c.label, icon: "solar:card-2-bold" }))}
-          value={dest ?? null}
-          onChange={(id) => setDests((prev) => ({ ...prev, [method.key]: id }))}
-        />
-      ) : null}
-      {options.bot_only ? <p className="text-xs text-muted">روش «بزن به کارت» فقط از داخل ربات در دسترس است.</p> : null}
-
-      <div className="mt-auto">
-        <StepFooter primaryLabel="پرداخت" onPrimary={() => void pay()} primaryPending={busy("topup-start")} />
+      <div className="flex flex-col gap-3">
+        <PayMethods options={methodOptions} value={method.key} onChange={setMethodKey} />
+        {method.choices && method.choices.length > 1 ? (
+          <PayMethods
+            title="مقصد پرداخت"
+            options={method.choices.map((c) => ({ id: c.id, label: c.label, icon: "solar:card-2-bold" }))}
+            value={dest ?? null}
+            onChange={(id) => setDests((prev) => ({ ...prev, [method.key]: id }))}
+          />
+        ) : null}
+        {options.bot_only ? <p className="text-xs text-muted">روش «بزن به کارت» فقط از داخل ربات در دسترس است.</p> : null}
       </div>
+
+      <StepFooter primaryLabel="پرداخت" onPrimary={() => void pay()} primaryPending={busy("topup-start")} />
     </form>
   );
 }

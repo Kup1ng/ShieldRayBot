@@ -21,7 +21,7 @@ type InvoiceCardProps = {
 export function InvoiceCard({ title = "فاکتور نهایی", subtitle, lines = [], amount, originalAmount, footer }: InvoiceCardProps) {
   const discounted = Boolean(originalAmount && originalAmount > amount);
   return (
-    <section aria-label={title} className="flex flex-col gap-4 rounded-xl bg-[var(--invoice-blue)] p-5 text-white shadow-[0_24px_48px_-12px_rgb(31_107_255/0.45)]">
+    <section aria-label={title} className="flex flex-col gap-4 rounded-xl bg-[var(--invoice-blue)] p-5 text-white shadow-[var(--invoice-shadow)]">
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h2 className="text-lg font-bold">{title}</h2>

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import "../../test/harness"; // unmounts rendered screens after every test
 import { hasOffer, priceView, type PriceQuote } from "./catalogPrice";
+import { PlanPicker } from "./PlanPicker";
 import { PriceText } from "./PriceText";
+import type { Plan } from "./types";
 
 // The catalog still sends when an offer ends; the Mini App must not show it.
 const OFFER = { price: 80000, original_price: 100000, discount_ends_at: "2026-10-14T12:00:00Z" } as PriceQuote;
@@ -46,6 +48,15 @@ describe("catalog price display", () => {
     const { container } = render(<PriceText quote={{ price: 100000, original_price: 80000 }} />);
     expect(container.querySelector("s")).toBeNull();
     expect(screen.queryByText(/تخفیف/)).toBeNull();
+  });
+
+  it("the shop footer shows only the price to pay of a discounted plan, never the struck old price", () => {
+    const plan = { id: 1, name: "ماهانه", days: 30, gb: 50, is_trial: false, ...OFFER } as Plan;
+    render(<PlanPicker plans={[plan]} plan={plan} onSelect={() => undefined} onNext={() => undefined} />);
+    const footer = screen.getByText("قیمت:").parentElement as HTMLElement;
+    expect(footer.querySelector("s")).toBeNull();
+    expect(footer.textContent).toContain("۸۰,۰۰۰ تومان");
+    expect(footer.textContent).not.toContain("۱۰۰,۰۰۰");
   });
 
   it("turns hostile price values into plain numbers and no markup", () => {

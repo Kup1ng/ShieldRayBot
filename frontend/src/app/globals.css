@@ -144,6 +144,16 @@
   --invoice-blue: #1f6bff;
   --invoice-navy: #0b2a96;
   --invoice-link: #8fb5ff;
+  /* A coloured card's glow sits close under it: short offset, small blur, pulled in at the sides. */
+  --invoice-shadow: 0 8px 20px -8px rgb(31 107 255 / 0.55);
+  --bank-card-shadow: 0 8px 20px -8px rgb(120 40 200 / 0.6);
+  /* The destination bank card (miniapp/ui/flow/BankCard.tsx), the same in both themes. */
+  --bank-card-from: oklch(64% 0.21 308);
+  --bank-card-via: oklch(50% 0.24 300);
+  --bank-card-to: oklch(33% 0.19 288);
+  --bank-chip-light: #f4dd8a;
+  --bank-chip-dark: #c99a2e;
+  --bank-chip-line: rgb(0 0 0 / 0.2);
 }
 
 @layer base {
@@ -325,6 +335,29 @@
 :root.theme-switching::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* Mini App bank card: a deep purple base lit from the top corner and shaded at the bottom, a faint
+   guilloche of rings like a printed card, a thin glass edge, and a diagonal sheen across it. */
+.bank-card {
+  container-type: inline-size;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.2), transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, rgb(30 0 70 / 0.45), transparent 60%),
+    repeating-radial-gradient(circle at 0% 0%, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 12px),
+    linear-gradient(135deg, var(--bank-card-from), var(--bank-card-via) 52%, var(--bank-card-to));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.12), var(--bank-card-shadow);
+}
+
+.bank-card__sheen {
+  background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.12) 48%, transparent 58%);
+}
+
+/* The number sits centred between two copy-button-wide columns: 18px on a common phone, smaller on a
+   narrow one (it takes about 10 font sizes; the two 28px columns and gaps take 4rem of the card's content box). */
+.bank-card__number {
+  font-size: min(1.125rem, calc(10cqi - 0.4rem));
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 /* The loading ring turns its arc; the glow breathes. Only transform and opacity animate. */

@@ -90,16 +90,17 @@ describe("add balance (amount step)", () => {
     expect(screen.getByRole("button", { name: "پرداخت" })).toBeTruthy();
   });
 
-  it("shows the typed amount on the invoice and fills the field from a preset chip", async () => {
+  it("shows the typed amount on the invoice and the limits, and suggests no amounts", async () => {
     const user = userEvent.setup();
     topup();
     await ready();
     const invoice = screen.getByRole("region", { name: "فاکتور نهایی" });
     await typeAmount(user, "۱۵۰٬۰۰۰");
     expect(within(invoice).getByText("۱۵۰,۰۰۰ تومان")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /۲۵۰,۰۰۰ تومان/ }));
-    expect(within(invoice).getByText("۲۵۰,۰۰۰ تومان")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /۲۵۰,۰۰۰ تومان/ }).getAttribute("aria-pressed")).toBe("true");
+    // The server still sends its presets (for the bot); the Mini App shows none of them.
+    expect(screen.queryByRole("button", { name: /۲۵۰,۰۰۰ تومان/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "مبلغ‌های پیشنهادی" })).toBeNull();
+    expect(screen.getByText(/^از/).textContent).toMatch(/تا/);
   });
 
   it("asks the server again for the methods and limits every time the flow opens", async () => {
@@ -149,7 +150,7 @@ describe("add balance (amount step)", () => {
       { ...OPTIONS, methods: [{ key: "card", label: "کارت", needs_receipt: true, choices: [{ id: "c1", label: "کارت اول" }, { id: "c2", label: "کارت دوم" }] }] },
     );
     await ready();
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(screen.getByRole("radio", { name: /کارت دوم/ }));
     await user.click(payButton());
     await screen.findByText("بارگذاری رسید کارت به کارت");
@@ -160,7 +161,7 @@ describe("add balance (amount step)", () => {
     const user = userEvent.setup();
     topup({ "POST /api/mini/topup": () => ({ status: 409, json: { detail: "روش شارژ فعلاً در دسترس نیست." } }) });
     await ready();
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(payButton());
     expect((await screen.findAllByText("روش شارژ فعلاً در دسترس نیست.")).length).toBeGreaterThan(0);
     expect(screen.getByRole("textbox", { name: "مبلغ" })).toBeTruthy();
@@ -300,7 +301,7 @@ describe("online payment", () => {
   async function startPsp(user: User) {
     await ready();
     await user.click(screen.getByRole("radio", { name: /پرداخت آنلاین/ }));
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(payButton());
     await screen.findByText(/پس از پرداخت، کیف پول خودکار شارژ می‌شود/);
   }
@@ -319,7 +320,7 @@ describe("online payment", () => {
     });
     await ready();
     await user.click(screen.getByRole("radio", { name: /پرداخت آنلاین/ }));
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     const next = payButton();
     fireEvent.click(next);
     fireEvent.click(next);

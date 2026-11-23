@@ -71,7 +71,7 @@ export function ServiceHero({ service, onRenew, autoRenew, attached }: HeroProps
   return (
     // The blue card keeps all four corners and sits above the band, which starts behind its bottom
     // edge: the lower corners curve over navy and the top corners are the block's own.
-    <div className="flex flex-col rounded-xl shadow-[0_24px_48px_-12px_rgb(31_107_255/0.45)]">
+    <div className="flex flex-col rounded-xl shadow-[var(--invoice-shadow)]">
       <section aria-label="خلاصهٔ سرویس" className="relative z-[1] flex flex-col gap-4 rounded-xl bg-[var(--invoice-blue)] p-5 text-white">
         <div className="flex items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
