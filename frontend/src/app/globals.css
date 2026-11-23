@@ -147,14 +147,11 @@
   /* A coloured card's glow sits close under it: short offset, small blur, pulled in at the sides. */
   --invoice-shadow: 0 8px 20px -8px rgb(31 107 255 / 0.55);
   --bank-card-shadow: 0 8px 20px -8px rgb(120 40 200 / 0.6);
-  /* The destination bank card (miniapp/ui/flow/BankCard.tsx), the same in both themes: a light violet
-     corner flowing into deep purple, with translucent curved bands cascading across it. */
-  --bank-card-from: oklch(74% 0.15 305);
-  --bank-card-via: oklch(57% 0.23 302);
-  --bank-card-to: oklch(40% 0.22 292);
-  --bank-card-band-light: rgb(255 255 255 / 0.17);
-  --bank-card-band-faint: rgb(255 255 255 / 0.09);
-  --bank-card-band-deep: rgb(40 0 90 / 0.24);
+  /* The destination bank card (miniapp/ui/flow/BankCard.tsx), the same in both themes: the Owner's card
+     face in our purple — a light violet corner into deep purple, with two soft white waves over it. */
+  --bank-card-from: oklch(74% 0.16 312);
+  --bank-card-to: oklch(52% 0.26 296);
+  --bank-card-wave: rgb(255 255 255 / 0.08);
 }
 
 @layer base {
@@ -338,18 +335,17 @@
   mix-blend-mode: normal;
 }
 
-/* Mini App bank card: a light violet corner flowing into deep purple; the curved bands are drawn by
-   BankCard's own SVG over this base, and a thin glass edge keeps the card crisp on any background. */
+/* Mini App bank card: the face is BankCard's own SVG; a thin glass edge keeps it crisp on any background. */
 .bank-card {
   container-type: inline-size;
-  background: linear-gradient(120deg, var(--bank-card-from), var(--bank-card-via) 48%, var(--bank-card-to));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.1), var(--bank-card-shadow);
 }
 
-/* The number spans the card's width on its own row: 22px on a common phone, smaller on a narrow one
-   (16 digits, 3 gaps and the tracking take about 9.6 font sizes of the card's content box). */
+/* The number in the card's monospace face, on its own row: 16 digits and 3 gaps are 19 characters of
+   0.6em, so it fills the card's content box up to 22px. */
 .bank-card__number {
-  font-size: min(1.375rem, 10cqi);
+  font-family: var(--font-card-mono), ui-monospace, monospace;
+  font-size: min(1.375rem, 8.6cqi);
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
