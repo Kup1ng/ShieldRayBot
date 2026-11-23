@@ -581,8 +581,9 @@ async def pay_plan_order(
 
     The caller has set the shop context to ``shop_id``, so ``create_order`` sells only that
     shop's plans and records the order as that shop's. The buyer's service name (required where
-    the shop asks for one) is stored on the order before the payment opens; an order that already
-    has its name keeps it, so a repeated request is safe.
+    the shop asks for one) is stored on the order before the payment opens. The same request key
+    with another name renames the still unpaid order and returns its open payment again, so a
+    buyer who goes back to change the name never gets a second order or payment.
     """
     _destination(ui, req.choice, "order:new")
     async with _start_lock(user_id, shop_id):

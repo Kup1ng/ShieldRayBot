@@ -10,18 +10,17 @@ import { cleanServiceName, serviceNameProblem } from "./serviceName";
 const NAME_ERROR_CODE = "service_name";
 
 /**
- * The service name of a purchase: what the customer typed, whether the field may still change, and
- * the value to send. Every buyer may name the service; where the shop requires a name it cannot be
- * left blank. `check()` is called when the customer tries to pay; `reject(err)` keeps the server's
- * reason under the field until the name changes.
+ * The service name of a purchase: what the customer typed and the value to send. Every buyer may
+ * name the service; where the shop requires a name it cannot be left blank. The field stays editable
+ * until the order is paid: going back from the payment step and changing it renames the same order.
+ * `check()` is called when the customer tries to pay; `reject(err)` keeps the server's reason under
+ * the field until the name changes.
  */
 export function useServiceName(options: CustomerSummary["checkout"], notify: (text: string, tone: "err") => void) {
   const required = Boolean(options?.service_name_required);
   const [value, setValue] = useState("");
   const [tried, setTried] = useState(false);
   const [serverProblem, setServerProblem] = useState("");
-  // Once an order carries its name (a payment started, or its start may have gone through) it must not change.
-  const [pinned, setPinned] = useState(false);
 
   /** True when the name may be sent; otherwise says why not and returns false. */
   const check = (): boolean => {
@@ -42,9 +41,6 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
     },
     tried,
     serverProblem,
-    pinned,
-    pin: () => setPinned(true),
-    unpin: () => setPinned(false),
     check,
     /** A refused purchase: when the name was the reason (e.g. already in use), the field shows it. */
     reject: (err: unknown) => {
@@ -57,7 +53,6 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
       setValue("");
       setTried(false);
       setServerProblem("");
-      setPinned(false);
     },
   };
 }

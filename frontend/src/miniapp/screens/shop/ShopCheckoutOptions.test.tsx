@@ -154,7 +154,7 @@ describe("the required service name", () => {
     expect(api.callsTo("POST", "/api/mini/checkout/77/pay")[0].body).toEqual({ service_name: "svccode" });
   });
 
-  it("sends the name with a card payment, reuses the request key on a retry and then fixes the name", async () => {
+  it("sends the name with a card payment and reuses the request key on a retry after an unknown outcome", async () => {
     const user = userEvent.setup();
     let lose = true;
     const api = shop(required(), {
@@ -165,8 +165,8 @@ describe("the required service name", () => {
     await user.click(await screen.findByRole("radio", { name: /کارت به کارت/ }));
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findAllByText(/نتیجهٔ ثبت پرداخت مشخص نشد/);
-    // The order may exist with this name: the field no longer changes.
-    expect(nameInput().disabled).toBe(true);
+    // The order may exist, but it is unpaid: the name may still change.
+    expect(nameInput().disabled).toBe(false);
     lose = false;
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     await screen.findByText(/لطفاً مبلغ/);
@@ -174,6 +174,91 @@ describe("the required service name", () => {
     expect(starts).toHaveLength(2);
     expect(starts[1].body).toEqual(starts[0].body);
     expect((starts[0].body as Record<string, unknown>).service_name).toBe("cardsvc");
+  });
+
+  it("lets the buyer go back from the payment, change the name and see the same payment of the same order", async () => {
+    const user = userEvent.setup();
+    const api = shop(required());
+    await toCheckout(user);
+    await user.type(nameInput(), "firstsvc");
+    await user.click(await screen.findByRole("radio", { name: /کارت به کارت/ }));
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+
+    await user.click(screen.getByRole("button", { name: "قبلی" }));
+    await screen.findByRole("region", { name: "فاکتور نهایی" });
+    expect(nameInput().disabled).toBe(false);
+    expect(nameInput().value).toBe("firstsvc");
+    expect(screen.queryByText("نام این سفارش ثبت شده است.")).toBeNull();
+    await user.clear(nameInput());
+    await user.type(nameInput(), "secondsvc");
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+
+    const starts = api.callsTo("POST", "/api/mini/order/pay");
+    expect(starts).toHaveLength(2);
+    const [first, second] = starts.map((s) => s.body as Record<string, unknown>);
+    expect(second.request_key).toBe(first.request_key);
+    expect([first.service_name, second.service_name]).toEqual(["firstsvc", "secondsvc"]);
+    expect({ ...second, service_name: "firstsvc" }).toEqual(first);
+
+    // Back again without a change: the same payment is shown without asking the server.
+    await user.click(screen.getByRole("button", { name: "قبلی" }));
+    await user.click(await screen.findByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+    expect(api.callsTo("POST", "/api/mini/order/pay")).toHaveLength(2);
+  });
+
+  it("sends an emptied optional name as empty under the same key, so the order drops it", async () => {
+    const user = userEvent.setup();
+    const api = shop(withCheckout({}));
+    await toCheckout(user);
+    await user.type(nameInput(), "ownsvc");
+    await user.click(await screen.findByRole("radio", { name: /کارت به کارت/ }));
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+    await user.click(screen.getByRole("button", { name: "قبلی" }));
+    await screen.findByRole("region", { name: "فاکتور نهایی" });
+    await user.clear(nameInput());
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+    const [first, second] = api.callsTo("POST", "/api/mini/order/pay").map((c) => c.body as Record<string, unknown>);
+    expect(second.request_key).toBe(first.request_key);
+    expect([first.service_name, second.service_name]).toEqual(["ownsvc", ""]);
+  });
+
+  it("keeps the payment hidden when the new name is refused, and shows the reason under the field", async () => {
+    const user = userEvent.setup();
+    const taken = "این نام قبلاً استفاده شده است؛ نام دیگری انتخاب کنید.";
+    const api = shop(required(), {
+      "POST /api/mini/order/pay": (req) =>
+        (req.body as { service_name?: string }).service_name === "takensvc"
+          ? { status: 400, json: { detail: taken }, headers: { "X-Mini-Error": "service_name" } }
+          : { json: { order_id: 90, payment: CARD } },
+    });
+    await toCheckout(user);
+    await user.type(nameInput(), "firstsvc");
+    await user.click(await screen.findByRole("radio", { name: /کارت به کارت/ }));
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+    await user.click(screen.getByRole("button", { name: "قبلی" }));
+    await screen.findByRole("region", { name: "فاکتور نهایی" });
+    await user.clear(nameInput());
+    await user.type(nameInput(), "takensvc");
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+
+    expect((await screen.findAllByText(taken)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("region", { name: "فاکتور نهایی" })).toBeTruthy();
+    expect(screen.queryByText(/لطفاً مبلغ/)).toBeNull();
+    expect(nameInput().disabled).toBe(false);
+
+    await user.clear(nameInput());
+    await user.type(nameInput(), "freesvc");
+    await user.click(screen.getByRole("button", { name: "پرداخت" }));
+    await screen.findByText(/لطفاً مبلغ/);
+    const keys = api.callsTo("POST", "/api/mini/order/pay").map((c) => (c.body as { request_key: string }).request_key);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
   });
 
   it("shows a refusal as text and keeps the field editable", async () => {

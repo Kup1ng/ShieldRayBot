@@ -31,8 +31,13 @@ type Ticket = { title: string; amount: number; date: string; method: string; det
 type TicketKind = { title: string; method: string };
 const WALLET_TICKET: TicketKind = { title: "پرداخت موفقیت‌آمیز", method: "کیف پول" };
 const FREE_TICKET: TicketKind = { title: "سرویس تحویل شد", method: "دریافت رایگان (مدیر)" };
-/** A card (or other) payment started for one exact choice of plan, code and method. */
-type Started = { sig: string; orderId: number; payment: OrderPayment; label: string };
+/** A card (or other) payment started for one exact choice of plan, code and method, and the name it was sent with. */
+type Started = { sig: string; orderId: number; payment: OrderPayment; label: string; name: string };
+/**
+ * One order attempt: its request key, whether a name was ever sent under it (from then on the name
+ * field is always sent, so emptying an optional name drops it), and whether its order may exist.
+ */
+type Attempt = { sig: string; key: string; named: boolean; mayExist: boolean };
 
 /** The buying flow over one loaded catalog. */
 function ShopFlow({ data }: { data: PlansPayload }) {
@@ -47,7 +52,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
   const [started, setStarted] = useState<Started | null>(null);
   const [payPick, setPayPick] = useState<string | null>(null);
   // One request key per order attempt: a retry of the same choice re-sends it, a new choice gets a new one.
-  const attempt = useRef<{ sig: string; key: string } | null>(null);
+  const attempt = useRef<Attempt | null>(null);
   // Once an order has a payment (or may have), its discount code is no longer released by leaving.
   const orderLocked = useRef(false);
   const name = useServiceName(customer?.checkout, notify);
@@ -159,18 +164,26 @@ function ShopFlow({ data }: { data: PlansPayload }) {
       }
     });
 
-  /** Card, crypto or a gateway: start the order's payment once per choice, then show where to pay. */
+  /**
+   * Card, crypto or a gateway: start the order's payment once per choice, then show where to pay.
+   * Coming back and changing the name re-sends the same request key with the new name: the server
+   * renames the same unpaid order and returns the same payment, so a name change never opens a
+   * second order or payment.
+   */
   const payOrder = (choice: OrderChoice) =>
     run("order-pay", async () => {
       if (!plan || !commerce || !name.check()) return;
       const orderId = activeCheckout?.order_id ?? null;
       const sig = [plan.id, plan.price, choice.id, orderId ?? ""].join("|");
-      // The same choice already has its payment: show it again, never ask the server twice.
-      if (started?.sig === sig) {
+      const wanted = name.field().service_name ?? "";
+      // The same choice already has its payment under this name: show it again, never ask the server twice.
+      if (started?.sig === sig && started.name === wanted) {
         setStep("pay");
         return;
       }
-      if (attempt.current?.sig !== sig) attempt.current = { sig, key: newRequestKey() };
+      if (attempt.current?.sig !== sig) attempt.current = { sig, key: newRequestKey(), named: false, mayExist: false };
+      const current = attempt.current;
+      current.named ||= Boolean(wanted);
       if (orderId) orderLocked.current = true;
       try {
         const res = readStart(
@@ -181,27 +194,28 @@ function ShopFlow({ data }: { data: PlansPayload }) {
               price: plan.price,
               method: choice.method,
               dest_id: choice.dest,
-              request_key: attempt.current.key,
+              request_key: current.key,
               order_id: orderId,
-              ...name.field(),
+              ...(current.named ? { service_name: wanted } : {}),
             },
           }),
         );
         if (!res) {
           // An answer we cannot use: the order may exist, so a retry re-sends the same key.
+          current.mayExist = true;
           notify(CARD_PAY_UNKNOWN, "err");
           return;
         }
-        setStarted({ sig, orderId: res.order_id, payment: res.payment, label: choice.label });
-        name.pin();
+        current.mayExist = true;
+        setStarted({ sig, orderId: res.order_id, payment: res.payment, label: choice.label, name: wanted });
         setStep("pay");
       } catch (err) {
+        // A refused rename (a name in use, say) keeps the payment hidden until the name is fixed.
         name.reject(err);
         notify(failureText(err, CARD_PAY_UNKNOWN), "err");
-        // The order may already carry the name it was sent with.
-        if (isUnknownOutcome(err)) name.pin();
-        // A refusal means no order was made, so the code may be released again.
-        if (!isUnknownOutcome(err) && orderId) orderLocked.current = false;
+        if (isUnknownOutcome(err)) current.mayExist = true;
+        // A refusal before any order was made lets the code be released again.
+        else if (orderId && !current.mayExist) orderLocked.current = false;
       }
     });
 
@@ -209,7 +223,6 @@ function ShopFlow({ data }: { data: PlansPayload }) {
   const restartPayment = () => {
     attempt.current = null;
     orderLocked.current = false;
-    name.unpin();
     setStarted(null);
     setCheckout(null);
     setStep("invoice");
@@ -314,7 +327,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         onTopup={() => openTopup(mini)}
         picked={payPick}
         onPicked={setPayPick}
-        name={{ required: name.required, value: name.value, onChange: name.setValue, locked: name.pinned, showProblem: name.tried, serverProblem: name.serverProblem }}
+        name={{ required: name.required, value: name.value, onChange: name.setValue, showProblem: name.tried, serverProblem: name.serverProblem }}
         onPayFree={staffFree ? () => void buyFree() : null}
       />
     );

@@ -6,10 +6,11 @@ import json
 
 from sqlalchemy import update
 
-from app.db.models import Order, ResellerProfile
+from app.db.models import Order, Payment, ResellerProfile
 from app.services import custom_service_name as naming
-from tests.test_miniapp_order_payments import SHOP_PLAN, OrderPaymentFixture, new_key
-from tests.test_miniapp_shop_readonly import PERMS, SHOP
+from tests.test_miniapp_order_payments import SECOND_CUSTOMER, SHOP_PLAN, OrderPaymentFixture, new_key
+from tests.test_miniapp_shop_readonly import OTHER_KEY, PERMS, SHOP
+from tests.test_miniapp_shop_scope import OTHER_SHOP_TOKEN
 
 
 class OrderPayServiceNameTests(OrderPaymentFixture):
@@ -22,6 +23,11 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
                 .values(web_permissions=permissions, bot_permissions=permissions)
             )
             await session.commit()
+
+    async def mine(self) -> Order:
+        """The one order of the paying customer (user 10)."""
+        [order] = [o for o in await self.rows(Order) if o.user_id == 10 and o.reseller_id == SHOP]
+        return order
 
     async def test_a_missing_or_invalid_name_is_refused_before_any_order_exists(self) -> None:
         await self.require_name()
@@ -67,14 +73,86 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
         [order] = await self.rows(Order)
         self.assertEqual((order.requested_username, order.status), ("cardsvc", "awaiting_receipt"))
 
-    async def test_a_repeated_request_keeps_the_first_name_and_the_same_order(self) -> None:
+    async def test_the_same_request_key_with_a_new_name_renames_the_order_and_returns_the_same_payment(self) -> None:
         await self.require_name()
         key = new_key()
         first = await self.pay(request_key=key, service_name="firstname")
-        again = await self.pay(request_key=key, service_name="secondname")
+        again = await self.pay(request_key=key, service_name="SecondName")
+        self.assertEqual(again.status_code, 200, again.text)
         self.assertEqual(again.json(), first.json())
         [order] = await self.rows(Order)
-        self.assertEqual(order.requested_username, "firstname")
+        [payment] = await self.rows(Payment)
+        self.assertEqual((order.requested_username, order.status), ("secondname", "awaiting_receipt"))
+        self.assertEqual((payment.order_id, payment.status), (order.id, "pending"))
+
+    async def test_a_repeat_with_the_same_name_changes_nothing(self) -> None:
+        await self.require_name()
+        key = new_key()
+        first = await self.pay(request_key=key, service_name="samename")
+        again = await self.pay(request_key=key, service_name="samename")
+        self.assertEqual(again.json(), first.json())
+        [order] = await self.rows(Order)
+        self.assertEqual(order.requested_username, "samename")
+        self.assertEqual(await self.count(Payment), 1)
+
+    async def test_a_rename_to_a_taken_name_is_refused_with_the_field_code_and_keeps_the_order(self) -> None:
+        await self.require_name()
+        key = new_key()
+        first = await self.pay(request_key=key, service_name="firstname")
+        async with self.Session() as session:
+            session.add(Order(user_id=11, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=4_000, requested_username="ali"))
+            await session.commit()
+
+        refused = await self.pay(request_key=key, service_name="ali")
+
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertEqual(refused.json()["detail"], naming.NAME_TAKEN)
+        self.assertEqual(refused.headers.get("X-Mini-Error"), "service_name")
+        mine = await self.mine()
+        self.assertEqual((mine.id, mine.requested_username), (first.json()["order_id"], "firstname"))
+        self.assertEqual(await self.count(Payment), 1)
+
+    async def test_a_paid_order_is_not_renamed_by_a_repeat(self) -> None:
+        await self.require_name()
+        key = new_key()
+        first = await self.pay(request_key=key, service_name="firstname")
+        async with self.Session() as session:
+            await session.execute(update(Order).where(Order.id == first.json()["order_id"]).values(status="paid"))
+            await session.commit()
+
+        await self.pay(request_key=key, service_name="latename")
+
+        self.assertEqual((await self.mine()).requested_username, "firstname")
+
+    async def test_another_customer_or_shop_cannot_rename_the_order(self) -> None:
+        await self.require_name()
+        key = new_key()
+        first = await self.pay(request_key=key, service_name="firstname")
+
+        theirs = await self.pay(request_key=key, service_name="stolenname", telegram_id=SECOND_CUSTOMER)
+        other_shop = await self.pay(
+            request_key=key, service_name="stolenname", key=OTHER_KEY, token=OTHER_SHOP_TOKEN
+        )
+
+        self.assertNotEqual(theirs.status_code, 200)
+        self.assertNotEqual(other_shop.status_code, 200)
+        mine = await self.mine()
+        self.assertEqual((mine.id, mine.requested_username), (first.json()["order_id"], "firstname"))
+        self.assertTrue(all(o.requested_username != "stolenname" for o in await self.rows(Order)))
+        self.assertEqual(await self.count(Payment), 1)
+
+    async def test_an_optional_name_sent_empty_is_dropped_and_a_missing_one_is_kept(self) -> None:
+        await self.require_name(False)
+        key = new_key()
+        first = await self.pay(request_key=key, service_name="ownname")
+        kept = await self.pay(request_key=key)
+        self.assertEqual(kept.json(), first.json())
+        self.assertEqual((await self.mine()).requested_username, "ownname")
+
+        dropped = await self.pay(request_key=key, service_name="")
+
+        self.assertEqual(dropped.json(), first.json())
+        self.assertIsNone((await self.mine()).requested_username)
 
     async def test_a_buyer_may_name_the_service_where_the_shop_does_not_require_one(self) -> None:
         await self.require_name(False)

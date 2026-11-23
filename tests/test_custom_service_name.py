@@ -380,6 +380,112 @@ class StoredNameTests(NameFixture):
         self.assertEqual(service.pg_username, "clk_ali_x7k2")
 
 
+class CheckoutRenameTests(NameFixture):
+    """The Mini App buyer goes back from the payment step and changes the name of the unpaid order."""
+
+    async def checkout(self, order: Order, raw: str | None, *, buyer: BotUser | None = None) -> None:
+        await naming.name_order_at_checkout(self.session, order, buyer_id=(buyer or self.buyer).id, raw=raw)
+
+    async def stored(self, order: Order) -> str | None:
+        await self.session.refresh(order)
+        return order.requested_username
+
+    async def test_an_order_awaiting_its_receipt_takes_the_new_name(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+
+        await self.checkout(order, " @Second ")
+
+        self.assertEqual(await self.stored(order), "second")
+
+    async def test_the_name_the_order_already_holds_is_not_written_again(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        with patch.object(naming, "_store_name", AsyncMock()) as store:
+            await self.checkout(order, "ALI")
+
+        store.assert_not_awaited()
+        self.assertEqual(await self.stored(order), "ali")
+
+    async def test_a_taken_name_is_refused_and_the_order_keeps_its_name(self) -> None:
+        await self.order(self.other, requested_username="taken")
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await self.checkout(order, "taken")
+
+        self.assertEqual(await self.stored(order), "first")
+
+    async def test_a_paid_or_delivered_order_keeps_its_name(self) -> None:
+        for status in (OrderStatus.PAID, OrderStatus.DELIVERING, OrderStatus.DELIVERED):
+            order = await self.order(self.buyer, status=status.value, requested_username=f"kept{status.value[:4]}")
+
+            await self.checkout(order, "renamed")
+
+            self.assertEqual(await self.stored(order), f"kept{status.value[:4]}", status)
+
+    async def test_an_order_paid_after_it_was_loaded_is_not_renamed(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+        maker = async_sessionmaker(self.engine, expire_on_commit=False)
+        async with maker() as other_session:
+            paid = await other_session.get(Order, order.id)
+            paid.status = OrderStatus.PAID.value
+            await other_session.commit()
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.ORDER_LOCKED):
+            await self.checkout(order, "renamed")
+
+        self.assertEqual(await self.stored(order), "first")
+
+    async def test_another_buyers_order_is_not_renamed(self) -> None:
+        theirs = await self.order(self.other, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="theirs")
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.ORDER_LOCKED):
+            await self.checkout(theirs, "mine", buyer=self.buyer)
+
+        self.assertEqual(await self.stored(theirs), "theirs")
+
+    async def test_a_field_sent_empty_drops_an_optional_name_and_a_missing_field_keeps_it(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        await self.checkout(order, None)
+        self.assertEqual(await self.stored(order), "ali")
+
+        await self.checkout(order, "  ")
+        self.assertIsNone(await self.stored(order))
+
+    async def test_a_required_name_cannot_be_dropped(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        with patch("app.services.custom_service_name.get_all_settings", AsyncMock(return_value=ENABLED)):
+            with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_REQUIRED):
+                await self.checkout(order, "")
+            await self.checkout(order, None)
+
+        self.assertEqual(await self.stored(order), "ali")
+
+    async def test_two_orders_renamed_to_the_same_name_together_get_one_winner(self) -> None:
+        import asyncio
+
+        first = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="one")
+        second = await self.order(self.other, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="two")
+        maker = async_sessionmaker(self.engine, expire_on_commit=False)
+
+        async def rename(order: Order, buyer: BotUser) -> str:
+            async with maker() as session:
+                row = await session.get(Order, order.id)
+                try:
+                    await naming.name_order_at_checkout(session, row, buyer_id=buyer.id, raw="ali")
+                except naming.ServiceNameError as exc:
+                    return str(exc)
+                return "renamed"
+
+        outcomes = sorted(await asyncio.gather(rename(first, self.buyer), rename(second, self.other)))
+
+        self.assertEqual(outcomes, sorted(["renamed", naming.NAME_TAKEN]))
+        names = sorted([await self.stored(first), await self.stored(second)])
+        self.assertIn(names, (["ali", "two"], ["ali", "one"]))
+
+
 class NameStepHandlerTests(NameFixture):
     async def enter(self, order: Order, text: str):
         from unittest.mock import MagicMock
