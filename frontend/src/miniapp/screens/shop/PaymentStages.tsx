@@ -1,11 +1,13 @@
 "use client";
 
+import { Alert } from "@heroui/react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { AlertGlyph } from "@/components/ui/Glyphs";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
-import { api, isUnknownOutcome } from "../../core/api";
+import { api, ApiError, isUnknownOutcome } from "../../core/api";
 import { formatDate } from "../../core/format";
 import { failureText, useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
@@ -15,7 +17,7 @@ import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { SuccessTicket } from "../../ui/flow/SuccessTicket";
 import { prepareReceipt } from "../account/receipt";
-import { ORDER_RECEIPT_UNKNOWN, type OrderPayment, type ReceiptReply } from "./orderPay";
+import { deadlineText, ORDER_RECEIPT_UNKNOWN, type OrderPayment, type ReceiptReply } from "./orderPay";
 import { PayDetails } from "./PayDetails";
 import { usePaymentPoll, type PollState } from "./usePaymentPoll";
 
@@ -63,6 +65,20 @@ function OutcomeNotice({
       </div>
       {children}
     </section>
+  );
+}
+
+/** When the unpaid payment closes; shown beside the card or wallet details. */
+export function PaymentDeadline({ payment }: { payment: OrderPayment }) {
+  const text = deadlineText(payment);
+  if (!text) return null;
+  return (
+    <Alert status="warning">
+      <AlertGlyph status="warning" />
+      <Alert.Content>
+        <Alert.Description>{text}</Alert.Description>
+      </Alert.Content>
+    </Alert>
   );
 }
 
@@ -201,7 +217,8 @@ export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisab
       } catch (err) {
         notify(failureText(err, ORDER_RECEIPT_UNKNOWN), "err");
         // The photo may have arrived: only read the payment's state, never send it twice.
-        if (isUnknownOutcome(err)) setStage("track");
+        // A conflict means the payment was closed (its deadline passed): the tracker shows it and offers a new start.
+        if (isUnknownOutcome(err) || (err instanceof ApiError && err.status === 409)) setStage("track");
       }
     });
 
@@ -229,6 +246,7 @@ export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisab
         <PayDetails payment={payment} />
       )}
       {payment.note ? <p className="text-xs leading-5 whitespace-pre-line text-muted">{payment.note}</p> : null}
+      <PaymentDeadline payment={payment} />
       {payment.needs_receipt ? <ReceiptDrop file={file} onFile={setFile} /> : null}
       <StepFooter
         primaryLabel={payment.needs_receipt ? "ثبت" : "بررسی پرداخت"}

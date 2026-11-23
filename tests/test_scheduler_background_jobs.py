@@ -25,6 +25,8 @@ OPERATIONS = {
     "pg_link_watchdog",
     "bbc_settlement_poll",
     "psp_settlement_poll",
+    # Closes order payments left without a receipt past their deadline; needs no running bot.
+    "order_payment_expiry",
     "chat_message_purge",
     # Queues the warnings before an expired service is deleted; needs no running bot.
     "service_cleanup",

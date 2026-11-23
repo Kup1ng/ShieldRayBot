@@ -230,16 +230,26 @@ class PlanPaymentTests(OrderPaymentFixture):
         self.assertEqual((await self.pay(method="crypto", dest_id=None)).status_code, 400)
         self.assertEqual((await self.count(Order), await self.count(Payment)), (0, 0))
 
-    async def test_open_unpaid_payments_are_limited_per_customer(self) -> None:
+    async def test_a_purchase_past_the_limit_closes_the_oldest_unfinished_payment(self) -> None:
+        first = (await self.pay()).json()
         for _ in range(3):
             self.assertEqual((await self.pay()).status_code, 200)
-        self.assertEqual((await self.pay()).status_code, 400)
+        payments = await self.rows(Payment)
+        self.assertEqual([p.status for p in payments], ["rejected", "pending", "pending", "pending"])
+        self.assertEqual(payments[0].id, first["payment"]["id"])
+        self.assertEqual((await self.rows(Order))[0].status, "cancelled")
         self.assertEqual((await self.pay(telegram_id=SECOND_CUSTOMER)).status_code, 200, "the limit is per customer")
+        self.assertEqual(sum(p.status == "pending" for p in await self.rows(Payment)), 4)
 
-    async def test_concurrent_requests_cannot_open_more_than_the_limit(self) -> None:
+    async def test_concurrent_requests_all_succeed_and_keep_the_limit(self) -> None:
         responses = await asyncio.gather(*(self.pay() for _ in range(6)))
-        self.assertEqual(sorted(r.status_code for r in responses), [200, 200, 200, 400, 400, 400])
-        self.assertEqual(await self.count(Payment), 3)
+        self.assertEqual([r.status_code for r in responses], [200] * 6, [r.text for r in responses])
+        payments = await self.rows(Payment)
+        self.assertEqual(len(payments), 6)
+        self.assertEqual(sum(p.status == "pending" for p in payments), 3)
+        open_orders = {p.order_id for p in payments if p.status == "pending"}
+        for order in await self.rows(Order):
+            self.assertEqual(order.status, "awaiting_receipt" if order.id in open_orders else "cancelled")
 
     async def test_another_customer_cannot_take_over_a_request_key(self) -> None:
         key = new_key()

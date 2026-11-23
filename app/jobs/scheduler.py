@@ -14,6 +14,7 @@ from app.jobs.bot_profile_photo import run_bot_profile_photo_sync
 from app.jobs.cancellation_notifications import run_cancellation_notifications
 from app.jobs.chat_message_purge import run_chat_message_purge
 from app.jobs.connection_status import run_connection_status
+from app.jobs.order_payment_expiry import run_order_payment_expiry
 from app.jobs.customer_notices import run_customer_notices
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -669,6 +670,7 @@ def start_background_scheduler() -> None:
         ("pg_link_watchdog", run_pg_link_watchdog, {"seconds": 60}, 60),
         ("bbc_settlement_poll", run_bbc_settlement_poll, {"seconds": 45}, 90),
         ("psp_settlement_poll", run_psp_settlement_poll, {"seconds": 45}, 90),
+        ("order_payment_expiry", run_order_payment_expiry, {"minutes": 5}, 300),
         ("chat_message_purge", run_chat_message_purge, {"hours": 1}, 3600),
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
     )

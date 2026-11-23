@@ -156,7 +156,7 @@ function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPay
                   <Table.Cell className="hidden md:table-cell">{row.is_wallet_topup ? "شارژ کیف" : "خرید"}</Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-wrap items-center gap-1">
-                      <StatusChip color={paymentStatusColor(row.status)}>{paymentStatusLabel(row.status)}</StatusChip>
+                      <StatusChip color={paymentStatusColor(row.status)}>{paymentStatusLabel(row.status, row.has_receipt)}</StatusChip>
                       {row.void_review ? (
                         <span title="پنل تأیید نکرد؛ دوباره تلاش کنید">
                           <StatusChip color="warning">ابطال ناتمام</StatusChip>

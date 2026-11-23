@@ -371,6 +371,8 @@ tests/test_campaign_broad_audiences.py
 tests/test_shop_bot_customer_tools.py
 # Mini App order payments: shop/customer isolation, request-key idempotency, receipt ownership.
 tests/test_miniapp_order_payments.py
+# Unfinished order payments: deadline expiry and room for a new purchase close only the customer's own receipt payments in that shop, never a gateway or paid order, once each.
+tests/test_order_payment_expiry.py
 # Mini App entry gate: per-shop entry terms and referral code scope.
 # React marketing pages: loyalty, campaigns, funnel and broadcast data endpoints keep permission and shop scope.
 tests/test_panel_marketing_api.py

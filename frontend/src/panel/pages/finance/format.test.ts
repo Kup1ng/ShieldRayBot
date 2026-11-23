@@ -8,6 +8,8 @@ describe("finance labels", () => {
     expect(orderStatusLabel("delivering")).toBe("delivering");
     expect(orderStatusLabel(null)).toBe("نامشخص");
     expect(paymentStatusLabel("voided")).toBe("ابطال‌شده");
+    expect(paymentStatusLabel("rejected")).toBe("ردشده");
+    expect(paymentStatusLabel("rejected", false)).toBe("لغوشده");
     expect(payMethodLabel("stars")).toBe("استارز");
     expect(payMethodLabel("")).toBe("—");
   });

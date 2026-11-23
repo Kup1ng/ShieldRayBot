@@ -4,6 +4,8 @@
  * pure helpers the buy and renew flows share.
  */
 
+import { formatClock } from "../../core/format";
+
 export type PayDestination = { id: string; label: string };
 
 export type PayMethodEntry = { id: string; label: string; destinations?: PayDestination[] };
@@ -23,6 +25,8 @@ export type OrderPayment = {
   link?: string;
   note?: string;
   needs_receipt: boolean;
+  /** ISO UTC: after it an unpaid card, gateway-link or crypto payment is closed. Absent when it never expires. */
+  expires_at?: string;
 };
 
 export type OrderPayStart = { order_id: number; payment: OrderPayment };
@@ -94,6 +98,12 @@ export function readStart(res: OrderPayStart | null | undefined): OrderPayStart 
   const orderId = Number(res?.order_id);
   if (!Number.isInteger(orderId) || orderId <= 0) return null;
   return { order_id: orderId, payment: { ...payment, id: Number(payment.id), amount: Number(payment.amount) || 0 } };
+}
+
+/** «تا ساعت ۱۴:۳۰ برای پرداخت و ارسال رسید فرصت دارید», or "" for a payment without a deadline. */
+export function deadlineText(payment: Pick<OrderPayment, "expires_at">): string {
+  const clock = formatClock(payment.expires_at);
+  return clock ? `تا ساعت ${clock} برای پرداخت و ارسال رسید فرصت دارید` : "";
 }
 
 export const CARD_PAY_UNKNOWN = "نتیجهٔ ثبت پرداخت مشخص نشد. دوباره «پرداخت» را بزنید؛ سفارش فقط یک بار ثبت می‌شود.";
