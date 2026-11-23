@@ -204,12 +204,17 @@ class TopupStartTests(MiniAppTopupTestCase):
         bad = (await self.start(method="gateway", dest_id="g2")).json()["topup"]
         self.assertNotIn("gateway_link", bad)
 
-    async def test_open_top_ups_without_receipt_are_limited(self) -> None:
+    async def test_a_top_up_past_the_limit_closes_the_oldest_unfinished_one(self) -> None:
+        first = (await self.start()).json()["topup"]["payment_id"]
         for _ in range(3):
             self.assertEqual((await self.start()).status_code, 200)
-        self.assertEqual((await self.start()).status_code, 400)
+        payments = await self.payments()
+        self.assertEqual([p.status for p in payments], ["pending"] * 3)
+        self.assertNotIn(first, [p.id for p in payments], "the oldest unfinished top-up is deleted")
+        self.assertEqual(await self.wallet(), 0)
         self.caller_id = 2
         self.assertEqual((await self.start()).status_code, 200, "the limit is per customer")
+        self.assertEqual(len(await self.payments()), 4)
 
     async def test_online_gateway_returns_only_an_http_checkout(self) -> None:
         self.settings["pay_psp_enabled"] = "1"

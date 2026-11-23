@@ -28,7 +28,6 @@ from app.services.db_safe import rollback_quiet
 from app.services.redact import user_safe_error
 from app.services.trial_notify import notify_trial_claimed
 from app.services.crypto_rates import attach_quote, display_amount, quote_from_settings, validity_note
-from app.services.order_payment_expiry import deadline_note
 from app.services.purchase_contact import verified_contact_phone_hash
 from app.services.checkout_summary import checkout_summary
 from app.services.delivery import send_delivery_to_user
@@ -2004,7 +2003,6 @@ async def pay_card_cb(
         hint = rich_plain_text(ui.get("card_auto_hint_text")).strip()
         if hint:
             append += f"\n\n{hint}"
-    append += deadline_note(payment)
     try:
         text, send_kw = outbound_setting_text(
             ui.get("card_pay_text") or "",
@@ -2102,7 +2100,7 @@ async def pay_gateway_cb(
             logger.debug("pay_gateway_cb: ignored failure", exc_info=True)
     from app.services.rich_text import outbound_setting_text, rich_plain_text
 
-    append = f"\n\n(پرداخت #{payment.id})" + deadline_note(payment)
+    append = f"\n\n(پرداخت #{payment.id})"
     try:
         text, send_kw = outbound_setting_text(
             ui.get("gateway_pay_text") or "",
@@ -2197,7 +2195,7 @@ async def pay_crypto_cb(
     network = wallet.get("network") or "—"
     from app.services.rich_text import outbound_setting_text, rich_plain_text
 
-    append = f"\n\n(پرداخت #{payment.id})" + (validity_note(quote) if quote is not None else "") + deadline_note(payment)
+    append = f"\n\n(پرداخت #{payment.id})" + (validity_note(quote) if quote is not None else "")
     try:
         text, send_kw = outbound_setting_text(
             ui.get("crypto_pay_text") or "",

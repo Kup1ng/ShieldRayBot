@@ -1,4 +1,4 @@
-"""Unfinished order payments: the completion deadline, the sweep, room for a new Mini App purchase, the bot."""
+"""Unfinished receipt payments (orders and wallet top-ups): the 60-minute deadline, deletion, room at the limits, the bot."""
 
 from __future__ import annotations
 
@@ -11,27 +11,60 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import wallet as wallet_h
-from app.db.models import Base, BotUser, DiscountCode, Order, Payment
+from app.db.models import Base, BotUser, DiscountCode, FunnelEvent, Order, Payment, WalletTransaction
 from app.services import order_payment_expiry as expiry
 from app.services.order_payment_expiry import (
     EXPIRED_PAYMENT_MESSAGE,
     NOTE_EXPIRED,
     UNFINISHED_PAYMENT_TTL,
     close_unfinished_payment,
-    deadline_note,
     expire_overdue_payments,
+    is_overdue,
 )
 from app.services.orders import approve_payment
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.pgtest import pg_engine
 from tests.test_miniapp_order_payments import SECOND_CUSTOMER, SHOP_PLAN, OrderPaymentFixture
 from tests.test_miniapp_shop_readonly import OTHER_SHOP, SHOP
+from tests.test_miniapp_topup import MiniAppTopupTestCase
 
 OVERDUE = UNFINISHED_PAYMENT_TTL + timedelta(minutes=5)
+WITHIN = UNFINISHED_PAYMENT_TTL - timedelta(minutes=5)
+
+
+class DeadlineRuleTests(unittest.TestCase):
+    def payment(self, **kwargs) -> Payment:
+        values = {"order_id": 1, "user_id": 1, "amount": 1, "method": "card", "status": "pending",
+                  "is_wallet_topup": False, **kwargs}
+        return Payment(**values)
+
+    def test_card_and_gateway_link_payments_run_out_after_60_minutes(self) -> None:
+        now = datetime.now(timezone.utc)
+        self.assertEqual(UNFINISHED_PAYMENT_TTL, timedelta(minutes=60))
+        for method in ("card", "gateway"):
+            with self.subTest(method=method):
+                self.assertFalse(is_overdue(self.payment(method=method, created_at=now - WITHIN), now))
+                self.assertTrue(is_overdue(self.payment(method=method, created_at=now - OVERDUE), now))
+
+    def test_crypto_follows_its_quote_and_falls_back_to_60_minutes(self) -> None:
+        now = datetime.now(timezone.utc)
+        quoted_soon = self.payment(method="crypto", created_at=now, crypto_quote_expires_at=now - timedelta(minutes=1))
+        quoted_later = self.payment(method="crypto", created_at=now - OVERDUE,
+                                    crypto_quote_expires_at=now + timedelta(minutes=5))
+        self.assertTrue(is_overdue(quoted_soon, now))
+        self.assertFalse(is_overdue(quoted_later, now))
+        self.assertTrue(is_overdue(self.payment(method="crypto", created_at=now - OVERDUE), now))
+
+    def test_provider_settled_and_receipted_payments_never_run_out(self) -> None:
+        old = datetime.now(timezone.utc) - timedelta(days=3)
+        for kwargs in ({"method": "psp"}, {"method": "bbc"}, {"method": "stars"},
+                       {"receipt_file_id": "card_auto:awaiting:1"}, {"receipt_file_id": "file-1"}):
+            with self.subTest(kwargs=kwargs):
+                self.assertFalse(is_overdue(self.payment(created_at=old, **kwargs)))
 
 
 class ExpiryFixture(OrderPaymentFixture):
@@ -51,73 +84,116 @@ class ExpiryFixture(OrderPaymentFixture):
         async with self.Session() as session:
             return await expire_overdue_payments(session, **kwargs)
 
-    async def payment(self, payment_id: int) -> Payment:
+    async def payment(self, payment_id: int) -> Payment | None:
         async with self.Session() as session:
             return await session.get(Payment, payment_id)
 
-    async def order(self, order_id: int) -> Order:
+    async def order(self, order_id: int) -> Order | None:
         async with self.Session() as session:
             return await session.get(Order, order_id)
 
     async def open_payment(
         self, *, user_id: int = 10, shop: int | None = SHOP, method: str = "card", order_status: str = "awaiting_receipt",
-        payment_status: str = "pending", receipt: str | None = None, topup: bool = False, age: timedelta = timedelta(0),
-    ) -> tuple[int, int | None]:
-        """An order (unless a top-up) and its payment written directly, ``age`` old."""
-        created = datetime.now(timezone.utc) - age
+        receipt: str | None = None, age: timedelta = timedelta(0), quote_expires: datetime | None = None,
+    ) -> tuple[int, int]:
+        """An order and its pending payment written directly, ``age`` old."""
         async with self.Session() as session:
-            order = None
-            if not topup:
-                order = Order(user_id=user_id, plan_id=SHOP_PLAN, reseller_id=shop, amount=5_000, status=order_status)
-                session.add(order)
-                await session.flush()
+            order = Order(user_id=user_id, plan_id=SHOP_PLAN, reseller_id=shop, amount=5_000, status=order_status)
+            session.add(order)
+            await session.flush()
             payment = Payment(
-                order_id=order.id if order else None, user_id=user_id, amount=5_000, method=method,
-                status=payment_status, receipt_file_id=receipt, is_wallet_topup=topup,
-                wallet_shop_id=shop if topup else None, created_at=created,
+                order_id=order.id, user_id=user_id, amount=5_000, method=method, status="pending",
+                receipt_file_id=receipt, created_at=datetime.now(timezone.utc) - age,
+                crypto_quote_expires_at=quote_expires,
             )
             session.add(payment)
             await session.commit()
-            return int(payment.id), int(order.id) if order else None
+            return int(payment.id), int(order.id)
 
 
-class DeadlineTests(ExpiryFixture):
-    async def test_overdue_card_payment_closes_and_its_order_is_cancelled_once(self) -> None:
+class DeletionTests(ExpiryFixture):
+    async def test_overdue_card_payment_is_deleted_with_its_order_once(self) -> None:
         started = await self.started()
         payment_id, order_id = started["payment"]["id"], started["order_id"]
-        self.assertEqual(await self.sweep(), 0, "a fresh payment is not touched")
+        await self.age(payment_id, by=WITHIN)
+        self.assertEqual(await self.sweep(), 0, "a payment within its 60 minutes is not touched")
         await self.age(payment_id)
         self.assertEqual(await self.sweep(), 1)
         self.assertEqual(await self.sweep(), 0, "a second run changes nothing")
-        payment = await self.payment(payment_id)
-        self.assertEqual((payment.status, payment.receipt_file_id, payment.review_note), ("rejected", None, NOTE_EXPIRED))
-        self.assertEqual((await self.order(order_id)).status, "cancelled")
+        self.assertIsNone(await self.payment(payment_id))
+        self.assertIsNone(await self.order(order_id))
         async with self.Session() as session:
             self.assertFalse(await close_unfinished_payment(session, payment_id, note=NOTE_EXPIRED))
+            events = list(await session.scalars(select(FunnelEvent).where(FunnelEvent.user_id == 10)))
+        self.assertTrue(events, "the funnel history stays")
+        self.assertEqual({e.order_id for e in events}, {None}, "its reference to the deleted order is cleared")
 
-    async def test_payload_carries_the_deadline(self) -> None:
+    async def test_deleting_releases_the_discount_code_the_order_held(self) -> None:
+        async with self.Session() as session:
+            session.add(DiscountCode(code="OFF", percent=20, used_count=1))
+            order = Order(user_id=10, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=4_000, discount_amount=1_000,
+                          discount_code="OFF", status="pending")
+            session.add(order)
+            await session.commit()
+            order_id = int(order.id)
+        payment_id = (await self.started(order_id=order_id, price=4_000))["payment"]["id"]
+        await self.age(payment_id)
+        self.assertEqual(await self.sweep(), 1)
+        self.assertIsNone(await self.order(order_id))
+        async with self.Session() as session:
+            code = await session.scalar(select(DiscountCode).where(DiscountCode.code == "OFF"))
+        self.assertEqual(code.used_count, 0)
+
+    async def test_crypto_payment_runs_out_with_its_quote(self) -> None:
+        soon, soon_order = await self.open_payment(method="crypto", quote_expires=datetime.now(timezone.utc) - timedelta(minutes=1))
+        later, _ = await self.open_payment(method="crypto", age=OVERDUE,
+                                           quote_expires=datetime.now(timezone.utc) + timedelta(minutes=10))
+        unquoted, _ = await self.open_payment(method="crypto", age=OVERDUE)
+        self.assertEqual(await self.sweep(), 2)
+        self.assertIsNone(await self.payment(soon))
+        self.assertIsNone(await self.order(soon_order))
+        self.assertEqual((await self.payment(later)).status, "pending")
+        self.assertIsNone(await self.payment(unquoted))
+
+    async def test_payload_carries_no_deadline(self) -> None:
         for method, dest in (("card", "c2"), ("crypto", None)):
             with self.subTest(method=method):
-                payment = (await self.started(method=method, dest_id=dest))["payment"]
-                created = (await self.payment(payment["id"])).created_at
-                self.assertEqual(datetime.fromisoformat(payment["expires_at"]), created + UNFINISHED_PAYMENT_TTL)
+                self.assertNotIn("expires_at", (await self.started(method=method, dest_id=dest))["payment"])
 
+    async def test_an_order_that_had_a_rejected_receipt_is_kept_as_cancelled(self) -> None:
+        payment_id, order_id = await self.open_payment(age=OVERDUE)
+        async with self.Session() as session:
+            session.add(Payment(order_id=order_id, user_id=10, amount=5_000, method="card", status="rejected",
+                                receipt_file_id="old-receipt"))
+            await session.commit()
+        self.assertEqual(await self.sweep(), 1)
+        self.assertEqual((await self.order(order_id)).status, "cancelled")
+        self.assertEqual((await self.payment(payment_id)).status, "rejected")
+
+    async def test_an_order_the_purge_must_keep_stays_cancelled(self) -> None:
+        payment_id, order_id = await self.open_payment(age=OVERDUE)
+        with patch.object(expiry, "delete_unfinished_order", AsyncMock(return_value=False)):
+            self.assertEqual(await self.sweep(), 1)
+        self.assertEqual((await self.order(order_id)).status, "cancelled")
+        self.assertEqual((await self.payment(payment_id)).status, "rejected")
+
+
+class LazyExpiryTests(ExpiryFixture):
     async def test_status_reads_an_overdue_payment_as_expired(self) -> None:
         started = await self.started()
         payment_id = started["payment"]["id"]
         await self.age(payment_id)
         body = (await self.status(payment_id)).json()
         self.assertEqual((body["status"], body["message"]), ("expired", EXPIRED_PAYMENT_MESSAGE))
-        self.assertEqual((await self.order(started["order_id"])).status, "cancelled")
+        self.assertIsNone(await self.order(started["order_id"]))
 
     async def test_receipt_after_the_deadline_is_refused_with_the_clear_message(self) -> None:
-        started = await self.started()
-        payment_id = started["payment"]["id"]
+        payment_id = (await self.started())["payment"]["id"]
         await self.age(payment_id)
         response = await self.upload(payment_id)
         self.assertEqual((response.status_code, response.json()["detail"]), (409, EXPIRED_PAYMENT_MESSAGE))
         self.assertEqual(self.bot.sent, [], "nothing reaches the customer's chat or the reviewers")
-        self.assertEqual((await self.payment(payment_id)).status, "rejected")
+        self.assertIsNone(await self.payment(payment_id))
 
     async def test_receipt_that_loses_the_race_to_the_sweep_gets_the_clear_message(self) -> None:
         payment_id = (await self.started())["payment"]["id"]
@@ -130,8 +206,7 @@ class DeadlineTests(ExpiryFixture):
         with patch("app.services.receipts.download_receipt_sha256", AsyncMock(side_effect=sweep_first)):
             response = await self.upload(payment_id)
         self.assertEqual((response.status_code, response.json()["detail"]), (409, EXPIRED_PAYMENT_MESSAGE))
-        payment = await self.payment(payment_id)
-        self.assertEqual((payment.status, payment.receipt_file_id), ("rejected", None))
+        self.assertIsNone(await self.payment(payment_id))
         self.notify_pending.assert_not_awaited()
 
     async def test_receipt_and_expiry_at_once_have_exactly_one_winner(self) -> None:
@@ -147,17 +222,17 @@ class DeadlineTests(ExpiryFixture):
         order = await self.order(started["order_id"])
         if closed:
             self.assertEqual((upload.status_code, upload.json()["detail"]), (409, EXPIRED_PAYMENT_MESSAGE))
-            self.assertEqual((payment.status, payment.receipt_file_id, order.status), ("rejected", None, "cancelled"))
+            self.assertEqual((payment, order), (None, None))
         else:
             self.assertEqual(upload.status_code, 200, upload.text)
             self.assertEqual((payment.status, order.status), ("pending", "awaiting_approval"))
             self.assertIsNotNone(payment.receipt_file_id)
 
-    async def test_a_payment_with_a_receipt_never_expires(self) -> None:
+    async def test_a_payment_with_a_receipt_waiting_for_review_is_never_touched(self) -> None:
         started = await self.started()
         payment_id = started["payment"]["id"]
         self.assertEqual((await self.upload(payment_id)).status_code, 200)
-        await self.age(payment_id)
+        await self.age(payment_id, by=timedelta(days=2))
         self.assertEqual(await self.sweep(), 0)
         self.assertEqual((await self.payment(payment_id)).status, "pending")
         self.assertEqual((await self.order(started["order_id"])).status, "awaiting_approval")
@@ -172,10 +247,13 @@ class ApprovalRaceTests(ExpiryFixture):
         started = await self.started()
         payment_id = started["payment"]["id"]
         await self.age(payment_id)
-        self.assertEqual(await self.sweep(), 1)
-        with self.assertRaises(ValueError):
-            await self.approve(payment_id)
-        self.assertEqual((await self.order(started["order_id"])).status, "cancelled")
+        async with self.Session() as reviewer:
+            loaded = await reviewer.get(Payment, payment_id)
+            await reviewer.commit()
+            self.assertEqual(await self.sweep(), 1)
+            with self.assertRaises(ValueError):
+                await approve_payment(reviewer, loaded, 1)
+        self.assertIsNone(await self.order(started["order_id"]))
 
     async def test_an_approved_payment_is_never_expired(self) -> None:
         started = await self.started()
@@ -190,34 +268,37 @@ class ApprovalRaceTests(ExpiryFixture):
         started = await self.started()
         payment_id = started["payment"]["id"]
         await self.age(payment_id)
+        reviewer = self.Session()
+        loaded = await reviewer.get(Payment, payment_id)
+        await reviewer.commit()
 
         async def expire() -> bool:
             async with self.Session() as session:
                 return await close_unfinished_payment(session, payment_id, note=NOTE_EXPIRED)
 
-        approved, closed = await asyncio.gather(self.approve(payment_id), expire(), return_exceptions=True)
+        approved, closed = await asyncio.gather(approve_payment(reviewer, loaded, 1), expire(), return_exceptions=True)
+        await reviewer.close()
         payment = await self.payment(payment_id)
         order = await self.order(started["order_id"])
         if closed is True:
             self.assertIsInstance(approved, ValueError)
-            self.assertEqual((payment.status, order.status), ("rejected", "cancelled"))
+            self.assertEqual((payment, order), (None, None))
         else:
             self.assertIs(closed, False)
             self.assertEqual((payment.status, order.status), ("approved", "delivered"))
 
 
 class UntouchedPaymentTests(ExpiryFixture):
-    async def test_gateway_card_auto_and_top_up_payments_never_expire(self) -> None:
+    async def test_gateway_and_card_auto_payments_never_expire(self) -> None:
         psp, psp_order = await self.open_payment(method="psp", age=OVERDUE)
         bbc, _ = await self.open_payment(method="bbc", age=OVERDUE)
         card_auto, _ = await self.open_payment(receipt="card_auto:awaiting:1", age=OVERDUE)
-        topup, _ = await self.open_payment(topup=True, age=OVERDUE)
         self.assertEqual(await self.sweep(), 0)
-        for payment_id in (psp, bbc, card_auto, topup):
+        for payment_id in (psp, bbc, card_auto):
             self.assertEqual((await self.payment(payment_id)).status, "pending")
         self.assertEqual((await self.order(psp_order)).status, "awaiting_receipt")
 
-    async def test_a_paid_order_keeps_its_state_when_a_leftover_payment_expires(self) -> None:
+    async def test_a_paid_order_keeps_its_rows_when_a_leftover_payment_expires(self) -> None:
         async with self.Session() as session:
             order = Order(user_id=10, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=5_000, status="paid")
             session.add(order)
@@ -234,27 +315,27 @@ class UntouchedPaymentTests(ExpiryFixture):
         self.assertEqual((await self.payment(ids[1])).status, "approved")
         self.assertEqual((await self.payment(ids[2])).status, "rejected")
 
-    async def test_a_delivered_order_is_never_cancelled(self) -> None:
+    async def test_a_delivered_order_is_never_cancelled_or_deleted(self) -> None:
         payment_id, order_id = await self.open_payment(order_status="delivered", age=OVERDUE)
         self.assertEqual(await self.sweep(), 1)
         self.assertEqual((await self.order(order_id)).status, "delivered")
         self.assertEqual((await self.payment(payment_id)).status, "rejected")
 
     async def test_sweep_leaves_payments_within_their_deadline_in_every_shop(self) -> None:
-        theirs, _ = await self.open_payment(user_id=11, age=UNFINISHED_PAYMENT_TTL - timedelta(minutes=5))
+        theirs, _ = await self.open_payment(user_id=11, age=WITHIN)
         other_shop, _ = await self.open_payment(shop=OTHER_SHOP)
         platform, _ = await self.open_payment(shop=None, age=OVERDUE)
         self.assertEqual(await self.sweep(), 1)
         self.assertEqual((await self.payment(theirs)).status, "pending")
         self.assertEqual((await self.payment(other_shop)).status, "pending")
-        self.assertEqual((await self.payment(platform)).status, "rejected")
+        self.assertIsNone(await self.payment(platform))
 
 
 class SweepBatchTests(ExpiryFixture):
     async def test_sweep_is_bounded_per_run_and_finishes_on_the_next(self) -> None:
         ids = [(await self.open_payment(age=OVERDUE))[0] for _ in range(5)]
         self.assertEqual(await self.sweep(batch=2, max_batches=2), 4)
-        self.assertEqual([(await self.payment(i)).status for i in ids], ["rejected"] * 4 + ["pending"])
+        self.assertEqual([await self.payment(i) is None for i in ids], [True] * 4 + [False])
         self.assertEqual(await self.sweep(batch=2, max_batches=2), 1)
 
     async def test_one_bad_row_does_not_stop_the_sweep(self) -> None:
@@ -268,30 +349,17 @@ class SweepBatchTests(ExpiryFixture):
 
         with patch.object(expiry, "close_unfinished_payment", flaky), self.assertLogs(expiry.logger, "ERROR"):
             self.assertEqual(await self.sweep(), 2)
-        self.assertEqual([(await self.payment(i)).status for i in ids], ["rejected", "pending", "rejected"])
+        self.assertEqual([await self.payment(i) is None for i in ids], [True, False, True])
 
 
 class PurchaseRoomTests(ExpiryFixture):
-    async def checkout_with_code(self) -> int:
-        async with self.Session() as session:
-            session.add(DiscountCode(code="OFF", percent=20, used_count=1))
-            order = Order(user_id=10, plan_id=SHOP_PLAN, reseller_id=SHOP, amount=4_000, discount_amount=1_000,
-                          discount_code="OFF", status="pending")
-            session.add(order)
-            await session.commit()
-            return int(order.id)
-
-    async def test_the_oldest_card_payment_is_cancelled_and_its_code_released(self) -> None:
-        order_id = await self.checkout_with_code()
-        oldest = (await self.started(order_id=order_id, price=4_000))["payment"]["id"]
+    async def test_the_oldest_unfinished_order_is_deleted_and_the_purchase_goes_through(self) -> None:
+        oldest = await self.started()
         for _ in range(2):
             await self.started()
         newest = await self.started()
-        self.assertEqual((await self.payment(oldest)).status, "rejected")
-        self.assertEqual((await self.order(order_id)).status, "cancelled")
-        async with self.Session() as session:
-            code = await session.scalar(select(DiscountCode).where(DiscountCode.code == "OFF"))
-            self.assertEqual(code.used_count, 0, "the code use held by the cancelled order is released")
+        self.assertIsNone(await self.payment(oldest["payment"]["id"]))
+        self.assertIsNone(await self.order(oldest["order_id"]))
         self.assertEqual((await self.payment(newest["payment"]["id"])).status, "pending")
 
     async def test_overdue_payments_are_closed_before_any_fresh_one(self) -> None:
@@ -300,11 +368,11 @@ class PurchaseRoomTests(ExpiryFixture):
         third = (await self.started())["payment"]["id"]
         await self.age(third)
         await self.started()
-        self.assertEqual([(await self.payment(i)).status for i in (first, second, third)], ["pending", "pending", "rejected"])
+        self.assertEqual([await self.payment(i) is None for i in (first, second, third)], [False, False, True])
 
     async def test_a_gateway_payment_is_never_cancelled_and_the_purchase_still_goes_through(self) -> None:
         psp = [(await self.open_payment(method="psp"))[0] for _ in range(3)]
-        with self.assertLogs("app.services.miniapp_order_payments", "WARNING"):
+        with self.assertLogs(expiry.logger, "WARNING"):
             started = await self.started()
         self.assertEqual([(await self.payment(i)).status for i in psp], ["pending"] * 3)
         self.assertEqual((await self.payment(started["payment"]["id"])).status, "pending")
@@ -315,23 +383,58 @@ class PurchaseRoomTests(ExpiryFixture):
         mine = [(await self.started())["payment"]["id"] for _ in range(4)]
         self.assertEqual((await self.payment(theirs)).status, "pending", "another customer's payment is untouched")
         self.assertEqual((await self.payment(other_shop)).status, "pending", "another shop's payment is untouched")
-        self.assertEqual([(await self.payment(i)).status for i in mine], ["rejected", "pending", "pending", "pending"])
+        self.assertEqual([await self.payment(i) is None for i in mine], [True, False, False, False])
 
 
-class DeadlineNoteTests(unittest.TestCase):
-    def payment(self, **kwargs) -> Payment:
-        values = {"order_id": 1, "user_id": 1, "amount": 1, "method": "card", "status": "pending",
-                  "is_wallet_topup": False, "created_at": datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc), **kwargs}
-        return Payment(**values)
+class TopupExpiryTests(MiniAppTopupTestCase):
+    async def sweep(self) -> int:
+        async with self.Session() as session:
+            return await expire_overdue_payments(session)
 
-    def test_the_bot_shows_the_deadline_on_the_tehran_clock_in_persian_digits(self) -> None:
-        self.assertIn("تا ساعت ۱۳:۳۰ برای پرداخت و ارسال رسید فرصت دارید", deadline_note(self.payment()))
+    async def topup(self, *, method: str = "card", receipt: str | None = None, age: timedelta = OVERDUE,
+                    user_id: int = 1) -> int:
+        async with self.Session() as session:
+            payment = Payment(user_id=user_id, amount=100_000, method=method, status="pending", is_wallet_topup=True,
+                              receipt_file_id=receipt, created_at=datetime.now(timezone.utc) - age)
+            session.add(payment)
+            await session.commit()
+            return int(payment.id)
 
-    def test_no_deadline_for_gateways_card_auto_top_ups_or_a_sent_receipt(self) -> None:
-        for kwargs in ({"method": "psp"}, {"receipt_file_id": "card_auto:awaiting:1"}, {"is_wallet_topup": True},
-                       {"receipt_file_id": "file-1"}):
-            with self.subTest(kwargs=kwargs):
-                self.assertEqual(deadline_note(self.payment(**kwargs)), "")
+    async def exists(self, payment_id: int) -> bool:
+        async with self.Session() as session:
+            return await session.get(Payment, payment_id) is not None
+
+    async def wallet_rows(self) -> int:
+        async with self.Session() as session:
+            return int(await session.scalar(select(func.count()).select_from(WalletTransaction)))
+
+    async def test_overdue_receipt_top_ups_are_deleted_without_touching_the_wallet(self) -> None:
+        card, gateway, crypto = [await self.topup(method=m) for m in ("card", "gateway", "crypto")]
+        fresh = await self.topup(age=WITHIN, user_id=2)
+        self.assertEqual(await self.sweep(), 3)
+        self.assertEqual([await self.exists(i) for i in (card, gateway, crypto, fresh)], [False, False, False, True])
+        self.assertEqual((await self.wallet(), await self.wallet(2), await self.wallet_rows()), (0, 0, 0))
+
+    async def test_a_top_up_with_a_receipt_or_settled_by_a_provider_is_never_touched(self) -> None:
+        kept = [
+            await self.topup(receipt="file-1", age=timedelta(days=2)),
+            await self.topup(receipt="card_auto:awaiting:9"),
+            await self.topup(method="psp"),
+        ]
+        self.assertEqual(await self.sweep(), 0)
+        self.assertEqual([await self.exists(i) for i in kept], [True] * 3)
+
+    async def test_a_receipt_for_an_expired_top_up_gets_the_clear_message(self) -> None:
+        payment_id = (await self.start()).json()["topup"]["payment_id"]
+        async with self.Session() as session:
+            await session.execute(update(Payment).where(Payment.id == payment_id)
+                                  .values(created_at=datetime.now(timezone.utc) - OVERDUE))
+            await session.commit()
+        response = await self.upload(payment_id)
+        self.assertEqual((response.status_code, response.json()["detail"]), (400, EXPIRED_PAYMENT_MESSAGE))
+        self.assertEqual(self.bot.sent, [])
+        self.assertFalse(await self.exists(payment_id))
+        self.assertEqual(await self.wallet(), 0)
 
 
 class BotReceiptDeadlineTests(unittest.IsolatedAsyncioTestCase):
@@ -372,18 +475,18 @@ class BotReceiptDeadlineTests(unittest.IsolatedAsyncioTestCase):
             await wallet_h.generic_receipt(message, self.session, self.user, self.state)
         return message
 
-    async def statuses(self) -> tuple[str, str]:
+    async def rows(self) -> tuple[Payment | None, Order | None]:
         async with self.Session() as session:
-            return (await session.get(Payment, 1)).status, (await session.get(Order, self.order_id)).status
+            return await session.get(Payment, 1), await session.get(Order, self.order_id)
 
-    async def test_photo_after_the_deadline_gets_the_notice_and_closes_the_order(self) -> None:
+    async def test_photo_after_the_deadline_gets_the_notice_and_the_order_is_deleted(self) -> None:
         await self.session.execute(update(Payment).values(created_at=datetime.now(timezone.utc) - OVERDUE))
         await self.session.commit()
         submit = AsyncMock(return_value=None)
         message = await self.send_photo(submit)
         submit.assert_not_awaited()
         self.assertIn(EXPIRED_PAYMENT_MESSAGE, message.answer.await_args.args[0])
-        self.assertEqual(await self.statuses(), ("rejected", "cancelled"))
+        self.assertEqual(await self.rows(), (None, None))
 
     async def test_photo_that_loses_the_race_gets_the_notice_instead_of_an_error(self) -> None:
         async def closed_meanwhile(*_a, **_k):
@@ -393,7 +496,20 @@ class BotReceiptDeadlineTests(unittest.IsolatedAsyncioTestCase):
 
         message = await self.send_photo(AsyncMock(side_effect=closed_meanwhile))
         self.assertIn(EXPIRED_PAYMENT_MESSAGE, message.answer.await_args.args[0])
-        self.assertEqual(await self.statuses(), ("rejected", "cancelled"))
+        self.assertEqual(await self.rows(), (None, None))
+
+    async def test_photo_for_an_overdue_top_up_gets_the_notice(self) -> None:
+        async with self.Session() as session:
+            await session.execute(update(Payment).values(status="approved"))
+            session.add(Payment(id=2, user_id=1, amount=100, method="card", status="pending", is_wallet_topup=True,
+                                created_at=datetime.now(timezone.utc) - OVERDUE))
+            await session.commit()
+        submit = AsyncMock(return_value=None)
+        message = await self.send_photo(submit)
+        submit.assert_not_awaited()
+        self.assertIn(EXPIRED_PAYMENT_MESSAGE, message.answer.await_args.args[0])
+        async with self.Session() as session:
+            self.assertIsNone(await session.get(Payment, 2))
 
     async def test_photo_within_the_deadline_goes_to_review(self) -> None:
         submit = AsyncMock(return_value=None)

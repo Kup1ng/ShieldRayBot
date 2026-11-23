@@ -23,7 +23,7 @@ from app.services.bbc_settlement import (
     CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, reusable_bbc_topup, start_bbc_checkout,
 )
 from app.services.db_safe import rollback_quiet
-from app.services.order_payment_expiry import EXPIRED_PAYMENT_MESSAGE, closed_payment_notice, is_closed_unpaid
+from app.services.order_payment_expiry import EXPIRED_PAYMENT_MESSAGE, closed_payment_notice, is_closed_or_gone
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
 from app.services.orders import create_wallet_topup
@@ -782,6 +782,8 @@ async def _submit_photo_receipt(message: Message, session: AsyncSession, payment
 
     Returns the receipt acknowledgement, or None when nothing more is to be shown.
     """
+    # Read before anything can expire or delete the row.
+    payment_id, is_order_payment = int(payment.id), not payment.is_wallet_topup and bool(payment.order_id)
     notice = await closed_payment_notice(session, payment)
     if notice is None:
         photo = message.photo[-1]
@@ -797,8 +799,7 @@ async def _submit_photo_receipt(message: Message, session: AsyncSession, payment
         except ValueError:
             # The deadline sweep or a newer purchase closed the payment in the meantime.
             await rollback_quiet(session)
-            await session.refresh(payment)
-            if not is_closed_unpaid(payment):
+            if not is_order_payment or not await is_closed_or_gone(session, payment_id):
                 raise
             notice = EXPIRED_PAYMENT_MESSAGE
     await message.answer(format_message("⏳ مهلت پرداخت", notice))

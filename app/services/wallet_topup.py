@@ -28,6 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentMethod, PaymentStatus
 from app.services.db_safe import rollback_quiet
+from app.services.order_payment_expiry import (
+    EXPIRED_PAYMENT_MESSAGE,
+    expire_if_overdue,
+    is_closed_or_gone,
+    is_closed_unpaid,
+    make_open_payment_room,
+)
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
 from app.services.payment_destinations import (
@@ -75,7 +82,7 @@ METHOD_LABELS = {
 }
 DEFAULT_TOPUP_PRESETS: tuple[int, ...] = (50_000, 100_000, 200_000, 500_000)
 PRESET_LIMIT = 8
-# Unpaid top-ups without a receipt a customer may hold at once (stale ones expire).
+# Unpaid top-ups without a receipt a customer may hold at once; at the limit the oldest is closed.
 OPEN_TOPUP_LIMIT = 3
 OPEN_TOPUP_WINDOW = timedelta(days=1)
 RECENT_TOPUP_LIMIT = 5
@@ -259,21 +266,30 @@ def _purse(shop_id: int | None):
     return Payment.wallet_shop_id.is_(None) if shop_id is None else Payment.wallet_shop_id == int(shop_id)
 
 
-async def _assert_open_topup_room(session: AsyncSession, user_id: int, shop_id: int | None, now: datetime) -> None:
-    open_count = await session.scalar(
-        select(func.count())
-        .select_from(Payment)
-        .where(
-            Payment.user_id == int(user_id),
-            Payment.is_wallet_topup.is_(True),
-            _purse(shop_id),
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_(None),
-            Payment.created_at >= now - OPEN_TOPUP_WINDOW,
+async def _make_open_topup_room(session: AsyncSession, user_id: int, shop_id: int | None) -> None:
+    """Close this customer's overdue top-ups to this purse, then the oldest unfinished ones, until a new one fits."""
+
+    async def open_count(now: datetime) -> int:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(Payment)
+            .where(
+                Payment.user_id == int(user_id),
+                Payment.is_wallet_topup.is_(True),
+                _purse(shop_id),
+                Payment.status == PaymentStatus.PENDING.value,
+                Payment.receipt_file_id.is_(None),
+                Payment.created_at >= now - OPEN_TOPUP_WINDOW,
+            )
         )
+        return int(count or 0)
+
+    await make_open_payment_room(
+        session,
+        scope=(Payment.user_id == int(user_id), Payment.is_wallet_topup.is_(True), _purse(shop_id)),
+        open_count=open_count,
+        limit=OPEN_TOPUP_LIMIT,
     )
-    if int(open_count or 0) >= OPEN_TOPUP_LIMIT:
-        raise TopupError("چند شارژ پرداخت‌نشده دارید؛ ابتدا رسید یکی را بفرستید یا کمی بعد دوباره تلاش کنید")
 
 
 def _gateway_link(item: dict[str, Any], payment: Payment) -> str | None:
@@ -299,7 +315,6 @@ async def start_topup(
     method: object,
     dest_id: object,
     ui: dict,
-    now: datetime | None = None,
     request_key: object = None,
 ) -> TopupStart:
     """Create one top-up payment for the ``shop_id`` purse and return how to pay it.
@@ -322,7 +337,7 @@ async def start_topup(
     destination = _choose_destination(method, ui, dest_id, f"topup:{user_id}:{value}")
     if key is not None and await _request_key_used(session, user_id, key):
         raise TopupRepeated()
-    await _assert_open_topup_room(session, user_id, shop_id, now or datetime.now(timezone.utc))
+    await _make_open_topup_room(session, user_id, shop_id)
     try:
         payment = await create_wallet_topup(
             session, int(user_id), value, method=payment_method, wallet_shop_id=shop_id, request_key=key,
@@ -408,6 +423,8 @@ async def _receipt_payment(session: AsyncSession, *, user_id: int, shop_id: int 
         raise TopupError("پرداخت پیدا نشد")
     if payment.method not in RECEIPT_PAYMENT_METHODS:
         raise TopupError("این پرداخت رسید لازم ندارد")
+    if await expire_if_overdue(session, payment) or is_closed_unpaid(payment):
+        raise TopupError(EXPIRED_PAYMENT_MESSAGE)
     if payment.status != PaymentStatus.PENDING.value:
         raise TopupError("این پرداخت دیگر باز نیست")
     if payment.receipt_file_id:
@@ -464,6 +481,10 @@ async def submit_topup_receipt(
             file_unique_id=photo.file_unique_id, user_tg_id=int(telegram_id), first_only=True,
         )
     except ValueError as exc:
+        # Lost the race to the deadline sweep or a newer top-up.
+        await rollback_quiet(session)
+        if await is_closed_or_gone(session, payment_id):
+            raise TopupError(EXPIRED_PAYMENT_MESSAGE) from exc
         raise TopupError("رسید این پرداخت قبلاً ثبت شده یا پرداخت دیگر باز نیست") from exc
     await session.refresh(payment)
     if not payment.receipt_file_id:

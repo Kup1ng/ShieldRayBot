@@ -52,17 +52,6 @@ export function formatDate(iso: unknown): string {
   }
 }
 
-/** The time of day on the reader's clock, 24-hour, in Persian digits («۱۴:۳۰»). */
-export function formatClock(iso: unknown): string {
-  const d = validDate(iso);
-  if (!d) return "";
-  try {
-    return new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  } catch {
-    return faDigits(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
-  }
-}
-
 export function formatDateTime(iso: unknown): string {
   const d = validDate(iso);
   if (!d) return "";

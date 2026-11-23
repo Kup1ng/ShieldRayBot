@@ -22,7 +22,7 @@ A customer keeps at most ``OPEN_PAYMENT_LIMIT`` unfinished order payments per sh
 person cannot pile up unpaid orders that hold discount and gift codes, trial claims, chosen
 service names and gateway or card-auto sessions. A new purchase never fails on it: overdue
 payments are closed first, then the oldest unfinished card, gateway-link or crypto payment
-(see ``order_payment_expiry``). That is a count followed by closes and an insert, so starting
+(see ``order_payment_expiry``; an unfinished order is deleted). That is a count followed by closes and an insert, so starting
 a payment is serialized per customer and shop (one process serves the Mini App); different
 customers never wait on each other.
 """
@@ -40,8 +40,8 @@ from typing import Any
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile
-from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy import exists, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, Payment, PaymentStatus, UserService
@@ -54,13 +54,10 @@ from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.order_payment_expiry import (
     EXPIRED_PAYMENT_MESSAGE,
-    NOTE_EXPIRED,
-    NOTE_MADE_ROOM,
-    close_unfinished_payment,
     expire_if_overdue,
+    is_closed_or_gone,
     is_closed_unpaid,
-    payment_deadline,
-    unfinished_payment_filter,
+    make_open_payment_room,
 )
 from app.services.orders import (
     cancel_order,
@@ -100,8 +97,6 @@ _PRICE_MAX = 2**31 - 1
 # Unpaid order payments without a receipt a customer may hold at once in one shop.
 OPEN_PAYMENT_LIMIT = 3
 OPEN_PAYMENT_WINDOW = timedelta(days=1)
-# Overdue payments of one customer closed per purchase; older leftovers are the sweep's.
-ROOM_OVERDUE_SCAN = 20
 # An order in these states may get its first (or, after a rejection, a new) payment.
 _STARTABLE = (OrderStatus.PENDING.value, OrderStatus.REJECTED.value)
 # A receipt is accepted only while the order still waits for one.
@@ -301,50 +296,19 @@ async def _open_payment_count(session: AsyncSession, user_id: int, shop_id: int 
     return int(open_count or 0)
 
 
-async def _customer_unfinished_ids(
-    session: AsyncSession, user_id: int, shop_id: int | None, *, overdue_at: datetime | None, limit: int
-) -> list[int]:
-    """This customer's closable payments in this shop, oldest first."""
-    rows = await session.scalars(
-        select(Payment.id)
-        .join(Order, Order.id == Payment.order_id)
-        .where(Payment.user_id == int(user_id), _shop_orders(shop_id), *unfinished_payment_filter(overdue_at=overdue_at))
-        .order_by(Payment.id)
-        .limit(limit)
-    )
-    return [int(payment_id) for payment_id in rows]
-
-
-async def _close_quietly(session: AsyncSession, payment_id: int, *, note: str, overdue_at: datetime | None) -> bool:
-    """A failed close is logged and skipped: the purchase goes on and the sweep tries again."""
-    try:
-        return await close_unfinished_payment(session, payment_id, note=note, overdue_at=overdue_at)
-    except SQLAlchemyError:
-        logger.warning("mini order pay: unfinished payment %s not closed", payment_id, exc_info=True)
-        await rollback_quiet(session)
-        return False
-
-
 async def _make_open_payment_room(session: AsyncSession, user_id: int, shop_id: int | None) -> None:
-    """Close this customer's overdue payments, then the oldest unfinished ones, until a new one fits.
+    """Close this customer's overdue payments in this shop, then the oldest unfinished ones, until a new one fits."""
 
-    Only card, gateway-link and crypto payments without a receipt are closed; an online gateway
-    checkout may already be paid, so it is left to its settlement. When nothing can be closed the
-    purchase still goes on.
-    """
-    now = datetime.now(timezone.utc)
-    for payment_id in await _customer_unfinished_ids(session, user_id, shop_id, overdue_at=now, limit=ROOM_OVERDUE_SCAN):
-        await _close_quietly(session, payment_id, note=NOTE_EXPIRED, overdue_at=now)
-    excess = await _open_payment_count(session, user_id, shop_id, now) - OPEN_PAYMENT_LIMIT + 1
-    if excess <= 0:
-        return
-    closed = 0
-    for payment_id in await _customer_unfinished_ids(session, user_id, shop_id, overdue_at=None, limit=excess):
-        closed += int(await _close_quietly(session, payment_id, note=NOTE_MADE_ROOM, overdue_at=None))
-    if closed < excess:
-        logger.warning(
-            "mini order pay: open payment limit passed, nothing safe to close user=%s shop=%s", user_id, shop_id
-        )
+    async def open_count(now: datetime) -> int:
+        return await _open_payment_count(session, user_id, shop_id, now)
+
+    shop_order = exists(select(Order.id).where(Order.id == Payment.order_id, _shop_orders(shop_id)))
+    await make_open_payment_room(
+        session,
+        scope=(Payment.user_id == int(user_id), Payment.is_wallet_topup.is_(False), shop_order),
+        open_count=open_count,
+        limit=OPEN_PAYMENT_LIMIT,
+    )
 
 
 async def _claim_key(session: AsyncSession, order_id: int, key: str) -> bool:
@@ -606,8 +570,6 @@ async def _payment_payload(
         out.update(await _psp_details(session, order, payment, destination, ui))
     else:
         out.update(_crypto_details(payment, destination))
-    # Read after the details: a card-auto session marks the payment as settled by its provider.
-    out["expires_at"] = _iso(payment_deadline(payment))
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -706,9 +668,14 @@ async def order_payment_status(
     session: AsyncSession, *, user_id: int, shop_id: int | None, payment_id: int
 ) -> dict[str, Any]:
     payment, order = await _own_order_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
+    # Built before the close: an unfinished order is deleted with its payment.
+    expired = _status_payload(payment, order, "expired")
     if await expire_if_overdue(session, payment):
-        await session.refresh(order)
-    state = payment_state(payment, order)
+        return expired
+    return _status_payload(payment, order, payment_state(payment, order))
+
+
+def _status_payload(payment: Payment, order: Order, state: str) -> dict[str, Any]:
     paid_at = None
     if payment.status == PaymentStatus.APPROVED.value:
         paid_at = _iso(payment.receipt_at or payment.created_at)
@@ -730,8 +697,7 @@ async def _receipt_target(
     payment, order = await _own_order_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
     if payment.method not in {TOPUP_METHODS[key][1] for key in RECEIPT_METHODS}:
         raise OrderPayError("این پرداخت رسید لازم ندارد")
-    await expire_if_overdue(session, payment)
-    if is_closed_unpaid(payment):
+    if await expire_if_overdue(session, payment) or is_closed_unpaid(payment):
         raise OrderPayExpired(EXPIRED_PAYMENT_MESSAGE)
     if payment.status != PaymentStatus.PENDING.value or order.status not in _RECEIPT_ORDER_STATES:
         raise OrderPayError("این پرداخت دیگر باز نیست")
@@ -790,8 +756,7 @@ async def submit_order_receipt(
     except ValueError as exc:
         # Lost the race to the deadline sweep, a newer purchase or a reviewer.
         await rollback_quiet(session)
-        await session.refresh(payment)
-        if is_closed_unpaid(payment):
+        if await is_closed_or_gone(session, payment_id):
             raise OrderPayExpired(EXPIRED_PAYMENT_MESSAGE) from exc
         raise OrderPayError("رسید این پرداخت قبلاً ثبت شده یا پرداخت دیگر باز نیست") from exc
     await session.refresh(payment)
