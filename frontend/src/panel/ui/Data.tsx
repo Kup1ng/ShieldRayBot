@@ -34,7 +34,7 @@ export function StatusChip({ color, children }: { color: ChipColor; children: Re
 /** A number or code that must keep its left-to-right order inside Persian text. */
 export function Ltr({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <bdi dir="ltr" className={`num ${className}`}>
+    <bdi dir="ltr" className={`num whitespace-nowrap ${className}`}>
       {children}
     </bdi>
   );

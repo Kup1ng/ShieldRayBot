@@ -196,7 +196,7 @@ function HistoryTable({ rows, refresh }: { rows: BroadcastRow[]; refresh: () => 
                     <Ltr>{formatDateTime(row.created_at)}</Ltr>
                   </Table.Cell>
                   <Table.Cell>{row.audience_label}</Table.Cell>
-                  <Table.Cell className="max-w-[260px]">
+                  <Table.Cell className="max-w-[260px] whitespace-normal">
                     <span dir="auto" className="line-clamp-2 break-words">
                       {row.text_snippet}
                       {row.text_truncated ? "…" : ""}

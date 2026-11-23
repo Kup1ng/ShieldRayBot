@@ -129,7 +129,7 @@ function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPay
                   </Table.Cell>
                   <Table.Cell>
                     <UserCell user={row.user} />
-                    <p className="mt-0.5 text-xs text-muted md:hidden">
+                    <p className="mt-0.5 text-xs whitespace-normal text-muted md:hidden">
                       {row.is_wallet_topup ? "شارژ کیف" : "خرید"}
                       {row.order_id ? (
                         <>

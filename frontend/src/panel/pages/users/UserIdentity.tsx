@@ -39,7 +39,7 @@ function IdChip({ label, copyLabel, value }: { label: string; copyLabel: string;
       type="button"
       aria-label={copyLabel}
       onClick={() => void onCopy()}
-      className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface/70 px-3 text-sm outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus"
+      className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface/70 px-3 text-sm whitespace-nowrap outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus"
     >
       <span className="text-xs text-muted">{label}</span>
       <bdi dir="ltr" className="num text-foreground">

@@ -31,7 +31,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
     const only = row.services[0];
     return (
       <span className="inline-flex items-center gap-1.5" title={only?.label}>
-        <span className="truncate">{only?.label}</span>
+        <span className="max-w-56 truncate">{only?.label}</span>
         {only?.has_alert ? <AlertDot /> : null}
       </span>
     );
@@ -174,8 +174,8 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                   <Table.Cell>
                     <div className="flex min-w-0 flex-col gap-1">
                       <span className="flex items-center gap-1.5">
-                        <Button variant="ghost" className="!h-auto !min-w-0 !justify-start !p-0 font-medium text-foreground hover:underline" onPress={() => onOpenCard(row.id)} aria-label={`اطلاعات ${row.name}`}>
-                          <span className="truncate" dir="auto">
+                        <Button variant="ghost" className="!h-auto !max-w-56 !min-w-0 !justify-start !p-0 font-medium text-foreground hover:underline" onPress={() => onOpenCard(row.id)} aria-label={`اطلاعات ${row.name}`}>
+                          <span className="truncate" dir="auto" title={row.name}>
                             {row.name}
                           </span>
                         </Button>

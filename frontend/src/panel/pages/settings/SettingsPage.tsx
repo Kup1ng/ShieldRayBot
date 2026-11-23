@@ -55,7 +55,7 @@ function PanelNav({ active, onSelect }: { active: string; onSelect: (tab: string
           </Tabs.ListContainer>
         </Tabs>
       </div>
-      <a href={SECURITY_HREF} className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus">
+      <a href={SECURITY_HREF} className="rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground/75 outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus">
         امنیت
       </a>
     </div>

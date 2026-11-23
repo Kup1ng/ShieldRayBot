@@ -462,6 +462,7 @@ Use HeroUI's default rounded shape language and Tailwind radius utilities. Custo
 - **One column or two.** `FormGrid` is one column on a phone and two from `sm` (three or four from `lg` only when asked). Two columns are for short related values (minimum and maximum, duration and volume); names, descriptions, URLs, tokens, text areas, switches and long lists take a full row. A field with no partner takes the whole row.
 - **Nesting.** At most one level: a glass section holds inset rows or tiles, or a bordered `FormSection` for one group of fields. No box inside a box inside a box. Hierarchy comes from spacing, type and surface level before borders.
 - `StatTile`s sit in a grid of `gap-3`: one column on a phone, two from `sm`, four from `lg` (`LimitBoard` in `catalog/PlanParts.tsx`).
+- **Short labels stay on one line.** A tab, button, chip, table header, id, date, amount, tile label or menu label never breaks into two lines, on a phone or a desktop. Tabs keep their label's full width and the strip scrolls sideways when they do not fit (scrollbar hidden; `useKeepSelectedTabVisible` in `PanelShell` scrolls the selected tab into view). A value that can be long (a name, a title) is cut with `truncate` and carries the full text in `title`; a table scrolls sideways instead. `globals.css` sets this for `.tabs__tab`, `.chip`, `.table__column`, `.table__cell` and `.select__value`; only real content (a description, a message, a reason) opts back in with `whitespace-normal`.
 
 ## Type scale
 Sizes are the Tailwind steps of the table above; each text uses one of these:
@@ -514,6 +515,7 @@ An inner shape has a smaller radius than the one around it; inside a padded trac
 - Selecting rows uses checkboxes and the `BulkBar` (selected count, the operations that apply with their counts, a clear button). A bulk operation asks first, with the count in the question.
 - Search is `SearchBar` (submit on Enter, `role="search"`), paging is `PagerBar` (drawn only when there is more than one page), sorting only where it helps (`Table.SortableColumnHeader`).
 - Status is a `StatusChip` (soft, small), coloured by meaning.
+- Table headers and cells are one line by default. A cell that holds running text (a note, an error, a message) takes `whitespace-normal` and a `min-w-56`; in `SelectableTable` that goes in the column's `className`.
 - A section's count and its empty message come from the same data. Two lists on one page each get their own `GlassSection` and title.
 - A table cell stays right-to-left and never gets `dir="ltr"` itself, which would flip the Persian text in it; a Latin value inside it (username, id, port) is wrapped in `Ltr` (`<bdi dir="ltr">`).
 

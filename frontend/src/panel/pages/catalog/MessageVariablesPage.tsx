@@ -14,7 +14,7 @@ import type { MessageVariablesData } from "./types";
 
 const COLUMNS: Column[] = [
   { id: "token", label: "متغیر", rowHeader: true },
-  { id: "title", label: "عنوان" },
+  { id: "title", label: "عنوان", className: "min-w-56 whitespace-normal" },
   { id: "example", label: "مثال" },
 ];
 

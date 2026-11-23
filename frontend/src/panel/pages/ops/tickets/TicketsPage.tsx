@@ -113,7 +113,7 @@ function PanelTickets({ rows, owner, limit, onOpen, reload }: { rows: PanelTicke
                     </Table.Cell>
                   ) : null}
                   <Table.Cell>
-                    <span dir="auto" className={row.unread ? "font-semibold text-foreground" : undefined}>
+                    <span dir="auto" title={row.subject} className={`inline-block max-w-64 truncate align-bottom ${row.unread ? "font-semibold text-foreground" : ""}`}>
                       {row.subject}
                     </span>{" "}
                     {row.unread ? <StatusChip color={owner ? "warning" : "success"}>{owner ? "جدید" : "پاسخ جدید"}</StatusChip> : null}
@@ -186,7 +186,9 @@ function BotTickets({ rows, onOpen, reload }: { rows: BotTicketRow[]; onOpen: (i
                     <UserNameLink userId={row.user_id} name={row.user_label} page="tickets" />
                   </Table.Cell>
                   <Table.Cell>
-                    <span dir="auto">{row.subject}</span>
+                    <span dir="auto" title={row.subject} className="inline-block max-w-64 truncate align-bottom">
+                      {row.subject}
+                    </span>
                   </Table.Cell>
                   <Table.Cell>
                     <StatusChip color={row.status_color}>{row.status_label}</StatusChip>

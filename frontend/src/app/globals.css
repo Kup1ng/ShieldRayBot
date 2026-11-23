@@ -373,3 +373,48 @@
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/*
+ * Short labels never wrap (DESIGN.md, "Short labels stay on one line"). Layered on purpose, so a
+ * utility such as `whitespace-normal` still turns wrapping back on for a cell that holds a paragraph.
+ */
+@layer components {
+  /* A tab keeps its label's full width and grows to share spare room. HeroUI's `w-full` tab shrank
+     below its label once the strip overflowed, so «ظاهر و برند» broke in two. The strip's own scroller
+     (scrollbar hidden, arrows shown) takes over when the tabs do not fit. */
+  .tabs__tab {
+    white-space: nowrap;
+  }
+
+  .tabs__list[data-orientation="horizontal"] .tabs__tab {
+    flex: 1 0 auto;
+    width: auto;
+  }
+
+  /* A chip is one line; an over-long dynamic label is cut inside the chip, never wrapped. */
+  .chip {
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .chip__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Table headers and cells stay on one line; the table's scroll container scrolls sideways.
+     A cell with running text opts out with `whitespace-normal`. */
+  .table__column,
+  .table__cell {
+    white-space: nowrap;
+  }
+
+  /* A select shows its choice on one line, so a long option never makes the field taller. */
+  .select__value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -140,7 +140,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                   </Table.Cell>
                   <Table.Cell>
                     <UserCell user={row.user} />
-                    <p className="mt-0.5 text-xs text-muted md:hidden">
+                    <p className="mt-0.5 text-xs whitespace-normal text-muted md:hidden">
                       {row.plan_name} · {payMethodLabel(row.payment_method)} · <Ltr>{stamp(row.created_at)}</Ltr>
                     </p>
                   </Table.Cell>

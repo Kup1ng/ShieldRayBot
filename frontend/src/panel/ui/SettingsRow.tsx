@@ -16,7 +16,9 @@ function RowContent({ icon, tone = "purple", title, summary }: RowProps) {
     <>
       <IconTile icon={icon} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-semibold text-foreground">{title}</span>
+        <span className="truncate text-sm font-semibold text-foreground" title={title}>
+          {title}
+        </span>
         {summary ? <span className="truncate text-xs text-muted">{summary}</span> : null}
       </span>
       <Icon name="solar:alt-arrow-left-linear" size={20} className="shrink-0 text-muted" />

@@ -221,9 +221,9 @@ function DeliveryTable({ data, refresh }: { data: DeliveryPayload; refresh: () =
                   </Table.Cell>
                   <Table.Cell>
                     <DiagnosisCell row={row} />
-                    <p className="mt-1 text-xs text-muted md:hidden">{row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}</p>
+                    <p className="mt-1 text-xs whitespace-normal text-muted md:hidden">{row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}</p>
                   </Table.Cell>
-                  <Table.Cell className="hidden text-muted md:table-cell">
+                  <Table.Cell className="hidden min-w-56 text-muted whitespace-normal md:table-cell">
                     {row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}
                   </Table.Cell>
                   <Table.Cell>{row.attempts === null ? "—" : <Ltr>{fa(row.attempts)}</Ltr>}</Table.Cell>

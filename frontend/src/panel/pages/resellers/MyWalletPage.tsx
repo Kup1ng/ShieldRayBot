@@ -83,7 +83,7 @@ function ReceiptUpload({ paymentId, reload, onSent, variant = "outline" }: { pay
 
 function LinkButton({ href, children }: { href: string; children: string }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium text-foreground outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-medium whitespace-nowrap text-foreground outline-none hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus">
       {children}
     </a>
   );

@@ -178,7 +178,7 @@ function History({ rows, reload }: { rows: BroadcastRow[]; reload: () => void })
           <Ltr key="i">{fa(row.id)}</Ltr>,
           <Ltr key="t" className="text-muted">{formatDateTime(row.created_at)}</Ltr>,
           <span key="a">{row.audience_label}</span>,
-          <span key="x" dir="auto" className="line-clamp-2 max-w-[260px] break-words">
+          <span key="x" dir="auto" className="line-clamp-2 max-w-[260px] break-words whitespace-normal">
             {row.text_snippet}
             {row.text_truncated ? "…" : ""}
           </span>,

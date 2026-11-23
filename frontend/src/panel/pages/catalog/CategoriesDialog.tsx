@@ -15,9 +15,9 @@ import { useFormSubmit } from "./useFormSubmit";
 const STYLE_LABELS: Record<string, string> = { inherit: "ارث", "": "سفید", primary: "آبی", success: "سبز", danger: "قرمز" };
 
 const COLUMNS: Column[] = [
-  { id: "name", label: "نام", rowHeader: true },
+  { id: "name", label: "نام", rowHeader: true, className: "min-w-56 whitespace-normal" },
   { id: "color", label: "رنگ دکمه" },
-  { id: "plans", label: "پلن‌ها" },
+  { id: "plans", label: "پلن‌ها", className: "min-w-56 whitespace-normal" },
   { id: "status", label: "وضعیت" },
   { id: "actions", label: <span className="sr-only">عملیات</span> },
 ];

@@ -19,7 +19,9 @@ import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
 function Kpi({ label, value, footer, href, warn }: { label: string; value: ReactNode; footer?: ReactNode; href?: string; warn?: boolean }) {
   const body = (
     <>
-      <span className="text-xs text-muted">{label}</span>
+      <span className="truncate text-xs text-muted" title={label}>
+        {label}
+      </span>
       <strong className={`num text-2xl leading-8 font-bold ${warn ? "text-warning" : "text-foreground"}`}>{value}</strong>
       {footer ? <span className="min-h-4 text-xs">{footer}</span> : <span className="min-h-4" />}
     </>
@@ -88,7 +90,9 @@ export function StatusTiles({ tiles }: { tiles: StatusTile[] }) {
             <>
               <IconTile icon={look.icon} tone={look.tone} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm font-semibold text-foreground">{tile.name}</span>
+                <span className="truncate text-sm font-semibold text-foreground" title={tile.name}>
+                  {tile.name}
+                </span>
                 <span dir="auto" className="truncate text-xs text-muted">
                   {tile.detail}
                 </span>
@@ -118,7 +122,7 @@ export function StatusTiles({ tiles }: { tiles: StatusTile[] }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
-      <dt className="text-muted">{label}</dt>
+      <dt className="shrink-0 whitespace-nowrap text-muted">{label}</dt>
       <dd className="num font-semibold text-foreground">{children}</dd>
     </div>
   );
@@ -228,8 +232,12 @@ export function PgLimitsCard({ limits }: { limits: PgLimits }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {limits.constraints.map((box) => (
             <div key={box.label} className="inset-tile flex flex-col gap-0.5 rounded-lg p-3">
-              <span className="text-xs text-muted">{box.label}</span>
-              <span className="text-sm font-semibold text-foreground">{box.value_text}</span>
+              <span className="truncate text-xs text-muted" title={box.label}>
+                {box.label}
+              </span>
+              <span className="truncate text-sm font-semibold text-foreground" title={box.value_text}>
+                {box.value_text}
+              </span>
             </div>
           ))}
         </div>
@@ -253,7 +261,9 @@ function Portal({ href, icon, tone, title, caption }: { href: string; icon: stri
     >
       <IconTile icon={icon} tone={tone} size="lg" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <strong className="text-sm text-foreground">{title}</strong>
+        <strong className="truncate text-sm text-foreground" title={title}>
+          {title}
+        </strong>
         <span className="text-xs text-muted">{caption}</span>
       </span>
       <Icon name="solar:alt-arrow-left-linear" size={20} className="text-muted" />
@@ -294,7 +304,7 @@ export function QueueRow({ entry, onDismiss }: { entry: QueueEntry; onDismiss: (
             {entry.detail}
           </span>
         </span>
-        <span className="text-xs font-medium text-accent">برو</span>
+        <span className="shrink-0 text-xs font-medium whitespace-nowrap text-accent">برو</span>
       </a>
       <Tooltip delay={500}>
         <Button isIconOnly size="sm" variant="ghost" aria-label={`حذف اعلان: ${entry.title}`} onPress={() => onDismiss(entry)}>
@@ -369,11 +379,11 @@ export function AccountCard({ account }: { account: NonNullable<HomeWidgets["acc
       </p>
       <dl className="grid grid-cols-2 gap-3">
         <div className="inset-tile rounded-lg p-3">
-          <dt className="text-xs text-muted">سرویس فعال</dt>
+          <dt className="truncate text-xs text-muted">سرویس فعال</dt>
           <dd className="num text-base font-bold text-foreground">{fa(account.services)}</dd>
         </div>
         <div className="inset-tile rounded-lg p-3">
-          <dt className="text-xs text-muted">نزدیک‌ترین انقضا</dt>
+          <dt className="truncate text-xs text-muted">نزدیک‌ترین انقضا</dt>
           <dd className="num text-base font-bold text-foreground">{account.nearest_expiry_days === null ? "—" : `${fa(account.nearest_expiry_days)} روز`}</dd>
         </div>
       </dl>

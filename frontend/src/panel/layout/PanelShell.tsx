@@ -15,6 +15,7 @@ import { useLocation } from "@/lib/location";
 import { panelAction } from "../core/api";
 import { setConfirmPresenter } from "../core/confirm";
 import { PanelSessionProvider, usePanelSession, type NavItem, type NavSection, type SessionState } from "../core/session";
+import { useKeepSelectedTabVisible } from "../ui/tabScroll";
 
 function isCurrent(item: NavItem, path: string, search: string): boolean {
   const [hrefPath, hrefQuery] = item.href.split("?");
@@ -238,6 +239,7 @@ function SessionFallback({ state }: { state: SessionState }) {
  * bar with help, theme switch and account menu, and the page content column.
  */
 export function PanelShell({ title, children }: { title: ReactNode; children: ReactNode }) {
+  useKeepSelectedTabVisible();
   return (
     <>
       <CrystalBackdrop />

@@ -29,7 +29,7 @@ function BrandPreview({ name, logoUrl, swatch }: { name: string; logoUrl: string
         </strong>
         <small className="text-xs text-muted">پیش‌نمایش هدر</small>
       </span>
-      <span className="rounded-full px-3 py-1 text-xs font-medium text-white" style={{ backgroundColor: swatch }}>
+      <span className="shrink-0 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap text-white" style={{ backgroundColor: swatch }}>
         تب فعال
       </span>
     </div>

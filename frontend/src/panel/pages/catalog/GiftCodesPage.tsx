@@ -21,10 +21,10 @@ const BULK: BulkOp[] = [
 ];
 
 const COLUMNS: Column[] = [
-  { id: "code", label: "کد", rowHeader: true },
+  { id: "code", label: "کد", rowHeader: true, className: "min-w-56 whitespace-normal" },
   { id: "amount", label: "مبلغ" },
   { id: "uses", label: "مصرف" },
-  { id: "terms", label: "شرایط" },
+  { id: "terms", label: "شرایط", className: "min-w-56 whitespace-normal" },
   { id: "expiry", label: "انقضا" },
   { id: "status", label: "وضعیت" },
   { id: "actions", label: <span className="sr-only">عملیات</span> },
