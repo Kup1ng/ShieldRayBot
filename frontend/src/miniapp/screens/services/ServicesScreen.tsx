@@ -75,9 +75,10 @@ export function ServicesScreen() {
     <>
       <ScreenTitle title="سرویس‌ها" />
       <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
-        <SearchField.Group>
+        <SearchField.Group className="!h-12 gap-2 !ps-1.5">
           <SearchGlyph />
-          <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir="auto" />
+          {/* Empty, the field follows the page so the placeholder sits at the start (right); a typed name keeps its own direction. */}
+          <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir={text ? "auto" : "rtl"} className="text-start" />
           <SearchClear />
         </SearchField.Group>
       </SearchField>

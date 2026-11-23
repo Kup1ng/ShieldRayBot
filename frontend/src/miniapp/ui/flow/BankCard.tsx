@@ -7,6 +7,7 @@ import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 
 import { money } from "../../core/format";
 import { useMini } from "../../state/store";
+import { MELLAT_LOGO } from "./bankLogos";
 
 const CARD_GROUP = 4;
 
@@ -78,10 +79,10 @@ type BankCardProps = {
 };
 
 /**
- * The destination card, full width, in the Owner's card style: «کارت» (or the bank) and the signal at the top;
- * the holder and, under it, the number in the card's monospace face across the card. The copy button sits
- * opposite the holder. The amount to pay sits in a band attached under the card, which starts one corner
- * radius behind it so the card's lower corners curve over the band (DESIGN.md, «A card with an attached band»).
+ * The destination card, full width, in the Owner's card style: the bank's white logo and the signal at the top;
+ * the holder and, under it, the number in the card's monospace face with the copy button on its right. The
+ * amount to pay sits in a band attached under the card, which starts one corner radius behind it so the
+ * card's lower corners curve over the band (DESIGN.md, «A card with an attached band»).
  */
 export function BankCard({ number, holder, bank, amount }: BankCardProps) {
   const { notify } = useMini();
@@ -95,19 +96,25 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
       <div className="bank-card relative z-[1] flex aspect-[335/185] w-full flex-col justify-between overflow-hidden rounded-xl p-5 text-white">
         <CardFace />
         <div className="relative flex items-center justify-between gap-3">
-          <span className="truncate text-base font-semibold">{bank || "کارت"}</span>
+          {/* Every card shows Mellat's logo until the Owner sends each bank's; then it follows the card number. */}
+          <img src={MELLAT_LOGO} alt="" aria-hidden className="size-9 shrink-0 object-contain" />
+          {bank ? <span className="sr-only">{bank}</span> : null}
           <SignalMark />
         </div>
-        <div className="relative flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate text-base font-medium">{holder || ""}</span>
+        <div className="relative flex flex-col gap-1">
+          <span className="min-w-0 truncate text-base font-medium">{holder || ""}</span>
+          {/* Under the holder: the number exactly in the card's middle, the copy button in the space on its right
+              (on a narrow phone it may reach into the card's edge padding rather than push the number aside). */}
+          <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
+            <span aria-hidden />
+            <p className="bank-card__number whitespace-nowrap">{cardGroups(number)}</p>
             <Tooltip delay={600}>
               <Button
                 isIconOnly
                 size="sm"
                 variant="ghost"
                 aria-label="کپی شمارهٔ کارت"
-                className="!size-8 !min-w-8 shrink-0 text-white hover:!bg-white/15"
+                className="ms-1 !size-7 !min-w-7 justify-self-start text-white hover:!bg-white/15"
                 onPress={() => void onCopy()}
               >
                 <CopyGlyph copied={copied} icon="solar:copy-linear" size={18} />
@@ -117,10 +124,6 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
               </Tooltip.Content>
             </Tooltip>
           </div>
-          {/* The number has the card's width to itself, so it sits exactly in the middle. */}
-          <p dir="ltr" className="bank-card__number text-center whitespace-nowrap">
-            {cardGroups(number)}
-          </p>
         </div>
       </div>
       <p className="inset-tile -mt-[var(--radius-xl)] rounded-b-xl px-4 pb-3.5 pt-[calc(var(--radius-xl)+0.875rem)] text-center text-sm text-foreground">

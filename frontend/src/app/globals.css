@@ -341,11 +341,12 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.1), var(--bank-card-shadow);
 }
 
-/* The number in the card's monospace face, on its own row: 16 digits and 3 gaps are 19 characters of
-   0.6em, so it fills the card's content box up to 22px. */
+/* The number in the card's monospace face, centred on the card: 16 digits and 3 gaps are 19 characters of
+   0.6em. The 28px copy button sits in the space on its right and may reach into the card's padding but
+   never past the card, so the number leaves 2.25rem of the content box for it and is 22px at most. */
 .bank-card__number {
   font-family: var(--font-card-mono), ui-monospace, monospace;
-  font-size: min(1.375rem, 8.6cqi);
+  font-size: min(1.375rem, calc((100cqi - 2.25rem) / 11.4));
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
