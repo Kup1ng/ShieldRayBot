@@ -86,7 +86,12 @@ describe("services list", () => {
     expect(rowOf("beta").querySelector("[class*='bg-danger']")).toBeTruthy();
     expect(within(rowOf("gamma")).getByText("پنل پاسخ نداد.")).toBeTruthy();
     const panel = screen.getByRole("region", { name: "سرویس‌های من" });
-    expect(within(panel).getByRole("searchbox", { name: "جست‌وجوی نام سرویس" })).toBeTruthy();
+    // The search field sits above the box, not inside it; the box has no divider and fills the screen.
+    const search = screen.getByRole("searchbox", { name: "جست‌وجوی نام سرویس" });
+    expect(panel.contains(search)).toBe(false);
+    expect(search.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel.querySelector("hr")).toBeNull();
+    expect(panel.className).toContain("flex-1");
     expect(within(panel).getByRole("list").parentElement?.className).toContain("overflow-y-auto");
   });
 

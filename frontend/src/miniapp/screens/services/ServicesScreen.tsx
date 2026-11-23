@@ -15,7 +15,7 @@ import { useServiceList } from "./useServiceList";
 const SEARCH_DEBOUNCE_MS = 350;
 const SEARCH_MAX = 64;
 
-/** Figma "My services": a search field, then the customer's services, paged. */
+/** Figma "My services": the search field, then a box with the customer's services (paged) that fills the screen. */
 export function ServicesScreen() {
   const { go, can } = useMini();
   const [text, setText] = useState("");
@@ -74,17 +74,19 @@ export function ServicesScreen() {
   return (
     <>
       <ScreenTitle title="سرویس‌ها" />
-      <section className="inset-tile flex flex-col gap-3 rounded-xl p-4" aria-label="سرویس‌های من">
-        <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
-          <SearchField.Group>
-            <SearchGlyph />
-            <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir="auto" />
-            <SearchClear />
-          </SearchField.Group>
-        </SearchField>
-        <hr className="border-t border-border" />
-        {/* The list scrolls inside the panel (Figma shows its scroll bar); «بیشتر» sits at its end. */}
-        <div className="flex max-h-[min(60dvh,520px)] min-h-48 flex-col gap-3 overflow-y-auto pe-1">{body}</div>
+      <SearchField aria-label="جست‌وجوی نام سرویس" value={text} onChange={setText} fullWidth>
+        <SearchField.Group>
+          <SearchGlyph />
+          <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir="auto" />
+          <SearchClear />
+        </SearchField.Group>
+      </SearchField>
+      {/* The box fills the rest of the screen, empty or full; a long list scrolls inside it and «بیشتر» sits at its end. */}
+      <section className="inset-tile flex min-h-0 flex-1 flex-col rounded-xl p-4" aria-label="سرویس‌های من">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pe-1">
+          {/* Loading, error and empty states sit in the middle of the box. */}
+          {list.items.length ? body : <div className="my-auto">{body}</div>}
+        </div>
       </section>
     </>
   );
