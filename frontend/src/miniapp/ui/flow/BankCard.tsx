@@ -101,29 +101,30 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
           {bank ? <span className="sr-only">{bank}</span> : null}
           <SignalMark />
         </div>
-        <div className="relative flex flex-col gap-1">
-          <span className="min-w-0 truncate text-base font-medium">{holder || ""}</span>
-          {/* Under the holder: the number exactly in the card's middle, the copy button in the space on its right
-              (on a narrow phone it may reach into the card's edge padding rather than push the number aside). */}
-          <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
-            <span aria-hidden />
-            <p className="bank-card__number whitespace-nowrap">{cardGroups(number)}</p>
-            <Tooltip delay={600}>
-              <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label="کپی شمارهٔ کارت"
-                className="ms-1 !size-7 !min-w-7 justify-self-start text-white hover:!bg-white/15"
-                onPress={() => void onCopy()}
-              >
-                <CopyGlyph copied={copied} icon="solar:copy-linear" size={18} />
-              </Button>
-              <Tooltip.Content>
-                <p>{copied ? "کپی شد" : "کپی شمارهٔ کارت"}</p>
-              </Tooltip.Content>
-            </Tooltip>
-          </div>
+        {/* One grid for the holder and the number: the number sits exactly in the card's middle with the copy
+            button in the space on its right (on a narrow phone the button may reach into the card's edge padding
+            rather than push the number aside); the holder ends where the number ends and runs to the left. */}
+        <div dir="ltr" className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-y-1">
+          <span dir="rtl" className="col-span-2 col-start-1 min-w-0 truncate text-right text-base font-medium">
+            {holder || ""}
+          </span>
+          <span aria-hidden className="col-start-1" />
+          <p className="bank-card__number whitespace-nowrap">{cardGroups(number)}</p>
+          <Tooltip delay={600}>
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="کپی شمارهٔ کارت"
+              className="ms-1 !size-7 !min-w-7 justify-self-start text-white hover:!bg-white/15"
+              onPress={() => void onCopy()}
+            >
+              <CopyGlyph copied={copied} icon="solar:copy-linear" size={18} />
+            </Button>
+            <Tooltip.Content>
+              <p>{copied ? "کپی شد" : "کپی شمارهٔ کارت"}</p>
+            </Tooltip.Content>
+          </Tooltip>
         </div>
       </div>
       <p className="inset-tile -mt-[var(--radius-xl)] rounded-b-xl px-4 pb-3.5 pt-[calc(var(--radius-xl)+0.875rem)] text-center text-sm text-foreground">

@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, FieldError, InputGroup, TextField, Tooltip } from "@heroui/react";
+import { Button, InputGroup, Tooltip } from "@heroui/react";
 import { useEffect, useRef } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { NAME_INPUT_MAX, NAME_RULE_LINES, randomServiceName, serviceNameProblem } from "./serviceName";
@@ -22,7 +23,7 @@ type ServiceNameFieldProps = {
 
 /**
  * Figma "New service" step 2: «نام سرویس» with its icon at the start, a random-name button at the end,
- * and the rules under it; the rule that failed, or the server's reason, shows as the field's error.
+ * and the rules under it; a rule that failed, or the server's reason, turns the field's border red (the toast says why).
  */
 export function ServiceNameField({ value, onChange, required, showProblem, serverProblem = "", attempts = 0 }: ServiceNameFieldProps) {
   const problem = (showProblem && (required || value.trim()) ? serviceNameProblem(value) : null) || serverProblem || null;
@@ -36,7 +37,8 @@ export function ServiceNameField({ value, onChange, required, showProblem, serve
   }, [attempts]);
   return (
     <div className="flex flex-col gap-3">
-      <TextField
+      {/* A Latin name: Persian digits typed in it become English ones in the field and the value. */}
+      <LatinTextField
         aria-label="نام سرویس"
         value={value}
         onChange={onChange}
@@ -44,7 +46,8 @@ export function ServiceNameField({ value, onChange, required, showProblem, serve
         isRequired={required}
         isInvalid={Boolean(problem)}
       >
-        <InputGroup className="!h-14 !rounded-lg !px-2">
+        {/* Invalid: the field's own border turns red (no extra ring) until the name is valid; the toast says why. */}
+        <InputGroup className="field--error-border !h-14 !rounded-lg !px-2">
           {/* No dividers: icon, name and the shuffle button share one surface, as in the design. */}
           <InputGroup.Prefix className="!border-0 !ps-2">
             <Icon name="solar:user-id-linear" size={24} className="text-foreground/70" />
@@ -70,8 +73,7 @@ export function ServiceNameField({ value, onChange, required, showProblem, serve
             </Tooltip>
           </InputGroup.Suffix>
         </InputGroup>
-        <FieldError>{problem}</FieldError>
-      </TextField>
+      </LatinTextField>
       <ul className="flex list-disc flex-col ps-5 text-xs leading-5 text-muted marker:text-muted">
         {NAME_RULE_LINES.map((rule) => (
           <li key={rule}>{rule}</li>

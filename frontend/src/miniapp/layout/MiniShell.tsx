@@ -96,7 +96,7 @@ export function MiniShell({ children }: { children: ReactNode }) {
               <ThemeToggle onChange={paintTelegramChrome} />
               {!atHome ? (
                 <>
-                  <Separator orientation="vertical" className="h-8" />
+                  <Separator orientation="vertical" className="h-8 self-center" />
                   <ActionButton tone="ink" size="md" onPress={() => go(homeView)}>
                     داشبورد
                   </ActionButton>

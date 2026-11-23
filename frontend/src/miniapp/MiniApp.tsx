@@ -149,7 +149,7 @@ export function MiniApp() {
 
   return (
     <>
-      <AppToastProvider />
+      <AppToastProvider fitBar />
       {boot.phase === "ready" ? (
         <MiniProvider initialMe={boot.me} initialRoute={boot.route}>
           <MiniShell>

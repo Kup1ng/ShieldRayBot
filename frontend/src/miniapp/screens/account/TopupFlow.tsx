@@ -83,7 +83,6 @@ function AmountStep({
     id: m.key,
     label: m.label,
     icon: METHOD_ICON[m.key] ?? "solar:card-bold",
-    hint: m.needs_receipt ? "پس از واریز، تصویر رسید را بفرستید" : "پرداخت آنلاین و تأیید خودکار",
   }));
 
   const pay = () =>

@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 
 import { IconTile } from "@/components/ui/IconTile";
 
-import { money } from "../../core/format";
 import { ActionButton } from "../../ui/ActionButton";
 import { LoadingState } from "../../ui/ScreenState";
 import { PayMethods, type PayMethodOption } from "../../ui/flow/PayMethods";
@@ -61,7 +60,8 @@ export function usePayPicker({ methods, walletEnabled, wallet, payable, walletOn
       id: WALLET_ID,
       label: "موجودی کیف پول",
       icon: "solar:wallet-bold",
-      hint: walletOk ? money(wallet) : "پرداخت با کیف پول غیرفعال است",
+      // No balance line: «کافی / ناکافی» says what matters; only a switched-off wallet says why.
+      hint: walletOk ? undefined : "پرداخت با کیف پول غیرفعال است",
       chip: walletOk ? { text: enough ? "کافی" : "ناکافی", tone: enough ? "success" : "danger" } : undefined,
       disabled: !walletUsable,
     });
