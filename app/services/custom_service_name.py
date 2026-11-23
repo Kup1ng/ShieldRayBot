@@ -189,25 +189,18 @@ async def set_service_name(session: AsyncSession, order: Order, *, buyer_id: int
 
 
 async def name_order_at_checkout(session: AsyncSession, order: Order, *, buyer_id: int, raw: str | None) -> None:
-    """Checkout outside the bot (Mini App): store, change or drop the name the buyer chose.
+    """Checkout outside the bot (Mini App): store or change the name the buyer chose.
 
-    Any buyer may name the service there; a blank field keeps the shop's naming pattern
-    unless the shop requires a name, which fails before payment. An invalid or taken name
-    fails too. Until the order is paid the buyer may go back and change the name: a
-    different name renames the order under the same rules, the name it already holds is a
-    no-op (a repeated request stays safe), and a field sent empty where a name is optional
-    drops the name again. A request that sends no name at all (``None``) leaves a stored
-    name as it is. An order that is paid, being delivered or cannot carry a name is left
-    as it is.
+    In the Mini App every purchase needs a name: a blank one fails before payment, whatever the
+    shop's bot setting (that setting governs the bot's own name step). An invalid or taken name
+    fails too. Until the order is paid the buyer may go back and change the name: a different name
+    renames the order under the same rules, and the name it already holds is a no-op (a repeated
+    request stays safe). A request that sends no name at all (``None``) leaves a stored name as it
+    is. An order that is paid, being delivered or cannot carry a name is left as it is.
     """
     if not _is_nameable(order) or (raw is None and order.requested_username):
         return
     if not (raw or "").strip():
-        if await offers_custom_name(session, order):
-            raise ServiceNameError(NAME_REQUIRED)
-        if order.requested_username:
-            await _store_name(session, int(order.id), buyer_id=buyer_id, name=None)
-            await session.refresh(order)
-        return
+        raise ServiceNameError(NAME_REQUIRED)
     if normalize_service_name(raw) != order.requested_username:
         await set_service_name(session, order, buyer_id=buyer_id, raw=raw)

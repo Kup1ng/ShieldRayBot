@@ -327,7 +327,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         onTopup={() => openTopup(mini)}
         picked={payPick}
         onPicked={setPayPick}
-        name={{ required: name.required, value: name.value, onChange: name.setValue, showProblem: name.tried, serverProblem: name.serverProblem }}
+        name={{ required: name.required, value: name.value, onChange: name.setValue, showProblem: name.tried, attempts: name.attempts, serverProblem: name.serverProblem }}
         onPayFree={staffFree ? () => void buyFree() : null}
       />
     );

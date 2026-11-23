@@ -1,9 +1,8 @@
 """Mini App purchase extras: the service name and staff free checkout.
 
-The same rules as the bot's payment screen, through the same services: the buyer may
-name the service, a shop with ``custom_service_name`` (or the platform with its switch
-on) requires that name before paying, and the shop owner with ``free_checkout`` may take
-their own order free.
+In the Mini App every purchase needs a service name, checked with the bot's own rules
+(``custom_service_name``; the shop's name-step setting only governs the bot), and the shop
+owner with ``free_checkout`` may take their own order free.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from app.db.models import BotUser, Order
 from app.services.custom_service_name import (
     NAME_REQUIRED,
     ServiceNameError,
-    name_step_enabled,
     normalize_service_name,
 )
 from app.services.miniapp_auth import ERROR_HEADER
@@ -40,7 +38,8 @@ DELIVERY_FAILED = "ساخت سرویس ناموفق بود؛ سفارش لغو �
 async def checkout_options(session: AsyncSession, user: BotUser, scope: MiniScope) -> dict[str, bool]:
     """What the checkout card shows: whether the name field is required, and the staff free button."""
     return {
-        "service_name_required": await name_step_enabled(session, scope.shop_id),
+        # Every Mini App purchase needs a service name (the bot keeps its own setting).
+        "service_name_required": True,
         # The platform Mini App has no commerce for its owner, so only a shop owner gets it.
         "staff_free": scope.is_shop and await may_use_staff_free(session, user, shop_owner_id=scope.shop_id),
     }
@@ -67,15 +66,13 @@ def is_staff_free_request(body: dict) -> bool:
 async def check_buy_extras(
     session: AsyncSession, user: BotUser, scope: MiniScope, *, staff_free: bool, service_name: str | None
 ) -> None:
-    """Refuse before an order exists: an invalid name, a missing required one, or free checkout without the right."""
+    """Refuse before an order exists: a missing or invalid name, or free checkout without the right."""
     if staff_free and not (
         scope.is_shop and await may_use_staff_free(session, user, shop_owner_id=scope.shop_id)
     ):
         raise HTTPException(403, "دریافت رایگان برای شما فعال نیست")
     if not (service_name or "").strip():
-        if await name_step_enabled(session, scope.shop_id):
-            raise service_name_refusal(NAME_REQUIRED)
-        return
+        raise service_name_refusal(NAME_REQUIRED)
     try:
         normalize_service_name(service_name)
     except ServiceNameError as exc:

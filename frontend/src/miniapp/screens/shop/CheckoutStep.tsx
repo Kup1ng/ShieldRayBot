@@ -41,7 +41,7 @@ type CheckoutStepProps = {
   picked: string | null;
   onPicked: (id: string) => void;
   /** The service name the buyer may choose (required where the shop asks for one): the field's state. */
-  name: { required: boolean; value: string; onChange: (value: string) => void; showProblem: boolean; serverProblem: string };
+  name: { required: boolean; value: string; onChange: (value: string) => void; showProblem: boolean; attempts: number; serverProblem: string };
   /** Shop staff with free checkout may take the order free (a plain order, not a discounted one). */
   onPayFree: (() => void) | null;
 };
@@ -81,6 +81,7 @@ export function CheckoutStep(props: CheckoutStepProps) {
           onChange={props.name.onChange}
           required={props.name.required}
           showProblem={props.name.showProblem}
+          attempts={props.name.attempts}
           serverProblem={props.name.serverProblem}
         />
       ) : null}

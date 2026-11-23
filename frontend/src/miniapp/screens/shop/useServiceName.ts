@@ -19,7 +19,8 @@ const NAME_ERROR_CODE = "service_name";
 export function useServiceName(options: CustomerSummary["checkout"], notify: (text: string, tone: "err") => void) {
   const required = Boolean(options?.service_name_required);
   const [value, setValue] = useState("");
-  const [tried, setTried] = useState(false);
+  // Failed attempts to pay: the field shows its problem after the first, and is brought into view on each.
+  const [attempts, setAttempts] = useState(0);
   const [serverProblem, setServerProblem] = useState("");
 
   /** True when the name may be sent; otherwise says why not and returns false. */
@@ -27,7 +28,7 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
     if (!required && !value.trim()) return true;
     const problem = serviceNameProblem(value);
     if (!problem) return true;
-    setTried(true);
+    setAttempts((n) => n + 1);
     notify(problem, "err");
     return false;
   };
@@ -39,7 +40,8 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
       setValue(next);
       setServerProblem("");
     },
-    tried,
+    tried: attempts > 0,
+    attempts,
     serverProblem,
     check,
     /** A refused purchase: when the name was the reason (e.g. already in use), the field shows it. */
@@ -51,7 +53,7 @@ export function useServiceName(options: CustomerSummary["checkout"], notify: (te
     /** A purchase finished: the next one starts with an empty field. */
     clear: () => {
       setValue("");
-      setTried(false);
+      setAttempts(0);
       setServerProblem("");
     },
   };

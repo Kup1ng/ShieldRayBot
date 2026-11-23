@@ -101,6 +101,9 @@ describe("the required service name", () => {
     await toCheckout(user);
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     expect((await screen.findAllByText("نام سرویس را وارد کنید.")).length).toBeGreaterThan(0);
+    // The field turns red (invalid) and gets the cursor, so the customer sees what to fill in.
+    expect(nameInput().getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(nameInput());
     await user.type(nameInput(), "Ab");
     await user.click(screen.getByRole("button", { name: "پرداخت" }));
     expect((await screen.findAllByText(/دست‌کم ۳ کاراکتر/)).length).toBeGreaterThan(0);

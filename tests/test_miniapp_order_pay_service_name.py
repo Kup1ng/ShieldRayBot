@@ -31,7 +31,7 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
 
     async def test_a_missing_or_invalid_name_is_refused_before_any_order_exists(self) -> None:
         await self.require_name()
-        for extra in ({}, {"service_name": ""}, {"service_name": "علی"}, {"service_name": "ab"}, {"service_name": 12}):
+        for extra in ({"name": False}, {"service_name": ""}, {"service_name": "علی"}, {"service_name": "ab"}, {"service_name": 12}):
             with self.subTest(extra=extra):
                 self.assertEqual((await self.pay(**extra)).status_code, 400)
         self.assertEqual(await self.count(Order), 0)
@@ -141,18 +141,18 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
         self.assertTrue(all(o.requested_username != "stolenname" for o in await self.rows(Order)))
         self.assertEqual(await self.count(Payment), 1)
 
-    async def test_an_optional_name_sent_empty_is_dropped_and_a_missing_one_is_kept(self) -> None:
+    async def test_a_name_sent_empty_is_refused_and_the_stored_one_kept_even_without_the_bot_name_step(self) -> None:
         await self.require_name(False)
         key = new_key()
-        first = await self.pay(request_key=key, service_name="ownname")
-        kept = await self.pay(request_key=key)
-        self.assertEqual(kept.json(), first.json())
+        await self.pay(request_key=key, service_name="ownname")
+
+        refused = await self.pay(request_key=key, service_name="")
+
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json()["detail"], naming.NAME_REQUIRED)
+        self.assertEqual(refused.headers.get("X-Mini-Error"), "service_name")
         self.assertEqual((await self.mine()).requested_username, "ownname")
-
-        dropped = await self.pay(request_key=key, service_name="")
-
-        self.assertEqual(dropped.json(), first.json())
-        self.assertIsNone((await self.mine()).requested_username)
+        self.assertEqual(await self.count(Payment), 1)
 
     async def test_a_buyer_may_name_the_service_where_the_shop_does_not_require_one(self) -> None:
         await self.require_name(False)
@@ -160,11 +160,13 @@ class OrderPayServiceNameTests(OrderPaymentFixture):
         [order] = await self.rows(Order)
         self.assertEqual(order.requested_username, "ownname")
 
-    async def test_without_a_name_the_order_keeps_the_shop_pattern_where_none_is_required(self) -> None:
+    async def test_without_a_name_nothing_starts_even_where_the_bot_asks_for_none(self) -> None:
         await self.require_name(False)
-        self.assertEqual((await self.pay()).status_code, 200)
-        [order] = await self.rows(Order)
-        self.assertIsNone(order.requested_username)
+        response = await self.pay(name=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], naming.NAME_REQUIRED)
+        self.assertEqual(await self.rows(Order), [])
+        self.assertEqual(await self.count(Payment), 0)
 
     async def test_another_customers_checkout_order_is_neither_paid_nor_named(self) -> None:
         await self.require_name()

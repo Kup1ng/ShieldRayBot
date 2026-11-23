@@ -223,7 +223,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         register_miniapp_pages(app, get_db=db)
         with patch("app.api.miniapp_pages.load_mini_user", AsyncMock(return_value=self.user)), patch("app.api.miniapp_pages._require_commerce_ready", AsyncMock()):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test") as client:
-                response = await client.post("/api/mini/buy", json={"plan_id": 1})
+                response = await client.post("/api/mini/buy", json={"plan_id": 1, "service_name": "buyer1"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("verify_phone", response.json()["detail"])
         self.assertEqual(await self.session.scalar(sa.select(sa.func.count()).select_from(Payment)), 0)

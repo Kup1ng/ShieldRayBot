@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import secrets
 from types import SimpleNamespace
@@ -22,6 +23,8 @@ from tests.test_miniapp_shop_scope import MAIN_TOKEN, OTHER_SHOP_TOKEN, SHOP_TOK
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
 SECOND_CUSTOMER = 1011
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 RENEWABLE = 104
 CARDS = json.dumps([
     {"id": "c1", "number": "6037991111111111", "holder": "Shop One"},
@@ -121,9 +124,11 @@ class OrderPaymentFixture(ShopFixture):
         return out
 
     async def pay(self, **body) -> httpx.Response:
+        """``name=False`` sends the payment without the service name the Mini App always needs."""
         who = {k: body.pop(k) for k in ("key", "token", "telegram_id") if k in body}
+        named = {"service_name": f"buyer{next(SERVICE_NAMES)}"} if body.pop("name", True) else {}
         payload = {"plan_id": SHOP_PLAN, "price": 5_000, "method": "card", "dest_id": "c2",
-                   "request_key": new_key(), "order_id": None, **body}
+                   "request_key": new_key(), "order_id": None, **named, **body}
         return await self.client.post("/api/mini/order/pay", json=payload, headers=self.headers(**who))
 
     async def upload(self, payment_id: int, data: bytes = JPEG, **who) -> httpx.Response:

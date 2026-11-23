@@ -45,14 +45,15 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         async with self.Session() as session:
             return list((await session.scalars(select(Order).order_by(Order.id))).all())
 
-    async def test_me_reports_the_checkout_options(self) -> None:
+    async def test_me_reports_the_checkout_options_and_the_name_is_always_required(self) -> None:
         await self.grant("custom_service_name,free_checkout")
         options = (await self.as_owner("GET", "/api/mini/me")).json()["customer"]["checkout"]
         self.assertEqual(options, {"service_name_required": True, "staff_free": True})
 
+        # Without the bot's name step the Mini App still asks for a name.
         await self.grant("")
         options = (await self.as_owner("GET", "/api/mini/me")).json()["customer"]["checkout"]
-        self.assertEqual(options, {"service_name_required": False, "staff_free": False})
+        self.assertEqual(options, {"service_name_required": True, "staff_free": False})
 
     async def test_a_shop_bot_admin_is_not_offered_free_checkout(self) -> None:
         await self.grant("free_checkout", staff=True)
@@ -61,9 +62,9 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
 
     async def test_a_required_name_is_checked_before_any_order_exists(self) -> None:
         await self.grant("custom_service_name")
-        for body in ({"plan_id": SHOP_PLAN}, {"plan_id": SHOP_PLAN, "service_name": "علی"}):
+        for body in ({"plan_id": SHOP_PLAN, "price": 5_000}, {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "علی"}):
             with self.subTest(body=body):
-                self.assertEqual((await self.post("/api/mini/buy", body)).status_code, 400)
+                self.assertEqual((await self.post("/api/mini/buy", body, name=False)).status_code, 400)
         self.assertEqual(await self.orders(), [])
         self.assertEqual(await self.purses(), (50_000, 7_000))
 
@@ -83,21 +84,25 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         self.assertEqual(await self.orders(), [])
         self.assertEqual(await self.purses(), (50_000, 7_000))
 
-    async def test_a_buyer_may_name_the_service_where_a_name_is_not_required(self) -> None:
+    async def test_a_shop_without_the_bot_name_step_takes_the_name_too(self) -> None:
         await self.grant("")
         response = await self.post("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "ali"})
         self.assertEqual(response.status_code, 200, response.text)
         [order] = await self.orders()
         self.assertEqual(order.requested_username, "ali")
 
-    async def test_a_blank_name_keeps_the_shop_pattern_where_a_name_is_not_required(self) -> None:
+    async def test_a_blank_or_missing_name_is_refused_even_without_the_bot_name_step(self) -> None:
         await self.grant("")
-        response = await self.post("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "  "})
-        self.assertEqual(response.status_code, 200, response.text)
-        [order] = await self.orders()
-        self.assertIsNone(order.requested_username)
+        for body in ({"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "  "}, {"plan_id": SHOP_PLAN, "price": 5_000}):
+            with self.subTest(body=body):
+                response = await self.post("/api/mini/buy", body, name=False)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["detail"], naming.NAME_REQUIRED)
+                self.assertEqual(response.headers.get("X-Mini-Error"), "service_name")
+        self.assertEqual(await self.orders(), [])
+        self.assertEqual(await self.purses(), (50_000, 7_000))
 
-    async def test_an_invalid_optional_name_is_refused_before_any_order_exists(self) -> None:
+    async def test_an_invalid_name_is_refused_before_any_order_exists_without_the_bot_name_step(self) -> None:
         await self.grant("")
         body = {"plan_id": SHOP_PLAN, "price": 5_000, "service_name": "has space"}
         self.assertEqual((await self.post("/api/mini/buy", body)).status_code, 400)
@@ -179,7 +184,7 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
         await self.grant("free_checkout")
         deliver = AsyncMock(side_effect=lambda _session, order, **_kw: order)
         with patch("app.services.staff_free_checkout.deliver_order", deliver):
-            response = await self.as_owner("POST", "/api/mini/buy", {"plan_id": SHOP_PLAN, "mode": "staff_free"})
+            response = await self.as_owner("POST", "/api/mini/buy", {"plan_id": SHOP_PLAN, "mode": "staff_free", "service_name": "ownerfree"})
         self.assertEqual(response.status_code, 200, response.text)
         [order] = await self.orders()
         self.assertEqual(
@@ -195,7 +200,7 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
     async def test_a_failed_free_delivery_cancels_the_order_and_says_so(self) -> None:
         await self.grant("free_checkout")
         with patch("app.services.staff_free_checkout.deliver_order", AsyncMock(side_effect=ValueError("no group"))):
-            response = await self.as_owner("POST", "/api/mini/buy", {"plan_id": SHOP_PLAN, "mode": "staff_free"})
+            response = await self.as_owner("POST", "/api/mini/buy", {"plan_id": SHOP_PLAN, "mode": "staff_free", "service_name": "ownerfree"})
         self.assertEqual(response.status_code, 502)
         [order] = await self.orders()
         self.assertEqual(order.status, OrderStatus.CANCELLED.value)
@@ -209,7 +214,7 @@ class MiniCheckoutOptionsTests(ShopPurchaseTests):
             order_id = order.id
         pay = AsyncMock(side_effect=lambda session, **kw: order)
         with patch("app.api.miniapp_codes.pay_checkout", pay):
-            missing = await self.post(f"/api/mini/checkout/{order_id}/pay", {})
+            missing = await self.post(f"/api/mini/checkout/{order_id}/pay", {}, name=False)
             named = await self.post(f"/api/mini/checkout/{order_id}/pay", {"service_name": "ali"})
         self.assertEqual(missing.status_code, 400)
         self.assertEqual(named.status_code, 200, named.text)

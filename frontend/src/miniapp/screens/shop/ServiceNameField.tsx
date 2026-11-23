@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, FieldError, InputGroup, TextField, Tooltip } from "@heroui/react";
+import { useEffect, useRef } from "react";
 
 import { Icon } from "@/icons/Icon";
 
@@ -15,14 +16,24 @@ type ServiceNameFieldProps = {
   showProblem: boolean;
   /** The server's reason for refusing the name (e.g. already in use); cleared when the name changes. */
   serverProblem?: string;
+  /** Failed attempts to pay; each one brings the field into view with the cursor in it. */
+  attempts?: number;
 };
 
 /**
  * Figma "New service" step 2: «نام سرویس» with its icon at the start, a random-name button at the end,
  * and the rules under it; the rule that failed, or the server's reason, shows as the field's error.
  */
-export function ServiceNameField({ value, onChange, required, showProblem, serverProblem = "" }: ServiceNameFieldProps) {
+export function ServiceNameField({ value, onChange, required, showProblem, serverProblem = "", attempts = 0 }: ServiceNameFieldProps) {
   const problem = (showProblem && (required || value.trim()) ? serviceNameProblem(value) : null) || serverProblem || null;
+  const input = useRef<HTMLInputElement>(null);
+  // The customer tried to pay without a valid name: show them the red field and let them type at once.
+  useEffect(() => {
+    if (!attempts || !input.current) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    input.current.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    input.current.focus({ preventScroll: true });
+  }, [attempts]);
   return (
     <div className="flex flex-col gap-3">
       <TextField
@@ -40,6 +51,7 @@ export function ServiceNameField({ value, onChange, required, showProblem, serve
           </InputGroup.Prefix>
           {/* The empty field follows the page, so «نام سرویس» sits at the start; a typed Latin name reads left to right. */}
           <InputGroup.Input
+            ref={input}
             placeholder="نام سرویس"
             dir={value ? "ltr" : "rtl"}
             autoComplete="off"

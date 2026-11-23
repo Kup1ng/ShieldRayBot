@@ -444,14 +444,16 @@ class CheckoutRenameTests(NameFixture):
 
         self.assertEqual(await self.stored(theirs), "theirs")
 
-    async def test_a_field_sent_empty_drops_an_optional_name_and_a_missing_field_keeps_it(self) -> None:
+    async def test_a_field_sent_empty_is_refused_and_a_missing_field_keeps_the_name(self) -> None:
+        # The Mini App needs a name whatever the shop's bot setting.
         order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
 
         await self.checkout(order, None)
         self.assertEqual(await self.stored(order), "ali")
 
-        await self.checkout(order, "  ")
-        self.assertIsNone(await self.stored(order))
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_REQUIRED):
+            await self.checkout(order, "  ")
+        self.assertEqual(await self.stored(order), "ali")
 
     async def test_a_required_name_cannot_be_dropped(self) -> None:
         order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -30,6 +31,8 @@ from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_SHOP, SHOP, Sh
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
 
 SHOP_PLAN, PLATFORM_PLAN = 61, 62
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 PLATFORM_TICKET, OTHER_SHOP_TICKET = 71, 72
 
 
@@ -85,7 +88,10 @@ class ShopExtrasFixture(ShopFixture):
         return headers
 
     async def post(self, path: str, body: dict | None = None, **kwargs):
-        return await self.client.post(path, json=body or {}, headers=self.headers(**kwargs))
+        body = dict(body or {})
+        if path in ("/api/mini/buy", "/api/mini/order/pay") or (path.startswith("/api/mini/checkout/") and path.endswith("/pay")):
+            body.setdefault("service_name", f"buyer{next(SERVICE_NAMES)}")
+        return await self.client.post(path, json=body, headers=self.headers(**kwargs))
 
     async def purses(self) -> tuple[int, int]:
         async with self.Session() as session:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -14,6 +15,8 @@ from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_SHOP, SHOP, Sh
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
 
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 
 
 class ShopPurchaseTests(ShopFixture):
@@ -50,10 +53,13 @@ class ShopPurchaseTests(ShopFixture):
             p.start()
             self.patches.append(p)
 
-    async def post(self, path: str, body: dict, *, key: str | None = KEY, token: str = SHOP_TOKEN):
+    async def post(self, path: str, body: dict, *, key: str | None = KEY, token: str = SHOP_TOKEN, name: bool = True):
+        """``name=False`` sends a purchase without the service name the Mini App always needs."""
         headers = {"X-Telegram-Init-Data": signed(token, CUSTOMER)}
         if key:
             headers["X-Mini-Shop"] = key
+        if name and (path in ("/api/mini/buy", "/api/mini/order/pay") or path.endswith("/pay")):
+            body = {"service_name": f"buyer{next(SERVICE_NAMES)}", **body}
         return await self.client.post(path, json=body, headers=headers)
 
     async def purses(self) -> tuple[int, int]:
