@@ -80,6 +80,9 @@ export type CancellationRow = {
   operator_note?: string | null;
 };
 
+/** A photo step or a video the browser can show: `url` is a same-origin link the server signed. */
+export type GuideMedia = { id: string; kind: "photo" | "video"; url: string; caption: string };
+
 export type Guide = {
   id: string;
   title: string;
@@ -87,6 +90,10 @@ export type Guide = {
   links: Array<{ label: string; url: string }>;
   opens_subscription: boolean;
   media_count: number;
+  /** Steps first, then videos; only web uploads (media a bot holds are only sent to the chat). */
+  media?: GuideMedia[];
+  /** Photos and videos that exist only in a bot's chat. */
+  bot_only_count?: number;
 };
 
 export const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";

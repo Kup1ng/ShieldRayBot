@@ -63,7 +63,9 @@ from app.services.guide_media import (
     GuideMediaError,
     load_file_id_cache,
     media_to_send,
+    ordered_media,
 )
+from app.services.numbers import to_fa_digits
 
 logger = logging.getLogger(__name__)
 owner_router = Router(name="guide_editor_owner")
@@ -190,10 +192,12 @@ def card_view(actor: Actor, guide: dict[str, Any]) -> tuple[str, InlineKeyboardM
 
 def media_view(actor: Actor, guide: dict[str, Any]) -> tuple[str, InlineKeyboardMarkup]:
     gid = guide["id"]
-    media = guide.get("media") or []
+    media = ordered_media(guide.get("media") or [])
     rows = []
-    for index, item in enumerate(media):
-        label = f"{'🎬 ویدیو' if item['kind'] == KIND_VIDEO else '🖼 عکس'} {index + 1}"
+    counts = {KIND_PHOTO: 0, KIND_VIDEO: 0}
+    for item in media:
+        counts[item["kind"]] += 1
+        label = f"{'🎬 ویدیو' if item['kind'] == KIND_VIDEO else '🖼 مرحله'} {to_fa_digits(counts[item['kind']])}"
         rows.append([
             _button(label, actor.data("g", gid)),
             _button("▲", actor.data("mo", gid, item["id"], "u")),
@@ -204,7 +208,9 @@ def media_view(actor: Actor, guide: dict[str, Any]) -> tuple[str, InlineKeyboard
         rows.append([_button("➕ افزودن عکس یا ویدیو", actor.data("ma", gid))])
     rows.append([kb.back_button(None, actor.data("g", gid))])
     text = "🖼 <b>عکس و ویدیوی آموزش</b>\n" + (
-        "ترتیب همین فهرست، ترتیب آلبوم است." if media else "هنوز فایلی اضافه نشده است."
+        "عکس‌ها مراحل آموزش تصویری‌اند و ویدیوها بعد از آن‌ها می‌آیند؛ ▲ و ▼ ترتیب هر گروه را عوض می‌کند."
+        if media
+        else "هنوز فایلی اضافه نشده است."
     )
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 

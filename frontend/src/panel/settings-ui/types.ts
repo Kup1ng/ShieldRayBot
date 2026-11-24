@@ -27,7 +27,8 @@ export type GroupNotice = { title: string; text: string; items: string[] };
 
 export type SettingGroup = { name: string; caption: string; notice: GroupNotice | null; fields: SettingField[] };
 
-export type GuideMediaItem = { id: string; kind: "image" | "video"; missing: boolean; preview: string | null; from_bot: boolean };
+/** One photo step or video of a guide; `caption` is the step's text or the video's title. */
+export type GuideMediaItem = { id: string; kind: "photo" | "video"; missing: boolean; preview: string | null; from_bot: boolean; caption?: string };
 export type GuidesExtra = { media: Record<string, GuideMediaItem[]>; media_base: string };
 
 /** The statistics a daily report can carry, and which of them are on. */

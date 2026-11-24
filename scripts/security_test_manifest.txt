@@ -91,6 +91,7 @@ tests/test_miniapp_topup.py
 tests/test_miniapp_support.py
 tests/test_miniapp_codes.py
 tests/test_miniapp_guides.py
+tests/test_miniapp_guide_media.py
 tests/test_miniapp_loyalty.py
 tests/test_loyalty_redeem_race.py
 tests/test_miniapp_review.py

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
@@ -12,6 +12,8 @@ import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini, type MiniContextValue } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, Settled } from "../../ui/ScreenState";
+import { GuideSlides, GuideVideos } from "./GuideMediaViews";
+import { guideMedia } from "./guideMedia";
 import type { Guide, ServiceRow } from "./types";
 
 type GuidesPayload = { guides: Guide[] };
@@ -76,6 +78,8 @@ function GuideList({ guides, onOpen }: { guides: Guide[]; onOpen: (id: string) =
 function GuideDetail({ guide, serviceId, onBack }: { guide: Guide; serviceId: number; onBack: () => void }) {
   const { notify, run, busy } = useMini();
   const subscription = useSubscriptionUrl(serviceId, guide.opens_subscription);
+  const { steps, videos } = useMemo(() => guideMedia(guide), [guide]);
+  const botOnly = Number(guide.bot_only_count) || 0;
 
   const openSubscription = () => {
     if (!openExternal(subscription)) notify("لینک معتبر نیست", "err");
@@ -98,6 +102,9 @@ function GuideDetail({ guide, serviceId, onBack }: { guide: Guide; serviceId: nu
     <div className="flex flex-col gap-4">
       <h3 className="text-base font-semibold text-foreground">{guide.title}</h3>
       <p className="text-sm leading-7 whitespace-pre-line text-foreground/90">{guide.body}</p>
+      {steps.length ? <GuideSlides key={guide.id} steps={steps} /> : null}
+      <GuideVideos videos={videos} />
+      {botOnly ? <p className="text-xs text-muted">{`${num(botOnly)} عکس یا ویدیوی این آموزش فقط در چت ربات دیده می‌شود.`}</p> : null}
       <div className="flex flex-col gap-2">
         {guide.opens_subscription && subscription ? (
           <ActionButton tone="accent" icon="solar:link-round-bold" fullWidth onPress={openSubscription}>

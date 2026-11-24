@@ -1,17 +1,21 @@
-"""Mini App connection guides: the platform's customer guides, and sending one to the chat.
+"""Mini App connection guides: the customer guides of the Mini App's shop, and sending one to the chat.
 
-Thin routes over ``app.services.guide_delivery``. Only enabled platform guides for
-customers are listed; the full guide (photos and videos) goes to the caller's own chat.
+Thin routes over ``app.services.guide_delivery``. Only enabled guides for customers are listed,
+with signed links to their web-uploaded photos and videos (served by ``miniapp_guide_media``);
+the full guide, media only a bot holds included, can also be sent to the caller's own chat.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from functools import partial
 
 from aiogram.exceptions import TelegramAPIError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.miniapp_guide_media import guide_media_url, register_miniapp_guide_media
 from app.api.miniapp_pages import _no_store
 from app.services.connection_guides import get_connection_guides, guides_for_audience
 from app.services.guide_delivery import claim_guide_send_slot, find_customer_guide, guide_cards, send_guide_to_chat
@@ -28,10 +32,17 @@ async def _customer_guides(session: AsyncSession, shop_id: int | None) -> list[d
 
 
 def register_miniapp_guides(app: FastAPI, *, get_db) -> None:
+    register_miniapp_guide_media(app, get_db=get_db)
+
     @app.get("/api/mini/guides")
     async def mini_guides(request: Request, session: AsyncSession = Depends(get_db)):
         await load_mini_user(session, request)
-        return _no_store({"guides": guide_cards(await _customer_guides(session, mini_scope(request).shop_id))})
+        shop_id = mini_scope(request).shop_id
+        guides = await _customer_guides(session, shop_id)
+        cards = await asyncio.to_thread(
+            guide_cards, guides, reseller_id=shop_id, media_url=partial(guide_media_url, shop_id)
+        )
+        return _no_store({"guides": cards})
 
     @app.post("/api/mini/guides/{guide_id}/send")
     async def mini_guide_send(guide_id: str, request: Request, session: AsyncSession = Depends(get_db)):

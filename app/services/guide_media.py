@@ -7,7 +7,9 @@ Telegram file ids belong to one bot, so the id each bot gets after its first upl
 file is cached per bot in ``FILE_ID_CACHE_KEY``; losing that cache only costs a re-upload.
 
 Media entries are owned by the server: a form save keeps the stored entries of each guide and
-never takes file names or file ids from the browser.
+never takes file names or file ids from the browser. Photos are the steps of the image tutorial
+and videos its video tutorials; each entry may carry a short caption (the step's text or the
+video's title), changed only through ``set_guide_media_caption``.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from urllib.parse import urlsplit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import DATA_DIR
+from app.services.numbers import to_fa_digits
 from app.services.users import get_setting, set_setting
 
 GUIDE_MEDIA_DIR = DATA_DIR / "guide_media"
@@ -42,10 +45,16 @@ ALLOWED_LINK_HOSTS = frozenset(
     {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "t.me", "telegram.me"}
 )
 DEFAULT_LINK_LABEL = "▶️ دیدن ویدیو"
+MEDIA_CAPTION_MAX = 200  # well under Telegram's 1024-character caption limit
+# The only content types a stored file is ever served with, by the extension this module gave it.
+MEDIA_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "mp4": "video/mp4"}
 
 _MEDIA_ID = re.compile(r"^[0-9a-f]{12}$")
 _STORED_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp|mp4)$")
 _BOT_ID = re.compile(r"^[0-9]{1,20}$")
+# Control characters and the bidi overrides that could reorder the text around a caption.
+# The zero-width non-joiner of Persian text (U+200C) is kept.
+_CAPTION_JUNK = re.compile(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
 
 
 class GuideMediaError(ValueError):
@@ -125,6 +134,48 @@ def new_media_id() -> str:
     return secrets.token_hex(6)
 
 
+def is_media_id(value: object) -> bool:
+    return isinstance(value, str) and bool(_MEDIA_ID.match(value))
+
+
+def media_content_type(name: str) -> str | None:
+    """Content type of a stored file name; ``None`` for a name this module never generates."""
+    match = _STORED_NAME.match(name or "")
+    return MEDIA_TYPES[match.group(1)] if match else None
+
+
+def _tidy_caption(raw: str) -> str:
+    return " ".join(_CAPTION_JUNK.sub(" ", raw).split())
+
+
+def clean_caption(raw: Any) -> str:
+    """A stored caption as one plain line within the limit; anything else becomes empty."""
+    return _tidy_caption(raw)[:MEDIA_CAPTION_MAX] if isinstance(raw, str) else ""
+
+
+def normalize_caption(raw: Any) -> str:
+    """A caption an admin typed; raises ``GuideMediaError`` when it is not text or too long."""
+    if not isinstance(raw, str):
+        raise GuideMediaError("توضیح نامعتبر است.")
+    caption = _tidy_caption(raw)
+    if len(caption) > MEDIA_CAPTION_MAX:
+        raise GuideMediaError(f"توضیح حداکثر {to_fa_digits(MEDIA_CAPTION_MAX)} نویسه است.")
+    return caption
+
+
+def ordered_media(media: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The steps (photos) in their order, then the videos in theirs."""
+    return [m for m in media if m.get("kind") != KIND_VIDEO] + [m for m in media if m.get("kind") == KIND_VIDEO]
+
+
+def same_kind_target(media: list[dict[str, Any]], index: int, step: int) -> int:
+    """Where item ``index`` lands when moved ``step`` places among the items of its own kind."""
+    kind = media[index].get("kind")
+    positions = [i for i, m in enumerate(media) if m.get("kind") == kind]
+    at = positions.index(index)
+    return positions[max(0, min(len(positions) - 1, at + step))]
+
+
 def _clean_file_ids(raw: Any) -> dict[str, str]:
     if not isinstance(raw, dict):
         return {}
@@ -155,6 +206,9 @@ def parse_media(raw: Any) -> list[dict[str, Any]]:
             entry["file"] = file_name
         if file_ids:
             entry["tg"] = file_ids
+        caption = clean_caption(item.get("caption"))
+        if caption:
+            entry["caption"] = caption
         out.append(entry)
     return out
 
@@ -221,19 +275,48 @@ class MediaToSend:
     kind: str
     file_id: str | None  # a Telegram copy this bot already has
     path: Path | None  # otherwise the stored file to upload
+    caption: str = ""  # plain text; the sender escapes it
 
 
 def media_to_send(
     guide: dict[str, Any], *, bot_id: int, cache: dict[str, dict[str, str]], reseller_id: int | None
 ) -> list[MediaToSend]:
-    """The guide's album for one bot, skipping items this bot can neither reuse nor upload."""
+    """The guide's album for one bot (steps, then videos), skipping items this bot can neither reuse nor upload."""
     out = []
-    for entry in guide.get("media") or []:
+    for entry in ordered_media(guide.get("media") or []):
         file_id = media_file_id(entry, bot_id, cache)
         path = None if file_id else media_path(entry.get("file"), reseller_id=reseller_id)
         if file_id or path:
-            out.append(MediaToSend(media_id=entry["id"], kind=entry["kind"], file_id=file_id, path=path))
+            out.append(
+                MediaToSend(
+                    media_id=entry["id"], kind=entry["kind"], file_id=file_id, path=path,
+                    caption=str(entry.get("caption") or ""),
+                )
+            )
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class ServedMedia:
+    path: Path
+    content_type: str
+
+
+def customer_media_file(guides: list[dict[str, Any]], media_id: str, *, reseller_id: int | None) -> ServedMedia | None:
+    """Blocking (checks the disk); call through ``asyncio.to_thread``.
+
+    The stored web file of ``media_id`` when one of ``guides`` (already narrowed to the scope's
+    customer guides) holds it, else ``None``. The file is looked up only in the scope's own folder.
+    """
+    if not is_media_id(media_id):
+        return None
+    entry = next((m for g in guides for m in g.get("media") or [] if m.get("id") == media_id), None)
+    name = (entry or {}).get("file")
+    path = media_path(name, reseller_id=reseller_id)
+    content_type = media_content_type(name or "")
+    if path is None or content_type is None:
+        return None
+    return ServedMedia(path=path, content_type=content_type)
 
 
 async def load_file_id_cache(session: AsyncSession, *, reseller_id: int | None) -> dict[str, dict[str, str]]:

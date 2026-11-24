@@ -22,9 +22,11 @@ from app.services.guide_media import (
     delete_unused_files,
     keep_stored_media,
     new_media_id,
+    normalize_caption,
     normalize_link,
     parse_links,
     parse_media,
+    same_kind_target,
     stored_files,
 )
 from app.services.users import get_setting, set_setting
@@ -266,25 +268,44 @@ async def remove_guide_media(
     """Drop one media item; returns its stored file name (for the caller to delete) and the rest."""
     items, guide = await _load_guide(session, guide_id, reseller_id=reseller_id)
     media = list(guide.get("media") or [])
-    removed = next((m for m in media if m.get("id") == media_id), None)
-    if removed is None:
-        raise GuideMediaError("این فایل پیدا نشد.")
+    removed = media[_media_index(media, media_id)]
     guide["media"] = [m for m in media if m is not removed]
     await save_connection_guides(session, items, reseller_id=reseller_id)
     return removed.get("file"), guide["media"]
 
 
-async def move_guide_media(
-    session: AsyncSession, guide_id: str, media_id: str, *, step: int, reseller_id: int | None
-) -> list[dict[str, Any]]:
-    """Move one media item ``step`` places (−1 earlier, +1 later) inside its album."""
-    items, guide = await _load_guide(session, guide_id, reseller_id=reseller_id)
-    media = list(guide.get("media") or [])
+def _media_index(media: list[dict[str, Any]], media_id: str) -> int:
     index = next((i for i, m in enumerate(media) if m.get("id") == media_id), None)
     if index is None:
         raise GuideMediaError("این فایل پیدا نشد.")
-    target = max(0, min(len(media) - 1, index + step))
-    media.insert(target, media.pop(index))
+    return index
+
+
+async def move_guide_media(
+    session: AsyncSession, guide_id: str, media_id: str, *, step: int, reseller_id: int | None
+) -> list[dict[str, Any]]:
+    """Move one item ``step`` places (−1 earlier, +1 later) among the steps, or among the videos."""
+    items, guide = await _load_guide(session, guide_id, reseller_id=reseller_id)
+    media = list(guide.get("media") or [])
+    index = _media_index(media, media_id)
+    target = same_kind_target(media, index, step)
+    media[index], media[target] = media[target], media[index]
+    guide["media"] = media
+    saved = await save_connection_guides(session, items, reseller_id=reseller_id)
+    return next(g for g in saved if str(g.get("id")) == str(guide_id)).get("media") or []
+
+
+async def set_guide_media_caption(
+    session: AsyncSession, guide_id: str, media_id: str, caption: Any, *, reseller_id: int | None
+) -> list[dict[str, Any]]:
+    """Set the text of one step, or the title of one video; an empty caption removes it."""
+    clean = normalize_caption(caption)
+    items, guide = await _load_guide(session, guide_id, reseller_id=reseller_id)
+    media = [dict(m) for m in guide.get("media") or []]
+    entry = media[_media_index(media, media_id)]
+    entry.pop("caption", None)
+    if clean:
+        entry["caption"] = clean
     guide["media"] = media
     saved = await save_connection_guides(session, items, reseller_id=reseller_id)
     return next(g for g in saved if str(g.get("id")) == str(guide_id)).get("media") or []

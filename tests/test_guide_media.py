@@ -17,12 +17,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db.models import ResellerSetting, Setting
 from app.services import guide_media
 from app.services.connection_guides import parse_connection_guides
+from app.services.guide_delivery import send_guide_album
 from app.services.guide_media import (
+    MEDIA_CAPTION_MAX,
     GuideMediaError,
+    MediaToSend,
     check_upload,
     delete_unused_files,
     keep_stored_media,
     media_to_send,
+    normalize_caption,
     normalize_link,
     parse_media,
 )
@@ -82,6 +86,54 @@ class UploadAndLinkValidationTests(unittest.TestCase):
         kept = keep_stored_media(forged, stored)
         self.assertEqual(kept[0]["media"], stored[0]["media"])
         self.assertNotIn("media", kept[1])
+
+
+class CaptionTests(unittest.TestCase):
+    def test_a_caption_is_one_plain_line_within_the_limit(self) -> None:
+        self.assertEqual(normalize_caption("  دکمهٔ\n+ را\t بزنید \u202eevil\x00 "), "دکمهٔ + را بزنید evil")
+        self.assertEqual(normalize_caption("نیم\u200cفاصله"), "نیم\u200cفاصله", "the Persian zero-width non-joiner stays")
+        self.assertEqual(normalize_caption("ا" * MEDIA_CAPTION_MAX), "ا" * MEDIA_CAPTION_MAX)
+        for bad in ("ا" * (MEDIA_CAPTION_MAX + 1), None, 5, ["x"], {"caption": "x"}):
+            with self.subTest(bad=str(bad)[:20]), self.assertRaises(GuideMediaError):
+                normalize_caption(bad)
+
+    def test_stored_captions_are_kept_cut_to_the_limit_and_never_anything_but_text(self) -> None:
+        raw = [
+            {"id": MEDIA_ID, "kind": "photo", "file": STORED, "caption": "<b>گام</b>"},
+            {"id": "b1b2c3d4e5f6", "kind": "photo", "file": STORED, "caption": "ب" * 500},
+            {"id": "c1b2c3d4e5f6", "kind": "video", "file": STORED, "caption": {"html": "<script>"}},
+        ]
+        media = parse_media(raw)
+        self.assertEqual(media[0]["caption"], "<b>گام</b>")
+        self.assertEqual(len(media[1]["caption"]), MEDIA_CAPTION_MAX)
+        self.assertNotIn("caption", media[2])
+
+
+class AlbumCaptionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_album_carries_each_steps_text_escaped_and_steps_come_before_videos(self) -> None:
+        guide = {"media": [
+            {"id": "a0a0a0a0a0a0", "kind": "video", "tg": {"77": "VID"}, "caption": "ویدیو"},
+            {"id": MEDIA_ID, "kind": "photo", "tg": {"77": "PIC"}, "caption": "<b>گام</b> & <a href=x>"},
+            {"id": "b1b2c3d4e5f6", "kind": "photo", "tg": {"77": "PIC2"}},
+        ]}
+        album = media_to_send(guide, bot_id=77, cache={}, reseller_id=None)
+        self.assertEqual([m.file_id for m in album], ["PIC", "PIC2", "VID"])
+        bot = MagicMock()
+        bot.send_media_group = AsyncMock(return_value=[])
+        await send_guide_album(bot, 100, album)
+        sent = bot.send_media_group.await_args.kwargs["media"]
+        self.assertEqual(sent[0].caption, "&lt;b&gt;گام&lt;/b&gt; &amp; &lt;a href=x&gt;")
+        self.assertEqual(sent[0].parse_mode, "HTML")
+        self.assertIsNone(sent[1].caption)
+        self.assertEqual(sent[2].caption, "ویدیو")
+
+    async def test_a_single_item_carries_its_text_and_an_item_without_text_sends_none(self) -> None:
+        bot = MagicMock()
+        bot.send_photo = AsyncMock(return_value=MagicMock(photo=[MagicMock(file_id="x")], video=None))
+        await send_guide_album(bot, 100, [MediaToSend(media_id=MEDIA_ID, kind="photo", file_id="PIC", path=None, caption="<i>")])
+        self.assertEqual(bot.send_photo.await_args.kwargs, {"photo": "PIC", "caption": "&lt;i&gt;", "parse_mode": "HTML"})
+        await send_guide_album(bot, 100, [MediaToSend(media_id=MEDIA_ID, kind="photo", file_id="PIC", path=None)])
+        self.assertEqual(bot.send_photo.await_args.kwargs, {"photo": "PIC"})
 
 
 class StoredFileTests(_MediaDir):
@@ -205,6 +257,68 @@ class GuideMediaRouteTests(RoutesHarness):
         others = [{"id": "g2", "title": "دیگری", "body": "x"}]
         await self.request(OWNER_SESSION, "POST", "/settings?tab=guides", data={"s_connection_guides": json.dumps(others)})
         self.assertEqual(self._files("*.jpg"), [])
+
+
+    async def caption(self, session_payload: dict, base: str, media_id: str, caption: str):
+        return await self.request(
+            session_payload, "POST", f"{base}/caption", data={"guide_id": "g1", "media_id": media_id, "caption": caption},
+        )
+
+    async def test_the_owner_sets_a_steps_text_and_it_shows_in_the_editor(self) -> None:
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        media_id = (await self.stored())[0]["media"][0]["id"]
+        resp = await self.caption(OWNER_SESSION, "/settings/guides/media", media_id, "  <b>گام</b> اول  ")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["media"][0]["caption"], "<b>گام</b> اول")
+        self.assertEqual((await self.stored())[0]["media"][0]["caption"], "<b>گام</b> اول")
+        cleared = await self.caption(OWNER_SESSION, "/settings/guides/media", media_id, "")
+        self.assertEqual(cleared.json()["media"][0]["caption"], "")
+        self.assertNotIn("caption", (await self.stored())[0]["media"][0])
+
+    async def test_a_too_long_text_or_an_unknown_file_is_refused_and_nothing_changes(self) -> None:
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        media_id = (await self.stored())[0]["media"][0]["id"]
+        await self.caption(OWNER_SESSION, "/settings/guides/media", media_id, "قبلی")
+        for target, text in ((media_id, "ا" * (MEDIA_CAPTION_MAX + 1)), ("ffffffffffff", "x"), ("../x", "x")):
+            with self.subTest(target=target):
+                resp = await self.caption(OWNER_SESSION, "/settings/guides/media", target, text)
+                self.assertEqual(resp.status_code, 400)
+                self.assertTrue(resp.json()["error"])
+        self.assertEqual((await self.stored())[0]["media"][0]["caption"], "قبلی")
+
+    async def test_a_shop_cannot_change_the_platforms_captions(self) -> None:
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        media_id = (await self.stored())[0]["media"][0]["id"]
+        denied = await self.caption(SHOP_SESSION, "/settings/guides/media", media_id, "hacked")
+        self.assertIn(denied.status_code, {302, 303, 401, 403})
+        own_scope = await self.caption(SHOP_SESSION, "/shop-settings/guides/media", media_id, "hacked")
+        self.assertEqual(own_scope.status_code, 400, "the platform's media id is not in the shop's guides")
+        self.assertNotIn("caption", (await self.stored())[0]["media"][0])
+        self.assertNotIn("media", (await self.stored(shop=5))[0])
+
+    async def test_a_form_save_cannot_set_captions_or_file_names(self) -> None:
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        entry = (await self.stored())[0]["media"][0]
+        await self.caption(OWNER_SESSION, "/settings/guides/media", entry["id"], "متن درست")
+        forged = [{"id": "g1", "title": "V2Box", "body": "x", "media": [
+            {"id": entry["id"], "kind": "photo", "file": "f" * 32 + ".jpg", "caption": "hacked"},
+            {"id": "ffffffffffff", "kind": "video", "file": "e" * 32 + ".mp4", "caption": "extra"},
+        ]}]
+        await self.request(OWNER_SESSION, "POST", "/settings?tab=guides", data={"s_connection_guides": json.dumps(forged)})
+        self.assertEqual((await self.stored())[0]["media"], [{**entry, "caption": "متن درست"}])
+
+    async def test_moving_a_step_skips_the_videos_between(self) -> None:
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        await self.upload(OWNER_SESSION, "/settings/guides/media", data=MP4)
+        await self.upload(OWNER_SESSION, "/settings/guides/media")
+        first, video, second = [m["id"] for m in (await self.stored())[0]["media"]]
+        resp = await self.request(OWNER_SESSION, "POST", "/settings/guides/media/move",
+                                  data={"guide_id": "g1", "media_id": second, "direction": "up"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual([m["id"] for m in (await self.stored())[0]["media"]], [second, video, first])
+        await self.request(OWNER_SESSION, "POST", "/settings/guides/media/move",
+                           data={"guide_id": "g1", "media_id": video, "direction": "up"})
+        self.assertEqual([m["id"] for m in (await self.stored())[0]["media"]], [second, video, first], "no earlier video")
 
 
 class CustomerGuideViewTests(_MediaDir, unittest.IsolatedAsyncioTestCase):
