@@ -17,8 +17,9 @@ import { AdminHome } from "../ops/AdminHome";
 import { ShopPeek } from "../ops/ShopPeek";
 import { ImportOfferCard } from "../serviceImport/ImportOfferCard";
 import { useSupportAction } from "../support/useSupportAction";
+import { ProfileAvatar } from "./ProfileAvatar";
 
-/** Figma dashboard: the large round avatar. The name stays for screen readers and the shop's caption sits under it. */
+/** Figma dashboard: the large round avatar (Telegram photo or initial). The name stays for screen readers and the shop's caption sits under it. */
 function ProfileHeader() {
   const { me } = useMini();
   const name = me.user?.name || "";
@@ -26,12 +27,7 @@ function ProfileHeader() {
   return (
     <header className="flex flex-col items-center gap-3 pt-1 text-center">
       <h1 className="sr-only">{name ? `سلام، ${name}` : "سلام"}</h1>
-      <span
-        aria-hidden
-        className="flex aspect-square w-[min(100%,16rem)] items-end justify-center overflow-hidden rounded-full border-2 border-border bg-foreground/10 text-foreground/55"
-      >
-        <Icon name="solar:user-bold" size={200} className="!size-[78%] translate-y-[4%]" />
-      </span>
+      <ProfileAvatar userId={Number(me.user?.id) || 0} name={name} />
       {tagline ? <p className="text-xs text-muted">{tagline}</p> : null}
     </header>
   );

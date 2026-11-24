@@ -19,10 +19,12 @@ from aiogram.methods import GetUserProfilePhotos
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api.miniapp_photo import register_miniapp_photo
 from app.api.panel_users_api import register_panel_users_api
 from app.api.user_pages import register_user_pages
 from app.db.models import Base, BotUser, ResellerProfile
 from app.services import user_photo
+from app.services.miniapp_shop import MiniScope
 from app.services.secret_box import seal_bot_token
 from tests.pgtest import pg_engine
 
@@ -198,6 +200,81 @@ class UserPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(SHOP_A_TOKEN, response.text)
 
 
+class MiniAppPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
+    """The Mini App's home avatar: only the signed-in person's own photo, read with their shop's bot."""
+
+    async def asyncSetUp(self) -> None:
+        self.engine = pg_engine()
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
+        self.session.add(BotUser(id=SHOP_A, telegram_id=5010, referral_code="shopa", role="reseller"))
+        await self.session.flush()
+        self.session.add_all([
+            BotUser(id=CUSTOMER, telegram_id=9011, referral_code="c11", full_name="Customer", reseller_id=SHOP_A),
+            BotUser(id=PLATFORM_CUSTOMER, telegram_id=9001, referral_code="c1", full_name="Platform"),
+            ResellerProfile(user_id=SHOP_A, is_active=True, bot_token=seal_bot_token(SHOP_A_TOKEN)),
+        ])
+        await self.session.commit()
+        self.cache = tempfile.TemporaryDirectory()
+        self.fetch = AsyncMock(return_value=JPEG)
+        self.signed_in: tuple[int, int | None] = (CUSTOMER, SHOP_A)
+
+        async def load_user(session: AsyncSession, request: Any) -> BotUser:
+            user_id, shop_id = self.signed_in
+            request.state.mini_scope = MiniScope(shop_id=shop_id)
+            return await session.get(BotUser, user_id)
+
+        for target, value in (
+            ("app.services.user_photo.photo_root", lambda: Path(self.cache.name)),
+            ("app.services.user_photo.fetch_profile_photo", self.fetch),
+            ("app.services.user_photo.get_settings", lambda: SimpleNamespace(bot_token=PLATFORM_TOKEN)),
+            ("app.api.miniapp_photo.load_mini_user", load_user),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        app = FastAPI()
+
+        async def get_db() -> AsyncIterator[AsyncSession]:
+            yield self.session
+
+        register_miniapp_photo(app, get_db=get_db)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+    async def asyncTearDown(self) -> None:
+        await self.client.aclose()
+        await self.session.close()
+        await self.engine.dispose()
+        self.cache.cleanup()
+
+    async def test_a_shop_customer_gets_their_own_photo_through_the_shop_bot(self) -> None:
+        response = await self.client.get("/api/mini/me/photo")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.content, response.headers["content-type"]), (JPEG, "image/jpeg"))
+        self.assertIn("private", response.headers["cache-control"])
+        self.fetch.assert_awaited_once_with(SHOP_A_TOKEN, 9011)
+        for secret in (SHOP_A_TOKEN, PLATFORM_TOKEN):
+            self.assertNotIn(secret.encode(), response.content)
+
+    async def test_the_main_shop_reads_the_photo_with_the_platform_bot(self) -> None:
+        self.signed_in = (PLATFORM_CUSTOMER, None)
+        response = await self.client.get("/api/mini/me/photo")
+        self.assertEqual(response.status_code, 200)
+        self.fetch.assert_awaited_once_with(PLATFORM_TOKEN, 9001)
+
+    async def test_no_photo_is_an_empty_answer(self) -> None:
+        self.fetch.return_value = b""
+        response = await self.client.get("/api/mini/me/photo")
+        self.assertEqual((response.status_code, response.content), (204, b""))
+
+    async def test_a_telegram_failure_is_an_empty_answer_and_nothing_leaks(self) -> None:
+        self.fetch.side_effect = TelegramNetworkError(method=GetUserProfilePhotos(user_id=9011), message=f"https://api.telegram.org/file/bot{SHOP_A_TOKEN}/x")
+        response = await self.client.get("/api/mini/me/photo")
+        self.assertEqual(response.status_code, 204)
+        self.assertNotIn(SHOP_A_TOKEN, response.text)
+
+
 class FakeBot:
     """Stands in for aiogram's Bot: one photo in three sizes, downloads return ``payload``."""
 
@@ -228,11 +305,11 @@ class FetchProfilePhotoTests(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    async def test_the_smallest_size_wide_enough_for_the_card_is_downloaded(self) -> None:
+    async def test_the_smallest_size_wide_enough_for_the_home_avatar_is_downloaded(self) -> None:
         with patch.object(FakeBot, "get_file", AsyncMock(return_value=SimpleNamespace(file_path="p.jpg"))) as get_file:
             data = await user_photo.fetch_profile_photo("t", 1)
         self.assertEqual(data, JPEG)
-        self.assertEqual(get_file.await_args.args[0], "f160")
+        self.assertEqual(get_file.await_args.args[0], "f320")
 
     async def test_a_download_that_is_not_a_jpeg_counts_as_no_photo(self) -> None:
         FakeBot.payload = b"<svg onload=alert(1)>"

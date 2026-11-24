@@ -1111,6 +1111,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_order_payments import register_miniapp_order_payments
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_photo import register_miniapp_photo
     from app.api.miniapp_renewal import register_miniapp_renewal
     from app.api.miniapp_review import register_miniapp_review
     from app.api.miniapp_service_import import register_miniapp_service_import
@@ -1131,6 +1132,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_service_import(app, get_db=get_db)
     register_miniapp_order_payments(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
+    register_miniapp_photo(app, get_db=get_db)
     from app.api.customer_features import register_customer_features
 
     register_customer_features(app, require_staff=require_staff, get_db=get_db)
