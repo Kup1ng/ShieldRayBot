@@ -9,6 +9,7 @@ import { formatDate, money } from "../../core/format";
 import { confirmAction, haptic } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { SuccessTicket } from "../../ui/flow/SuccessTicket";
 import { EmptyState, Settled } from "../../ui/ScreenState";
 import { openTopup } from "../account/topup";
@@ -51,6 +52,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
   const [done, setDone] = useState<Ticket | null>(null);
   const [started, setStarted] = useState<Started | null>(null);
   const [payPick, setPayPick] = useState<string | null>(null);
+  useStepScroll(step);
   // One request key per order attempt: a retry of the same choice re-sends it, a new choice gets a new one.
   const attempt = useRef<Attempt | null>(null);
   // Once an order has a payment (or may have), its discount code is no longer released by leaving.

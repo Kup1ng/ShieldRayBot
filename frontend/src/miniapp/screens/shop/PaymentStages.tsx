@@ -8,6 +8,7 @@ import { IconTile, type TileTone } from "@/components/ui/IconTile";
 import { api, ApiError, isUnknownOutcome } from "../../core/api";
 import { faId, formatDate } from "../../core/format";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { ActionButton } from "../../ui/ActionButton";
 import { BankCard } from "../../ui/flow/BankCard";
 import { ProcessingView } from "../../ui/flow/ProcessingView";
@@ -174,6 +175,7 @@ function Checking({ onDelivered, ...tracker }: Omit<ComponentProps<typeof Tracke
 export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisabled, onRestart, onOpenService, onLeave, onDelivered }: PaymentStagesProps) {
   const { run, busy, notify } = useMini();
   const [stage, setStage] = useState<Stage>("transfer");
+  useStepScroll(stage);
   const [file, setFile] = useState<File | null>(null);
   const key = `order-receipt:${payment.id}`;
 

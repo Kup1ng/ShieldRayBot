@@ -134,7 +134,8 @@ describe("connection guides", () => {
     mount();
     const user = userEvent.setup();
     await openList(user);
-    await user.click(screen.getByRole("button", { name: /آموزش تصویری نمونه/ }));
+    // The row counts what this page shows, each kind apart: two good photos (one had a bad link) and a video.
+    await user.click(screen.getByRole("button", { name: /آموزش تصویری نمونه.*۲ عکس، ۱ ویدیو/ }));
     expect(screen.getByText("مرحلهٔ ۱ از ۲")).toBeTruthy();
     expect(screen.getByText("مرحلهٔ نصب")).toBeTruthy();
     const sources = Array.from(document.querySelectorAll("[aria-roledescription='carousel'] img")).map((img) => img.getAttribute("src") ?? "");

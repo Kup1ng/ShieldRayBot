@@ -131,6 +131,22 @@ describe("support page", () => {
     const number = await screen.findByText("#۱۲");
     expect(number.tagName).toBe("BDI");
   });
+
+  it("gives the subject its own line and puts the status beside the number and the date", async () => {
+    const subject = "سرویس بعد از پرداخت فعال نشد";
+    fakeApi({
+      ...base,
+      "GET /api/mini/support": () => ({
+        json: { text: "", contacts: [], tickets: [{ id: 31, subject, status: "answered", status_fa: "پاسخ‌داده‌شده", is_closed: false, updated_at: null }] },
+      }),
+    });
+    renderApp({ view: "support" });
+    const number = await screen.findByText("#۳۱");
+    const status = screen.getByText("پاسخ‌داده‌شده");
+    const secondLine = number.closest("span.flex");
+    expect(secondLine?.contains(status)).toBe(true);
+    expect(secondLine?.textContent).not.toContain(subject);
+  });
 });
 
 describe("new ticket", () => {

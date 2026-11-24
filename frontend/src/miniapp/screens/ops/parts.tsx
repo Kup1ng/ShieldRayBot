@@ -27,14 +27,20 @@ type RowButtonProps = {
   tone?: TileTone;
   title: ReactNode;
   subtitle?: ReactNode;
+  /** A count or chip at the end of the title's line (for a short title, such as an amount). */
   trailing?: ReactNode;
+  /**
+   * A status chip at the end of the second line, beside a short subtitle (an id and a date), so a long
+   * title, such as a ticket's subject, keeps the row's full width.
+   */
+  status?: ReactNode;
   onPress: () => void;
   "aria-label"?: string;
   isDisabled?: boolean;
 };
 
 /** A tappable list row: tile, two text lines, an optional chip and the chevron. */
-export function RowButton({ icon, tone = "purple", title, subtitle, trailing, onPress, isDisabled, ...rest }: RowButtonProps) {
+export function RowButton({ icon, tone = "purple", title, subtitle, trailing, status, onPress, isDisabled, ...rest }: RowButtonProps) {
   return (
     <Button
       variant="secondary"
@@ -44,13 +50,17 @@ export function RowButton({ icon, tone = "purple", title, subtitle, trailing, on
       className="inset-tile !h-auto !w-full !justify-start !gap-3 !rounded-lg !p-2 !pe-3 text-start"
     >
       <IconTile icon={icon} tone={tone} />
-      {/* The chip shares the title's line, so the second line (an id and a date) has the row's full width. */}
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span className="flex w-full min-w-0 items-center justify-between gap-2">
           <span className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</span>
           {trailing}
         </span>
-        {subtitle ? <span className="max-w-full truncate text-xs text-muted">{subtitle}</span> : null}
+        {subtitle || status ? (
+          <span className="flex w-full min-w-0 items-center justify-between gap-2">
+            {subtitle ? <span className="min-w-0 truncate text-xs text-muted">{subtitle}</span> : <span />}
+            {status}
+          </span>
+        ) : null}
       </span>
       <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
     </Button>

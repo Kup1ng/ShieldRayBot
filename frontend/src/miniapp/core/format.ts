@@ -68,14 +68,25 @@ const RELATIVE_STEPS: Array<[number, number, Intl.RelativeTimeFormatUnit]> = [
   [7 * 24 * 60 * MINUTE_MS, 24 * 60 * MINUTE_MS, "day"],
 ];
 
-/** A past moment as «۵ دقیقه پیش» / «دیروز»; a week or more back, the Persian date. */
+/** «۲۵ شهریور» in the reader's current Persian year, the full date («۲۵ شهریور ۱۴۰۴») before it. */
+function calendarDay(d: Date, now: number): string {
+  try {
+    const year = new Intl.DateTimeFormat("fa-IR", { year: "numeric" });
+    if (year.format(d) !== year.format(new Date(now))) return formatDate(d.toISOString());
+    return new Intl.DateTimeFormat("fa-IR", { day: "numeric", month: "long" }).format(d);
+  } catch {
+    return formatDate(d.toISOString());
+  }
+}
+
+/** A past moment as «۵ دقیقه پیش» / «دیروز»; a week or more back, its day («۲۵ شهریور», with the year only for another year). */
 export function formatRelative(iso: unknown, now: number = Date.now()): string {
   const d = validDate(iso);
   if (!d) return "";
   const ago = now - d.getTime();
   if (ago < MINUTE_MS) return "همین حالا";
   const step = RELATIVE_STEPS.find(([limit]) => ago < limit);
-  if (!step) return formatDate(iso);
+  if (!step) return calendarDay(d, now);
   const amount = Math.floor(ago / step[1]);
   try {
     return new Intl.RelativeTimeFormat("fa", { numeric: "auto" }).format(-amount, step[2]);

@@ -13,7 +13,7 @@ import { failureText, useMini, type MiniContextValue } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, Settled } from "../../ui/ScreenState";
 import { GuideSlides, GuideVideos } from "./GuideMediaViews";
-import { guideMedia } from "./guideMedia";
+import { guideMedia, mediaCountText } from "./guideMedia";
 import type { Guide, ServiceRow } from "./types";
 
 type GuidesPayload = { guides: Guide[] };
@@ -52,24 +52,31 @@ function useSubscriptionUrl(serviceId: number, needed: boolean): string {
   return url;
 }
 
+/** One guide in the list: its title and what it holds («۴ عکس، ۱ ویدیو»). */
+function GuideRow({ guide, onOpen }: { guide: Guide; onOpen: (id: string) => void }) {
+  const held = mediaCountText(guide);
+  return (
+    <Button
+      variant="secondary"
+      onPress={() => onOpen(guide.id)}
+      className="inset-tile !h-auto min-h-12 !w-full !justify-start !gap-2 !rounded-lg !p-3 text-start"
+    >
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+        <span className="text-sm font-semibold text-foreground">{guide.title}</span>
+        {held ? <span className="num text-xs text-muted">{held}</span> : null}
+      </span>
+      <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
+    </Button>
+  );
+}
+
 function GuideList({ guides, onOpen }: { guides: Guide[]; onOpen: (id: string) => void }) {
   if (!guides.length) return <EmptyState icon="solar:book-2-linear" title="هنوز آموزشی تعریف نشده است." />;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-muted">برنامهٔ دستگاه خود را انتخاب کنید.</p>
       {guides.map((guide) => (
-        <Button
-          key={guide.id}
-          variant="secondary"
-          onPress={() => onOpen(guide.id)}
-          className="inset-tile !h-auto min-h-12 !w-full !justify-start !gap-2 !rounded-lg !p-3 text-start"
-        >
-          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-            <span className="text-sm font-semibold text-foreground">{guide.title}</span>
-            {guide.media_count ? <span className="num text-xs text-muted">{num(guide.media_count)} عکس یا ویدیو</span> : null}
-          </span>
-          <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
-        </Button>
+        <GuideRow key={guide.id} guide={guide} onOpen={onOpen} />
       ))}
     </div>
   );

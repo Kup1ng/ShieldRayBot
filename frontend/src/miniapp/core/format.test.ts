@@ -36,6 +36,12 @@ describe("relative time", () => {
     expect(formatRelative(new Date(now - 20_000).toISOString(), now)).toBe("همین حالا");
   });
 
+  it("names an older day without the year in this Persian year, and with it in an earlier one", () => {
+    // 13 Nov 2026 is 22 Aban 1405; 16 Sep 2026 is 25 Shahrivar 1405; 16 Sep 2025 is 25 Shahrivar 1404.
+    expect(formatRelative("2026-09-16T12:00:00Z", now)).toBe("۲۵ شهریور");
+    expect(formatRelative("2025-09-16T12:00:00Z", now)).toBe("۲۵ شهریور ۱۴۰۴");
+  });
+
   it("returns nothing for a missing or broken date", () => {
     expect(formatRelative("", now)).toBe("");
     expect(formatRelative("not-a-date", now)).toBe("");

@@ -1,8 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { Icon } from "@/icons/Icon";
+
 import { fakeApi, renderMini, type FakeHandler } from "../../test/harness";
+import { methodIcon } from "../shop/orderPay";
 import { RouteProbe, currentView, meWithWallet } from "../shop/shopTestKit";
 import { AccountScreen } from "./AccountScreen";
 
@@ -77,6 +80,15 @@ async function startCard(user: User, extra: Record<string, FakeHandler> = {}) {
 }
 
 describe("add balance (amount step)", () => {
+  it("draws each method with the checkout's icon, so crypto never looks like the wallet", async () => {
+    topup({}, { ...OPTIONS, methods: [{ key: "crypto", label: "رمزارز", needs_receipt: false, choices: [] }] });
+    await ready();
+    const drawn = screen.getByRole("radio", { name: /رمزارز/ }).querySelector("svg")?.innerHTML;
+    const { container } = render(<Icon name={methodIcon("crypto")} size={22} />);
+    expect(drawn).toBe(container.querySelector("svg")?.innerHTML);
+    expect(methodIcon("crypto")).not.toBe("solar:wallet-bold");
+  });
+
   it("starts with the badge, the amount pill, the invoice and the methods as text", async () => {
     topup();
     await ready();

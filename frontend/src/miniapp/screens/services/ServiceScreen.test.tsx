@@ -397,6 +397,44 @@ describe("renewal", () => {
     expect(api.callsTo("POST", "/api/mini/renew")).toEqual([]);
   });
 
+  it("writes the result in Persian digits, whole days and hours and the Persian calendar", async () => {
+    const GB = 1024 ** 3;
+    mount({
+      [OPTIONS_PATH]: { json: OPTIONS },
+      "GET /api/mini/service/7/renewal-preview?plan_id=2": {
+        json: {
+          ...PREVIEW,
+          lines: ["زمان مانده: 6.97 روز (منتقل می‌شود)"],
+          terms: { version: 1, volume_bytes: 25 * GB, duration_seconds: 30 * 86400, carry_remaining: true },
+          remaining_bytes: 11.8 * GB,
+          result_remaining_bytes: 36.8 * GB,
+          remaining_seconds: 6.97 * 86400,
+          result_seconds: 36.97 * 86400,
+          result_expire: Date.UTC(2026, 11, 31, 12) / 1000,
+          pending_start: false,
+          carry_remaining: true,
+        },
+      },
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    await user.click(screen.getByRole("button", { name: "تمدید سرویس" }));
+    await pickPlan(user);
+    const result = await screen.findByRole("region", { name: "پس از تمدید" });
+    expect(result.textContent).toContain("زمان مانده: ۶ روز و ۲۳ ساعت (منتقل می‌شود)");
+    expect(result.textContent).toContain("انقضای جدید: ۱۰ دی ۱۴۰۵");
+    expect(result.textContent).not.toMatch(/[0-9]/);
+  });
+
+  it("returns from the plan list to the service itself", async () => {
+    mount({ [OPTIONS_PATH]: { json: OPTIONS } });
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    await user.click(screen.getByRole("button", { name: "تمدید سرویس" }));
+    await user.click(await screen.findByRole("button", { name: "بازگشت به سرویس" }));
+    expect(await screen.findByRole("heading", { name: "سرویس فعلی" })).toBeTruthy();
+  });
+
   it("goes back from the invoice to the category it came from", async () => {
     const current = { ...PLAN, relation: "current" };
     mount({

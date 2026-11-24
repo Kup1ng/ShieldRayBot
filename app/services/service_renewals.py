@@ -226,6 +226,8 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
     return {
         "payload": payload, "remaining_bytes": remaining,
         "result_remaining_bytes": new_remaining, "result_seconds": new_seconds,
+        # The figures behind `lines`, so a client can write them in its own digits and calendar.
+        "remaining_seconds": old_seconds, "result_expire": target_expire, "pending_start": pending_start,
         "carry_remaining": carry,
         "lines": lines, "warnings": warnings, "notice": PREVIEW_NOTICE,
     }

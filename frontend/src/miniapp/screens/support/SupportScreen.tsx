@@ -56,7 +56,7 @@ export function SupportScreen() {
                         {ticket.updated_at ? <span>، {faDigits(formatRelative(ticket.updated_at))}</span> : null}
                       </>
                     }
-                    trailing={<TicketStatusChip ticket={ticket} />}
+                    status={<TicketStatusChip ticket={ticket} />}
                     aria-label={`تیکت ${ticket.subject}`}
                     onPress={() => go("ticket", { ticketId: ticket.id })}
                   />

@@ -9,6 +9,7 @@ import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { ApiError, api, isUnknownOutcome } from "../../core/api";
 import { haptic } from "../../core/telegram";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { InvoiceCard, type InvoiceLine } from "../../ui/flow/InvoiceCard";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { ErrorState, LoadingState } from "../../ui/ScreenState";
@@ -23,6 +24,7 @@ import { durationLabel, volumeLabel } from "../shop/planGroups";
 import type { Plan } from "../shop/types";
 import { RenewCategoryPlans, RenewChoices } from "./RenewChoices";
 import { categoryGroups, type RenewPlan, type RenewalOptions } from "./renewalOptions";
+import { renewalRows } from "./renewalPreview";
 import { RENEW_UNKNOWN_OUTCOME, type RenewPreview } from "./types";
 import { useLoad } from "./useLoad";
 
@@ -36,6 +38,28 @@ function invoiceLines(preview: RenewPreview, plan: Plan): InvoiceLine[] {
     { label: "زمان", value: durationLabel(plan.days) },
     { label: "حجم", value: volumeLabel(plan.gb) },
   ];
+}
+
+/** «پس از تمدید»: the service's volume and time before and after, as figures; the server's text if it sent only that. */
+function RenewResult({ preview }: { preview: RenewPreview }) {
+  const rows = renewalRows(preview);
+  const lines = preview.lines ?? [];
+  if (!rows && !lines.length) return null;
+  return (
+    <InsetBlock title="پس از تمدید" labelId="renew-lines">
+      <ul className="flex flex-col gap-1.5 text-sm leading-6 text-foreground/80">
+        {rows
+          ? rows.map((row) => (
+              <li key={row.label}>
+                {row.label}: <b className="font-semibold text-foreground">{row.value}</b>
+                {/* The note moves to the next line whole rather than breaking inside its brackets. */}
+                {row.note ? <span className="whitespace-nowrap text-muted"> ({row.note})</span> : null}
+              </li>
+            ))
+          : lines.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </InsetBlock>
+  );
 }
 
 /** Figma "Renew service" step 2 once the preview is in: the invoice and how to pay. */
@@ -66,6 +90,7 @@ function RenewPay({
   const [refused, setRefused] = useState<string | null>(null);
   const [started, setStarted] = useState<Started | null>(null);
   const [onPayStep, setOnPayStep] = useState(false);
+  useStepScroll(onPayStep ? "pay" : "invoice");
   const key = `renew:${serviceId}`;
 
   const wallet = Number(customer?.wallet) || 0;
@@ -153,15 +178,7 @@ function RenewPay({
       <ScreenTitle title="تمدید سرویس" />
       <InvoiceCard lines={invoiceLines(preview, plan)} amount={price} originalAmount={priceView(preview).previous} />
 
-      {(preview.lines ?? []).length ? (
-        <InsetBlock title="پس از تمدید" labelId="renew-lines">
-          <ul className="flex flex-col gap-1.5 text-sm leading-6 text-foreground/85">
-            {(preview.lines ?? []).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </InsetBlock>
-      ) : null}
+      <RenewResult preview={preview} />
       {(preview.warnings ?? []).map((line) => (
         <Alert key={line} status="warning">
           <AlertGlyph status="warning" />
@@ -255,9 +272,17 @@ function RenewInvoice({
 
 type RenewView = { step: "choices" } | { step: "category"; key: string } | { step: "invoice"; plan: RenewPlan; from: string | null };
 
+/** One key per step a customer can tell apart: another category or another plan is a new step. */
+function viewKey(view: RenewView): string {
+  if (view.step === "invoice") return `invoice:${view.plan.id}`;
+  if (view.step === "category") return `category:${view.key}`;
+  return view.step;
+}
+
 /** Renewal as full-page steps inside the service screen: plan (current, then categories) → invoice + payment → receipt → ticket. */
 export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: () => void }) {
   const [view, setView] = useState<RenewView>({ step: "choices" });
+  useStepScroll(viewKey(view));
   // The choices are read fresh each time the renewal opens: they depend on this service's plan.
   const { state, reload } = useLoad(() => api<RenewalOptions>(`/api/mini/service/${serviceId}/renewal-options`));
 
@@ -303,7 +328,13 @@ export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: ()
       {group ? (
         <RenewCategoryPlans group={group} onPick={pick} onBack={() => setView({ step: "choices" })} />
       ) : (
-        <RenewChoices options={options} onPick={pick} onOpenCategory={(key) => setView({ step: "category", key })} />
+        <>
+          <RenewChoices options={options} onPick={pick} onOpenCategory={(key) => setView({ step: "category", key })} />
+          {/* Telegram's back button leaves for the services list; this returns to the service itself. */}
+          <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onExit}>
+            بازگشت به سرویس
+          </ActionButton>
+        </>
       )}
     </>
   );

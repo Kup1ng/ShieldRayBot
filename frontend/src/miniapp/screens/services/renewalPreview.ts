@@ -1,0 +1,54 @@
+/**
+ * The «پس از تمدید» block of a renewal preview, written the Mini App's way: Persian digits, the Persian
+ * calendar and days with hours (the server's own lines are written for the bot: «6.97 روز», «2026/12/31»).
+ */
+import { formatDate, num } from "../../core/format";
+import { bytesText } from "./serviceFormat";
+import type { RenewPreview } from "./types";
+
+export type PreviewRow = { label: string; value: string; note?: string };
+
+const HOURS_PER_DAY = 24;
+const SECONDS_PER_HOUR = 3600;
+
+/** A size, «نامحدود» without a limit and «۰ گیگ» when nothing is left. */
+function volumeText(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "نامحدود";
+  return bytes > 0 ? bytesText(bytes) : `${num(0)} گیگ`;
+}
+
+/** «۶ روز و ۲۳ ساعت», «۳۰ روز», «۵ ساعت»; «نامحدود» without a limit. Rounded to the hour. */
+export function durationText(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "نامحدود";
+  if (!(seconds > 0)) return `${num(0)} روز`;
+  const hoursTotal = Math.round(seconds / SECONDS_PER_HOUR);
+  if (hoursTotal === 0) return `کمتر از ${num(1)} ساعت`;
+  const days = Math.floor(hoursTotal / HOURS_PER_DAY);
+  const hours = hoursTotal % HOURS_PER_DAY;
+  if (!days) return `${num(hours)} ساعت`;
+  return hours ? `${num(days)} روز و ${num(hours)} ساعت` : `${num(days)} روز`;
+}
+
+/**
+ * The rows of «پس از تمدید», or null when the server sent only its text lines (then those are shown as
+ * they are). The order and the wording follow the server's lines.
+ */
+export function renewalRows(preview: RenewPreview): PreviewRow[] | null {
+  if (preview.remaining_seconds === undefined || !preview.terms) return null;
+  const carried = preview.carry_remaining === false ? "منتقل نمی‌شود" : "منتقل می‌شود";
+  const rows: PreviewRow[] = [
+    { label: "حجم مانده", value: volumeText(preview.remaining_bytes), note: carried },
+    { label: "حجم پلن", value: volumeText(preview.terms.volume_bytes) },
+    { label: "حجم پس از تمدید", value: volumeText(preview.result_remaining_bytes) },
+    { label: "زمان مانده", value: durationText(preview.remaining_seconds), note: carried },
+    { label: "زمان پلن", value: durationText(preview.terms.duration_seconds || null) },
+    {
+      label: "زمان پس از تمدید",
+      value: durationText(preview.result_seconds),
+      note: preview.pending_start ? "پس از اتصال" : undefined,
+    },
+  ];
+  const expire = preview.result_expire ? formatDate(new Date(preview.result_expire * 1000).toISOString()) : "";
+  if (expire) rows.push({ label: "انقضای جدید", value: expire });
+  return rows;
+}

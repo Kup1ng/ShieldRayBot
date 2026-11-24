@@ -14,6 +14,7 @@ import { formatDate, money, num } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { ActionButton } from "../../ui/ActionButton";
 import { BankCard } from "../../ui/flow/BankCard";
 import { InvoiceCard } from "../../ui/flow/InvoiceCard";
@@ -23,16 +24,10 @@ import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { SuccessTicket } from "../../ui/flow/SuccessTicket";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
+import { methodIcon } from "../shop/orderPay";
 import { RECEIPT_UNKNOWN_OUTCOME, prepareReceipt } from "./receipt";
 import { topupAmount } from "./topup";
 import type { TopupMethod, TopupOptions, TopupStart } from "./types";
-
-const METHOD_ICON: Record<string, string> = {
-  card: "solar:card-bold",
-  gateway: "solar:global-bold",
-  psp: "solar:card-2-bold",
-  crypto: "solar:wallet-bold",
-};
 
 const AMOUNT_REQUIRED = "مبلغ را وارد کنید";
 const AMOUNT_REQUIRED_RULE = "این فیلد الزامی است";
@@ -87,7 +82,8 @@ function AmountStep({
   const methodOptions: PayMethodOption[] = methods.map((m) => ({
     id: m.key,
     label: m.label,
-    icon: METHOD_ICON[m.key] ?? "solar:card-bold",
+    // The checkout's own icons: a method looks the same wherever it is offered (crypto is not the wallet).
+    icon: methodIcon(m.key),
   }));
 
   const pay = () =>
@@ -375,6 +371,7 @@ export function TopupFlow() {
   const { go, homeView } = useMini();
   const options = useResource<TopupOptions>("topup");
   const [step, setStep] = useState<Step>({ kind: "amount" });
+  useStepScroll(step.kind);
   const [file, setFile] = useState<File | null>(null);
   const started = useRef<{ key: string; topup: TopupStart } | null>(null);
   // A top-up in progress changes the list the server sends (recent top-ups): keep the first answer on screen.

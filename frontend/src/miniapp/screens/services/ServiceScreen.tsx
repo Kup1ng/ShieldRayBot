@@ -8,6 +8,7 @@ import { api } from "../../core/api";
 import { safeUrl } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { AutoRenewSwitch } from "./AutoRenew";
 import { CancellationSheet } from "./CancellationSheet";
@@ -53,6 +54,7 @@ export function ServiceScreen() {
   const [renewing, setRenewing] = useState(false);
   const [autoDone, setAutoDone] = useState(false);
   const showRenew = renewing || (route.then === "renew" && !autoDone && open);
+  useStepScroll(showRenew ? "renew" : "service");
   const openRenew = useCallback(() => setRenewing(true), []);
   const exitRenew = useCallback(() => {
     setRenewing(false);

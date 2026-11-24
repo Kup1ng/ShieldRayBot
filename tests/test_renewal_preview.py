@@ -65,6 +65,19 @@ class RenewalArithmeticTests(unittest.TestCase):
         self.assertEqual(result["payload"]["expire"], 1_700_000_000 + 35 * DAY)
         self.assertTrue(result["carry_remaining"])
 
+    def test_preview_sends_the_figures_behind_its_lines(self):
+        result = self.result()
+        self.assertEqual(result["remaining_seconds"], 5 * DAY)
+        self.assertEqual(result["result_expire"], 1_700_000_000 + 35 * DAY)
+        self.assertFalse(result["pending_start"])
+        held = self.result(status="on_hold", expire=0, on_hold_expire_duration=5 * DAY)
+        self.assertEqual((held["remaining_seconds"], held["result_seconds"]), (5 * DAY, 35 * DAY))
+        self.assertIsNone(held["result_expire"])
+        self.assertTrue(held["pending_start"])
+        unlimited = self.result(limit=0, expire=0, days=0)
+        self.assertIsNone(unlimited["remaining_seconds"])
+        self.assertIsNone(unlimited["result_expire"])
+
     def test_disabled_carry_uses_only_plan_quota_from_now(self):
         result = self.result(carry_remaining_quota=False)
         self.assertEqual(result["remaining_bytes"], 7 * GB)

@@ -48,13 +48,26 @@ export type PlanItem = Quote & {
   is_trial?: boolean;
 };
 
+/** The frozen terms of the chosen plan: null volume is unlimited, 0 seconds is unlimited time. */
+export type RenewTerms = { volume_bytes?: number | null; duration_seconds?: number; carry_remaining?: boolean };
+
 export type RenewPreview = Quote & {
   plan_name: string;
-  terms: unknown;
+  terms: RenewTerms;
   request_key: string;
+  /** The server's own text of the result (written for the bot); the figures below say the same. */
   lines?: string[];
   warnings?: string[];
   notice?: string;
+  /** null = unlimited. */
+  remaining_bytes?: number | null;
+  result_remaining_bytes?: number | null;
+  remaining_seconds?: number | null;
+  result_seconds?: number | null;
+  /** Unix seconds of the new expiry; null when there is none (unlimited time, or waiting for the first connection). */
+  result_expire?: number | null;
+  pending_start?: boolean;
+  carry_remaining?: boolean;
 };
 
 export type AutomationChoice = Quote & { id: number; name: string };

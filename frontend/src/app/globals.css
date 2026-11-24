@@ -306,6 +306,14 @@
   flex: 1 1 0%;
 }
 
+/* A sheet without snap points is always fully open, so its body scrolls from the start. HeroUI waits for
+   React Aria's `data-expanded`, which needs the sheet to be 100% in view; a 92dvh sheet lands on a
+   fractional pixel (in view 0.9998), never qualified, and a long guide could not be scrolled at all. */
+.sheet__content:not([data-snap-points]) .sheet__body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Mini App ScrollBox: the browser's own bar is hidden; the box draws a thin rail on the right instead. */
 .scroll-box {
   scrollbar-width: none;

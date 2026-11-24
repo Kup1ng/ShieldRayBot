@@ -33,6 +33,18 @@ export function guideMedia(guide: Pick<Guide, "media">): { steps: GuideStep[]; v
   return { steps, videos };
 }
 
+/**
+ * What a guide's row says it holds: «۴ عکس، ۱ ویدیو» for the items this page can show. Media only a bot
+ * holds come without a kind, so a guide with nothing to show here says «۳ عکس یا ویدیو»; "" for none.
+ */
+export function mediaCountText(guide: Pick<Guide, "media" | "media_count">): string {
+  const { steps, videos } = guideMedia(guide);
+  const parts = [steps.length ? `${num(steps.length)} عکس` : "", videos.length ? `${num(videos.length)} ویدیو` : ""].filter(Boolean);
+  if (parts.length) return parts.join("، ");
+  const total = Number(guide.media_count) || 0;
+  return total > 0 ? `${num(total)} عکس یا ویدیو` : "";
+}
+
 export function clampStep(index: number, count: number): number {
   if (count <= 0 || !Number.isFinite(index)) return 0;
   return Math.min(Math.max(0, Math.trunc(index)), count - 1);

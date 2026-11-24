@@ -23,7 +23,20 @@ describe("plan picker", () => {
     render(<PlanPicker plans={plans} plan={plans[0]} onSelect={() => undefined} onNext={() => undefined} />);
     const volumes = within(section("انتخاب حجم سرویس")).getByRole("radiogroup");
     expect(volumes.className).toContain("grid-cols-2");
-    expect(within(volumes).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual(["۳۰ گیگ", "۵۰ گیگ", "۳۰ گیگ"]);
+    expect(within(volumes).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual(["۳۰ گیگ", "۳۰ گیگ", "۵۰ گیگ"]);
     expect(volumes.textContent).not.toContain("یک‌ماهه");
+  });
+
+  it("lists the volumes smallest first and unlimited last, whatever the catalog order", () => {
+    const unlimited = { ...plan(4, 30, 0), gb: null } as unknown as Plan;
+    const plans = [plan(1, 30, 500), unlimited, plan(2, 30, 15), plan(3, 30, 1000)];
+    render(<PlanPicker plans={plans} plan={plans[0]} onSelect={() => undefined} onNext={() => undefined} />);
+    const volumes = within(section("انتخاب حجم سرویس")).getByRole("radiogroup");
+    expect(within(volumes).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual([
+      "۱۵ گیگ",
+      "۵۰۰ گیگ",
+      "۱,۰۰۰ گیگ",
+      "نامحدود",
+    ]);
   });
 });

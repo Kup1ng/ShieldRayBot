@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampStep, guideMedia, guideMediaSrc, stepForKey, stepLabel, swipeStep } from "./guideMedia";
+import { clampStep, guideMedia, guideMediaSrc, mediaCountText, stepForKey, stepLabel, swipeStep } from "./guideMedia";
 
 const TOKEN = "p.1790000000.0123456789abcdef0123456789abcdef";
 const PHOTO = `/api/mini/guide-media/a1b2c3d4e5f6/${TOKEN}`;
@@ -37,6 +37,16 @@ describe("guide media links", () => {
     expect(steps.map((s) => [s.id, s.caption])).toEqual([["a1b2c3d4e5f6", "<b>مرحله</b>"]]);
     expect(videos.map((v) => [v.id, v.title])).toEqual([["b1b2c3d4e5f6", ""]]);
     expect(guideMedia({}).steps).toEqual([]);
+  });
+
+  it("counts a guide's photos and videos apart, and falls back to the total for media only a bot holds", () => {
+    const photo = { id: "a1b2c3d4e5f6", kind: "photo" as const, url: PHOTO, caption: "" };
+    const video = { id: "b1b2c3d4e5f6", kind: "video" as const, url: VIDEO, caption: "" };
+    expect(mediaCountText({ media_count: 5, media: [photo, photo, photo, photo, video] })).toBe("۴ عکس، ۱ ویدیو");
+    expect(mediaCountText({ media_count: 2, media: [photo, photo] })).toBe("۲ عکس");
+    expect(mediaCountText({ media_count: 1, media: [video] })).toBe("۱ ویدیو");
+    expect(mediaCountText({ media_count: 3 })).toBe("۳ عکس یا ویدیو");
+    expect(mediaCountText({ media_count: 0, media: [] })).toBe("");
   });
 });
 
