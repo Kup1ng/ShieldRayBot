@@ -79,6 +79,17 @@ function calendarDay(d: Date, now: number): string {
   }
 }
 
+/** A moment with its time in a list row: «۲ آذر، ۰:۲۷» in the reader's current Persian year, «۲ آذر ۱۴۰۴، ۰:۲۷» before it. */
+export function formatDayTime(iso: unknown, now: number = Date.now()): string {
+  const d = validDate(iso);
+  if (!d) return "";
+  try {
+    return `${calendarDay(d, now)}، ${new Intl.DateTimeFormat("fa-IR", { timeStyle: "short" }).format(d)}`;
+  } catch {
+    return formatDateTime(iso);
+  }
+}
+
 /** A past moment as «۵ دقیقه پیش» / «دیروز»; a week or more back, its day («۲۵ شهریور», with the year only for another year). */
 export function formatRelative(iso: unknown, now: number = Date.now()): string {
   const d = validDate(iso);

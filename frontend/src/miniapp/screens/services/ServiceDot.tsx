@@ -14,6 +14,14 @@ function finiteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Colour for the volume left, on the same thresholds as the dot: red once used up, amber from 80% used. */
+export function volumeTone(trafficPct: unknown): Tone {
+  const usedPct = finiteNumber(trafficPct);
+  if (usedPct === null) return "default";
+  if (usedPct >= USED_PCT_ENDED) return "danger";
+  return usedPct >= USED_PCT_WARN ? "warning" : "default";
+}
+
 /**
  * Green: active and fine. Yellow: close to the end of its time or volume (or both). Red: its time or
  * volume has run out (or both), or it was cancelled. Anything the panel did not report stays grey.

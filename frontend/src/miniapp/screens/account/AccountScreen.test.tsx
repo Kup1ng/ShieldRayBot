@@ -83,6 +83,19 @@ describe("account and wallet", () => {
     expect(document.querySelector("img[onerror]")).toBeNull();
   });
 
+  it("gives the reason its own line with the order number in Persian digits, and the amount the date's line", async () => {
+    account(meWithWallet(5000), {
+      "GET /api/mini/activity": () => ({
+        json: { items: [{ amount: -88000, reason: "خرید سفارش #1342 (درگاه آنلاین)", created_at: "2026-10-01T10:00:00Z" }] },
+      }),
+    });
+    const reason = await screen.findByText("خرید سفارش #۱۳۴۲ (درگاه آنلاین)");
+    expect(reason.parentElement!.firstElementChild).toBe(reason);
+    const secondLine = reason.nextElementSibling as HTMLElement;
+    expect(within(secondLine).getByText("۸۸,۰۰۰ تومان")).toBeTruthy();
+    expect(secondLine.textContent).toMatch(/مهر/);
+  });
+
   it("tells a customer without transactions so, and offers a retry when the list cannot be read", async () => {
     const user = userEvent.setup();
     let fail = true;

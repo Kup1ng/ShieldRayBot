@@ -6,7 +6,7 @@ import { IconTile } from "@/components/ui/IconTile";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
-import { formatDateTime, money, num } from "../../core/format";
+import { faId, formatDayTime, money, num } from "../../core/format";
 import { ACTIVITY_MAX, currentActivityLimit, growActivity, invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
@@ -108,7 +108,7 @@ function RecentTopups() {
             <p className="num text-sm font-semibold text-foreground">
               <bdi>{money(row.amount)}</bdi>
             </p>
-            <p className="text-xs text-muted">{formatDateTime(row.created_at)}</p>
+            <p className="text-xs text-muted">{formatDayTime(row.created_at)}</p>
           </div>
           {row.waiting_receipt ? (
             <Button size="sm" className="!rounded-lg" onPress={() => openReceipt(mini, Number(row.id) || 0)}>
@@ -125,23 +125,28 @@ function RecentTopups() {
   );
 }
 
+/** The server writes order and payment numbers with English digits («خرید سفارش #1342»); they read as numbers. */
+function reasonText(reason: string | undefined): string {
+  return (reason || "").replace(/#(\d+)/g, (_, id: string) => `#${faId(id)}`) || "—";
+}
+
 function ActivityRow({ item }: { item: ActivityItem }) {
   const amount = Number(item.amount) || 0;
   const plus = amount >= 0;
   return (
     <div className="inset-tile flex min-h-12 items-center gap-2 rounded-lg p-2 pe-3">
       <IconTile icon={plus ? "solar:arrow-down-linear" : "solar:arrow-up-linear"} tone={plus ? "green" : "red"} />
-      {/* The amount shares the reason's line, so the date below has the row's full width and stays on one line. */}
-      <div className="min-w-0 flex-1">
+      {/* The reason has the whole first line (beside the amount it was cut to «خرید سفارش #42…»); the date and the amount share the second. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="min-w-0 truncate text-sm text-foreground">{reasonText(item.reason)}</p>
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm text-foreground">{item.reason || "—"}</p>
+          <span className="min-w-0 truncate text-xs text-muted">{formatDayTime(item.created_at)}</span>
           <span className={`num shrink-0 text-sm font-semibold ${plus ? "text-success" : "text-danger"}`}>
             <span className="sr-only">{amount < 0 ? "برداشت" : "واریز"} </span>
             <span aria-hidden>{amount > 0 ? "+" : amount < 0 ? "−" : ""}</span>
             <bdi>{money(Math.abs(amount))}</bdi>
           </span>
         </div>
-        <p className="text-xs whitespace-nowrap text-muted">{formatDateTime(item.created_at)}</p>
       </div>
     </div>
   );

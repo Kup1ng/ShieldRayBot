@@ -266,6 +266,27 @@ describe("ticket thread", () => {
     expect(screen.queryByRole("button", { name: /ارسال/ })).toBeNull();
   });
 
+  it("opens a long thread at its newest message, not its first", async () => {
+    const brought: string[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      brought.push(this.textContent ?? "");
+    });
+    const messages = [
+      { id: 1, from_staff: false, body: "first question", created_at: null },
+      { id: 2, from_staff: true, body: "first answer", created_at: null },
+      { id: 3, from_staff: true, body: "latest answer", created_at: null },
+    ];
+    fakeApi({ ...base, "GET /api/mini/support/tickets/5": () => ({ json: thread({ messages }) }) });
+    renderApp({ view: "ticket", ticketId: 5 });
+    await waitFor(() => expect(brought.some((text) => text.includes("latest answer"))).toBe(true));
+    expect(brought.some((text) => text.includes("first"))).toBe(false);
+  });
+
+  it("draws no resize grip on the reply field (it sat outside the rounded corner)", async () => {
+    await openThread();
+    expect(screen.getByPlaceholderText("پاسخ خود را بنویسید").className).toContain("resize-none");
+  });
+
   it("shows the ticket number in its own direction", async () => {
     await openThread();
     const number = screen.getByText("#۵");

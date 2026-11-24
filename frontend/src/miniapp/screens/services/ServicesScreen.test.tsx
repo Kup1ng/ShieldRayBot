@@ -84,6 +84,9 @@ describe("services list", () => {
     const search = screen.getByRole("searchbox", { name: "جست‌وجوی نام سرویس" });
     expect(panel.contains(search)).toBe(false);
     expect(search.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A service name: the phone keyboard neither capitalises it nor marks it as misspelt.
+    expect(search.getAttribute("autocapitalize")).toBe("none");
+    expect(search.getAttribute("spellcheck")).toBe("false");
     expect(panel.querySelector("hr")).toBeNull();
     expect(panel.className).toContain("flex-1");
     // The list scrolls inside the box itself (ScrollBox), not the page.

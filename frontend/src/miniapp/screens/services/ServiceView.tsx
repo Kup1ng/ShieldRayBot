@@ -10,9 +10,9 @@ import { Icon } from "@/icons/Icon";
 
 import { faDigits, safeUrl } from "../../core/format";
 import { ActionButton } from "../../ui/ActionButton";
-import { TONE_TEXT, daysTone } from "../../ui/status";
+import { TONE_TEXT, daysTone, type Tone } from "../../ui/status";
 import { durationLabel, volumeLabel } from "../shop/planGroups";
-import { ServiceDot } from "./ServiceDot";
+import { ServiceDot, volumeTone } from "./ServiceDot";
 import { expireDateText } from "./serviceFormat";
 import type { ServiceRow } from "./types";
 
@@ -155,19 +155,23 @@ export function SubscriptionLinkRow({ service, showQr, onCopy, onOpen, onQr }: L
   );
 }
 
-/** Expiry and remaining volume as Figma "Tag-base" rows. */
+/** A value in the warning or danger colour when its tone asks for one, else in the row's own colour. */
+function toned(value: string, tone: Tone): ReactNode {
+  return <span className={tone === "default" ? "" : TONE_TEXT[tone]}>{value}</span>;
+}
+
+/** Expiry and remaining volume as Figma "Tag-base" rows, each coloured as it runs out. */
 export function ServiceInfoRows({ service }: { service: ServiceRow }) {
   const left = service.traffic_left && service.traffic_left !== "—" ? faDigits(service.traffic_left) : "";
-  const tone = daysTone(service.expire_days);
   return (
     <>
+      <InfoRow icon="solar:hourglass-bold" tone="yellow" label="تاریخ انقضا" value={toned(expireDateText(service), daysTone(service.expire_days))} />
       <InfoRow
-        icon="solar:hourglass-bold"
-        tone="yellow"
-        label="تاریخ انقضا"
-        value={<span className={tone === "default" ? "" : TONE_TEXT[tone]}>{expireDateText(service)}</span>}
+        icon="solar:box-bold"
+        tone="green"
+        label="حجم باقی‌مانده"
+        value={left ? toned(left, volumeTone(service.traffic_pct)) : "—"}
       />
-      <InfoRow icon="solar:box-bold" tone="green" label="حجم باقی‌مانده" value={left || "—"} />
     </>
   );
 }

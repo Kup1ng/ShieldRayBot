@@ -72,7 +72,16 @@ export function ServicesScreen() {
         <SearchField.Group className="!h-12 gap-2 !ps-1.5">
           <SearchGlyph />
           {/* Empty, the field follows the page so the placeholder sits at the start (right); a typed name keeps its own direction. */}
-          <SearchField.Input placeholder="نام سرویس را وارد کنید..." maxLength={SEARCH_MAX} dir={text ? "auto" : "rtl"} className="text-start" />
+          {/* A service name, like the shop's name field: no capital first letter and no spelling marks under it. */}
+          <SearchField.Input
+            placeholder="نام سرویس را وارد کنید..."
+            maxLength={SEARCH_MAX}
+            dir={text ? "auto" : "rtl"}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="text-start"
+          />
           <SearchClear />
         </SearchField.Group>
       </LatinSearchField>

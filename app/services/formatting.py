@@ -218,10 +218,11 @@ def format_bytes_ratio_parts(
 
 
 UNLIMITED_TRAFFIC_LABEL = "نامحدود"
+USED_UP_TRAFFIC_LABEL = "تمام‌شده"
 
 
 def format_bytes_left(used: int | float | None, limit: int | float | None) -> str:
-    """Traffic still left, e.g. «6.4 گیگ»; «نامحدود» without a limit, «0 بایت» when used up."""
+    """Traffic still left, e.g. «6.4 گیگ»; «نامحدود» without a limit, «تمام‌شده» when used up."""
     try:
         lim = float(limit) if limit is not None else 0.0
         u = float(used or 0)
@@ -229,7 +230,8 @@ def format_bytes_left(used: int | float | None, limit: int | float | None) -> st
         return "—"
     if lim <= 0:
         return UNLIMITED_TRAFFIC_LABEL
-    return format_bytes(max(0.0, lim - abs(u)))
+    left = lim - abs(u)
+    return format_bytes(left) if left > 0 else USED_UP_TRAFFIC_LABEL
 
 
 def format_count_ratio(used: int | float | None, limit: int | float | None) -> str:

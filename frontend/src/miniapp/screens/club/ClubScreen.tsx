@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { api } from "../../core/api";
-import { faDigits, formatDateTime, money, num, safeUrl } from "../../core/format";
+import { faDigits, formatDateTime, formatDayTime, money, num, safeUrl } from "../../core/format";
 import { openTelegramLink } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
@@ -81,7 +81,7 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
     <li className="flex items-center justify-between gap-3 rounded-lg bg-surface/70 p-3">
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-sm text-foreground">{entry.label || "—"}</span>
-        <span className="text-xs text-muted">{faDigits(formatDateTime(entry.created_at))}</span>
+        <span className="text-xs text-muted">{formatDayTime(entry.created_at)}</span>
       </span>
       <span className={`num shrink-0 text-sm font-semibold ${amount < 0 ? "text-danger" : "text-success"}`}>
         <span className="sr-only">{amount < 0 ? "مصرف" : "دریافت"}</span>

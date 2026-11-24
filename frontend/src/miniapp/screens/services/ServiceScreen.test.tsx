@@ -1,5 +1,5 @@
 import { toast } from "@heroui/react";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -122,6 +122,15 @@ describe("service screen", () => {
     await screen.findByRole("heading", { name: "سرویس فعلی" });
     expect(pageText()).toContain("حجم باقی‌مانده");
     expect(pageText()).toContain("۶٫۴ گیگ");
+    expect(screen.getByText("۶٫۴ گیگ").className).toBe("");
+  });
+
+  it("shows a used-up volume in red, and a nearly used-up one in amber", async () => {
+    mount({}, service({ traffic: "20 از 20 گیگ", traffic_pct: 100, traffic_left: "تمام‌شده" }));
+    expect((await screen.findByText("تمام‌شده")).className).toContain("text-danger");
+    cleanup();
+    mount({}, service({ traffic: "17 از 20 گیگ", traffic_pct: 85, traffic_left: "3 گیگ" }));
+    expect((await screen.findByText("۳ گیگ")).className).toContain("text-warning");
   });
 
   it("shows the status only as the coloured dot, never as text", async () => {

@@ -1,13 +1,13 @@
 "use client";
 
 import { Button, Label, TextArea, TextField, Tooltip } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { api, isUnknownOutcome } from "../../core/api";
-import { faDigits, formatDateTime, num } from "../../core/format";
+import { formatDayTime, num } from "../../core/format";
 import { invalidateResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
 import type { Resource } from "../../types";
@@ -17,12 +17,15 @@ import { TICKET_REPLY_UNKNOWN, TicketStatusChip, type TicketMessage, type Ticket
 
 const REPLY_MAX = 2000;
 
-function Bubble({ message }: { message: TicketMessage }) {
+function Bubble({ message, ref }: { message: TicketMessage; ref?: Ref<HTMLLIElement> }) {
   const staff = message.from_staff;
   return (
-    <li className={`flex max-w-[88%] flex-col gap-1 rounded-lg p-3 ${staff ? "inset-tile self-end" : "self-start bg-accent-soft"}`}>
+    <li
+      ref={ref}
+      className={`flex max-w-[88%] scroll-mt-4 flex-col gap-1 rounded-lg p-3 ${staff ? "inset-tile self-end" : "self-start bg-accent-soft"}`}
+    >
       <span className="text-xs text-muted">
-        {staff ? "پشتیبانی" : "شما"}، {faDigits(formatDateTime(message.created_at))}
+        {staff ? "پشتیبانی" : "شما"}، {formatDayTime(message.created_at)}
       </span>
       <p className="text-sm leading-6 break-words whitespace-pre-line text-foreground">{message.body}</p>
     </li>
@@ -64,7 +67,7 @@ function ReplyForm({ ticketId, onChanged }: { ticketId: number; onChanged: () =>
     >
       <TextField fullWidth variant="secondary" value={body} onChange={setBody}>
         <Label className="sr-only">پاسخ شما</Label>
-        <TextArea rows={3} maxLength={REPLY_MAX} placeholder="پاسخ خود را بنویسید" />
+        <TextArea rows={3} maxLength={REPLY_MAX} placeholder="پاسخ خود را بنویسید" className="resize-none" />
       </TextField>
       <ActionButton tone="ink" type="submit" fullWidth icon="solar:send-square-bold" isPending={busy(key)}>
         ارسال
@@ -73,12 +76,30 @@ function ReplyForm({ ticketId, onChanged }: { ticketId: number; onChanged: () =>
   );
 }
 
-/** One ticket: the thread (oldest first), a refresh button and the reply form or the closed notice. */
+/**
+ * The newest message comes into view: at once when the thread opens (a long thread used to open at
+ * its first message, the latest one and the reply form far below), and gently after a reply.
+ */
+function useLatestInView(count: number): Ref<HTMLLIElement> {
+  const latest = useRef<HTMLLIElement>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (!count || count === shown.current || !latest.current) return;
+    const still = shown.current === 0 || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    latest.current.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
+    shown.current = count;
+  }, [count]);
+  return latest;
+}
+
+/** One ticket: the thread (oldest first, opened at the newest), a refresh button and the reply form or the closed notice. */
 export function TicketScreen() {
   const { route } = useMini();
   const id = Number(route.ticketId) || 0;
   const [ticket, setTicket] = useState<Resource<TicketThread>>({ status: "loading" });
   const [tick, setTick] = useState(0);
+  const messages = ticket.status === "ready" ? (ticket.data.messages ?? []) : [];
+  const latest = useLatestInView(messages.length);
 
   useEffect(() => {
     let alive = true;
@@ -127,8 +148,8 @@ export function TicketScreen() {
             <TicketStatusChip ticket={ticket.data} />
           </header>
           <ol aria-label="پیام‌ها" className="flex flex-col gap-3">
-            {(ticket.data.messages ?? []).map((message) => (
-              <Bubble key={message.id} message={message} />
+            {messages.map((message, index) => (
+              <Bubble key={message.id} message={message} ref={index === messages.length - 1 ? latest : undefined} />
             ))}
           </ol>
           {ticket.data.is_closed ? (

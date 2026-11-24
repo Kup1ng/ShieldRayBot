@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { faDigits, faId, formatRelative, money, num, parseAmount, safePanelPath, safeUrl, setCurrency } from "./format";
+import { faDigits, faId, formatDayTime, formatRelative, money, num, parseAmount, safePanelPath, safeUrl, setCurrency } from "./format";
 
 describe("money and numbers", () => {
   it("formats amounts with Persian digits, a Latin comma and the currency", () => {
@@ -45,6 +45,22 @@ describe("relative time", () => {
   it("returns nothing for a missing or broken date", () => {
     expect(formatRelative("", now)).toBe("");
     expect(formatRelative("not-a-date", now)).toBe("");
+  });
+});
+
+describe("day and time in a list row", () => {
+  const now = Date.UTC(2026, 10, 13, 12, 0, 0);
+  const time = (iso: string) => new Intl.DateTimeFormat("fa-IR", { timeStyle: "short" }).format(new Date(iso));
+
+  it("drops the year in the reader's current Persian year and keeps it for an earlier one", () => {
+    expect(formatDayTime("2026-09-16T12:00:00Z", now)).toBe(`۲۵ شهریور، ${time("2026-09-16T12:00:00Z")}`);
+    expect(formatDayTime("2025-09-16T12:00:00Z", now)).toBe(`۲۵ شهریور ۱۴۰۴، ${time("2025-09-16T12:00:00Z")}`);
+    expect(formatDayTime("2026-09-16T12:00:00Z", now)).not.toMatch(/[0-9]/);
+  });
+
+  it("returns nothing for a missing or broken date", () => {
+    expect(formatDayTime(null, now)).toBe("");
+    expect(formatDayTime("not-a-date", now)).toBe("");
   });
 });
 

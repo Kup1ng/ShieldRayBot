@@ -68,7 +68,7 @@ function RequestForm({ serviceId, onSubmitted }: { serviceId: number; onSubmitte
       <label htmlFor={fieldId} className="text-sm font-medium text-foreground">
         دلیل لغو
       </label>
-      <TextArea id={fieldId} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} maxLength={REASON_MAX} required fullWidth />
+      <TextArea id={fieldId} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} maxLength={REASON_MAX} required fullWidth className="resize-none" />
       <ActionButton type="submit" tone="danger" fullWidth isPending={busy(key)} isDisabled={!text} icon="solar:close-circle-bold">
         ثبت درخواست لغو
       </ActionButton>
