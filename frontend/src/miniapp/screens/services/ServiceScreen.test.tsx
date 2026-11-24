@@ -167,8 +167,16 @@ describe("service screen", () => {
     expect(screen.getByRole("img", { name: "تمام‌شده" }).className).toContain("bg-danger");
     expect(screen.queryByRole("button", { name: "تمدید سرویس" })).toBeNull();
     expect(screen.queryByRole("switch", { name: /تمدید خودکار/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /وضعیت درخواست لغو/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /وضعیت لغو/ })).toBeTruthy();
     expect(pageText()).not.toContain("secret-token");
+  });
+
+  it("puts the connection guide and the cancellation side by side in one row, with no section title", async () => {
+    mount();
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    expect(screen.queryByRole("heading", { name: "مدیریت سرویس" })).toBeNull();
+    const row = screen.getByRole("region", { name: "مدیریت سرویس" });
+    expect(within(row).getAllByRole("button").map((button) => button.textContent)).toEqual(["راهنمای اتصال", "لغو سرویس"]);
   });
 
   it("copies only a safe subscription link and opens it in Telegram, trimmed", async () => {
@@ -758,7 +766,7 @@ describe("QR code", () => {
 describe("cancellation request", () => {
   async function openForm(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByRole("heading", { name: "سرویس فعلی" });
-    await user.click(screen.getByRole("button", { name: /درخواست لغو سرویس/ }));
+    await user.click(screen.getByRole("button", { name: /لغو سرویس/ }));
     return screen.findByRole("textbox", { name: "دلیل لغو" });
   }
 
@@ -802,7 +810,7 @@ describe("cancellation request", () => {
   it("does not offer a form while a request is pending", async () => {
     mount({ "GET /api/mini/service/7/cancellation": { json: { request: { status: "pending", label: "در انتظار بررسی" } } } });
     await screen.findByRole("heading", { name: "سرویس فعلی" });
-    await userEvent.setup().click(screen.getByRole("button", { name: /درخواست لغو سرویس/ }));
+    await userEvent.setup().click(screen.getByRole("button", { name: /لغو سرویس/ }));
     expect(await screen.findByText("در انتظار بررسی")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "دلیل لغو" })).toBeNull();
   });

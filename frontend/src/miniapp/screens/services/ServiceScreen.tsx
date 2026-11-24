@@ -12,7 +12,7 @@ import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { AutoRenewSwitch } from "./AutoRenew";
 import { CancellationSheet } from "./CancellationSheet";
 import { openGuides, rememberSubscriptionUrl } from "./guides";
-import { ManageRow } from "./ManageRow";
+import { ManageTile } from "./ManageTile";
 import { QrSheet } from "./QrSheet";
 import { RenewFlow } from "./RenewFlow";
 import { ServiceHeader, ServiceHero, ServiceInfoNotice, ServiceInfoRows, SubscriptionLinkRow } from "./ServiceView";
@@ -91,7 +91,7 @@ export function ServiceScreen() {
     );
   }
 
-  const cancelLabel = service.is_cancelled || service.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس";
+  const cancelLabel = service.is_cancelled || service.cancellation_pending ? "وضعیت لغو" : "لغو سرویس";
   const autoRenew =
     open && features.manage ? (
       <AutoRenewSwitch serviceId={id} state={service.auto_renew} onChanged={(next) => update((s) => ({ ...s, auto_renew: next }))} />
@@ -122,11 +122,10 @@ export function ServiceScreen() {
 
       <UsageChart serviceId={id} />
 
-      <section aria-label="مدیریت سرویس" className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">مدیریت سرویس</h2>
-        {can("guides") ? <ManageRow icon="solar:book-2-bold" tone="teal" label="راهنمای اتصال" onPress={() => openGuides(mini, id)} /> : null}
+      <section aria-label="مدیریت سرویس" className="flex gap-3">
+        {can("guides") ? <ManageTile icon="solar:book-2-bold" tone="teal" label="راهنمای اتصال" onPress={() => openGuides(mini, id)} /> : null}
         {features.manage ? (
-          <ManageRow
+          <ManageTile
             icon="solar:close-circle-bold"
             tone="red"
             label={cancelLabel}

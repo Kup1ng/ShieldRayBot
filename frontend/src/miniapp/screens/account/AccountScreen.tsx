@@ -46,13 +46,18 @@ function WalletCard() {
       {features.topup || features.gift ? (
         <div className="relative flex gap-3">
           {features.topup ? (
-            <Button className="!h-11 flex-1 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)]" onPress={() => openTopup(mini)}>
+            // «افزایش» alone: the card already says «موجودی», and both buttons must fit side by side on a small phone.
+            <Button
+              aria-label="افزایش موجودی"
+              className="!h-11 min-w-0 flex-1 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)]"
+              onPress={() => openTopup(mini)}
+            >
               <Icon name="solar:add-circle-linear" size={20} />
-              افزایش موجودی
+              افزایش
             </Button>
           ) : null}
           {features.gift ? (
-            <Button className="!h-11 flex-1 !rounded-lg !border-white/30 !bg-white/12 !text-white" variant="secondary" onPress={() => openGiftCode(mini)}>
+            <Button className="!h-11 min-w-0 flex-1 !rounded-lg !border-white/30 !bg-white/12 !text-white" variant="secondary" onPress={() => openGiftCode(mini)}>
               <Icon name="solar:ticket-sale-bold" size={20} />
               کد هدیه
             </Button>
@@ -126,15 +131,18 @@ function ActivityRow({ item }: { item: ActivityItem }) {
   return (
     <div className="inset-tile flex min-h-12 items-center gap-2 rounded-lg p-2 pe-3">
       <IconTile icon={plus ? "solar:arrow-down-linear" : "solar:arrow-up-linear"} tone={plus ? "green" : "red"} />
+      {/* The amount shares the reason's line, so the date below has the row's full width and stays on one line. */}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-foreground">{item.reason || "—"}</p>
-        <p className="text-xs text-muted">{formatDateTime(item.created_at)}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-sm text-foreground">{item.reason || "—"}</p>
+          <span className={`num shrink-0 text-sm font-semibold ${plus ? "text-success" : "text-danger"}`}>
+            <span className="sr-only">{amount < 0 ? "برداشت" : "واریز"} </span>
+            <span aria-hidden>{amount > 0 ? "+" : amount < 0 ? "−" : ""}</span>
+            <bdi>{money(Math.abs(amount))}</bdi>
+          </span>
+        </div>
+        <p className="text-xs whitespace-nowrap text-muted">{formatDateTime(item.created_at)}</p>
       </div>
-      <span className={`num shrink-0 text-sm font-semibold ${plus ? "text-success" : "text-danger"}`}>
-        <span className="sr-only">{amount < 0 ? "برداشت" : "واریز"} </span>
-        <span aria-hidden>{amount > 0 ? "+" : amount < 0 ? "−" : ""}</span>
-        <bdi>{money(Math.abs(amount))}</bdi>
-      </span>
     </div>
   );
 }
@@ -180,7 +188,7 @@ function AccountLinks() {
   const badges = customer?.badges ?? {};
   const links = [
     can("support") ? { key: "support", icon: "solar:headphones-round-linear", tone: "blue" as const, label: customer?.support_mode === "link" ? "پشتیبانی" : "پشتیبانی و تیکت‌ها", badge: badgeText(badges.support), onPress: openSupport } : null,
-    can("club") ? { key: "club", icon: "solar:gift-bold", tone: "pink" as const, label: "امتیاز، جوایز و دعوت دوستان", badge: badgeText(badges.club), onPress: () => go("club") } : null,
+    can("club") ? { key: "club", icon: "solar:gift-bold", tone: "pink" as const, label: "امتیاز، دعوت و جوایز", badge: badgeText(badges.club), onPress: () => go("club") } : null,
     shortcut.available ? { key: "home-screen", icon: "solar:smartphone-2-linear", tone: "green" as const, label: "افزودن به صفحهٔ اصلی", badge: "", onPress: shortcut.add } : null,
   ].filter((item): item is AccountLink => Boolean(item));
   if (!links.length) return null;

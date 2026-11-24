@@ -28,6 +28,7 @@ function PlanRow({ plan, onPick }: { plan: RenewPlan; onPick: (plan: RenewPlan) 
       onPress={() => onPick(plan)}
       className="inset-tile !h-auto min-h-14 !w-full !justify-start !gap-3 !rounded-lg !p-3 text-start"
     >
+      {/* The price sits on the terms' line, so the name and the description keep the row's full width. */}
       <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
         <span className="flex w-full min-w-0 items-center gap-2">
           <span dir="auto" className="min-w-0 truncate text-sm font-medium text-foreground">
@@ -39,10 +40,12 @@ function PlanRow({ plan, onPick }: { plan: RenewPlan; onPick: (plan: RenewPlan) 
             </Chip>
           ) : null}
         </span>
-        <span className="text-xs text-muted">{planMetaText(plan)}</span>
+        <span className="flex w-full items-center justify-between gap-2">
+          <span className="text-xs whitespace-nowrap text-muted">{planMetaText(plan)}</span>
+          <PriceText quote={plan} className="shrink-0 items-end text-sm text-foreground" />
+        </span>
         <Description text={plan.description} />
       </span>
-      <PriceText quote={plan} className="shrink-0 items-end text-sm text-foreground" />
     </Button>
   );
 }

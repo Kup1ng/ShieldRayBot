@@ -98,14 +98,15 @@ function CustomerHome() {
           value={<span className="num">{money(customer?.wallet)}</span>}
           action={
             features.topup ? (
+              // Icon-only, like the copy buttons above it: a worded pill left the balance too little room on a small phone.
               <Button
+                isIconOnly
                 size="sm"
                 aria-label="افزایش موجودی"
-                className="!h-8 !rounded-lg !border-transparent !bg-[var(--tile-green)] !px-2.5 !text-white"
+                className="!size-8 !min-w-8 !rounded-lg !border-transparent !bg-[var(--tile-green)] !text-white"
                 onPress={() => openTopup(mini)}
               >
                 <Icon name="solar:add-circle-linear" size={20} />
-                افزایش
               </Button>
             ) : undefined
           }

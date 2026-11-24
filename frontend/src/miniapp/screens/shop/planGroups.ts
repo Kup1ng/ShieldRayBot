@@ -57,7 +57,8 @@ export function durationOptions(plans: Plan[]): DurationOption[] {
   return keys.map((key) => ({ key, label: durationLabel(Number(key)) }));
 }
 
-export type VolumeOption = { plan: Plan; label: string };
+/** `byName`: the label is the plan's name, because another plan of this duration has the same volume. */
+export type VolumeOption = { plan: Plan; label: string; byName: boolean };
 
 /** Paid plans of one duration in catalog order; same-volume plans are told apart by name. */
 export function volumeOptions(plans: Plan[], duration: string): VolumeOption[] {
@@ -66,6 +67,7 @@ export function volumeOptions(plans: Plan[], duration: string): VolumeOption[] {
   for (const p of list) counts.set(volumeLabel(p.gb), (counts.get(volumeLabel(p.gb)) ?? 0) + 1);
   return list.map((plan) => {
     const label = volumeLabel(plan.gb);
-    return { plan, label: (counts.get(label) ?? 0) > 1 ? plan.name : label };
+    const byName = (counts.get(label) ?? 0) > 1;
+    return { plan, label: byName ? plan.name : label, byName };
   });
 }

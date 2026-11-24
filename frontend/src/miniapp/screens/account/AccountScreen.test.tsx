@@ -162,7 +162,7 @@ describe("account in a shop's Mini App", () => {
     visit(`/miniapp/s/${KEY}/`);
     const api = account(meWithWallet(7000, { sections: SHOP_SECTIONS, shop: { name: HOSTILE } }));
     await screen.findByText("هنوز تراکنشی ندارید.");
-    for (const hidden of [/افزایش موجودی/, /کد هدیه/, /پشتیبانی/, /امتیاز، جوایز/]) {
+    for (const hidden of [/افزایش موجودی/, /کد هدیه/, /پشتیبانی/, /امتیاز، دعوت و جوایز/]) {
       expect(screen.queryByRole("button", { name: hidden })).toBeNull();
     }
     expect(api.callsTo("GET", "/api/mini/topup")).toHaveLength(0);
@@ -196,7 +196,7 @@ describe("account in a shop's Mini App", () => {
     visit(`/miniapp/s/${KEY}/`);
     const user = userEvent.setup();
     const api = account(meWithWallet(7000, { sections: [...SHOP_SECTIONS, "support", "club"] }));
-    expect(screen.getByRole("button", { name: /امتیاز، جوایز/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /امتیاز، دعوت و جوایز/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /پشتیبانی و تیکت‌ها/ }));
     expect(currentView()).toBe("support");
     await waitFor(() => expect(api.callsTo("GET", "/api/mini/support")).toHaveLength(1));
@@ -207,14 +207,14 @@ describe("account in a shop's Mini App", () => {
     const base = meWithWallet(7000);
     account({ ...base, customer: { ...base.customer, badges: { support: 3, club: 120 } } });
     expect(screen.getByRole("button", { name: "پشتیبانی و تیکت‌ها، ۳ مورد" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "امتیاز، جوایز و دعوت دوستان، ۹۹+ مورد" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "امتیاز، دعوت و جوایز، ۹۹+ مورد" })).toBeTruthy();
   });
 
   it("shows no count for zero or a negative number", () => {
     const base = meWithWallet(7000);
     account({ ...base, customer: { ...base.customer, badges: { support: 0, club: -2 } } });
     expect(screen.getByRole("button", { name: "پشتیبانی و تیکت‌ها" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "امتیاز، جوایز و دعوت دوستان" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "امتیاز، دعوت و جوایز" })).toBeTruthy();
   });
 });
 

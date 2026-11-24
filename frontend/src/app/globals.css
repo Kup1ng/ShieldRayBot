@@ -144,9 +144,10 @@
   --invoice-blue: #1f6bff;
   --invoice-navy: #0b2a96;
   --invoice-link: #8fb5ff;
-  /* A coloured card's glow sits close under it: short offset, small blur, pulled in at the sides. */
-  --invoice-shadow: 0 8px 20px -8px rgb(31 107 255 / 0.55);
-  --bank-card-shadow: 0 8px 20px -8px rgb(120 40 200 / 0.6);
+  /* A coloured card's glow hugs it: a small offset and blur, pulled in at the sides, so it reads as a
+     soft edge under the card rather than a halo around it. */
+  --invoice-shadow: 0 4px 10px -5px rgb(31 107 255 / 0.45);
+  --bank-card-shadow: 0 4px 10px -5px rgb(120 40 200 / 0.45);
   /* The destination bank card (miniapp/ui/flow/BankCard.tsx), the same in both themes: the Owner's card
      face in our purple — a light violet corner into deep purple, with two soft white waves over it. */
   --bank-card-from: oklch(74% 0.16 312);
@@ -273,9 +274,12 @@
 }
 
 /* Mini App: the auto-renew switch on the blue service card. The accent track would vanish on blue,
-   so off is a quiet dark track and on is the success green: the colour means "on", never "off". */
+   so off is the solid ink track and on is the success green: blue never shows through, so "off"
+   can't read as "on". */
 .switch.switch--on-blue {
-  --switch-control-bg: rgb(0 0 0 / 0.22);
+  --switch-control-bg: var(--eclipse);
+  /* HeroUI's off hover fades the track, which would let the blue through; lighten the ink instead. */
+  --switch-control-bg-hover: color-mix(in oklab, var(--eclipse) 88%, var(--snow) 12%);
   --switch-control-bg-checked: var(--success);
   --switch-control-bg-checked-hover: color-mix(in oklab, var(--success) 88%, var(--snow) 12%);
 }
@@ -285,13 +289,19 @@
   white-space: nowrap;
 }
 
-/* A thin light edge keeps the track readable on blue in both states; the theme's accent ring would read as a stray ring. */
+/* No edge or raised ring around the track in either theme: the solid colours carry the state. */
 .switch.switch--on-blue .switch__control {
-  border-color: rgb(255 255 255 / 0.3);
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .switch.switch--on-blue .switch__thumb {
   background: white;
+}
+
+/* Mini App usage chart: the dashed grid stays a faint guide behind the curve. */
+.usage-plot .area-chart .recharts-cartesian-grid line {
+  stroke-opacity: 0.09;
 }
 
 /* Figma segmented choice: grey track, the selected segment is the dark glossy "ink" pill. */
@@ -352,7 +362,8 @@
 
 /* A field that must be fixed: its own border turns red, 2px thick without moving the content (the
    border plus an inside shadow), instead of HeroUI's ring around it; it returns to normal once valid. */
-.input-group.field--error-border[data-invalid="true"] {
+.input-group.field--error-border[data-invalid="true"],
+.input.field--error-border[data-invalid="true"] {
   border-color: var(--danger) !important;
   box-shadow: inset 0 0 0 1.2px var(--danger) !important;
 }

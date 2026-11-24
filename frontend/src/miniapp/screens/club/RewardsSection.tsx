@@ -91,21 +91,24 @@ export function RewardsSection({ club }: { club: Club }) {
     <Block title="جوایز" icon="solar:gift-bold" tone="pink">
       {rewards.length ? (
         rewards.map((reward) => (
-          <div key={reward.id} className="flex items-center gap-3 rounded-lg bg-surface/70 p-2 ps-3">
-            <IconTile icon={rewardIcon(reward.type)} tone={reward.affordable ? "pink" : "gray"} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-sm font-semibold text-foreground">{reward.name}</span>
-              <span className="text-xs text-muted">
-                <bdi className="num">{rewardAmountText(reward)}</bdi>، {pointsText(reward.cost)}
-              </span>
-              {reward.description ? <span className="text-xs whitespace-pre-line text-muted">{reward.description}</span> : null}
+          // The claim button sits on its own line at the end, so the name and the cost keep the card's full width.
+          <div key={reward.id} className="flex flex-col gap-2 rounded-lg bg-surface/70 p-3">
+            <div className="flex items-start gap-3">
+              <IconTile icon={rewardIcon(reward.type)} tone={reward.affordable ? "pink" : "gray"} />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-sm font-semibold text-foreground">{reward.name}</span>
+                <span className="text-xs text-muted">
+                  <bdi className="num">{rewardAmountText(reward)}</bdi>، {pointsText(reward.cost)}
+                </span>
+                {reward.description ? <span className="text-xs whitespace-pre-line text-muted">{reward.description}</span> : null}
+              </div>
             </div>
             <Button
               size="sm"
               variant={reward.affordable ? "primary" : "secondary"}
               isDisabled={!reward.affordable}
               isPending={busy(BUSY_KEY)}
-              className="!rounded-lg"
+              className="self-end !rounded-lg"
               onPress={() => void choose(reward)}
             >
               {reward.affordable ? "دریافت" : "امتیاز کافی نیست"}

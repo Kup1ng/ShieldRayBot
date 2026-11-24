@@ -34,6 +34,9 @@ const METHOD_ICON: Record<string, string> = {
   crypto: "solar:wallet-bold",
 };
 
+const AMOUNT_REQUIRED = "مبلغ را وارد کنید";
+const AMOUNT_REQUIRED_RULE = "این فیلد الزامی است";
+
 type Step =
   | { kind: "amount" }
   | { kind: "pay"; topup: TopupStart }
@@ -61,6 +64,8 @@ function AmountStep({
   const { run, busy, notify } = useMini();
   const methods = options.methods ?? [];
   const [text, setText] = useState("");
+  // After a refused «پرداخت» the field's own border stays red until the amount is valid.
+  const [tried, setTried] = useState(false);
   const [methodKey, setMethodKey] = useState<string>(methods[0]?.key ?? "");
   const [dests, setDests] = useState<Record<string, string>>(() =>
     Object.fromEntries(methods.filter((m) => m.choices?.length).map((m) => [m.key, m.choices[0].id])),
@@ -88,7 +93,8 @@ function AmountStep({
   const pay = () =>
     run("topup-start", async () => {
       if (!valid) {
-        notify(`مبلغ را بین ${money(options.min_amount)} و ${money(options.max_amount)} وارد کنید`, "err");
+        setTried(true);
+        notify(text.trim() ? `مبلغ را بین ${money(options.min_amount)} و ${money(options.max_amount)} وارد کنید` : AMOUNT_REQUIRED, "err");
         return;
       }
       const key = `${valid}|${method.key}|${dest ?? ""}`;
@@ -119,19 +125,24 @@ function AmountStep({
       }}
     >
       <div className="flex flex-col gap-3">
-        <NumericTextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary">
+        <NumericTextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary" isInvalid={tried && !valid}>
           <Label className="sr-only">مبلغ</Label>
           {/* The money mark sits bare at the start, as in the design; digits read left to right. */}
           <div className="relative">
-            <Input dir="ltr" autoComplete="off" placeholder="مبلغ" className="num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
+            <Input dir="ltr" autoComplete="off" placeholder="مبلغ" className="field--error-border num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
             <span aria-hidden className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-foreground">
               <Icon name="solar:dollar-bold" size={22} />
             </span>
           </div>
         </NumericTextField>
-        <p className="text-xs text-muted">
-          از <bdi className="num">{money(options.min_amount)}</bdi> تا <bdi className="num">{money(options.max_amount)}</bdi>
-        </p>
+        <ul className="flex list-disc flex-col ps-5 text-xs leading-5 text-muted marker:text-muted">
+          <li>{AMOUNT_REQUIRED_RULE}</li>
+          <li>فقط عدد مجاز است</li>
+          <li>
+            {/* One «تومان» for both bounds keeps the rule on one line on the narrowest phone. */}
+            حداقل <bdi className="num">{num(options.min_amount)}</bdi> و حداکثر <bdi className="num">{money(options.max_amount)}</bdi>
+          </li>
+        </ul>
       </div>
 
       <InvoiceCard subtitle="افزایش موجودی" amount={valid ?? 0} />

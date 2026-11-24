@@ -100,7 +100,24 @@ describe("add balance (amount step)", () => {
     // The server still sends its presets (for the bot); the Mini App shows none of them.
     expect(screen.queryByRole("button", { name: /۲۵۰,۰۰۰ تومان/ })).toBeNull();
     expect(screen.queryByRole("group", { name: "مبلغ‌های پیشنهادی" })).toBeNull();
-    expect(screen.getByText(/^از/).textContent).toMatch(/تا/);
+    expect(screen.getByText("این فیلد الزامی است")).toBeTruthy();
+    expect(screen.getByText("فقط عدد مجاز است")).toBeTruthy();
+    expect(screen.getByText(/^حداقل/).textContent).toBe("حداقل ۱,۰۰۰ و حداکثر ۵۰۰,۰۰۰,۰۰۰ تومان");
+  });
+
+  it("asks for an amount when the field is empty and marks the field until the amount is valid", async () => {
+    const user = userEvent.setup();
+    const api = topup();
+    await ready();
+    expect(amountField().getAttribute("aria-invalid")).toBeNull();
+    await user.click(payButton());
+    expect((await screen.findAllByText("مبلغ را وارد کنید")).length).toBeGreaterThan(0);
+    expect(amountField().getAttribute("aria-invalid")).toBe("true");
+    await typeAmount(user, "999");
+    expect(amountField().getAttribute("aria-invalid")).toBe("true");
+    await typeAmount(user, "150000");
+    expect(amountField().getAttribute("aria-invalid")).toBeNull();
+    expect(posts(api)).toHaveLength(0);
   });
 
   it("shows the amount in Persian digits and sends English digits, whichever script was typed", async () => {

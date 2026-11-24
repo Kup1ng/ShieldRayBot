@@ -119,10 +119,14 @@ export function useMini(): MiniContextValue {
   return value;
 }
 
+// How long a toast stays before it fades (HeroUI's default is 4s); an error keeps a little longer to be read.
+const TOAST_OK_MS = 2500;
+const TOAST_ERR_MS = 3500;
+
 /** Toast + haptic, the single feedback channel for every screen. */
 export const notify: Notify = (message, kind = "ok") => {
-  if (kind === "err") toast.danger(message);
-  else toast.success(message);
+  if (kind === "err") toast.danger(message, { timeout: TOAST_ERR_MS });
+  else toast.success(message, { timeout: TOAST_OK_MS });
   haptic(kind === "err" ? "err" : "ok");
 };
 

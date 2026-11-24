@@ -28,6 +28,8 @@ const RANGES: { id: UsageRange; label: string }[] = [
   { id: "month", label: "ماه اخیر" },
 ];
 const CHART_HEIGHT = 168;
+/** The plot's side margin; the period total keeps the same inset so it lines up with the first grid line. */
+const CHART_SIDE = 12;
 /** The same height as a Tailwind class, so loading and empty states do not shift the card. */
 const PLOT_HEIGHT_CLASS = "h-[168px]";
 // Every label fits a week; a day of hours and a month of days show every fourth or fifth one.
@@ -79,7 +81,8 @@ function RangePicker({ range, onChange }: { range: UsageRange; onChange: (next: 
           id={r.id}
           className="!bg-transparent !px-2 text-xs font-medium text-muted data-[selected=true]:!text-accent data-[selected=true]:font-semibold"
         >
-          {index > 0 ? <ToggleButtonGroup.Separator /> : null}
+          {/* Muted in every state: inside the selected item it would otherwise take the accent text colour. */}
+          {index > 0 ? <ToggleButtonGroup.Separator className="!bg-muted" /> : null}
           {r.label}
         </ToggleButton>
       ))}
@@ -103,8 +106,8 @@ function UsagePlot({ series }: { series: UsageSeries }) {
     );
   }
   return (
-    <div dir="ltr" className="num">
-      <AreaChart data={points} height={CHART_HEIGHT} margin={{ top: 12, right: 12, bottom: 0, left: 12 }}>
+    <div dir="ltr" className="usage-plot num">
+      <AreaChart data={points} height={CHART_HEIGHT} margin={{ top: 12, right: CHART_SIDE, bottom: 0, left: CHART_SIDE }}>
         <defs>
           <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.4} />
@@ -157,7 +160,7 @@ export function UsageChart({ serviceId }: { serviceId: number }) {
       <div className="flex items-center justify-between gap-2">
         <RangePicker range={range} onChange={setRange} />
         {total ? (
-          <strong className="text-sm font-bold text-accent" aria-label={`مصرف ${label}: ${total}`}>
+          <strong className="text-sm font-bold text-accent" style={{ marginLeft: CHART_SIDE }} aria-label={`مصرف ${label}: ${total}`}>
             {total}
           </strong>
         ) : null}
