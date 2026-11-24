@@ -44,11 +44,14 @@ export function RowButton({ icon, tone = "purple", title, subtitle, trailing, on
       className="inset-tile !h-auto !w-full !justify-start !gap-3 !rounded-lg !p-2 !pe-3 text-start"
     >
       <IconTile icon={icon} tone={tone} />
+      {/* The chip shares the title's line, so the second line (an id and a date) has the row's full width. */}
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-        <span className="max-w-full truncate text-sm font-semibold text-foreground">{title}</span>
+        <span className="flex w-full min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</span>
+          {trailing}
+        </span>
         {subtitle ? <span className="max-w-full truncate text-xs text-muted">{subtitle}</span> : null}
       </span>
-      {trailing}
       <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
     </Button>
   );

@@ -7,6 +7,10 @@ customer-facing service view re-checks this where the service is read or changed
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -120,3 +124,69 @@ async def page_customer_services(
         query = query.where(_service_name_clause(text))
     rows = list(await session.scalars(query.order_by(UserService.id.desc()).limit(limit + 1)))
     return rows[:limit], len(rows) > limit
+
+
+SECONDS_PER_DAY = 86400
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceBrief:
+    """A service as the Mini App's list shows it: its name and its status as last cached, no panel read."""
+
+    id: int
+    username: str
+    status: str
+    expire_at: datetime | None
+    is_cancelled: bool
+    cancellation_pending: bool
+
+    def payload(self, now: datetime) -> dict[str, object]:
+        expire = self.expire_at
+        if expire is not None and expire.tzinfo is None:
+            expire = expire.replace(tzinfo=timezone.utc)
+        # Whole days left, rounded up: an expiry later today is 1, one that passed is 0 or less.
+        days = None if expire is None else math.ceil((expire - now).total_seconds() / SECONDS_PER_DAY)
+        return {
+            "id": self.id,
+            "username": self.username,
+            "status": self.status,
+            "expire_days": days,
+            "is_cancelled": self.is_cancelled,
+            "cancellation_pending": self.cancellation_pending,
+        }
+
+
+async def customer_service_briefs(
+    session: AsyncSession, user_id: int, shop_id: int | None, *, limit: int
+) -> tuple[list[ServiceBrief], bool]:
+    """All of the customer's services in ``shop_id``, newest first, up to ``limit``; True when more exist.
+
+    Only cached columns are read, so the whole list costs one small query and no panel call.
+    """
+    rows = (
+        await session.execute(
+            select(
+                UserService.id,
+                UserService.pg_username,
+                UserService.quota_status,
+                UserService.quota_expire_at,
+                UserService.is_cancelled,
+                UserService.cancellation_pending,
+            )
+            .where(UserService.bot_user_id == int(user_id), shop_services_clause(shop_id))
+            .order_by(UserService.id.desc())
+            .limit(limit + 1)
+        )
+    ).all()
+    briefs = [
+        ServiceBrief(
+            id=int(row.id),
+            username=row.pg_username or "",
+            status=(row.quota_status or "").lower(),
+            expire_at=row.quota_expire_at,
+            is_cancelled=bool(row.is_cancelled),
+            cancellation_pending=bool(row.cancellation_pending),
+        )
+        for row in rows[:limit]
+    ]
+    return briefs, len(rows) > limit

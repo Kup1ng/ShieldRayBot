@@ -31,7 +31,7 @@ from app.services.miniapp_auth import load_mini_user, load_reseller_profile, res
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
 from app.services.reseller_catalog import sellable_plan_clause
-from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
+from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, customer_service_briefs, page_customer_services
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
 
@@ -40,6 +40,8 @@ log = logging.getLogger(__name__)
 # Each listed service costs one panel read, so a page stays small.
 SERVICES_PAGE_DEFAULT = 6
 SERVICES_PAGE_MAX = 10
+# ``?all=1``: the whole list at once from cached columns (no panel read), bounded all the same.
+SERVICES_ALL_MAX = 500
 ACTIVITY_DEFAULT = 20
 ACTIVITY_MAX = 50
 _ID_MAX = 2**31 - 1
@@ -98,10 +100,18 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
         before_id: int | None = Query(None, ge=1, le=_ID_MAX),
         limit: int = Query(SERVICES_PAGE_DEFAULT, ge=1, le=SERVICES_PAGE_MAX),
         q: str | None = Query(None, max_length=SERVICE_SEARCH_MAX_LENGTH),
+        whole_list: bool = Query(False, alias="all"),
         session: AsyncSession = Depends(get_db),
     ):
         user = await load_mini_user(session, request)
         _require_commerce(user)
+        if whole_list:
+            # The list screen: every name and cached status at once; a service's page reads the panel.
+            briefs, truncated = await customer_service_briefs(
+                session, int(user.id), mini_scope(request).shop_id, limit=SERVICES_ALL_MAX
+            )
+            now = datetime.now(timezone.utc)
+            return _no_store({"items": [brief.payload(now) for brief in briefs], "truncated": truncated})
         services, has_more = await page_customer_services(
             session, int(user.id), mini_scope(request).shop_id, limit=limit, before_id=before_id, text=q
         )

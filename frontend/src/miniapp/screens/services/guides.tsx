@@ -101,9 +101,10 @@ function GuideDetail({ guide, serviceId, onBack }: { guide: Guide; serviceId: nu
   return (
     <div className="flex flex-col gap-4">
       <h3 className="text-base font-semibold text-foreground">{guide.title}</h3>
-      <p className="text-sm leading-7 whitespace-pre-line text-foreground/90">{guide.body}</p>
+      {/* The tutorials come first, so the pictures and the video are what opens; the written steps follow. */}
       {steps.length ? <GuideSlides key={guide.id} steps={steps} /> : null}
       <GuideVideos videos={videos} />
+      <p className="text-sm leading-7 whitespace-pre-line text-foreground/90">{guide.body}</p>
       {botOnly ? <p className="text-xs text-muted">{`${num(botOnly)} عکس یا ویدیوی این آموزش فقط در چت ربات دیده می‌شود.`}</p> : null}
       <div className="flex flex-col gap-2">
         {guide.opens_subscription && subscription ? (

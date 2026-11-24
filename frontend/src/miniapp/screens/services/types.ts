@@ -30,7 +30,8 @@ export type PurchasedPlan = { name: string; category: string | null; days: numbe
 /** The service page's «تمدید خودکار» switch; `blocked` while an earlier purchase waits for support. */
 export type AutoRenewState = { enabled: boolean; blocked: boolean };
 
-export type ServicesPayload = { items: ServiceRow[]; next_before_id: number | null };
+/** `?all=1`: every service's name and cached status; `truncated` when the server stopped at its limit. */
+export type ServicesPayload = { items: ServiceRow[]; truncated?: boolean };
 
 /** A displayed price: the current one, and the earlier one while a discount runs. */
 export type Quote = {

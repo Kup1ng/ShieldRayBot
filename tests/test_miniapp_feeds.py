@@ -172,6 +172,44 @@ class ServicesFeedTests(MiniAppFeedTestCase):
         self.assertEqual(rows, {1: True, 2: False})
 
 
+class WholeServiceListTests(MiniAppFeedTestCase):
+    """``?all=1``: the list screen gets every name and cached status at once, without reading the panel."""
+
+    async def test_lists_every_service_of_the_caller_in_this_shop_without_a_panel_read(self) -> None:
+        soon = datetime.now(timezone.utc) + timedelta(hours=30)
+        await self.add_services(
+            svc(1, quota_status="ACTIVE", quota_expire_at=soon), svc(2, owner=2, name="private-other"),
+            svc(3, shop_id=3, name="sold-by-shop"), svc(4, shop_needs_review=True, name="owner-unknown"),
+            *(svc(i) for i in range(10, 22)),
+        )
+        response = await self.client.get("/api/mini/services?all=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["cache-control"])
+        body = response.json()
+        self.assertEqual([row["id"] for row in body["items"]], [*range(21, 9, -1), 1])
+        self.assertFalse(body["truncated"])
+        self.assertEqual(self.panel_reads, [])
+        first = body["items"][-1]
+        self.assertEqual((first["username"], first["status"], first["expire_days"]), ("svc-1", "active", 2))
+        for leak in ("private-other", "sold-by-shop", "owner-unknown", "subscription", "token"):
+            self.assertNotIn(leak, response.text)
+
+    async def test_a_second_customer_sees_none_of_the_first_customers_services(self) -> None:
+        await self.add_services(svc(1), svc(2))
+        self.as_user(2)
+        self.assertEqual((await self.client.get("/api/mini/services?all=1")).json(), {"items": [], "truncated": False})
+
+    async def test_the_list_is_bounded(self) -> None:
+        await self.add_services(*(svc(i) for i in range(1, 6)))
+        with patch("app.api.miniapp_feeds.SERVICES_ALL_MAX", 3):
+            body = (await self.client.get("/api/mini/services?all=1")).json()
+        self.assertEqual(([row["id"] for row in body["items"]], body["truncated"]), ([5, 4, 3], True))
+
+    async def test_an_admin_cannot_list_services(self) -> None:
+        self.as_user(4)
+        self.assertEqual((await self.client.get("/api/mini/services?all=1")).status_code, 403)
+
+
 class PlansAndActivityFeedTests(MiniAppFeedTestCase):
     async def test_catalog_is_active_platform_plans_with_trial_first(self) -> None:
         self.session.add_all([

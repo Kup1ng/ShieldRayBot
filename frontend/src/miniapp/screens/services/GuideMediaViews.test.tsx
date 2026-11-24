@@ -41,6 +41,12 @@ describe("guide step slideshow", () => {
     expect(counter()).toBe("مرحلهٔ ۲ از ۳");
   });
 
+  it("keeps back, next and the counter on the picture itself, so they are in view whenever the picture is", () => {
+    render(<GuideSlides steps={STEPS} />);
+    for (const name of ["مرحلهٔ قبل", "مرحلهٔ بعد"]) expect(frame().contains(screen.getByRole("button", { name }))).toBe(true);
+    expect(frame().contains(screen.getByText(/^مرحلهٔ .+ از .+$/))).toBe(true);
+  });
+
   it("follows the arrow keys in reading order, and Home and End", () => {
     render(<GuideSlides steps={STEPS} />);
     fireEvent.keyDown(frame(), { key: "ArrowLeft" });
@@ -94,8 +100,9 @@ describe("guide videos", () => {
     render(<GuideVideos videos={[{ id: "v1", src: "https://panel.test/v1", title: HOSTILE }, { id: "v2", src: "https://panel.test/v2", title: "" }]} />);
     const players = Array.from(document.querySelectorAll("video"));
     expect(players.map((v) => [v.getAttribute("src"), v.hasAttribute("controls"), v.hasAttribute("playsinline"), v.getAttribute("preload")])).toEqual([
-      ["https://panel.test/v1", true, true, "metadata"],
-      ["https://panel.test/v2", true, true, "metadata"],
+      // «#t=0.1» shows the first frame before play instead of a black box.
+      ["https://panel.test/v1#t=0.1", true, true, "metadata"],
+      ["https://panel.test/v2#t=0.1", true, true, "metadata"],
     ]);
     expect(screen.getByText(HOSTILE)).toBeTruthy();
     expect(players[1].getAttribute("aria-label")).toBe("ویدیوی ۲");

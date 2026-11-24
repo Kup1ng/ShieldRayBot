@@ -31,13 +31,13 @@ function VolumeGrid({ options, value, onChange }: { options: GridOption[]; value
     <RadioGroup aria-labelledby="shop-volume" value={value} onChange={onChange} className="grid grid-cols-2 gap-x-4 gap-y-3">
       {options.map((option) => (
         <Radio key={option.value} value={option.value} className="min-w-0">
-          <Radio.Content className="flex items-start gap-2">
+          <Radio.Content className="flex items-start gap-1.5">
             <Radio.Control className="mt-0.5 shrink-0">
               <Radio.Indicator />
             </Radio.Control>
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-1">
               <span className="text-sm whitespace-nowrap text-foreground">{option.label}</span>
-              {option.offer ? <Icon name="solar:sale-bold" size={18} label="تخفیف‌دار" className="shrink-0 text-success" /> : null}
+              {option.offer ? <Icon name="solar:sale-bold" size={16} label="تخفیف‌دار" className="shrink-0 text-success" /> : null}
             </span>
           </Radio.Content>
         </Radio>
@@ -129,8 +129,9 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
         price={
           plan ? (
             // Only the price to pay: a discounted plan is marked in the volume list, never with a struck price here.
-            <span className="inline-flex items-baseline gap-1.5">
-              <span>قیمت:</span>
+            // The pill's money icon says «price», so the word is read aloud only and the amount keeps its «تومان».
+            <span className="inline-flex items-baseline">
+              <span className="sr-only">قیمت: </span>
               <b className="num font-semibold">
                 <bdi>{money(offer?.price)}</bdi>
               </b>

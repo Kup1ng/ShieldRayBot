@@ -18,6 +18,10 @@ import { clampStep, stepForKey, stepLabel, swipeStep, type GuideStep, type Guide
 
 type LoadState = "loading" | "ready" | "error";
 
+/** A round, glassy arrow over the picture: readable on light and dark steps alike; a step that cannot be reached fades. */
+const OVERLAY_BUTTON =
+  "!absolute top-1/2 !size-10 !min-w-10 -translate-y-1/2 !rounded-full !border-0 !bg-black/45 !text-white backdrop-blur-sm data-[disabled=true]:!opacity-30";
+
 /** The Mini App is right-to-left (`<html dir="rtl">`) unless an element around the slideshow says otherwise. */
 function isRtl(element: HTMLElement | null): boolean {
   return (element?.closest("[dir]")?.getAttribute("dir") ?? "rtl").toLowerCase() !== "ltr";
@@ -122,7 +126,8 @@ export function GuideSlides({ steps }: { steps: GuideStep[] }) {
         onPointerCancel={() => {
           start.current = null;
         }}
-        className="inset-tile relative aspect-[3/4] max-h-[60vh] w-full touch-pan-y overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        // At most half the phone's height, so the step's text and the next section stay in view.
+        className="inset-tile relative aspect-[3/4] max-h-[50dvh] w-full touch-pan-y overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         {steps.slice(0, Math.max(reach, current + 1) + 1).map((item, i) => (
           <StepImage
@@ -137,17 +142,16 @@ export function GuideSlides({ steps }: { steps: GuideStep[] }) {
         ))}
         {state === "loading" ? <MediaLoading label={`در حال بارگذاری ${label}`} /> : null}
         {state === "error" ? <MediaFailed text="تصویر این مرحله بارگذاری نشد." onRetry={() => retry(step.id)} /> : null}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <Button isIconOnly variant="secondary" className="inset-tile !size-10 !rounded-lg" aria-label="مرحلهٔ قبل" isDisabled={current === 0} onPress={() => go(current - 1)}>
+        {/* Back and next sit on the picture's sides and the counter on its bottom edge, so they are always in view with it. */}
+        <Button isIconOnly aria-label="مرحلهٔ قبل" isDisabled={current === 0} onPress={() => go(current - 1)} className={`${OVERLAY_BUTTON} start-2`}>
           <Icon name="solar:alt-arrow-right-linear" size={20} />
         </Button>
-        <span aria-live="polite" className="num text-sm font-medium text-foreground">
-          {label}
-        </span>
-        <Button isIconOnly variant="secondary" className="inset-tile !size-10 !rounded-lg" aria-label="مرحلهٔ بعد" isDisabled={current === count - 1} onPress={() => go(current + 1)}>
+        <Button isIconOnly aria-label="مرحلهٔ بعد" isDisabled={current === count - 1} onPress={() => go(current + 1)} className={`${OVERLAY_BUTTON} end-2`}>
           <Icon name="solar:alt-arrow-left-linear" size={20} />
         </Button>
+        <span aria-live="polite" className="num absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs font-medium whitespace-nowrap text-white backdrop-blur-sm">
+          {label}
+        </span>
       </div>
       {step.caption ? <p className="text-sm leading-7 text-foreground/90">{step.caption}</p> : null}
     </section>
@@ -173,7 +177,8 @@ function VideoPlayer({ video, index }: { video: GuideVideo; index: number }) {
         ) : (
           <video
             key={attempt}
-            src={video.src}
+            // «#t=0.1» makes the player show the first frame before it is played, instead of a black box.
+            src={`${video.src}#t=0.1`}
             controls
             playsInline
             preload="metadata"

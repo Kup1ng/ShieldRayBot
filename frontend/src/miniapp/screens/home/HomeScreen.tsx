@@ -50,6 +50,22 @@ function InviteRow() {
   );
 }
 
+/** The green «افزایش ⊕» pill of the balance row (the plus at the end, on the left), or its icon alone. */
+function TopupButton({ onPress, iconOnly = false }: { onPress: () => void; iconOnly?: boolean }) {
+  return (
+    <Button
+      size="sm"
+      isIconOnly={iconOnly}
+      aria-label="افزایش موجودی"
+      className={`!h-8 !rounded-lg !border-transparent !bg-[var(--tile-green)] !text-white ${iconOnly ? "!size-8 !min-w-8" : "!gap-1 !px-2"}`}
+      onPress={onPress}
+    >
+      {iconOnly ? null : "افزایش"}
+      <Icon name="solar:add-circle-linear" size={18} />
+    </Button>
+  );
+}
+
 function HomeCopyButton({ label, value, onFail }: { label: string; value: string; onFail: () => void }) {
   return <CopyButton value={value} label={`کپی ${label}`} iconSize={22} onFail={onFail} />;
 }
@@ -92,33 +108,21 @@ function CustomerHome() {
           icon="solar:wallet-bold"
           tone="green"
           label="موجودی"
-          stacked
           value={<span className="num">{money(customer?.wallet)}</span>}
-          action={
-            features.topup ? (
-              // The row is stacked (label above the amount), so the amount keeps one line beside the pill on a small phone.
-              <Button
-                size="sm"
-                aria-label="افزایش موجودی"
-                className="!h-8 !gap-1 !rounded-lg !border-transparent !bg-[var(--tile-green)] !px-2 !text-white"
-                onPress={() => openTopup(mini)}
-              >
-                <Icon name="solar:add-circle-linear" size={18} />
-                افزایش
-              </Button>
-            ) : undefined
-          }
+          // The balance always keeps one line; once it would touch the pill, the pill gives way to its icon.
+          action={features.topup ? <TopupButton onPress={() => openTopup(mini)} /> : undefined}
+          compactAction={features.topup ? <TopupButton iconOnly onPress={() => openTopup(mini)} /> : undefined}
         />
       </section>
 
       <section aria-label="کارهای اصلی" className="flex flex-col gap-4">
         <div className="flex gap-4">
           {features.shop ? (
-            <ActionButton tone="accent" icon="solar:cart-large-2-linear" className="flex-1" onPress={() => go("shop")}>
+            <ActionButton tone="accent" icon="solar:cart-large-2-linear" className="min-w-0 flex-1 !px-3" onPress={() => go("shop")}>
               خرید سرویس
             </ActionButton>
           ) : null}
-          <ActionButton tone="yellow" icon="solar:crown-linear" className="flex-1" onPress={() => go("services")}>
+          <ActionButton tone="yellow" icon="solar:crown-linear" className="min-w-0 flex-1 !px-3" onPress={() => go("services")}>
             سرویس‌ها
           </ActionButton>
         </div>

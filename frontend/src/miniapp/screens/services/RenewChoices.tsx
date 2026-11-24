@@ -40,9 +40,10 @@ function PlanRow({ plan, onPick }: { plan: RenewPlan; onPick: (plan: RenewPlan) 
             </Chip>
           ) : null}
         </span>
-        <span className="flex w-full items-center justify-between gap-2">
+        {/* A discounted price (old → new) too wide for the terms' line drops under it, still at the end. */}
+        <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span className="text-xs whitespace-nowrap text-muted">{planMetaText(plan)}</span>
-          <PriceText quote={plan} className="shrink-0 items-end text-sm text-foreground" />
+          <PriceText quote={plan} className="ms-auto shrink-0 items-end text-sm text-foreground" />
         </span>
         <Description text={plan.description} />
       </span>

@@ -299,6 +299,13 @@
   background: white;
 }
 
+/* A field with icons or buttons beside its input: the input shrinks instead of keeping the browser's
+   minimum width (about twenty characters), which pushed the end button out of the field on a small phone. */
+.input-group .input-group__input {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
 /* Mini App ScrollBox: the browser's own bar is hidden; the box draws a thin rail on the right instead. */
 .scroll-box {
   scrollbar-width: none;
@@ -336,8 +343,12 @@
   background-color: oklch(36% 0.004 312.88);
 }
 
-.segment--ink .segment__item {
-  flex: 1;
+/* Equal shares that may shrink below their label's padding, so two choices fit even a 320px phone
+   (the extra class outranks HeroUI's own size padding). */
+.segment.segment--ink .segment__item {
+  flex: 1 1 0%;
+  min-width: 0;
+  padding-inline: 0.25rem;
   height: 2.5rem;
   font-size: 0.875rem;
 }
