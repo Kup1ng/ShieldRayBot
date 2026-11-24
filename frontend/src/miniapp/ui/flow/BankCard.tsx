@@ -7,7 +7,7 @@ import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 
 import { money } from "../../core/format";
 import { useMini } from "../../state/store";
-import { MELLAT_LOGO } from "./bankLogos";
+import { bankLogo } from "./bankLogos";
 
 const CARD_GROUP = 4;
 
@@ -88,6 +88,7 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
   const { notify } = useMini();
   const digits = number.replace(/[\s-]+/g, "");
   const { copied, copy } = useCopyFeedback();
+  const logo = bankLogo(digits);
   const onCopy = async () => {
     if (!(await copy(digits))) notify("کپی انجام نشد", "err");
   };
@@ -96,9 +97,12 @@ export function BankCard({ number, holder, bank, amount }: BankCardProps) {
       <div className="bank-card relative z-[1] flex aspect-[335/185] w-full flex-col justify-between overflow-hidden rounded-xl p-5 text-white">
         <CardFace />
         <div className="relative flex items-center justify-between gap-3">
-          {/* Every card shows Mellat's logo until the Owner sends each bank's; then it follows the card number. */}
-          <img src={MELLAT_LOGO} alt="" aria-hidden className="size-9 shrink-0 object-contain" />
-          {bank ? <span className="sr-only">{bank}</span> : null}
+          {/* The issuing bank's white logo, from the card number; a card from a bank without one names the bank. */}
+          {logo ? (
+            <img src={logo.src} alt={logo.name} className="size-9 shrink-0 object-contain" />
+          ) : (
+            <span className="min-w-0 truncate text-sm font-semibold">{bank || "کارت"}</span>
+          )}
           <SignalMark />
         </div>
         {/* One grid for the holder and the number: the number sits exactly in the card's middle with the copy
