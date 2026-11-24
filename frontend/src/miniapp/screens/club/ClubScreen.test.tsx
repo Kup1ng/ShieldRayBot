@@ -264,4 +264,14 @@ describe("points history", () => {
     expect(api.callsTo("GET", "/api/mini/club/history?before=30")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "بیشتر" })).toBeNull();
   });
+
+  it("gives an entry's reason its own line and puts the points beside the date", async () => {
+    fakeApi(routes());
+    renderClub();
+    const reason = (await screen.findAllByText(HOSTILE)).find((el) => el.closest("li"));
+    expect(reason, "the history entry").toBeTruthy();
+    const entry = reason!.closest("li") as HTMLElement;
+    expect(entry.firstElementChild).toBe(reason);
+    expect((reason!.nextElementSibling as HTMLElement).textContent).toContain("۳۰");
+  });
 });

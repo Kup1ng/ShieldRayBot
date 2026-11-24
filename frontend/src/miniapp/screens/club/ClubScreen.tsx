@@ -78,15 +78,17 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
   const amount = Number(entry.amount) || 0;
   const sign = amount > 0 ? "+" : amount < 0 ? "−" : "";
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg bg-surface/70 p-3">
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-sm text-foreground">{entry.label || "—"}</span>
-        <span className="text-xs text-muted">{formatDayTime(entry.created_at)}</span>
-      </span>
-      <span className={`num shrink-0 text-sm font-semibold ${amount < 0 ? "text-danger" : "text-success"}`}>
-        <span className="sr-only">{amount < 0 ? "مصرف" : "دریافت"}</span>
-        <span aria-hidden>{sign}</span>
-        <bdi>{num(Math.abs(amount))}</bdi>
+    // Like a transaction: the reason has the whole first line («خرید موفق (به‌ازای هر گیگ)» was cut beside
+    // the points), and the date and the points share the second.
+    <li className="flex flex-col gap-0.5 rounded-lg bg-surface/70 p-3">
+      <span className="min-w-0 truncate text-sm text-foreground">{entry.label || "—"}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xs text-muted">{formatDayTime(entry.created_at)}</span>
+        <span className={`num shrink-0 text-sm font-semibold ${amount < 0 ? "text-danger" : "text-success"}`}>
+          <span className="sr-only">{amount < 0 ? "مصرف" : "دریافت"}</span>
+          <span aria-hidden>{sign}</span>
+          <bdi>{num(Math.abs(amount))}</bdi>
+        </span>
       </span>
     </li>
   );

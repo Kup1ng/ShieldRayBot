@@ -69,6 +69,11 @@ export function RowButton({ icon, tone = "purple", title, subtitle, trailing, st
 
 type HeroCardProps = {
   label: string;
+  /**
+   * The unit of a money figure, named after the label («درآمد پلتفرم (تومان)»): the figure keeps its size
+   * on one line, where «۳۷۵,۳۰۱,۱۰۰ تومان» at that size took two.
+   */
+  unit?: string;
   /** A short pill beside the label (tier name, bot state). */
   chip?: string;
   value: ReactNode;
@@ -77,7 +82,7 @@ type HeroCardProps = {
 };
 
 /** The brand-coloured summary card at the top of club and ops screens. */
-export function HeroCard({ label, chip, value, children, ariaLabel }: HeroCardProps) {
+export function HeroCard({ label, unit, chip, value, children, ariaLabel }: HeroCardProps) {
   return (
     <section
       aria-label={ariaLabel ?? label}
@@ -86,10 +91,13 @@ export function HeroCard({ label, chip, value, children, ariaLabel }: HeroCardPr
       <span aria-hidden className="pointer-events-none absolute -end-10 -top-12 size-40 rounded-full bg-white/10" />
       <span aria-hidden className="pointer-events-none absolute -start-6 -bottom-14 size-32 rounded-full bg-white/10" />
       <div className="relative flex items-center justify-between gap-2 text-sm text-white/85">
-        <span>{label}</span>
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span>{label}</span>
+          {unit ? <span className="text-white/70">({unit})</span> : null}
+        </span>
         {chip ? <span className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium">{chip}</span> : null}
       </div>
-      <p className="num relative text-3xl font-bold leading-tight">
+      <p className="num relative text-3xl font-bold leading-tight whitespace-nowrap">
         <bdi>{value}</bdi>
       </p>
       {children ? <div className="relative flex flex-col gap-1 text-xs text-white/85">{children}</div> : null}

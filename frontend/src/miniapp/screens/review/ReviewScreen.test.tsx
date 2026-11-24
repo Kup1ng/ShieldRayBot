@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MiniShell } from "../../layout/MiniShell";
 import { answerConfirm, customerMe, fakeApi, renderMini, type FakeHandler } from "../../test/harness";
 import type { MePayload, Route } from "../../types";
+import { formatDayTime } from "../../core/format";
 import { ScreenRouter } from "../ScreenRouter";
 
 /** Open confirmation dialogs (toasts are alert dialogs too). */
@@ -130,6 +131,19 @@ describe("receipt queue", () => {
     expect(container.querySelector("img[onerror]")).toBeNull();
     const payer = screen.getAllByText(HOSTILE).find((el) => el.tagName === "BDI");
     expect(payer, "the payer sits in its own bidi island").toBeTruthy();
+  });
+
+  it("puts the day beside the amount, the payer first under it, and no chip that every row would repeat", async () => {
+    const createdAt = new Date().toISOString();
+    fakeApi(routes({ "GET /api/mini/review": () => ({ json: { total: 1, items: [{ ...QUEUE.items[1], payer: "سارا", created_at: createdAt }] } }) }));
+    renderReview();
+    const row = await screen.findByRole("button", { name: /^رسید ۱۱/ });
+    const [firstLine, secondLine] = Array.from(row.querySelectorAll(":scope > span > span")) as HTMLElement[];
+    expect(firstLine.textContent).toContain("۵۰,۰۰۰ تومان");
+    // Today's day and time, without the year.
+    expect(firstLine.textContent).toContain(formatDayTime(createdAt));
+    expect(secondLine.textContent?.startsWith("سارا، خرید")).toBe(true);
+    expect(within(row).queryByText("بررسی")).toBeNull();
   });
 
   it("shows a notice when older receipts are not in the list", async () => {

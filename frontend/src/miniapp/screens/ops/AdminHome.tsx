@@ -2,7 +2,7 @@
 
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
-import { money, num } from "../../core/format";
+import { currencyLabel, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { Settled } from "../../ui/ScreenState";
@@ -21,7 +21,7 @@ export function AdminHome() {
           const stats = data.stats ?? {};
           return (
             <>
-              <HeroCard label="درآمد پلتفرم" value={money(stats.revenue)}>
+              <HeroCard label="درآمد پلتفرم" unit={currencyLabel()} value={num(stats.revenue)}>
                 <span>
                   <span className="num">{num(stats.users)}</span> کاربر، <span className="num">{num(stats.resellers)}</span> نماینده
                 </span>

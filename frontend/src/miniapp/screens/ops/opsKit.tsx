@@ -47,7 +47,8 @@ export const SHOP_PEEK_STATS: StatSpec[] = [
 type AttentionSpec = { statKey: string; label: string; linkId: string; inAppView: ViewId | null; icon: string; tone: TileTone };
 
 const ATTENTION: AttentionSpec[] = [
-  { statKey: "pending", label: "رسیدهای در انتظار تأیید", linkId: "finance", inAppView: "review", icon: "solar:bill-check-bold", tone: "yellow" },
+  // «رسیدهای در انتظار تأیید» was cut beside its count and chevron on a 375px phone.
+  { statKey: "pending", label: "رسیدهای معلق", linkId: "finance", inAppView: "review", icon: "solar:bill-check-bold", tone: "yellow" },
   { statKey: "tickets", label: "تیکت‌های باز", linkId: "tickets", inAppView: null, icon: "solar:headphones-round-bold", tone: "pink" },
 ];
 
@@ -94,17 +95,23 @@ export function AttentionList({ ops, onGo, onPanel }: { ops: OpsData; onGo: (vie
   );
 }
 
-const PANEL_LINK_LOOKS: Record<string, { icon: string; tone: TileTone }> = {
-  dashboard: { icon: "solar:chart-2-bold", tone: "blue" },
+/**
+ * A tile's icon and colour, and a short name where the sidebar's label takes two lines on a third of a
+ * phone («نمای کلی فروشگاه», «تنظیمات فروشگاه»); the block's title already says these are the panel's pages.
+ */
+type LinkLook = { icon: string; tone: TileTone; label?: string };
+
+const PANEL_LINK_LOOKS: Record<string, LinkLook> = {
+  dashboard: { icon: "solar:chart-2-bold", tone: "blue", label: "نمای کلی" },
   home: { icon: "solar:chart-2-bold", tone: "blue" },
   finance: { icon: "solar:wallet-bold", tone: "green" },
-  users: { icon: "solar:users-group-rounded-bold", tone: "blue" },
+  users: { icon: "solar:users-group-rounded-bold", tone: "blue", label: "کاربران" },
   resellers: { icon: "solar:shop-bold", tone: "purple" },
   tickets: { icon: "solar:headphones-round-bold", tone: "pink" },
-  shop: { icon: "solar:settings-bold", tone: "teal" },
+  shop: { icon: "solar:settings-bold", tone: "teal", label: "تنظیمات" },
 };
 
-const FALLBACK_LOOK = { icon: "solar:square-arrow-right-up-linear", tone: "purple" as TileTone };
+const FALLBACK_LOOK: LinkLook = { icon: "solar:square-arrow-right-up-linear", tone: "purple" };
 
 /** Badge counts on web-panel tiles: open tickets, and receipts only when they are not reviewed in the app. */
 export function opsPanelBadges(ops: OpsData): Record<string, number | undefined> {
@@ -120,11 +127,13 @@ export function PanelShortcuts({ ops, onGo, onPanel }: { ops: OpsData; onGo: (vi
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-3 gap-3">
         {ops.can_review ? (
-          <ShortcutTile icon="solar:bill-check-bold" tone="yellow" label="بررسی رسیدها" badge={ops.stats?.pending} onPress={() => onGo("review")} />
+          <ShortcutTile icon="solar:bill-check-bold" tone="yellow" label="رسیدها" badge={ops.stats?.pending} onPress={() => onGo("review")} />
         ) : null}
         {links.map((link) => {
           const look = PANEL_LINK_LOOKS[link.id] ?? FALLBACK_LOOK;
-          return <ShortcutTile key={link.id} icon={look.icon} tone={look.tone} label={link.label} badge={badges[link.id]} onPress={() => onPanel(link.path)} />;
+          return (
+            <ShortcutTile key={link.id} icon={look.icon} tone={look.tone} label={look.label ?? link.label} badge={badges[link.id]} onPress={() => onPanel(link.path)} />
+          );
         })}
       </div>
       {links.length ? null : <p className="text-xs text-muted">آدرس پنل وب در دسترس نیست.</p>}

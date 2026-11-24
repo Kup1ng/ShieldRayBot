@@ -1,20 +1,29 @@
 "use client";
 
-import { Chip } from "@heroui/react";
-
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
-import { money, num } from "../../core/format";
+import { currencyLabel, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { Settled } from "../../ui/ScreenState";
 import { AttentionList, PanelShortcuts, RESELLER_STATS, type OpsData } from "./opsKit";
 import { Block, HeroCard, StatGrid } from "./parts";
 
-/** Shop hero: revenue and bot state. */
+/** Shop hero: revenue, the bot's state and its username (which sat alone above the card before). */
 function ShopHero({ ops }: { ops: OpsData }) {
   const shop = ops.shop ?? {};
-  return <HeroCard label="درآمد فروشگاه" chip={shop.active ? "ربات فعال" : "ربات غیرفعال"} value={money(ops.stats?.revenue)} ariaLabel="فروشگاه من" />;
+  const bot = String(shop.bot_username || "");
+  return (
+    <HeroCard
+      label="درآمد فروشگاه"
+      unit={currencyLabel()}
+      chip={shop.active ? "ربات فعال" : "ربات غیرفعال"}
+      value={num(ops.stats?.revenue)}
+      ariaLabel="فروشگاه من"
+    >
+      {bot ? <bdi className="ltr">@{bot}</bdi> : null}
+    </HeroCard>
+  );
 }
 
 function ResellerOps({ ops }: { ops: OpsData }) {
@@ -40,19 +49,9 @@ export function OpsScreen() {
   const { persona, go, openPanelPath } = useMini();
   const ops = useResource<OpsData>("ops");
   const reseller = persona === "reseller";
-  const botName = ops.status === "ready" ? String(ops.data.shop?.bot_username || "") : "";
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ScreenTitle title={reseller ? "فروشگاه من" : "میانبرها"} />
-        {reseller && botName ? (
-          <Chip size="sm" variant="soft" color="accent">
-            <Chip.Label>
-              <bdi className="ltr">@{botName}</bdi>
-            </Chip.Label>
-          </Chip>
-        ) : null}
-      </div>
+      <ScreenTitle title={reseller ? "فروشگاه من" : "میانبرها"} />
       <Settled resource={ops} onRetry={() => invalidateResource("ops")}>
         {(data) =>
           reseller ? (

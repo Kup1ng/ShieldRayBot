@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +68,7 @@ describe.each([
   it("offers receipt review in the app when the account may review", async () => {
     fakeApi({ "GET /api/mini/ops": () => ({ json: opsBody(true) }) });
     const { container } = renderApp(route);
-    expect(await screen.findByRole("button", { name: /بررسی رسیدها/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^رسیدها($|،)/ })).toBeTruthy();
     // Panel link labels are text, and the link opens the panel page.
     expect(container.querySelector("img[onerror]")).toBeNull();
     expect(screen.getByRole("button", { name: new RegExp(HOSTILE.replace(/[()]/g, "\\$&")) })).toBeTruthy();
@@ -78,7 +78,7 @@ describe.each([
     fakeApi({ "GET /api/mini/ops": () => ({ json: opsBody(false) }) });
     renderApp(route);
     await screen.findByRole("button", { name: new RegExp(HOSTILE.replace(/[()]/g, "\\$&")) });
-    expect(screen.queryByRole("button", { name: /بررسی رسیدها/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^رسیدها($|،)/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /شارژ/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /خرید/ })).toBeNull();
   });
@@ -89,7 +89,7 @@ describe("admin shortcut actions", () => {
     fakeApi({ "GET /api/mini/ops": () => ({ json: opsBody(true) }), "GET /api/mini/review": () => ({ json: { items: [], total: 0 } }) });
     renderApp({ view: "ops" });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /بررسی رسیدها/ }));
+    await user.click(await screen.findByRole("button", { name: /^رسیدها($|،)/ }));
     expect(await screen.findByText("رسیدی در انتظار بررسی نیست.")).toBeTruthy();
   });
 
@@ -100,6 +100,17 @@ describe("admin shortcut actions", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: new RegExp(HOSTILE.replace(/[()]/g, "\\$&")) }));
     expect(tg.openLink.mock.calls).toEqual([["https://panel.example.com/finance"]]);
+  });
+});
+
+describe("a shop owner's screen", () => {
+  it("names the shop's bot inside the revenue card, not alone above it", async () => {
+    fakeApi({ "GET /api/mini/ops": () => ({ json: { ...opsBody(true), shop: { bot_username: "shop_bot", active: true } } }) });
+    renderApp({ view: "ops" }, customerMe({ persona: "reseller", nav: [{ id: "home", label: "خانه" }, { id: "ops", label: "فروشگاه" }] }));
+    const hero = await screen.findByRole("region", { name: "فروشگاه من" });
+    expect(within(hero).getByText("@shop_bot").tagName).toBe("BDI");
+    expect(within(hero).getByText("(تومان)")).toBeTruthy();
+    expect(screen.getAllByText("@shop_bot")).toHaveLength(1);
   });
 });
 
