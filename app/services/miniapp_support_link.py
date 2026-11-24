@@ -1,8 +1,8 @@
-"""How the Mini App's «پشتیبانی» button behaves: open the ticket screen, or open a chat link.
+"""How the «پشتیبانی» button behaves in the Mini App and in the bot: open tickets, or open a chat link.
 
 Each shop (the platform counts as the main shop) stores its own mode and link in its settings
-rows, so a shop's Mini App never reads another shop's choice. A link is normalized here and
-checked again when it is read, so a hand-edited row can never reach the Mini App as a script URL.
+rows, so a shop's Mini App and bot never read another shop's choice. A link is normalized here and
+checked again when it is read, so a hand-edited row can never reach a button as a script URL.
 """
 
 from __future__ import annotations
@@ -139,8 +139,14 @@ def stored_support_choice(ui: Mapping[str, str]) -> tuple[str, str]:
 
 
 def takes_tickets(ui: Mapping[str, str]) -> bool:
-    """Whether this Mini App's support desk takes tickets; in link mode the chat link replaces them."""
+    """Whether this shop's support desk (bot and Mini App) takes tickets; in link mode the chat link replaces them."""
     return stored_support_choice(ui)[0] == MODE_TICKET
+
+
+def direct_support_url(ui: Mapping[str, str]) -> str:
+    """The chat link the bot's support button opens; empty in ticket mode, where tickets stay as they are."""
+    mode, url = stored_support_choice(ui)
+    return url if mode == MODE_LINK else ""
 
 
 def support_payload(ui: Mapping[str, str]) -> dict[str, str]:

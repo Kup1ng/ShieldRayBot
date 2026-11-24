@@ -78,11 +78,14 @@ export type BotTicketRow = {
   updated_at: string | null;
 };
 
+export type SupportButtonChoice = { support_mode: string; support_url: string; support_url_max: number; save_action: string };
+
 export type TicketsOverview = {
   is_owner: boolean;
   can_create: boolean;
   can_manage_supports: boolean;
   show_bot_tickets: boolean;
+  support_button?: SupportButtonChoice | null;
   panel_tickets: PanelTicketRow[];
   bot_tickets: BotTicketRow[];
   priorities: Choice[];

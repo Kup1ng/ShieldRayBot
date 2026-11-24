@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.support_desk import open_direct_support, refuse_ticket_start
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services.formatting import format_message, ticket_status_fa
@@ -35,12 +36,21 @@ class SupportStates(StatesGroup):
 def _active_contacts_from_ui(ui: dict) -> list[dict]:
     return active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
 
+async def _ticket_desk_is_closed(message: Message, state: FSMContext, session: AsyncSession) -> bool:
+    """A shop in link mode takes no tickets: end a half-written one and show the chat link instead."""
+    if not await refuse_ticket_start(message, await get_all_settings(session)):
+        return False
+    await state.clear()
+    return True
+
 @router.callback_query(F.data == "support:home")
 async def support_home(callback: CallbackQuery, session: AsyncSession):
     from app.services.rich_text import outbound_setting_text
 
     await callback.answer()
     ui = await get_all_settings(session)
+    if callback.message and await open_direct_support(callback.message, ui, push=False):
+        return
     contacts = _active_contacts_from_ui(ui)
 
     default_support = "تیکت جدید بسازید یا تیکت‌های قبلی را ببینید."
@@ -76,6 +86,8 @@ async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
 
     await callback.answer()
     ui = await get_all_settings(session)
+    if callback.message and await open_direct_support(callback.message, ui, push=False):
+        return
     text, send_kw = outbound_setting_text(
         ui.get("support_text") or "پیام خود را بنویسید؛ تیم پشتیبانی پاسخ می‌دهد.",
         title="🎧 پشتیبانی — تیکت",
@@ -90,10 +102,12 @@ async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
         return
 
 @router.callback_query(F.data == "support:new")
-async def support_new(callback: CallbackQuery, state: FSMContext):
+async def support_new(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
     from app.bot.nav_input import ask_text
 
     await callback.answer()
+    if callback.message and await refuse_ticket_start(callback.message, await get_all_settings(session)):
+        return
     if callback.message:
         await ask_text(
             callback,
@@ -134,6 +148,8 @@ async def support_subject(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
+        return
+    if await _ticket_desk_is_closed(message, state, session):
         return
     subject = (message.text or "").strip()
     if not subject:
@@ -180,6 +196,8 @@ async def support_body(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
+        return
+    if await _ticket_desk_is_closed(message, state, session):
         return
     body = (message.text or "").strip()
     if not body:

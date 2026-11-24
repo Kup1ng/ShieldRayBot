@@ -26,6 +26,7 @@ from app.services.panel_tickets import (
     list_tickets,
     mark_viewed,
 )
+from app.services.miniapp_support_link import support_extra
 from app.services.settings_form_payload import sections_payload
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.support_contacts import get_support_contacts
@@ -109,6 +110,19 @@ async def _bot_tickets(session: AsyncSession, staff: dict) -> list[dict[str, Any
     return [_bot_row(row, users) for row in rows]
 
 
+async def support_button_payload(session: AsyncSession, staff: dict) -> dict[str, Any] | None:
+    """The «دکمهٔ پشتیبانی» choice of the staff member's own shop (the platform's for the Owner), if they may change it."""
+    if not can_manage_supports(staff):
+        return None
+    owner = is_platform_admin(staff)
+    shop_id = None if owner else shop_owner_id(staff)
+    if not owner and not shop_id:
+        # No shop scope: fail closed, never the Owner's choice.
+        return None
+    values = await get_all_settings(session, reseller_id=shop_id) if shop_id else await get_all_settings(session)
+    return {**support_extra(values), "save_action": "/settings/miniapp-support" if owner else "/shop-settings/miniapp-support"}
+
+
 async def overview_payload(session: AsyncSession, staff: dict) -> dict[str, Any]:
     """The two ticket lists and what this staff member may do on the page."""
     owner = is_platform_admin(staff)
@@ -119,6 +133,7 @@ async def overview_payload(session: AsyncSession, staff: dict) -> dict[str, Any]
         "can_create": staff.get("role") == "reseller",
         "can_manage_supports": can_manage_supports(staff),
         "show_bot_tickets": show_bot,
+        "support_button": await support_button_payload(session, staff),
         "panel_tickets": [_panel_row(row, owner=owner) for row in rows],
         "bot_tickets": await _bot_tickets(session, staff) if show_bot else [],
         "priorities": [{"value": value, "label": label} for value, label in PRIORITY_LABELS.items()],

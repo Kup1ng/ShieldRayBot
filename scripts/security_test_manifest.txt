@@ -96,6 +96,7 @@ tests/test_loyalty_redeem_race.py
 tests/test_miniapp_review.py
 tests/test_miniapp_branding.py
 tests/test_miniapp_support_link.py
+tests/test_support_button_modes.py
 tests/test_miniapp_badges.py
 tests/test_bot_profile_photo.py
 tests/test_bot_appearance_menu_button.py

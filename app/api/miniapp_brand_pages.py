@@ -1,4 +1,4 @@
-"""Panel forms on the «مینی‌اپ» settings tab: brand colour, notice, the support button and the reseller switch."""
+"""Panel forms of the Mini App: brand colour, notice and the reseller switch, plus the support button saved from the support page."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from app.services.shop_scope import is_platform_admin, shop_owner_id
 PLATFORM_BACK = "/settings?tab=miniapp"
 SHOP_BACK = "/shop-settings?tab=miniapp"
 SAVED_MESSAGE = "تنظیمات مینی‌اپ ذخیره شد"
+SUPPORT_SAVED_MESSAGE = "دکمهٔ پشتیبانی ذخیره شد"
 NO_SHOP = "فروشگاه شما پیدا نشد"
 
 
@@ -43,11 +44,11 @@ async def _save_support(session: AsyncSession, form, *, shop_id: int | None, bac
         )
     except ValueError as exc:
         return RedirectResponse(f"{back}&err={quote(str(exc))}", status_code=303)
-    return _saved(back)
+    return _saved(back, SUPPORT_SAVED_MESSAGE)
 
 
-def _saved(back: str) -> RedirectResponse:
-    return RedirectResponse(f"{back}&saved=1&msg={quote(SAVED_MESSAGE)}", status_code=303)
+def _saved(back: str, message: str = SAVED_MESSAGE) -> RedirectResponse:
+    return RedirectResponse(f"{back}&saved=1&msg={quote(message)}", status_code=303)
 
 
 def register_miniapp_brand_pages(app: FastAPI, *, require_admin, require_shop_settings, get_db) -> None:

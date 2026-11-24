@@ -542,8 +542,12 @@ async def open_support_home(
     )
     from app.services.rich_text import outbound_setting_text
 
+    from app.bot.support_desk import open_direct_support  # lazy: keeps this hub module's import graph unchanged
+
     _ = reseller_owner_id
     ui = await get_all_settings(session)
+    if await open_direct_support(message, ui, state, push=push):
+        return
     contacts = active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
     default_support = "تیکت جدید بسازید یا تیکت‌های قبلی را ببینید."
     text, send_kw = outbound_setting_text(
@@ -573,8 +577,10 @@ async def open_support_new(
 ) -> None:
     from app.bot.handlers.support import SupportStates
     from app.bot.nav_input import ask_text
+    from app.bot.support_desk import refuse_ticket_start
 
-    _ = session
+    if await refuse_ticket_start(message, await get_all_settings(session)):
+        return
     await ask_text(
         message,
         state,

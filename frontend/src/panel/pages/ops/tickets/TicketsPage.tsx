@@ -10,6 +10,7 @@ import { fa, formatDateTime } from "../../../core/format";
 import { PanelShell } from "../../../layout/PanelShell";
 import { BulkBar, Ltr, StatusChip } from "../../../ui/Data";
 import { GlassSection, PageHeader } from "../../../ui/Page";
+import { SupportButtonSection } from "../../../settings-ui/SupportButtonSection";
 import { EmptyBlock, Loadable } from "../../../ui/States";
 import { UserNameLink } from "../../../ui/UserNameLink";
 import type { BotTicketRow, PanelTicketRow, TicketsOverview } from "../types";
@@ -256,6 +257,9 @@ function Content() {
       <Loadable state={state} rows={6}>
         {(data) => (
           <div className="flex flex-col gap-6">
+            {data.support_button ? (
+              <SupportButtonSection key={`${data.support_button.support_mode}|${data.support_button.support_url}`} path={data.support_button.save_action} choice={data.support_button} reload={reload} />
+            ) : null}
             <GlassSection title="تیکت‌های پنل" description={data.is_owner ? "پیام‌های نمایندگان و ادمین‌های فرعی" : "گفتگوی شما با ادمین اصلی"}>
               <PanelTickets rows={data.panel_tickets} owner={data.is_owner} limit={data.limit} onOpen={(id) => query.set({ view: String(id), tg: null })} reload={reload} />
             </GlassSection>

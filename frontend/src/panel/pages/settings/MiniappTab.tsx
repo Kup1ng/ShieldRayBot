@@ -9,13 +9,12 @@ import { Ltr } from "../../ui/Data";
 import { GlassSection } from "../../ui/Page";
 import { SaveBar } from "../../settings-ui/GroupSections";
 import { MainAppGuideCard } from "../../settings-ui/MainAppGuideCard";
-import { MiniappSupportSection } from "../../settings-ui/MiniappSupportSection";
+import { SupportButtonPointer } from "../../settings-ui/SupportButtonSection";
 import type { TabProps } from "./GenericTab";
 import { DEFAULT_ACCENT, inkFor } from "./logic";
 import type { MiniappExtra } from "./types";
 
 const PATH = "/settings/miniapp-brand";
-const SUPPORT_PATH = "/settings/miniapp-support";
 
 function AccentPreview({ colour }: { colour: string }) {
   // The colour is one of the server's presets: it is data, so it can only be applied inline.
@@ -119,7 +118,7 @@ export function MiniappTab({ data, reload }: TabProps<MiniappExtra>) {
         </GlassSection>
         <SaveBar label="ذخیرهٔ تنظیمات مینی‌اپ" pending={pending} />
       </form>
-      <MiniappSupportSection path={SUPPORT_PATH} choice={extra} reload={reload} />
+      <SupportButtonPointer />
     </div>
   );
 }
