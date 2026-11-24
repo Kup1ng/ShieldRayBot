@@ -14,7 +14,8 @@ import { RingLoader } from "./RingLoader";
 export type ActionTone = "accent" | "yellow" | "neutral" | "ink" | "danger" | "success";
 
 const TONE_CLASS: Record<ActionTone, string> = {
-  accent: "",
+  // Flat like the other tones: HeroUI's primary button carries a dark raised ring the yellow one has not.
+  accent: "!shadow-none",
   yellow: "!bg-[var(--tile-yellow)] !text-[var(--eclipse)] !border-transparent",
   neutral: "inset-tile raised !text-foreground/80",
   ink: "button--ink",

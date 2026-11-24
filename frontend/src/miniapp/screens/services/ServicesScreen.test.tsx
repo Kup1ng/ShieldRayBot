@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi, renderMini } from "../../test/harness";
 import "../../test/telegram";
@@ -22,20 +23,39 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
 
 const rowOf = (name: string) => screen.getByRole("button", { name: `سرویس ${name}` });
 
+/** Stands in for the browser: the test says when the end of the list scrolls into view. */
+function watchListEnd() {
+  const callbacks: IntersectionObserverCallback[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return () => act(() => callbacks.at(-1)?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+}
+
 describe("services list", () => {
-  it("pages with before_id, and stops asking once the last page is in", async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("loads the next page with before_id as the end of the list scrolls near, and stops after the last", async () => {
+    const reachEnd = watchListEnd();
     const api = fakeApi({
       "GET /api/mini/services": () => ({ json: { items: [row(9), row(8)], next_before_id: 8 } }),
       "GET /api/mini/services?before_id=8": () => ({ json: { items: [row(3)], next_before_id: null } }),
     });
     renderMini(<ServicesScreen />);
     await screen.findByRole("button", { name: "سرویس svc9" });
-    await userEvent.setup().click(screen.getByRole("button", { name: "سرویس‌های بیشتر" }));
+    expect(screen.queryByRole("button", { name: /بیشتر/ })).toBeNull();
+    reachEnd();
     await screen.findByRole("button", { name: "سرویس svc3" });
     expect(screen.getAllByRole("listitem").length).toBe(3);
+    reachEnd();
     expect(api.calls.filter((c) => c.path.startsWith("/api/mini/services")).map((c) => c.path)).toEqual(["/api/mini/services", "/api/mini/services?before_id=8"]);
-    expect(screen.queryByRole("button", { name: "سرویس‌های بیشتر" })).toBeNull();
-    expect(api.calls.length).toBe(2);
   });
 
   it("searches by name and replaces the list with the matches", async () => {
@@ -92,7 +112,8 @@ describe("services list", () => {
     expect(search.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.querySelector("hr")).toBeNull();
     expect(panel.className).toContain("flex-1");
-    expect(within(panel).getByRole("list").parentElement?.className).toContain("overflow-y-auto");
+    // The list scrolls inside the box itself (ScrollBox), not the page.
+    expect(within(panel).getByRole("list").closest(".scroll-box")?.className).toContain("overflow-y-auto");
   });
 
   it("opens a service from its row", async () => {

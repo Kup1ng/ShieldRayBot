@@ -81,8 +81,9 @@ function RangePicker({ range, onChange }: { range: UsageRange; onChange: (next: 
           id={r.id}
           className="!bg-transparent !px-2 text-xs font-medium text-muted data-[selected=true]:!text-accent data-[selected=true]:font-semibold"
         >
-          {/* Muted in every state: inside the selected item it would otherwise take the accent text colour. */}
-          {index > 0 ? <ToggleButtonGroup.Separator className="!bg-muted" /> : null}
+          {/* Muted in every state (inside the selected item it would take the accent colour), and two pixels wide so
+              both separators look the same wherever they fall between device pixels. */}
+          {index > 0 ? <ToggleButtonGroup.Separator className="!w-0.5 !bg-muted" /> : null}
           {r.label}
         </ToggleButton>
       ))}
@@ -134,9 +135,9 @@ function UsagePlot({ series }: { series: UsageSeries }) {
             return (
               <ChartTooltip>
                 <ChartTooltip.Header>{label}</ChartTooltip.Header>
+                {/* The chart shows nothing but usage, so the value needs no «مصرف» beside it. */}
                 <ChartTooltip.Item>
                   <ChartTooltip.Indicator color="var(--accent)" />
-                  <ChartTooltip.Label>مصرف</ChartTooltip.Label>
                   <ChartTooltip.Value>{bytesText(Number(payload[0]?.value))}</ChartTooltip.Value>
                 </ChartTooltip.Item>
               </ChartTooltip>

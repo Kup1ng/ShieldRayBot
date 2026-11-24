@@ -66,6 +66,9 @@ function SheetHost() {
   );
 }
 
+/** Screens that fill the phone's height exactly and scroll inside their own box (the services list). */
+const FILL_VIEWS: ReadonlySet<string> = new Set(["services"]);
+
 export function MiniShell({ children }: { children: ReactNode }) {
   const mini = useMini();
   const { route, homeView, go, sheet, me, reloadMe, notify } = mini;
@@ -80,13 +83,14 @@ export function MiniShell({ children }: { children: ReactNode }) {
     () => !sheet,
   );
   const atHome = route.view === homeView;
+  const fill = FILL_VIEWS.has(route.view);
 
   return (
     <>
       <CrystalBackdrop />
       <PullIndicator {...pull} />
       <div
-        className={`mx-auto flex min-h-dvh w-full ${MINI_MAX_W} flex-col gap-6 px-4 pt-[calc(var(--mini-safe-top)+24px)] pb-[calc(var(--mini-safe-bottom)+24px)]`}
+        className={`mx-auto flex ${fill ? "h-dvh" : "min-h-dvh"} w-full ${MINI_MAX_W} flex-col gap-6 px-4 pt-[calc(var(--mini-safe-top)+24px)] pb-[calc(var(--mini-safe-bottom)+24px)]`}
         style={{ transform: pull.offset ? `translateY(${pull.offset}px)` : undefined }}
       >
         <GlassBar
@@ -107,7 +111,7 @@ export function MiniShell({ children }: { children: ReactNode }) {
         />
         {/* Figma auto layout: a page's blocks spread over the card's full height with at least 24px
             between them, so a flow's «قبلی/بعدی» row always sits at the bottom of the screen. */}
-        <main className="glass flex flex-1 flex-col justify-between gap-6 rounded-xl p-6" aria-live="polite">
+        <main className={`glass flex flex-1 flex-col justify-between gap-6 rounded-xl p-6 ${fill ? "min-h-0" : ""}`} aria-live="polite">
           {children}
         </main>
       </div>

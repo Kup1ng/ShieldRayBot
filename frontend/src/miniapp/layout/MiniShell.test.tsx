@@ -126,3 +126,21 @@ describe("theme switch", () => {
     expect(localStorage.getItem("shieldray-theme")).toBe("light");
   });
 });
+
+describe("screen height", () => {
+  it("fits the services list to the phone's height so its box scrolls, while other screens grow with their content", async () => {
+    fakeApi({ "GET /api/mini/services": () => ({ json: { items: [SERVICE], next_before_id: null } }) });
+    const { container } = shell({ view: "services" });
+    await screen.findByRole("button", { name: "سرویس svc7" });
+    const frame = container.querySelector("main")?.parentElement as HTMLElement;
+    expect(frame.className).toContain("h-dvh");
+    expect(frame.className).not.toContain("min-h-dvh");
+    expect(container.querySelector("main")?.className).toContain("min-h-0");
+  });
+
+  it("lets the home screen grow and scroll the page", () => {
+    fakeApi({});
+    const { container } = shell();
+    expect((container.querySelector("main")?.parentElement as HTMLElement).className).toContain("min-h-dvh");
+  });
+});

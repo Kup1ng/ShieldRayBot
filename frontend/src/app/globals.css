@@ -299,6 +299,15 @@
   background: white;
 }
 
+/* Mini App ScrollBox: the browser's own bar is hidden; the box draws a thin rail on the right instead. */
+.scroll-box {
+  scrollbar-width: none;
+}
+
+.scroll-box::-webkit-scrollbar {
+  display: none;
+}
+
 /* Mini App usage chart: the dashed grid stays a faint guide behind the curve. */
 .usage-plot .area-chart .recharts-cartesian-grid line {
   stroke-opacity: 0.09;

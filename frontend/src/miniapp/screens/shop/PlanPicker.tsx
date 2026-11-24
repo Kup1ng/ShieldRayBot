@@ -23,18 +23,12 @@ type PlanPickerProps = {
 const KIND_LABELS: Record<PlanKind, string> = { paid: "سرویس اصلی", trial: "سرویس تست" };
 
 /** Figma "New service" step 1: type → duration → volume, then the price pill and «بعدی». */
-/** The ink segment holds three choices on a 375px phone; more durations become a radio grid. */
-const SEGMENT_MAX = 3;
-
 type GridOption = { value: string; label: string; offer?: boolean };
 
-/**
- * Radio choices in two columns, or one column when a label is a plan's name: every label stays on
- * one line on the narrowest phone (a name too long even for the full row is cut with «…»).
- */
-function RadioGrid({ labelledBy, options, value, onChange, wide }: { labelledBy: string; options: GridOption[]; value: string; onChange: (value: string) => void; wide: boolean }) {
+/** The volumes as radio choices, two per row; each label («۳۰ گیگ») stays on one line on the narrowest phone. */
+function VolumeGrid({ options, value, onChange }: { options: GridOption[]; value: string; onChange: (value: string) => void }) {
   return (
-    <RadioGroup aria-labelledby={labelledBy} value={value} onChange={onChange} className={`grid gap-x-4 gap-y-3 ${wide ? "grid-cols-1" : "grid-cols-2"}`}>
+    <RadioGroup aria-labelledby="shop-volume" value={value} onChange={onChange} className="grid grid-cols-2 gap-x-4 gap-y-3">
       {options.map((option) => (
         <Radio key={option.value} value={option.value} className="min-w-0">
           <Radio.Content className="flex items-start gap-2">
@@ -42,7 +36,7 @@ function RadioGrid({ labelledBy, options, value, onChange, wide }: { labelledBy:
               <Radio.Indicator />
             </Radio.Control>
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-sm whitespace-nowrap text-foreground">{option.label}</span>
+              <span className="text-sm whitespace-nowrap text-foreground">{option.label}</span>
               {option.offer ? <Icon name="solar:sale-bold" size={18} label="تخفیف‌دار" className="shrink-0 text-success" /> : null}
             </span>
           </Radio.Content>
@@ -111,27 +105,15 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
         <>
           {durations.length > 1 ? (
             <InsetBlock title="انتخاب زمان سرویس" labelId="shop-duration">
-              {durations.length <= SEGMENT_MAX ? (
-                <InkSegment label="زمان سرویس" options={durations} value={duration} onChange={chooseDuration} />
-              ) : (
-                <RadioGrid
-                  labelledBy="shop-duration"
-                  options={durations.map((option) => ({ value: option.key, label: option.label }))}
-                  value={duration}
-                  onChange={chooseDuration}
-                  wide={false}
-                />
-              )}
+              <InkSegment label="زمان سرویس" options={durations} value={duration} onChange={chooseDuration} />
             </InsetBlock>
           ) : null}
 
           <InsetBlock title="انتخاب حجم سرویس" labelId="shop-volume">
-            <RadioGrid
-              labelledBy="shop-volume"
+            <VolumeGrid
               options={volumes.map(({ plan: option, label }) => ({ value: String(option.id), label, offer: hasOffer(option) }))}
               value={plan && !plan.is_trial ? String(plan.id) : ""}
               onChange={chooseVolume}
-              wide={volumes.some((option) => option.byName)}
             />
           </InsetBlock>
           {/* A plan without a description (or one of spaces and invisible marks only) has no box at all. */}

@@ -9,14 +9,19 @@ import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
+import { RingLoader } from "../../ui/RingLoader";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
+import { ScrollBox } from "../../ui/ScrollBox";
 import { ServiceListRow } from "./ServiceListRow";
 import { useServiceList } from "./useServiceList";
 
 const SEARCH_DEBOUNCE_MS = 350;
 const SEARCH_MAX = 64;
 
-/** Figma "My services": the search field, then a box with the customer's services (paged) that fills the screen. */
+/**
+ * Figma "My services": the search field, then a box that fills the rest of the screen and scrolls on its own,
+ * with its bar on the right; the next page loads as the end of the list comes near.
+ */
 export function ServicesScreen() {
   const { go, can } = useMini();
   const [text, setText] = useState("");
@@ -62,11 +67,12 @@ export function ServicesScreen() {
             </li>
           ))}
         </ul>
-        {list.status === "error" ? <ErrorState message={list.error} /> : null}
-        {list.next ? (
-          <ActionButton tone="neutral" fullWidth isPending={list.status === "loading"} onPress={more}>
-            سرویس‌های بیشتر
-          </ActionButton>
+        {list.status === "error" ? <ErrorState message={list.error} onRetry={more} /> : null}
+        {list.status === "loading" ? (
+          <div role="status" className="flex justify-center py-3">
+            <RingLoader size={32} glow={false} />
+            <span className="sr-only">در حال بارگذاری سرویس‌های بیشتر…</span>
+          </div>
         ) : null}
       </>
     );
@@ -83,12 +89,12 @@ export function ServicesScreen() {
           <SearchClear />
         </SearchField.Group>
       </LatinSearchField>
-      {/* The box fills the rest of the screen, empty or full; a long list scrolls inside it and «بیشتر» sits at its end. */}
-      <section className="inset-tile flex min-h-0 flex-1 flex-col rounded-xl p-4" aria-label="سرویس‌های من">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pe-1">
+      {/* The box fills the rest of the screen, empty or full; a long list scrolls inside it. */}
+      <section className="inset-tile flex min-h-0 flex-1 flex-col rounded-xl py-4 ps-2 pe-4" aria-label="سرویس‌های من">
+        <ScrollBox onNearEnd={list.next && list.status === "ready" ? more : undefined}>
           {/* Loading, error and empty states sit in the middle of the box. */}
-          {list.items.length ? body : <div className="my-auto">{body}</div>}
-        </div>
+          {list.items.length ? <div className="flex flex-col gap-3">{body}</div> : <div className="my-auto">{body}</div>}
+        </ScrollBox>
       </section>
     </>
   );

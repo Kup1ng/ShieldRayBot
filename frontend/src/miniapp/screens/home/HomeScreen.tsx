@@ -7,7 +7,7 @@ import { IconTile } from "@/components/ui/IconTile";
 import { InfoRow } from "@/components/ui/InfoRow";
 import { Icon } from "@/icons/Icon";
 
-import { faId, money, num } from "../../core/format";
+import { money, num } from "../../core/format";
 import { useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
@@ -83,7 +83,8 @@ function CustomerHome() {
           icon="solar:user-bold"
           tone="blue"
           label="شناسه حساب"
-          value={<span className="ltr num">{faId(me.user.id)}</span>}
+          // An identifier, so English digits on screen and in the copy, like a username or a code.
+          value={<span className="ltr num">{String(me.user.id)}</span>}
           action={<HomeCopyButton label="شناسه" value={String(me.user.id)} onFail={() => notify("کپی انجام نشد", "err")} />}
         />
         <InviteRow />
@@ -91,18 +92,19 @@ function CustomerHome() {
           icon="solar:wallet-bold"
           tone="green"
           label="موجودی"
+          stacked
           value={<span className="num">{money(customer?.wallet)}</span>}
           action={
             features.topup ? (
-              // Icon-only, like the copy buttons above it: a worded pill left the balance too little room on a small phone.
+              // The row is stacked (label above the amount), so the amount keeps one line beside the pill on a small phone.
               <Button
-                isIconOnly
                 size="sm"
                 aria-label="افزایش موجودی"
-                className="!size-8 !min-w-8 !rounded-lg !border-transparent !bg-[var(--tile-green)] !text-white"
+                className="!h-8 !gap-1 !rounded-lg !border-transparent !bg-[var(--tile-green)] !px-2 !text-white"
                 onPress={() => openTopup(mini)}
               >
-                <Icon name="solar:add-circle-linear" size={20} />
+                <Icon name="solar:add-circle-linear" size={18} />
+                افزایش
               </Button>
             ) : undefined
           }
