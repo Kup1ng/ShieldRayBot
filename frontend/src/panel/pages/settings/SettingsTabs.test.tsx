@@ -173,6 +173,7 @@ describe("settings page frame", () => {
     window.history.replaceState(null, "", "/settings?tab=general");
     render(<SettingsPage />);
     expect(await screen.findByText("نمای عمومی")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "امنیت" })).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -189,7 +190,11 @@ describe("settings page frame", () => {
     render(<SettingsPage />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/panel/settings?tab=messages"));
     expect(await screen.findByRole("tab", { name: "ظاهر و متن‌ها" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "متن پیام‌ها" })).toBeTruthy();
+    const side = screen.getByRole("navigation", { name: "ظاهر و متن‌ها" });
+    expect(screen.queryByRole("tab", { name: "متن پیام‌ها" })).toBeNull();
+    const current = Array.from(side.querySelectorAll("a")).filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["متن پیام‌ها"]);
+    expect(side.querySelectorAll("a")).toHaveLength(2);
   });
 
   it("follows the server's redirect for a tab that moved to another page", async () => {

@@ -10,6 +10,8 @@ import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
 import { CheckboxMark, ModalClose, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 import { toLatinDigits } from "@/lib/digits";
 
+import { PasswordInput } from "./PasswordInput";
+
 export type Option = { id: string; label: string };
 
 /** React Aria keys cannot be an empty string reliably, so «no value» travels as this key. */
@@ -40,6 +42,7 @@ type TextFieldProps = {
   disabled?: boolean;
   name?: string;
   className?: string;
+  autoComplete?: string;
 };
 
 /** Only a fractional step (0.1, "any") lets a number field take a decimal point, as the browser's own number input did. */
@@ -51,7 +54,25 @@ function allowsDecimal(step: number | string | undefined): boolean {
  * A text field. `type="number"` is a number field that shows Persian digits, accepts any digit script and
  * keeps English digits in the value; `ltr` text (links, codes, usernames) keeps English digits too.
  */
-export function TextInput({ label, value, onChange, help, type = "text", placeholder, required, ltr, min, max, step, multiple, maxLength, readOnly, disabled, name, className }: TextFieldProps) {
+export function TextInput({ label, value, onChange, help, type = "text", placeholder, required, ltr, min, max, step, multiple, maxLength, readOnly, disabled, name, className, autoComplete }: TextFieldProps) {
+  if (type === "password") {
+    return (
+      <PasswordInput
+        label={label}
+        value={value}
+        onChange={onChange}
+        help={help}
+        placeholder={placeholder}
+        required={required}
+        name={name}
+        maxLength={maxLength}
+        readOnly={readOnly}
+        disabled={disabled}
+        className={className}
+        autoComplete={autoComplete}
+      />
+    );
+  }
   const isNumber = type === "number";
   const shared = { name, isRequired: required, isReadOnly: readOnly, isDisabled: disabled, className: `min-w-0 ${className ?? ""}` };
   const body = (

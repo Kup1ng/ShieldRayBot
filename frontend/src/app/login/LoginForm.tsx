@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Input, Label, TextField } from "@heroui/react";
+import { Alert, Button, Input, Label } from "@heroui/react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { AppToastProvider } from "@/components/feedback/AppToast";
@@ -12,6 +12,7 @@ import { Icon } from "@/icons/Icon";
 import { useLocation } from "@/lib/location";
 import { safeNext } from "@/lib/safeNext";
 import { panelAction, safeMessage } from "@/panel/core/api";
+import { PasswordInput } from "@/panel/ui/PasswordInput";
 
 import { RESTART_PARAM, RESTART_SLOW_TEXT, RESTARTING_TEXT, waitForService, withoutRestartFlag } from "./restartWatch";
 
@@ -100,10 +101,7 @@ export function LoginForm() {
               <Label>نام کاربری</Label>
               <Input dir="ltr" className="text-start" placeholder="admin" />
             </LatinTextField>
-            <TextField name="password" type="password" isRequired value={password} onChange={setPassword} autoComplete="current-password">
-              <Label>رمز ورود</Label>
-              <Input dir="ltr" className="text-start" />
-            </TextField>
+            <PasswordInput name="password" label="رمز ورود" required value={password} onChange={setPassword} autoComplete="current-password" />
             {shownError ? (
               <p role="alert" className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
                 <Icon name="solar:danger-circle-bold" size={18} />

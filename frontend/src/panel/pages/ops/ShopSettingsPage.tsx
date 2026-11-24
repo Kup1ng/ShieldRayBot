@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
 import { PanelShell } from "../../layout/PanelShell";
 import { EntryApprovalRequests } from "../../settings-ui/EntryApprovalRequests";
 import { PageHeader } from "../../ui/Page";
 import { Loadable } from "../../ui/States";
+import { SubNavLayout, type SubNavItem } from "../../ui/SubNav";
 import { ShopSettingsForm } from "./settings/ShopSettingsForm";
 import { AppearanceTab, DailyReportTab, NotificationsTab } from "./tabs/AlertTabs";
 import { BotTab, BrandTab, LinksTab, type TabProps } from "./tabs/ConnectTabs";
@@ -15,14 +16,27 @@ import type { GuidesExtra, NavGroup, ShopSettings } from "./types";
 
 const DEFAULT_TAB = "welcome";
 
-/** The grouped tab strip: a group shows its tabs, a tab on this page switches in place, one with its own page is a link. */
-function SettingsNav({ groups, tab, onTab }: { groups: NavGroup[]; tab: string; onTab: (key: string) => void }) {
+const OWN_PAGE = "/shop-settings";
+
+/**
+ * The grouped menu: the groups are the pill on top; the pages of the chosen group are the vertical menu
+ * beside the content. A page of this screen switches in place, one with its own page is a link.
+ */
+function SettingsNav({ groups, tab, onTab, children }: { groups: NavGroup[]; tab: string; onTab: (key: string) => void; children: ReactNode }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const activeGroup = groups.find((group) => group.tabs.some((item) => item.key === tab)) ?? groups[0];
   const current = groups.find((group) => group.key === chosen) ?? activeGroup;
+  const open = (item: SubNavItem) => {
+    if (item.href.startsWith(OWN_PAGE)) {
+      setChosen(null);
+      onTab(item.key);
+    } else {
+      window.location.assign(item.href);
+    }
+  };
   return (
-    <div className="mb-6 flex flex-col gap-2">
-      <nav aria-label="بخش‌های تنظیمات فروشگاه" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface/70 p-1">
+    <>
+      <nav aria-label="بخش‌های تنظیمات فروشگاه" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface/70 p-1">
         {groups.map((group) => (
           <button
             key={group.key}
@@ -35,32 +49,10 @@ function SettingsNav({ groups, tab, onTab }: { groups: NavGroup[]; tab: string; 
           </button>
         ))}
       </nav>
-      {current ? (
-        <nav aria-label="تب‌های تنظیمات فروشگاه" className="flex gap-1 overflow-x-auto">
-          {current.tabs.map((item) => {
-            const active = item.key === tab;
-            const own = item.href.startsWith("/shop-settings");
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                onClick={(event) => {
-                  if (own && !event.metaKey && !event.ctrlKey) {
-                    event.preventDefault();
-                    setChosen(null);
-                    onTab(item.key);
-                  }
-                }}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-focus ${active ? "bg-surface font-semibold text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
-              >
-                {item.label}
-              </a>
-            );
-          })}
-        </nav>
-      ) : null}
-    </div>
+      <SubNavLayout label="تب‌های تنظیمات فروشگاه" items={current?.tabs ?? []} active={tab} onSelect={open}>
+        {children}
+      </SubNavLayout>
+    </>
   );
 }
 
@@ -121,8 +113,9 @@ function Content() {
       <Loadable state={state} rows={6}>
         {(data) => (
           <>
-            <SettingsNav groups={data.nav} tab={data.tab} onTab={(key) => query.set({ tab: key })} />
-            <TabBody data={data} reload={state.reload} />
+            <SettingsNav groups={data.nav} tab={data.tab} onTab={(key) => query.set({ tab: key })}>
+              <TabBody data={data} reload={state.reload} />
+            </SettingsNav>
           </>
         )}
       </Loadable>

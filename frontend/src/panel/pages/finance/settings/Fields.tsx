@@ -8,6 +8,7 @@ import { Icon } from "@/icons/Icon";
 import type { SettingField } from "../types";
 import { FIELD_KIND_TO_DEST, PSP_METHODS, PSP_PROVIDERS, STYLE_OPTIONS, blankRow, parseRows, serializeRows, type ButtonStyle, type DestKind, type DestRow } from "./payDest";
 import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
+import { PasswordInput } from "../../../ui/PasswordInput";
 import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 /** Help under a field: a short hint inline, a long one folded behind «راهنما». */
@@ -87,18 +88,33 @@ function PlainField({ field, value, onChange }: { field: SettingField; value: st
     );
   }
   const secret = field.kind === "password";
+  if (secret) {
+    return (
+      <div className="flex flex-col gap-1">
+        <PasswordInput
+          label={
+            <span className="flex items-center gap-2">
+              {field.label}
+              {field.has_value ? (
+                <Chip size="sm" color="success" variant="soft">
+                  <Chip.Label>ذخیره شده</Chip.Label>
+                </Chip>
+              ) : null}
+            </span>
+          }
+          value={value}
+          onChange={onChange}
+          placeholder={field.has_value ? "•••••••• (ذخیره شده؛ برای تغییر مقدار جدید را بنویسید)" : "وارد کنید"}
+        />
+        <Help text={field.help} />
+      </div>
+    );
+  }
   const isNumber = field.kind === "number";
   const body = (
     <>
-      <Label className="flex items-center gap-2">
-        {field.label}
-        {secret && field.has_value ? (
-          <Chip size="sm" color="success" variant="soft">
-            <Chip.Label>ذخیره شده</Chip.Label>
-          </Chip>
-        ) : null}
-      </Label>
-      <Input dir={secret || isNumber ? "ltr" : undefined} className={secret || isNumber ? "text-start" : undefined} placeholder={secret ? (field.has_value ? "•••••••• (ذخیره شده؛ برای تغییر مقدار جدید را بنویسید)" : "وارد کنید") : undefined} />
+      <Label>{field.label}</Label>
+      <Input dir={isNumber ? "ltr" : undefined} className={isNumber ? "text-start" : undefined} />
     </>
   );
   return (
@@ -108,7 +124,7 @@ function PlainField({ field, value, onChange }: { field: SettingField; value: st
           {body}
         </NumericTextField>
       ) : (
-        <TextField value={value} onChange={onChange} type={secret ? "password" : "text"} autoComplete={secret ? "new-password" : undefined}>
+        <TextField value={value} onChange={onChange}>
           {body}
         </TextField>
       )}
@@ -129,13 +145,14 @@ function RowShell({ children, onRemove }: { children: React.ReactNode; onRemove:
 }
 
 function Text({ label, value, onChange, ltr, type, placeholder, maxLength }: { label: string; value: string; onChange: (value: string) => void; ltr?: boolean; type?: string; placeholder?: string; maxLength?: number }) {
+  if (type === "password") return <PasswordInput label={label} value={value} onChange={onChange} placeholder={placeholder} maxLength={maxLength} />;
   const body = (
     <>
       <Label>{label}</Label>
       <Input dir={ltr ? "ltr" : undefined} className={ltr ? "text-start" : undefined} placeholder={placeholder} maxLength={maxLength} />
     </>
   );
-  if (ltr && type !== "password") {
+  if (ltr) {
     return (
       <LatinTextField value={value} onChange={onChange} autoComplete="off">
         {body}
@@ -143,7 +160,7 @@ function Text({ label, value, onChange, ltr, type, placeholder, maxLength }: { l
     );
   }
   return (
-    <TextField value={value} onChange={onChange} type={type} autoComplete={type === "password" ? "new-password" : "off"}>
+    <TextField value={value} onChange={onChange} type={type} autoComplete="off">
       {body}
     </TextField>
   );
