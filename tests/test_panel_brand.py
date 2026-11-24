@@ -21,6 +21,7 @@ from app.db import Base
 from app.db.models import BotUser, ResellerSetting, Role
 from app.services import panel_brand
 from app.services.panel_brand import (
+    DARK_LOGO_KEY,
     DEFAULT_BRAND,
     LOGO_EDGE,
     LOGO_KEY,
@@ -33,6 +34,7 @@ from app.services.panel_brand import (
     clean_brand_name,
     load_brand,
     load_own_values,
+    load_scope_logo_urls,
     normalize_color,
     process_logo,
     save_brand,
@@ -217,7 +219,7 @@ class IsolationTests(BrandStoreTestCase):
         async with self.Session() as session:
             await save_brand(session, shop_id=self.shop_a.id, name="Shop A", color="pink", logo_bytes=_image_bytes("PNG"))
             own = await load_own_values(session, None)
-        self.assertEqual(own, {"name": "", "logo": "", "color": ""})
+        self.assertEqual(own, {"name": "", "logo": "", "logo_dark": "", "color": ""})
 
     async def test_a_logo_path_that_is_not_the_scopes_own_is_ignored(self) -> None:
         async with self.Session() as session:
@@ -240,6 +242,150 @@ class IsolationTests(BrandStoreTestCase):
             self.assertEqual((await load_brand(session, self.shop_a.id)).name, "First")
             await save_brand(session, shop_id=self.shop_a.id, name="Second", color="")
             self.assertEqual((await load_brand(session, self.shop_a.id)).name, "Second")
+
+
+class DarkLogoTests(BrandStoreTestCase):
+    """The second logo, shown in dark mode: stored like the light one, with its own fallback chain."""
+
+    async def _save(self, session, shop_id, *, light=None, dark=None, **kwargs) -> None:
+        await save_brand(session, shop_id=shop_id, name="", color="", logo_bytes=light, dark_logo_bytes=dark, **kwargs)
+
+    async def test_the_dark_logo_is_validated_and_re_encoded_like_the_light_one(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, dark=_image_bytes("JPEG", (300, 200), "RGB", (9, 9, 9)))
+            own = await load_own_values(session, self.shop_a.id)
+            brand = await load_brand(session, self.shop_a.id)
+        self.assertEqual(own["logo"], "")
+        self.assertRegex(own["logo_dark"], rf"^uploads/brand_r{self.shop_a.id}_[0-9a-f]{{12}}\.png$")
+        stored = Image.open(self.root / own["logo_dark"])
+        self.assertEqual((stored.format, stored.size, stored.mode), ("PNG", (LOGO_EDGE, LOGO_EDGE), "RGBA"))
+        self.assertEqual(brand.logo_url_dark, f"/media/{own['logo_dark']}")
+        self.assertTrue(brand.has_custom_logo_dark)
+
+    async def test_a_refused_dark_logo_changes_nothing_and_leaves_no_file_even_after_a_good_light_one(self) -> None:
+        async with self.Session() as session:
+            with self.assertRaises(LogoError):
+                await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=b"<svg onload=alert(1)>")
+            self.assertEqual(await load_brand(session, self.shop_a.id), DEFAULT_BRAND)
+        self.assertEqual(self.logo_files(), [])
+
+    async def test_a_failed_settings_write_leaves_neither_new_file(self) -> None:
+        async with self.Session() as session:
+            with patch.object(panel_brand, "set_settings_bulk", side_effect=RuntimeError("db down")), self.assertRaises(RuntimeError):
+                await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+        self.assertEqual(self.logo_files(), [])
+
+    async def test_the_dark_logo_falls_back_to_the_light_one_and_never_to_nothing(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"))
+            brand = await load_brand(session, self.shop_a.id)
+        self.assertTrue(brand.logo_url.startswith("/media/uploads/brand_r"))
+        self.assertEqual(brand.logo_url_dark, brand.logo_url)
+
+    async def test_the_default_brand_uses_the_default_logo_in_both_themes(self) -> None:
+        async with self.Session() as session:
+            brand = await load_brand(session, self.shop_a.id)
+        self.assertEqual((brand.logo_url, brand.logo_url_dark), (panel_brand.DEFAULT_LOGO_URL, panel_brand.DEFAULT_LOGO_URL))
+
+    async def test_a_shop_without_its_own_dark_logo_uses_the_platforms_dark_logo(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, None, light=_image_bytes("PNG"), dark=_image_bytes("PNG", color=(1, 1, 1, 255)))
+            platform = await load_brand(session, None)
+            shop = await load_brand(session, self.shop_b.id)
+        self.assertNotEqual(platform.logo_url, platform.logo_url_dark)
+        self.assertEqual((shop.logo_url, shop.logo_url_dark), (platform.logo_url, platform.logo_url_dark))
+
+    async def test_a_platform_with_only_a_light_logo_shows_it_in_dark_mode_to_every_shop(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, None, light=_image_bytes("PNG"))
+            shop = await load_brand(session, self.shop_a.id)
+        self.assertEqual(shop.logo_url_dark, shop.logo_url)
+        self.assertTrue(shop.logo_url.startswith("/media/uploads/brand_p_"))
+
+    async def test_a_shops_own_light_logo_beats_the_platforms_dark_logo_in_dark_mode(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, None, light=_image_bytes("PNG"), dark=_image_bytes("PNG", color=(1, 1, 1, 255)))
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG", color=(5, 5, 5, 255)))
+            shop = await load_brand(session, self.shop_a.id)
+        self.assertTrue(shop.logo_url.startswith(f"/media/uploads/brand_r{self.shop_a.id}_"))
+        self.assertEqual(shop.logo_url_dark, shop.logo_url)
+
+    async def test_a_shops_own_dark_logo_wins_in_dark_mode_only(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, None, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            shop = await load_brand(session, self.shop_a.id)
+        self.assertRegex(shop.logo_url, rf"^/media/uploads/brand_r{self.shop_a.id}_")
+        self.assertRegex(shop.logo_url_dark, rf"^/media/uploads/brand_r{self.shop_a.id}_")
+        self.assertNotEqual(shop.logo_url, shop.logo_url_dark)
+
+    async def test_clearing_one_logo_keeps_the_other_and_removes_only_its_file(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            before = await load_own_values(session, self.shop_a.id)
+            await self._save(session, self.shop_a.id, clear_dark_logo=True)
+            after = await load_own_values(session, self.shop_a.id)
+            self.assertEqual(self.logo_files(), [Path(before["logo"]).name])
+            await self._save(session, self.shop_a.id, clear_logo=True)
+            cleared = await load_own_values(session, self.shop_a.id)
+        self.assertEqual((after["logo"], after["logo_dark"]), (before["logo"], ""))
+        self.assertEqual((cleared["logo"], cleared["logo_dark"]), ("", ""))
+        self.assertEqual(self.logo_files(), [])
+
+    async def test_saving_the_name_alone_keeps_both_logos(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            before = await load_own_values(session, self.shop_a.id)
+            await save_brand(session, shop_id=self.shop_a.id, name="Renamed", color="")
+            after = await load_own_values(session, self.shop_a.id)
+        self.assertEqual((after["logo"], after["logo_dark"]), (before["logo"], before["logo_dark"]))
+        self.assertEqual(len(self.logo_files()), 2)
+
+    async def test_replacing_the_dark_logo_removes_the_old_dark_file_only(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            first = await load_own_values(session, self.shop_a.id)
+            await self._save(session, self.shop_a.id, dark=_image_bytes("PNG", color=(2, 2, 2, 255)))
+            second = await load_own_values(session, self.shop_a.id)
+        self.assertEqual(second["logo"], first["logo"])
+        self.assertNotEqual(second["logo_dark"], first["logo_dark"])
+        self.assertEqual(self.logo_files(), sorted(Path(p).name for p in (first["logo"], second["logo_dark"])))
+
+    async def test_a_shops_dark_logo_never_reaches_another_shop_or_the_platform(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_a.id, dark=_image_bytes("PNG"))
+            b = await load_brand(session, self.shop_b.id)
+            platform = await load_brand(session, None)
+            platform_urls = await load_scope_logo_urls(session, None)
+            b_urls = await load_scope_logo_urls(session, self.shop_b.id)
+        self.assertEqual((b, platform), (DEFAULT_BRAND, DEFAULT_BRAND))
+        self.assertEqual((platform_urls, b_urls), (("", ""), ("", "")))
+
+    async def test_a_dark_path_that_is_not_the_scopes_own_is_ignored(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, self.shop_b.id, dark=_image_bytes("PNG"))
+            b_logo = (await load_own_values(session, self.shop_b.id))["logo_dark"]
+            for tampered in (b_logo, "uploads/../bot.db", "/etc/passwd", "uploads/brand_p_aaaaaaaaaaaa.png", "http://evil.example/x.png"):
+                with self.subTest(tampered=tampered):
+                    session.add(ResellerSetting(reseller_user_id=self.shop_a.id, key=DARK_LOGO_KEY, value=tampered))
+                    await session.commit()
+                    panel_brand.invalidate_brand_cache()
+                    brand = await load_brand(session, self.shop_a.id)
+                    self.assertEqual((brand.logo_url_dark, brand.has_custom_logo_dark), (panel_brand.DEFAULT_LOGO_URL, False))
+                    self.assertEqual(await load_scope_logo_urls(session, self.shop_a.id), ("", ""))
+                    row = await session.scalar(select(ResellerSetting).where(ResellerSetting.reseller_user_id == self.shop_a.id, ResellerSetting.key == DARK_LOGO_KEY))
+                    await session.delete(row)
+                    await session.commit()
+
+    async def test_the_scope_logo_urls_carry_no_fallback(self) -> None:
+        async with self.Session() as session:
+            await self._save(session, None, light=_image_bytes("PNG"), dark=_image_bytes("PNG"))
+            await self._save(session, self.shop_a.id, light=_image_bytes("PNG"))
+            light, dark = await load_scope_logo_urls(session, self.shop_a.id)
+            shop_b = await load_scope_logo_urls(session, self.shop_b.id)
+        self.assertTrue(light.startswith(f"/media/uploads/brand_r{self.shop_a.id}_"))
+        self.assertEqual(dark, "")
+        self.assertEqual(shop_b, ("", ""))
 
 
 class LogoFileTests(BrandStoreTestCase):
@@ -351,7 +497,7 @@ class BrandRouteTests(BrandStoreTestCase):
                 self.assertEqual(response.status_code, 403)
         async with self.Session() as session:
             for scope in (None, self.shop_a.id):
-                self.assertEqual(await load_own_values(session, scope), {"name": "", "logo": "", "color": ""})
+                self.assertEqual(await load_own_values(session, scope), {"name": "", "logo": "", "logo_dark": "", "color": ""})
 
     async def test_bad_input_is_reported_back_and_stores_nothing(self) -> None:
         svg = ("logo.png", b"<svg onload=alert(1)></svg>", "image/png")
@@ -410,6 +556,71 @@ class BrandRouteTests(BrandStoreTestCase):
         self.assertEqual(brand["logo_url"], "/static/logo-64.png")
         self.assertFalse(brand["has_custom_logo"])
 
+    async def test_both_logos_are_uploaded_through_the_form_and_reach_the_session_payload(self) -> None:
+        light = ("light.png", _image_bytes("PNG"), "image/png")
+        dark = ("dark.png", _image_bytes("PNG", color=(1, 1, 1, 255)), "image/png")
+        response = await self._post(
+            _shop_staff(self.shop_a.id), files={"panel_brand_logo": light, "panel_brand_logo_dark": dark}, panel_brand_name="Two Logos",
+        )
+        self.assertIn("saved=1", response.headers["location"])
+        brand = (await self._session(_shop_staff(self.shop_a.id)))["brand"]
+        self.assertRegex(brand["logo_url"], r"^/media/uploads/brand_r\d+_[0-9a-f]{12}\.png$")
+        self.assertRegex(brand["logo_url_dark"], r"^/media/uploads/brand_r\d+_[0-9a-f]{12}\.png$")
+        self.assertNotEqual(brand["logo_url"], brand["logo_url_dark"])
+        self.assertEqual(len(self.logo_files()), 2)
+
+    async def test_the_dark_logo_has_its_own_clear_checkbox(self) -> None:
+        light = ("light.png", _image_bytes("PNG"), "image/png")
+        dark = ("dark.png", _image_bytes("PNG"), "image/png")
+        await self._post(_shop_staff(self.shop_a.id), files={"panel_brand_logo": light, "panel_brand_logo_dark": dark}, panel_brand_name="x")
+        await self._post(_shop_staff(self.shop_a.id), panel_brand_name="x", panel_brand_logo_dark_clear="1")
+        async with self.Session() as session:
+            own = await load_own_values(session, self.shop_a.id)
+        self.assertTrue(own["logo"])
+        self.assertEqual(own["logo_dark"], "")
+        brand = (await self._session(_shop_staff(self.shop_a.id)))["brand"]
+        self.assertEqual(brand["logo_url_dark"], brand["logo_url"])
+
+    async def test_a_bad_dark_logo_is_reported_back_and_stores_neither_logo(self) -> None:
+        good = ("light.png", _image_bytes("PNG"), "image/png")
+        svg = ("dark.png", b"<svg onload=alert(1)></svg>", "image/png")
+        response = await self._post(_shop_staff(self.shop_a.id), files={"panel_brand_logo": good, "panel_brand_logo_dark": svg}, panel_brand_name="x")
+        self.assertIn("err=", response.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual(await load_brand(session, self.shop_a.id), DEFAULT_BRAND)
+        self.assertEqual(self.logo_files(), [])
+
+    async def test_a_dark_logo_posted_by_a_shop_lands_in_that_shop_whatever_the_form_says(self) -> None:
+        dark = ("dark.png", _image_bytes("PNG"), "image/png")
+        await self._post(
+            _shop_staff(self.shop_a.id), files={"panel_brand_logo_dark": dark}, panel_brand_name="A",
+            shop_id=str(self.shop_b.id), reseller_id=str(self.shop_b.id), scope="platform",
+        )
+        async with self.Session() as session:
+            self.assertTrue((await load_own_values(session, self.shop_a.id))["logo_dark"])
+            for other in (self.shop_b.id, None):
+                self.assertEqual((await load_own_values(session, other))["logo_dark"], "")
+
+    async def test_staff_who_may_not_edit_cannot_upload_a_dark_logo(self) -> None:
+        dark = ("dark.png", _image_bytes("PNG"), "image/png")
+        for staff in (_shop_staff(self.shop_a.id, ["orders"]), LEGACY_ADMIN, {"role": "pg_staff", "permissions": ["shop_settings"]}):
+            response = await self._post(staff, files={"panel_brand_logo_dark": dark}, panel_brand_name="Nope")
+            self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.logo_files(), [])
+
+    async def test_a_shop_without_a_dark_logo_sees_the_platforms_in_the_session(self) -> None:
+        light = ("light.png", _image_bytes("PNG"), "image/png")
+        dark = ("dark.png", _image_bytes("PNG", color=(1, 1, 1, 255)), "image/png")
+        await self._post(OWNER, files={"panel_brand_logo": light, "panel_brand_logo_dark": dark}, panel_brand_name="Platform")
+        shop = (await self._session(_shop_staff(self.shop_b.id)))["brand"]
+        owner = (await self._session(OWNER))["brand"]
+        self.assertEqual((shop["logo_url"], shop["logo_url_dark"]), (owner["logo_url"], owner["logo_url_dark"]))
+        self.assertIn("brand_p_", shop["logo_url_dark"])
+
+    async def test_without_any_brand_the_session_carries_the_default_dark_logo(self) -> None:
+        brand = (await self._session(_shop_staff(self.shop_a.id)))["brand"]
+        self.assertEqual(brand["logo_url_dark"], "/static/logo-64.png")
+
 
 class SettingsTabTests(BrandStoreTestCase):
     """The tab as the settings pages serve it: shop settings (real route) and the Owner's web-app tab."""
@@ -452,6 +663,17 @@ class SettingsTabTests(BrandStoreTestCase):
         self.assertIn("ظاهر و برند", [tab["label"] for group in body["nav"] for tab in group["tabs"]])
         self.assertNotIn("Other Shop", response.text)
         self.assertNotIn("آیکن وب‌اپ", response.text)  # the web-app (PWA) icon belongs to the platform only
+
+    async def test_the_brand_tab_reports_both_logos_and_where_each_comes_from(self) -> None:
+        async with self.Session() as session:
+            await save_brand(session, shop_id=None, name="", color="", logo_bytes=_image_bytes("PNG"), dark_logo_bytes=_image_bytes("PNG"))
+            await save_brand(session, shop_id=self.shop_a.id, name="", color="", dark_logo_bytes=_image_bytes("PNG"))
+        panel_brand.invalidate_brand_cache()
+        extra = (await self.client.get("/api/panel/shop-settings?tab=brand")).json()["extra"]
+        self.assertEqual((extra["has_own_logo"], extra["has_own_logo_dark"]), (False, True))
+        self.assertEqual((extra["platform_logo"], extra["platform_logo_dark"]), (True, False))
+        self.assertIn("brand_p_", extra["logo_url"])
+        self.assertIn(f"brand_r{self.shop_a.id}_", extra["logo_url_dark"])
 
 if __name__ == "__main__":
     unittest.main()

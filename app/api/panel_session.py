@@ -31,6 +31,7 @@ def _brand_payload(request: Request) -> dict[str, Any]:
     return {
         "name": str(getattr(brand, "name", "") or DEFAULT_BRAND.name),
         "logo_url": str(getattr(brand, "logo_url", "") or DEFAULT_BRAND.logo_url),
+        "logo_url_dark": str(getattr(brand, "logo_url_dark", "") or getattr(brand, "logo_url", "") or DEFAULT_BRAND.logo_url_dark),
         "has_custom_logo": bool(getattr(brand, "has_custom_logo", False)),
     }
 

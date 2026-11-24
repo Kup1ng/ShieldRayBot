@@ -20,6 +20,8 @@ export type Brand = {
   name?: string;
   accent?: string;
   logo_url?: string;
+  /** Only when the shop (or platform) saved a dark-theme brand logo. */
+  logo_url_dark?: string;
   notice?: string;
   [key: string]: unknown;
 };

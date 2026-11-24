@@ -34,8 +34,10 @@ export type PwaPayload = {
     name: string;
     color: string;
     has_own_logo: boolean;
+    has_own_logo_dark: boolean;
     effective_name: string;
     effective_logo_url: string;
+    effective_logo_url_dark: string;
     has_custom_logo: boolean;
     fallback_name: string;
     name_max: number;

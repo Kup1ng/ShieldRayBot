@@ -72,7 +72,7 @@ function SidebarBrand() {
   const { session } = usePanelSession();
   return (
     <a href="/home" className="flex items-center gap-2.5 rounded-lg px-1 py-2 outline-none focus-visible:ring-2 focus-visible:ring-focus">
-      <BrandMark logoUrl={session.brand.logo_url} name={session.brand.name} size={34} />
+      <BrandMark logoUrl={session.brand.logo_url} darkLogoUrl={session.brand.logo_url_dark} name={session.brand.name} size={34} />
       <span className="flex min-w-0 flex-col" data-sidebar="label">
         <bdi className="truncate text-base font-semibold text-foreground">{session.brand.name}</bdi>
         {session.version ? (

@@ -167,9 +167,12 @@ async def _brand_extra(session: AsyncSession, shop_id: int) -> dict[str, Any]:
     return {
         "name": own["name"],
         "has_own_logo": bool(own["logo"]),
+        "has_own_logo_dark": bool(own["logo_dark"]),
         "logo_url": effective.logo_url,
+        "logo_url_dark": effective.logo_url_dark,
         "effective_name": effective.name,
         "platform_logo": effective.has_custom_logo and not own["logo"],
+        "platform_logo_dark": effective.has_custom_logo_dark and not (own["logo_dark"] or own["logo"]),
     }
 
 

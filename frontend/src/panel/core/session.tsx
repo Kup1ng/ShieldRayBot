@@ -20,7 +20,7 @@ export type PanelSession = {
   is_owner: boolean;
   nav: NavSection[];
   alerts: { tickets: number; inbox: boolean; cancellations: boolean };
-  brand: { name: string; logo_url: string; has_custom_logo: boolean };
+  brand: { name: string; logo_url: string; logo_url_dark: string; has_custom_logo: boolean };
   version: { version: string; channel: string; channel_label: string; update_available: boolean } | null;
   csrf_token: string;
 };

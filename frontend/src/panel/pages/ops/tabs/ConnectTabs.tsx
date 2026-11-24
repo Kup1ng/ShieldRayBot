@@ -2,12 +2,11 @@
 
 /** «ربات اختصاصی», «ظاهر و برند» and «لینک‌های سریع»: the tabs that are not a plain settings form. */
 
-import { Button, toast } from "@heroui/react";
-import { useRef, useState } from "react";
+import { toast } from "@heroui/react";
+import { useState } from "react";
 
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CopyTextButton } from "@/components/ui/CopyFeedback";
-import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../../core/actions";
 import { usePanelSession } from "../../../core/session";
@@ -15,6 +14,7 @@ import { Ltr } from "../../../ui/Data";
 import { SubmitButton, TextInput } from "../../../ui/Fields";
 import { GlassSection } from "../../../ui/Page";
 import { Notice } from "../../../ui/States";
+import { BrandLogoUploads, LOGO_TOO_LARGE } from "../../system/BrandLogos";
 import type { BotExtra, BrandExtra, LinksExtra, ShopSettings } from "../types";
 
 export type TabProps = { data: ShopSettings; reload: () => void };
@@ -96,35 +96,45 @@ export function BotTab({ data, reload }: TabProps) {
 export function BrandTab({ data, reload }: TabProps) {
   const extra = data.extra as BrandExtra;
   const { refresh } = usePanelSession();
-  const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(extra.name);
   const [file, setFile] = useState<File | null>(null);
+  const [darkFile, setDarkFile] = useState<File | null>(null);
   const [clear, setClear] = useState(false);
+  const [clearDark, setClearDark] = useState(false);
   const [error, setError] = useState("");
   const { pending, track } = usePending();
 
-  const pick = (picked: File | undefined) => {
-    if (!picked) return;
-    if (picked.size > LOGO_MAX_BYTES) {
-      setError("حجم لوگو حداکثر ۲ مگابایت باشد.");
+  const pick = (setPicked: (file: File | null) => void, setRemoving: (removing: boolean) => void) => (picked: File | null) => {
+    if (picked && picked.size > LOGO_MAX_BYTES) {
+      setError(LOGO_TOO_LARGE);
       return;
     }
     setError("");
-    setFile(picked);
-    setClear(false);
+    setPicked(picked);
+    if (picked) setRemoving(false);
   };
   const submit = () =>
     track(async () => {
-      const result = await run("/panel-brand", { panel_brand_name: name, panel_brand_logo: file, panel_brand_logo_clear: clear }, { success: "برند پنل ذخیره شد." });
+      const fields = {
+        panel_brand_name: name,
+        panel_brand_logo: file,
+        panel_brand_logo_clear: clear,
+        panel_brand_logo_dark: darkFile,
+        panel_brand_logo_dark_clear: clearDark,
+      };
+      const result = await run("/panel-brand", fields, { success: "برند پنل ذخیره شد." });
       if (!result || result.ok) {
         setFile(null);
+        setDarkFile(null);
         setClear(false);
+        setClearDark(false);
         reload();
         void refresh();
       }
     });
   const shownName = name.trim() || extra.effective_name;
-  const logoNote = extra.has_own_logo ? "" : extra.platform_logo ? "لوگوی پلتفرم نمایش داده می‌شود" : "لوگوی پیش‌فرض نمایش داده می‌شود";
+  const lightNote = extra.platform_logo ? "لوگوی پلتفرم نمایش داده می‌شود" : "لوگوی پیش‌فرض نمایش داده می‌شود";
+  const darkNote = extra.has_own_logo ? "لوگوی حالت روشن شما در حالت تاریک هم نمایش داده می‌شود" : extra.platform_logo_dark || extra.platform_logo ? "لوگوی پلتفرم نمایش داده می‌شود" : "لوگوی پیش‌فرض نمایش داده می‌شود";
   return (
     <form
       className="flex flex-col gap-4"
@@ -134,9 +144,9 @@ export function BrandTab({ data, reload }: TabProps) {
         void submit();
       }}
     >
-      <GlassSection title="برند وب‌پنل" description="نام و لوگو بالای وب‌پنل فقط برای کارکنان فروشگاه شما نمایش داده می‌شود. هر مورد را خالی بگذارید تا برند پلتفرم نشان داده شود.">
+      <GlassSection title="برند وب‌پنل" description="نام و لوگو بالای وب‌پنل فقط برای کارکنان فروشگاه شما نمایش داده می‌شود؛ لوگو برای حالت روشن و تاریک جدا تنظیم می‌شود. هر مورد را خالی بگذارید تا برند پلتفرم نشان داده شود.">
         <div className="inset-tile flex items-center gap-3 rounded-lg p-3" aria-label="پیش‌نمایش هدر">
-          <BrandMark logoUrl={clear ? null : extra.logo_url} name={shownName} size={40} />
+          <BrandMark logoUrl={clear ? null : extra.logo_url} darkLogoUrl={clearDark ? (clear ? null : extra.logo_url) : extra.logo_url_dark} name={shownName} size={40} />
           <span className="flex min-w-0 flex-col">
             <strong dir="auto" className="truncate text-sm text-foreground">
               {shownName}
@@ -145,30 +155,33 @@ export function BrandTab({ data, reload }: TabProps) {
           </span>
         </div>
         <TextInput label="نام برند" value={name} onChange={setName} maxLength={BRAND_NAME_MAX} placeholder="نام پلتفرم" help={`حداکثر ${BRAND_NAME_MAX.toLocaleString("fa-IR")} کاراکتر — خالی = نام پلتفرم`} />
-        <div className="flex flex-col gap-2">
-          <strong className="text-sm font-medium text-foreground">لوگو</strong>
-          <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" className="sr-only" aria-label="انتخاب لوگو" onChange={(event) => pick(event.target.files?.[0])} />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onPress={() => input.current?.click()}>
-              <Icon name="solar:upload-linear" size={18} />
-              انتخاب لوگو
-            </Button>
-            <span className="text-xs text-muted">{file ? file.name : "فایلی انتخاب نشده"}</span>
-            {extra.has_own_logo && !clear ? (
-              <Button size="sm" variant="ghost" className="text-danger" onPress={() => setClear(true)}>
-                حذف لوگو
-              </Button>
-            ) : null}
-            {clear ? <span className="text-xs text-muted">لوگو با ذخیره حذف می‌شود.</span> : null}
-            {logoNote ? <span className="text-xs text-muted">{logoNote}</span> : null}
-          </div>
-          <p className="text-xs text-muted">PNG، JPG یا WebP — حداکثر ۲ مگابایت. لوگو در قاب مربع ۴۰ پیکسلی هدر، بدون برش و با همان نسبت نمایش داده می‌شود. پس‌زمینهٔ شفاف توصیه می‌شود.</p>
-          {error ? (
-            <p role="alert" className="text-xs text-danger">
-              {error}
-            </p>
-          ) : null}
-        </div>
+        <BrandLogoUploads
+          light={{
+            file,
+            onFile: pick(setFile, setClear),
+            currentUrl: extra.logo_url,
+            hasOwn: extra.has_own_logo,
+            inheritedNote: lightNote,
+            removing: clear,
+            onRemove: () => setClear(true),
+            disabled: pending,
+          }}
+          dark={{
+            file: darkFile,
+            onFile: pick(setDarkFile, setClearDark),
+            currentUrl: extra.logo_url_dark,
+            hasOwn: extra.has_own_logo_dark,
+            inheritedNote: darkNote,
+            removing: clearDark,
+            onRemove: () => setClearDark(true),
+            disabled: pending,
+          }}
+        />
+        {error ? (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        ) : null}
       </GlassSection>
       <div className="flex justify-end">
         <SubmitButton pending={pending}>ذخیره برند</SubmitButton>

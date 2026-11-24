@@ -1,7 +1,9 @@
 """The brand a Mini App shows: its shop's name, caption, photo, accent colour and notice.
 
 Name, caption and photo come from the bot's Telegram profile (settings → هویت ربات), so a
-shop sets them once for both its bot and its Mini App. Accent colour and notice are the
+shop sets them once for both its bot and its Mini App. When the shop (or the platform) has saved
+a brand logo for the web panel (a light and a dark one), the header shows that instead of the
+photo. Accent colour and notice are the
 Mini App's own settings; the colour is one of a fixed set of presets (each tested for
 readable text on it), never a free colour. Everything is read from the settings of the Mini App's shop only;
 a shop never sees the platform's values (``get_all_settings`` keeps shops isolated).
@@ -11,10 +13,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.panel_brand import load_scope_logo_urls
 from app.services.users import get_all_settings, set_settings_bulk
 
 ACCENT_SETTING = "miniapp_accent_color"
@@ -45,16 +48,25 @@ PUBLIC_MEDIA_PREFIX = "/media/"
 
 @dataclass(frozen=True, slots=True)
 class MiniBrand:
-    """``accent`` "" keeps the Mini App's default colour; ``logo_url`` "" shows the name's initial."""
+    """``accent`` "" keeps the Mini App's default colour; ``logo_url`` "" shows the name's initial.
+
+    ``logo_url_dark`` is "" unless the scope saved a dark brand logo; the dark theme then shows
+    ``logo_url``.
+    """
 
     name: str
     tagline: str
     logo_url: str
     accent: str
     notice: str
+    logo_url_dark: str = ""
 
     def payload(self) -> dict[str, str]:
-        return asdict(self)
+        """The JSON the Mini App reads; ``logo_url_dark`` is sent only when a dark logo is saved."""
+        data = asdict(self)
+        if not data["logo_url_dark"]:
+            del data["logo_url_dark"]
+        return data
 
 
 def normalize_accent(value: str | None) -> str:
@@ -106,15 +118,23 @@ def platform_brand_name(ui: Mapping[str, str]) -> str:
     return (ui.get(NAME_SETTING) or "").strip() or (ui.get(PLATFORM_TITLE_SETTING) or "").strip()
 
 
+async def _with_brand_logos(session: AsyncSession, brand: MiniBrand, shop_id: int | None) -> MiniBrand:
+    """Swap in the scope's own web-panel brand logos; a scope without any keeps the photo (or the initial)."""
+    light, dark = await load_scope_logo_urls(session, shop_id)
+    if not (light or dark):
+        return brand
+    return replace(brand, logo_url=light or brand.logo_url, logo_url_dark=dark)
+
+
 async def platform_brand(session: AsyncSession) -> MiniBrand:
     ui = await get_all_settings(session)
-    return brand_from_settings(ui, name=platform_brand_name(ui))
+    return await _with_brand_logos(session, brand_from_settings(ui, name=platform_brand_name(ui)), None)
 
 
 async def shop_brand(session: AsyncSession, *, shop_id: int, name: str) -> MiniBrand:
-    """``name`` comes from ``shop_display_name``: the platform's shop title must never leak in."""
+    """``name`` comes from ``shop_display_name``: the platform's shop title and logo must never leak in."""
     ui = await get_all_settings(session, reseller_id=int(shop_id))
-    return brand_from_settings(ui, name=name)
+    return await _with_brand_logos(session, brand_from_settings(ui, name=name), int(shop_id))
 
 
 async def save_mini_brand(

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.miniapp_brand_pages import register_miniapp_brand_pages
 from app.api.miniapp_pages import register_miniapp_pages
 from app.db.models import Base, BotUser, ResellerProfile, Ticket
+from app.services import panel_brand
 from app.services.miniapp_branding import (
     ACCENT_SETTING,
     NOTICE_MAX,
@@ -29,6 +30,7 @@ from app.services.miniapp_branding import (
     save_mini_brand,
 )
 from app.services.miniapp_shop import PLATFORM_SWITCH, SHOP_SWITCH, new_shop_key
+from app.services.panel_brand import DARK_LOGO_KEY, LOGO_KEY
 from app.services.secret_box import seal_bot_token
 from app.services.users import clear_settings_cache, get_all_settings, set_settings_bulk
 from tests.pgtest import pg_engine
@@ -180,6 +182,66 @@ class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
             "name": "Nova", "tagline": "always on",
             "logo_url": "/media/uploads/r5_bot_tg_photo_bbbb.jpg", "accent": "#2563eb", "notice": "shop sale",
         })
+
+    async def _save_logos(self, shop_id: int | None, *, light: str = "", dark: str = "") -> None:
+        panel_brand.invalidate_brand_cache()
+        values = {key: value for key, value in ((LOGO_KEY, light), (DARK_LOGO_KEY, dark)) if value}
+        async with self.Session() as session:
+            await set_settings_bulk(session, values, reseller_id=shop_id)
+        panel_brand.invalidate_brand_cache()
+        clear_settings_cache()
+
+    async def test_a_shops_brand_logos_replace_its_photo_in_both_themes(self) -> None:
+        light, dark = f"uploads/brand_r{SHOP}_aaaaaaaaaaaa.png", f"uploads/brand_r{SHOP}_bbbbbbbbbbbb.png"
+        await self._save_logos(SHOP, light=light, dark=dark)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual((brand["logo_url"], brand["logo_url_dark"]), (f"/media/{light}", f"/media/{dark}"))
+        self.assertEqual(brand["name"], "Nova")
+
+    async def test_a_light_brand_logo_alone_sends_no_dark_logo(self) -> None:
+        light = f"uploads/brand_r{SHOP}_aaaaaaaaaaaa.png"
+        await self._save_logos(SHOP, light=light)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(brand["logo_url"], f"/media/{light}")
+        self.assertNotIn("logo_url_dark", brand)
+
+    async def test_a_dark_brand_logo_alone_keeps_the_photo_for_light_mode(self) -> None:
+        dark = f"uploads/brand_r{SHOP}_bbbbbbbbbbbb.png"
+        await self._save_logos(SHOP, dark=dark)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(brand["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertEqual(brand["logo_url_dark"], f"/media/{dark}")
+
+    async def test_the_platform_mini_app_shows_the_platform_brand_logos(self) -> None:
+        await self._save_logos(None, light="uploads/brand_p_aaaaaaaaaaaa.png", dark="uploads/brand_p_bbbbbbbbbbbb.png")
+        brand = await self.me(MAIN_TOKEN, PLATFORM_CUSTOMER)
+        self.assertEqual(brand["logo_url"], "/media/uploads/brand_p_aaaaaaaaaaaa.png")
+        self.assertEqual(brand["logo_url_dark"], "/media/uploads/brand_p_bbbbbbbbbbbb.png")
+
+    async def test_platform_brand_logos_never_reach_a_shop_mini_app(self) -> None:
+        await self._save_logos(None, light="uploads/brand_p_aaaaaaaaaaaa.png", dark="uploads/brand_p_bbbbbbbbbbbb.png")
+        brand = await self.me(OTHER_SHOP_TOKEN, OTHER_CUSTOMER, OTHER_KEY)
+        self.assertEqual(brand, {"name": "other_shop_bot", "tagline": "", "logo_url": "", "accent": "", "notice": ""})
+        shop = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(shop["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertNotIn("logo_url_dark", shop)
+
+    async def test_another_shops_brand_logo_never_reaches_this_shop_mini_app(self) -> None:
+        await self._save_logos(OTHER_SHOP, light=f"uploads/brand_r{OTHER_SHOP}_aaaaaaaaaaaa.png", dark=f"uploads/brand_r{OTHER_SHOP}_bbbbbbbbbbbb.png")
+        shop = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(shop["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertNotIn("logo_url_dark", shop)
+
+    async def test_a_brand_logo_path_that_is_not_the_scopes_own_is_never_sent(self) -> None:
+        for tampered in (
+            f"uploads/brand_r{OTHER_SHOP}_aaaaaaaaaaaa.png", "uploads/brand_p_aaaaaaaaaaaa.png", "uploads/../bot.db",
+            "https://evil.example/x.png", "/etc/passwd", "uploads/brand_r5_aaaaaaaaaaaa.svg",
+        ):
+            with self.subTest(tampered=tampered):
+                await self._save_logos(SHOP, light=tampered, dark=tampered)
+                brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+                self.assertEqual(brand["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+                self.assertNotIn("logo_url_dark", brand)
 
     async def test_launch_badges_count_only_this_shops_tickets(self) -> None:
         async with self.Session() as session:

@@ -97,9 +97,9 @@ export function safePanelPath(path: unknown): string {
   return p;
 }
 
-const LOGO_PATH = /^\/media\/uploads\/[A-Za-z0-9_-]{1,96}\.jpg$/;
+const LOGO_PATH = /^\/media\/uploads\/[A-Za-z0-9_-]{1,96}\.(?:jpg|png)$/;
 
-/** A shop's saved profile photo (the only kind of logo the server serves), else "". */
+/** A shop's saved profile photo (.jpg) or brand logo (.png), the only logos the server serves, else "". */
 export function safeLogoPath(value: unknown): string {
   const s = String(value || "");
   return LOGO_PATH.test(s) ? s : "";

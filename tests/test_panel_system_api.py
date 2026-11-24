@@ -236,6 +236,23 @@ class PwaTabTests(SystemApiCase):
         data = await self.get_json("/api/panel/system/pwa")
         self.assertNotIn("Shop Seven", json.dumps(data))
 
+    async def test_the_owner_brand_reports_its_dark_logo_and_never_a_shops(self) -> None:
+        from app.db.models import BotUser, ResellerSetting
+        from app.services import panel_brand
+
+        self.session.add(BotUser(id=7, telegram_id=107, referral_code="shop7", role="reseller"))
+        await self.session.flush()
+        self.session.add(ResellerSetting(reseller_user_id=7, key="panel_brand_logo_dark", value="uploads/brand_r7_aaaaaaaaaaaa.png"))
+        await set_setting(self.session, "panel_brand_logo_dark", "uploads/brand_p_bbbbbbbbbbbb.png")
+        await self.session.commit()
+        panel_brand.invalidate_brand_cache()
+        data = await self.get_json("/api/panel/system/pwa")
+        brand = data["brand"]
+        self.assertEqual((brand["has_own_logo"], brand["has_own_logo_dark"]), (False, True))
+        self.assertEqual(brand["effective_logo_url_dark"], "/media/uploads/brand_p_bbbbbbbbbbbb.png")
+        self.assertNotIn("brand_r7", json.dumps(data))
+        panel_brand.invalidate_brand_cache()
+
 
 class UpdateTabTests(SystemApiCase):
     async def test_update_payload_has_no_log_and_no_internal_preflight_fields(self) -> None:

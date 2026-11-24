@@ -94,7 +94,7 @@ export function MiniShell({ children }: { children: ReactNode }) {
         style={{ transform: pull.offset ? `translateY(${pull.offset}px)` : undefined }}
       >
         <GlassBar
-          start={<BrandMark logoUrl={safeLogoPath(me.brand?.logo_url)} name={mini.brandName || "ShieldRay"} size={30} />}
+          start={<BrandMark logoUrl={safeLogoPath(me.brand?.logo_url)} darkLogoUrl={safeLogoPath(me.brand?.logo_url_dark)} name={mini.brandName || "ShieldRay"} size={30} />}
           end={
             <>
               <ThemeToggle onChange={paintTelegramChrome} />

@@ -66,6 +66,25 @@ function settings(tab: string, patch: Partial<ShopSettings> = {}): ShopSettings 
   return { tab, nav: NAV, preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: {}, ...patch };
 }
 
+const NO_LOGO_FIELDS = {
+  panel_brand_name: "فروشگاه من",
+  panel_brand_logo: null,
+  panel_brand_logo_clear: false,
+  panel_brand_logo_dark: null,
+  panel_brand_logo_dark_clear: false,
+};
+
+const BRAND_EXTRA = {
+  name: "فروشگاه من",
+  has_own_logo: true,
+  has_own_logo_dark: false,
+  logo_url: "/media/uploads/brand_r5_abc.png",
+  logo_url_dark: "/media/uploads/brand_r5_abc.png",
+  effective_name: "فروشگاه من",
+  platform_logo: false,
+  platform_logo_dark: false,
+};
+
 const WELCOME = settings("welcome", {
   preview: true,
   sections: [
@@ -172,13 +191,44 @@ describe("shop settings page", () => {
 
   it("sends the brand name and a logo clear request to the brand handler", async () => {
     window.history.replaceState(null, "", "/shop-settings?tab=brand");
-    get.mockResolvedValue(settings("brand", { extra: { name: "فروشگاه من", has_own_logo: true, logo_url: "/media/uploads/brand_r5_abc.png", effective_name: "فروشگاه من", platform_logo: false } }));
+    get.mockResolvedValue(settings("brand", { extra: BRAND_EXTRA }));
     const ui = userEvent.setup();
     mount(<ShopSettingsPage />);
-    await ui.click(await screen.findByRole("button", { name: "حذف لوگو" }));
+    await ui.click(await screen.findByRole("button", { name: "حذف لوگوی حالت روشن" }));
     await ui.click(screen.getByRole("button", { name: "ذخیره برند" }));
-    await waitFor(() => expect(action).toHaveBeenCalledWith("/panel-brand", { panel_brand_name: "فروشگاه من", panel_brand_logo: null, panel_brand_logo_clear: true }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/panel-brand", { ...NO_LOGO_FIELDS, panel_brand_logo_clear: true }));
     expect(refreshSession).toHaveBeenCalled();
+  });
+
+  it("removes the dark logo on its own and keeps the light one", async () => {
+    window.history.replaceState(null, "", "/shop-settings?tab=brand");
+    get.mockResolvedValue(settings("brand", { extra: { ...BRAND_EXTRA, has_own_logo_dark: true, logo_url_dark: "/media/uploads/brand_r5_def.png" } }));
+    const ui = userEvent.setup();
+    mount(<ShopSettingsPage />);
+    await ui.click(await screen.findByRole("button", { name: "حذف لوگوی حالت تاریک" }));
+    expect(screen.getByText("لوگو با ذخیره حذف می‌شود.")).toBeTruthy();
+    await ui.click(screen.getByRole("button", { name: "ذخیره برند" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/panel-brand", { ...NO_LOGO_FIELDS, panel_brand_logo_dark_clear: true }));
+  });
+
+  it("posts a light and a dark logo under their own fields and refuses an oversized one", async () => {
+    window.history.replaceState(null, "", "/shop-settings?tab=brand");
+    get.mockResolvedValue(settings("brand", { extra: { ...BRAND_EXTRA, has_own_logo: false, platform_logo: true } }));
+    const ui = userEvent.setup();
+    mount(<ShopSettingsPage />);
+    await screen.findByRole("img", { name: "پیش‌نمایش در حالت روشن" });
+    expect(screen.getAllByText("لوگوی پلتفرم نمایش داده می‌شود").length).toBeGreaterThan(0);
+    const lightInput = screen.getByLabelText("لوگوی حالت روشن");
+    const darkInput = screen.getByLabelText("لوگوی حالت تاریک");
+    const huge = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.png", { type: "image/png" });
+    await ui.upload(lightInput, huge);
+    expect(await screen.findByText("حجم لوگو حداکثر ۲ مگابایت باشد.")).toBeTruthy();
+    const light = new File(["l"], "light.png", { type: "image/png" });
+    const dark = new File(["d"], "dark.png", { type: "image/png" });
+    await ui.upload(lightInput, light);
+    await ui.upload(darkInput, dark);
+    await ui.click(screen.getByRole("button", { name: "ذخیره برند" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/panel-brand", { ...NO_LOGO_FIELDS, panel_brand_logo: light, panel_brand_logo_dark: dark }));
   });
 });
 
