@@ -121,6 +121,20 @@ def _app_engine_follows_fixed_ids():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _guide_media_in_a_temporary_folder(tmp_path, monkeypatch):
+    """Saving or deleting a guide prunes the media files no guide uses; in a test that must never reach
+    the real ``data/guide_media`` (a test database has no guides, so it would empty the real folder)."""
+    try:
+        # Imported here: the app loads only after pytest_configure, and a pytest-only install lacks it.
+        from app.services import guide_media
+    except ImportError:
+        yield
+        return
+    monkeypatch.setattr(guide_media, "GUIDE_MEDIA_DIR", tmp_path / "guide_media")
+    yield
+
+
 def pytest_unconfigure(config: pytest.Config) -> None:
     if "name" not in _created:
         return

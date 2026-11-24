@@ -14,6 +14,7 @@ from aiogram.types import FSInputFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.config import DATA_DIR
 from app.db.models import ResellerSetting, Setting
 from app.services import guide_media
 from app.services.connection_guides import parse_connection_guides
@@ -37,6 +38,13 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
 MP4 = b"\x00\x00\x00\x18ftypmp42" + b"0" * 64
 MEDIA_ID = "a1b2c3d4e5f6"
 STORED = "0" * 32 + ".jpg"
+
+
+class TestIsolationTests(unittest.TestCase):
+    def test_a_test_never_prunes_the_real_guide_media_folder(self) -> None:
+        # Deleting a guide prunes unused files; with a test database's empty guide list that emptied data/guide_media.
+        for scope in (None, 7):
+            self.assertFalse(guide_media.scope_dir(scope).resolve().is_relative_to(DATA_DIR.resolve()))
 
 
 class _MediaDir(unittest.TestCase):
