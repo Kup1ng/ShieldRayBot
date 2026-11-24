@@ -2,7 +2,7 @@
 
 import type { Pager } from "../../ui/Data";
 
-export type FinanceTab = "reports" | "orders" | "payments" | "delivery" | "cancellations" | "automation";
+export type FinanceTab = "reports" | "charts" | "orders" | "payments" | "delivery" | "cancellations" | "automation";
 
 export type FinanceOverview = {
   tabs: FinanceTab[];

@@ -13,6 +13,8 @@ import { PanelShell } from "../../layout/PanelShell";
 import { PageHeader } from "../../ui/Page";
 import { AutomationTab } from "./AutomationTab";
 import { CancellationsTab } from "./CancellationsTab";
+import { CHART_QUERY_KEYS } from "./chartsFilters";
+import { ChartsTab } from "./ChartsTab";
 import { DeliveryTab } from "./DeliveryTab";
 import { ReceiptDialog } from "./Dialogs";
 import { FinanceTabStrip } from "./FinanceTabStrip";
@@ -25,7 +27,7 @@ import type { FinanceOverview, FinanceTab } from "./types";
 
 const SETTINGS_TABS = new Set(["payment", "cleanup", "purge"]);
 // Query keys that belong to one tab; they are dropped when the tab changes.
-const TAB_KEYS = ["q", "page", "before", "after", "period"] as const;
+const TAB_KEYS: readonly string[] = ["q", "page", "before", "after", "period", ...CHART_QUERY_KEYS];
 // Messages the server's redirects leave in the address; shown once as a toast, then removed.
 const FLASH_KEYS = ["ok", "err", "error", "msg", "saved"] as const;
 
@@ -74,6 +76,7 @@ function Content({ overview }: { overview: FinanceOverview }) {
       />
       <FinanceTabStrip tabs={overview.tabs} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={goTab} />
       {tab === "reports" ? <ReportsTab goTab={goTab} /> : null}
+      {tab === "charts" ? <ChartsTab /> : null}
       {tab === "orders" ? <OrdersTab onReceipt={setReceiptId} /> : null}
       {tab === "payments" ? <PaymentsTab onReceipt={setReceiptId} /> : null}
       {tab === "delivery" ? <DeliveryTab /> : null}

@@ -384,6 +384,9 @@ tests/test_panel_users_api.py
 tests/test_panel_catalog_api.py
 # React finance hub: orders, payments, delivery, cancellation, automation, report and settings data keep permission, shop scope and hide receipts and secrets.
 tests/test_panel_finance_api.py
+# Finance charts tab: a shop's charts count only its own rows, only the Owner picks a shop, permissions and bad filters are refused.
+tests/test_finance_analytics.py
+tests/test_finance_analytics_api.py
 # React PasarGuard pages: users, templates, groups and hosts data keep permission and shop scope, hide subscription links and secrets, and degrade when the panel is down.
 # React panel-system settings tabs (general, backup, PWA, SSL, update): Owner only, no secrets or server paths in the JSON.
 tests/test_panel_system_api.py

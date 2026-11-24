@@ -70,6 +70,7 @@ class FinanceAccess:
         tabs: list[str] = []
         if self.any_list:
             tabs.append("reports")
+            tabs.append("charts")
         if self.can_orders:
             tabs.append("orders")
         if self.can_payments:

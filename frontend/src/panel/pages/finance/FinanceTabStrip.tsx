@@ -6,6 +6,7 @@ import type { FinanceTab } from "./types";
 
 const TAB_LABELS: Record<FinanceTab, string> = {
   reports: "گزارشات",
+  charts: "نمودارها",
   orders: "سفارشات",
   payments: "پرداخت‌ها",
   delivery: "تحویل ناموفق",

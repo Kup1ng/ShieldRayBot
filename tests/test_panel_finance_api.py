@@ -175,11 +175,11 @@ class PermissionTests(FinanceApiCase):
 
     async def test_the_overview_lists_only_the_tabs_the_staff_member_may_open(self) -> None:
         owner = (await self.get("/api/panel/finance", dict(OWNER))).json()
-        self.assertEqual(owner["tabs"], ["reports", "orders", "payments", "delivery", "cancellations", "automation"])
+        self.assertEqual(owner["tabs"], ["reports", "charts", "orders", "payments", "delivery", "cancellations", "automation"])
         self.assertTrue(owner["can_settings"])
         self.assertNotIn("can_payg_report", owner)
         payments_only = (await self.get("/api/panel/finance", shop_staff(SHOP_A, ["payments"]))).json()
-        self.assertEqual(payments_only["tabs"], ["reports", "payments"])
+        self.assertEqual(payments_only["tabs"], ["reports", "charts", "payments"])
         self.assertFalse(payments_only["can_settings"])
         self.assertFalse(payments_only["can_void_payment"])
 

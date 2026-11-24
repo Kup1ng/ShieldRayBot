@@ -528,6 +528,15 @@ An inner shape has a smaller radius than the one around it; inside a padded trac
 - **Web-panel settings pill.** «عمومی / بکاپ / ظاهر و برند / دامنه‌ها / آپدیت / امنیت» is one `PanelTabs` (`settings/PanelTabs.tsx`) on `/settings` and on `/security`: «امنیت» is a tab of the pill, not a link beside it; the others switch in place on the settings page.
 - **List → detail.** A settings entry that opens its own form is a `SettingsRow` (tile, title, one summary line that truncates, a chevron). Pressing it opens the detail on the same page through the `?section=<key>` query (`useQuery().set`), and the detail has a back button that clears the query (`resellers/ResellerEditPage.tsx` with `ShopTerms.tsx`). Only rows the role may open are shown, and the server checks the same right when the detail loads.
 
+## Filter bar and chart grid
+The finance «نمودارها» tab (`finance/ChartsTab.tsx`, `ChartsFilterBar.tsx`, `chartsCards.tsx`) is the pattern for a page of charts over shared filters.
+- **Filter bar first.** One `GlassSection` titled «فیلترها» with a one-line description that the filters apply to every chart. The range is a HeroUI Pro `Segment` (`size="sm"`, in an `overflow-x-auto` wrapper so it scrolls on a phone); the other filters are `SelectInput`s and an identifier search (`LatinSearchField` with a `Label` and a `Description` under it) in `FormGrid cols={3}`. Every select's first option is «همه …» (empty value); a filter only the Owner may use (the shop) is not drawn for anyone else. When any filter is set, the section's action is a ghost «پاک کردن فیلترها (n)»; the range is not a filter and is not cleared.
+- **The address holds the filters** (`useQuery().set(..., { replace: true })`), so a link or a reload shows the same charts; the page drops these keys when another tab opens. A typed filter (the customer) commits after a pause in typing (`useDebouncedValue`, about 450 ms), and the line under it names what was found or says nothing matched.
+- **The grid.** `grid gap-6 lg:grid-cols-2` of `GlassSection` cards, one chart per card; figures and the widest time chart take `lg:col-span-2`. The server lists the charts the role may load and the client lays them out in a fixed order, so a missing right leaves no hole.
+- **Each card loads on its own** (`useJson(path, { keepPrevious: true })`): a skeleton the size of the plot first, then the chart; a reload after a filter change keeps the old chart at `opacity-60` with `aria-busy`; a failed call is an `ErrorBlock` with retry inside that card only; no data is an `EmptyBlock` with the `chart-2` icon and one sentence. A filter the chart cannot apply is named in a `text-xs text-muted` line above the plot, never silently ignored.
+- **The plot.** HeroUI Pro charts only (`AreaChart`, `BarChart`, `PieChart`, `ChartTooltip`) inside a `dir="ltr"` `num` wrapper with `role="img"` and an `aria-label` that reads the totals. Time runs right to left like the text: `XAxis reversed`, `YAxis orientation="right"`; ranked bars are `layout="vertical"` with the X axis reversed and the labels on the right, cut with `shortLabel` (the tooltip has the whole name). Colours come from `--chart-1` … `--chart-5` in the order of `CHART_COLORS`; a stacked series rounds only its top bar. Under the plot, `ChartLegend` shows each series' dot, name and total. Tooltip headers are the day (or «… تا …» for a week bar) and values go through `fa`, `toman` and `compactToman`, never raw numbers.
+- **Card header.** Title and a description that says what is counted («مبلغ · فقط فروش موفق (تحویل‌شده)»); a ranked or split chart puts its «مبلغ / تعداد» `Segment` in the header actions.
+
 ## Empty, loading and error states
 - **Loading:** `Loadable` shows `LoadingBlock`, skeleton rows about the size of the content, not a spinner in the middle of the page. A reload keeps the old content on screen.
 - **Error:** `ErrorBlock` with a safe message and «تلاش دوباره». A failed section replaces only that section; if a reload fails, the error shows above the content that was kept. The shell never goes blank. Raw text from the panel, the database or a provider is never shown.
@@ -618,6 +627,7 @@ export function ThingsPage() {
 | Table with search, paging, selection and a row menu | `users/UsersPage.tsx`, `users/UsersTable.tsx` |
 | Settings list → detail | `resellers/ResellerEditPage.tsx`, `resellers/ShopTerms.tsx` |
 | Settings with grouped tabs | `settings/SettingsPage.tsx` |
+| Filters over a grid of charts | `finance/ChartsTab.tsx`, `finance/ChartsFilterBar.tsx` |
 | Long edit page | `catalog/PlanEditPages.tsx` |
 | Mini App screen | `miniapp/screens/support/SupportScreen.tsx` |
 
