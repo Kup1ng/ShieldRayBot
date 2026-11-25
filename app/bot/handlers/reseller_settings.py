@@ -14,6 +14,7 @@ from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
+from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.bot.entry_gate import ENTRY_APPROVAL_BOT_FIELDS, ENTRY_APPROVAL_SUB, ENTRY_APPROVAL_SUB_TITLE
 from app.services.entry_approval_config import PERMISSION as ENTRY_APPROVAL_PERMISSION
@@ -782,6 +783,15 @@ async def settings_toggle(callback: CallbackQuery, session: AsyncSession, db_use
     with _Scoped(profile.user_id):
         cur = await get_setting(session, key, reseller_id=profile.user_id)
         new_val = "0" if on(cur) else "1"
+        # Same check as the web payment save: the gateway calls back over https only.
+        refusal = (
+            await bbc_enable_error(session, {key: new_val}, reseller_id=profile.user_id)
+            if key == BBC_ENABLED_KEY
+            else None
+        )
+        if refusal:
+            await callback.answer(refusal, show_alert=True)
+            return
         await set_setting(session, key, new_val, reseller_id=profile.user_id)
     await callback.answer(feedback.SAVED)
     loc = _owner_screen_for_key(key)

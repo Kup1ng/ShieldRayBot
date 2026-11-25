@@ -17,7 +17,6 @@ from app.bot.auth import require_bot_owner
 from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
-from app.services.numbers import normalize_number_text
 from app.db.models import BotUser, Plan
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.notifications import NOTIFY_PREFS, PLATFORM_NOTIFY_PREFS
@@ -34,10 +33,7 @@ from app.services.settings_search import (
     search_settings,
 )
 from app.bot.entry_gate import ENTRY_APPROVAL_BOT_FIELDS, ENTRY_APPROVAL_SUB, ENTRY_APPROVAL_SUB_TITLE
-from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.users import get_all_settings, get_setting, on, set_setting
-from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
-from app.services.catalog_pricing import MAX_PRICE
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
 from app.services.reseller_bots import schedule_shop_menu_sync
@@ -45,7 +41,15 @@ from app.services.service_import_config import (
     KEY_ENABLED as IMPORT_KEY_ENABLED,
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
     KEY_MODE as IMPORT_KEY_MODE,
-    MAX_PER_USER_LIMIT as IMPORT_MAX_PER_USER_LIMIT,
+)
+from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
+from app.services.bot_setting_values import (
+    NUMBER_BOUNDS,
+    SELECT_OPTIONS,
+    next_select_value,
+    number_range_hint,
+    parse_number_setting,
+    select_label,
 )
 from app.services.user_errors import domain_error_text
 from app.services.settings_button_labels import (
@@ -455,20 +459,9 @@ def _field_lookup() -> dict[str, Field]:
 
 FIELDS = _field_lookup()
 
-# Select fields cycle through these (value, Persian label); keep in sync with SETTING_GROUPS.
-SELECT_CYCLE_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
-    IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
-}
-
-# Integer ranges for number settings (consumers clamp the same bounds).
-NUMBER_INT_RANGES: dict[str, tuple[int, int]] = {
-    # Same bounds the consumers apply (approval_rule, daily_report, service_import_config).
-    "auto_approve_after_minutes": (0, APPROVAL_MAX_MINUTES),
-    "auto_approve_after_max_amount": (0, MAX_PRICE),
-    "admin_daily_report_hour": (0, 23),
-    IMPORT_KEY_MAX_PER_USER: (1, IMPORT_MAX_PER_USER_LIMIT),
-    **ENTRY_APPROVAL_NUMBER_BOUNDS,
-}
+# Number bounds and choice values are shared with the shop bot (app/services/bot_setting_values.py).
+SELECT_CYCLE_OPTIONS = SELECT_OPTIONS
+NUMBER_INT_RANGES = NUMBER_BOUNDS
 
 # Plain one-line texts saved through their service normalizer instead of rich-text packing.
 TEXT_NORMALIZERS = {MINIAPP_NOTICE: normalize_notice}
@@ -492,17 +485,6 @@ def _is_toggleable_setting_key(key: str) -> bool:
         return True
     meta = FIELDS.get(key)
     return bool(meta and meta[2] == "toggle")
-
-
-def _parse_bounded_int(raw: str, lo: int, hi: int) -> int:
-    """Whole number in ``[lo, hi]``; rejects floats, NaN, and signs outside the range."""
-    text = normalize_number_text(raw)
-    if not text or text in {".", "-", "+"} or any(ch in text for ch in ".eE"):
-        raise ValueError("not an integer")
-    value = int(text)
-    if value < lo or value > hi:
-        raise ValueError("out of range")
-    return value
 
 
 def _preview(value: str | None, *, limit: int = 120) -> str:
@@ -629,22 +611,12 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
         )
 
 
-def _select_label(key: str, raw: str | None) -> str:
-    options = SELECT_CYCLE_OPTIONS.get(key) or ()
-    by_value = {value: text for value, text in options}
-    if raw in by_value:
-        return by_value[raw]
-    if options:
-        return options[0][1]
-    return str(raw or "—")
-
-
 def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardButton:
     if kind == "toggle":
         mark = "✅" if on(ui.get(key)) else "⬜️"
         return InlineKeyboardButton(text=f"{mark} {label}", callback_data=f"adm:st:tog:{key}")
     if kind == "select":
-        current = _select_label(key, ui.get(key))
+        current = select_label(key, ui.get(key))
         return InlineKeyboardButton(
             text=f"{label}: {current}",
             callback_data=f"adm:st:sel:{key}",
@@ -1138,25 +1110,37 @@ async def settings_toggle(
     if not _is_toggleable_setting_key(key):
         await callback.answer("کلید نامعتبر", show_alert=True)
         return
-    await _flip_setting(session, key)
+    refusal = await _flip_setting(session, key)
+    if refusal:
+        await callback.answer(refusal, show_alert=True)
+        return
     await callback.answer(feedback.SAVED)
     await _rerender_after_key(callback, session, key)
 
 
-async def _flip_setting(session: AsyncSession, key: str) -> None:
-    """Flip one switch, with the side effects the web save of the same switch has."""
+async def _flip_setting(session: AsyncSession, key: str) -> str | None:
+    """Flip one switch, with the checks and side effects the web save of the same switch has.
+
+    Returns the reason when the switch may not be turned on (nothing is saved then).
+    """
     new_on = not on(await get_setting(session, key))
+    if new_on and key == BBC_ENABLED_KEY:
+        # The gateway calls back over https only; the web payment save refuses the same way.
+        refusal = await bbc_enable_error(session, {key: "1"}, reseller_id=None)
+        if refusal:
+            return refusal
     if key == MINIAPP_SHOPS_SWITCH:
         if await set_platform_shop_miniapps(session, enabled=new_on):
             # Shop bots' «Open» buttons appear or go away with the switch, as after the web save.
             schedule_shop_menu_sync()
-        return
+        return None
     await set_setting(session, key, "1" if new_on else "0")
     if key == "trial_enabled":
         trial = (await session.execute(select(Plan).where(Plan.is_trial.is_(True)))).scalar_one_or_none()
         if trial:
             trial.is_active = new_on
             await session.commit()
+    return None
 
 
 @settings_actor_required
@@ -1176,11 +1160,7 @@ async def settings_select_cycle(
     if not options or meta is None or meta[2] != "select":
         await callback.answer("کلید نامعتبر", show_alert=True)
         return
-    values = [value for value, _label in options]
-    cur = await get_setting(session, key)
-    if cur not in values:
-        cur = values[0]
-    nxt = values[(values.index(cur) + 1) % len(values)]
+    nxt = next_select_value(key, await get_setting(session, key))
     await set_setting(session, key, nxt)
     await callback.answer(feedback.SAVED)
     await _rerender_after_key(callback, session, key)
@@ -1311,8 +1291,7 @@ async def settings_edit_ask(
     await callback.answer()
     await state.update_data(edit_key=key, edit_loc=loc)
     if kind == "number" and key in NUMBER_INT_RANGES:
-        lo, hi = NUMBER_INT_RANGES[key]
-        hint = f"یک عدد صحیح بین {lo} و {hi} بفرستید."
+        hint = number_range_hint(key)
     elif kind == "number":
         hint = "عدد بفرستید."
     else:
@@ -1373,22 +1352,12 @@ async def settings_edit_save(
         await delete_user_message(message)
         await set_setting(session, key, text)
     elif kind == "number":
-        raw = text.replace(",", "").replace("٬", "")
-        bounds = NUMBER_INT_RANGES.get(key)
-        if bounds is not None:
-            try:
-                text = str(_parse_bounded_int(raw, bounds[0], bounds[1]))
-            except ValueError:
-                lo, hi = bounds
-                await message.answer(f"یک عدد صحیح بین {lo} و {hi} بفرستید.")
-                return
-        else:
-            try:
-                parse_bot_float(raw)
-            except ValueError:
-                await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
-                return
-            text = normalize_number_text(raw)
+        # Every bot number field has bounds; one without them is refused, never stored as a float.
+        try:
+            text = parse_number_setting(key, text)
+        except ValueError as exc:
+            await message.answer(str(exc))
+            return
         await set_setting(session, key, text)
     elif key in TEXT_NORMALIZERS:
         try:
