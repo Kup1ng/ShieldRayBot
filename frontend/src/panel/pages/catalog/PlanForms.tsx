@@ -22,7 +22,18 @@ const submitOn = (handler: () => void) => (event: FormEvent) => {
   event.preventDefault();
   handler();
 };
-const CARRY_QUOTA_HELP = "مانده سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط حجم و مدت همین پلن";
+const CARRY_VOLUME_HELP = "حجم باقی‌ماندهٔ سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط حجم همین پلن";
+const CARRY_TIME_HELP = "زمان باقی‌ماندهٔ سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط مدت همین پلن";
+
+/** The two carry-over switches of a plan: volume and time each decide on their own. */
+function CarrySwitches({ volume, time, onVolume, onTime }: { volume: boolean; time: boolean; onVolume: (v: boolean) => void; onTime: (v: boolean) => void }) {
+  return (
+    <>
+      <SwitchInput label="انتقال حجم مانده در تمدید" help={CARRY_VOLUME_HELP} checked={volume} onChange={onVolume} />
+      <SwitchInput label="انتقال زمان مانده در تمدید" help={CARRY_TIME_HELP} checked={time} onChange={onTime} />
+    </>
+  );
+}
 const usersCategories = (data: PlansOverview) => data.categories.filter((c) => c.is_active && c.audience === "users");
 
 /* ───────── fixed plan (create) ───────── */
@@ -40,7 +51,8 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
   const [template, setTemplate] = useState("");
   const [naming, setNaming] = useState<Naming>({ prefix: "", suffix: "", pattern: "" });
   const [style, setStyle] = useState("inherit");
-  const [carry, setCarry] = useState(true);
+  const [carryVolume, setCarryVolume] = useState(true);
+  const [carryTime, setCarryTime] = useState(true);
   const sales = useUserExtraSales(data.pack_config.user);
   const { pending, send } = useFormSubmit(onDone);
 
@@ -54,7 +66,8 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
         duration_days: days,
         data_limit_gb: gb,
         description,
-        carry_remaining_quota: carry,
+        carry_remaining_volume: carryVolume,
+        carry_remaining_time: carryTime,
         mode,
         ...(mode === "template" ? { pg_template_id: template } : { ...groupFields(groups), also_create_template: alsoTemplate }),
         pg_username_prefix: naming.prefix,
@@ -76,7 +89,7 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
         <TextInput label="حجم (گیگ)" type="number" min={0} step={0.1} value={gb} onChange={setGb} placeholder="خالی = نامحدود" help={volumeHelp(data.limits)} />
       </FormGrid>
       <TextInput label="توضیح کوتاه" value={description} onChange={setDescription} placeholder="نمایش در بات" />
-      <SwitchInput label="انتقال مانده حجم و زمان در تمدید" help={CARRY_QUOTA_HELP} checked={carry} onChange={setCarry} />
+      <CarrySwitches volume={carryVolume} time={carryTime} onVolume={setCarryVolume} onTime={setCarryTime} />
       <PgSourceFields
         mode={mode}
         onMode={setMode}
@@ -419,7 +432,8 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
   const [template, setTemplate] = useState(plan.pg_template_id ? String(plan.pg_template_id) : "");
   const [naming, setNaming] = useState<Naming>(plan.naming);
   const [style, setStyle] = useState(plan.button_style);
-  const [carry, setCarry] = useState(plan.carry_remaining_quota);
+  const [carryVolume, setCarryVolume] = useState(plan.carry_remaining_volume);
+  const [carryTime, setCarryTime] = useState(plan.carry_remaining_time);
   const sales = useUserExtraSales(data.pack_config.user, { allow: plan.allow_buy_extra, gbPrice: plan.extra_gb_price, monthPrice: plan.extra_month_price, packs: data.packs });
   const { pending, send } = useFormSubmit(onDone);
 
@@ -434,7 +448,8 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
         description,
         category_id: category,
         sort_order: sort,
-        carry_remaining_quota: carry,
+        carry_remaining_volume: carryVolume,
+        carry_remaining_time: carryTime,
         mode,
         ...(mode === "template" ? { pg_template_id: template } : groupFields(groups)),
         pg_username_prefix: naming.prefix,
@@ -457,7 +472,7 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
         <TextInput label="حجم (گیگ)" type="number" min={0} step={0.1} value={gb} onChange={setGb} placeholder="خالی = نامحدود" help={volumeHelp(data.limits)} />
       </FormGrid>
       <TextInput label="توضیح کوتاه" value={description} onChange={setDescription} placeholder="نمایش در بات" />
-      <SwitchInput label="انتقال مانده حجم و زمان در تمدید" help={CARRY_QUOTA_HELP} checked={carry} onChange={setCarry} />
+      <CarrySwitches volume={carryVolume} time={carryTime} onVolume={setCarryVolume} onTime={setCarryTime} />
       <PgSourceFields
         mode={mode}
         onMode={setMode}

@@ -69,7 +69,11 @@ export type RenewPreview = Quote & {
   /** Unix seconds of the new expiry; null when there is none (unlimited time, or waiting for the first connection). */
   result_expire?: number | null;
   pending_start?: boolean;
+  /** Both parts carry (older servers send only this). */
   carry_remaining?: boolean;
+  /** Each part on its own: the remaining volume, the remaining time. */
+  carry_volume?: boolean;
+  carry_time?: boolean;
 };
 
 export type AutomationChoice = Quote & { id: number; name: string };

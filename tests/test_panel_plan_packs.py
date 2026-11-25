@@ -37,8 +37,8 @@ class PackFormDataTests(CatalogApiCase):
         self.assertEqual(body["packs"]["volume"], [{"amount": 5, "button_style": "inherit"}, {"amount": 20, "button_style": "danger"}])
         self.assertEqual(body["packs"]["duration"], [{"amount": 3, "button_style": ""}])
         self.assertEqual(
-            {k: body["plan"][k] for k in ("allow_buy_extra", "extra_gb_price", "extra_month_price", "carry_remaining_quota")},
-            {"allow_buy_extra": True, "extra_gb_price": 700, "extra_month_price": 9000, "carry_remaining_quota": True},
+            {k: body["plan"][k] for k in ("allow_buy_extra", "extra_gb_price", "extra_month_price", "carry_remaining_volume", "carry_remaining_time")},
+            {"allow_buy_extra": True, "extra_gb_price": 700, "extra_month_price": 9000, "carry_remaining_volume": True, "carry_remaining_time": True},
         )
 
     async def test_a_shop_cannot_read_the_packs_of_any_plan(self) -> None:

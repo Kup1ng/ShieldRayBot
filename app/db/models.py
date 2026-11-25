@@ -140,6 +140,12 @@ class PlanCategory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+def _legacy_carry_default(context) -> bool:
+    """Insert default of the split carry switches: the old combined switch when it was given."""
+    value = context.get_current_parameters().get("carry_remaining_quota")
+    return True if value is None else bool(value)
+
+
 class Plan(Base):
     __tablename__ = "plans"
 
@@ -166,10 +172,19 @@ class Plan(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
-    # When true (default), renewal/upgrade/downgrade adds leftover volume and time.
-    # When false, the new period is exactly this plan's volume and duration.
+    # Superseded by carry_remaining_volume / carry_remaining_time and kept one release: it is true
+    # only when both parts carry, so a rollback never carries a part the admin switched off.
     carry_remaining_quota: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true")
+    )
+    # When true (default), a renewal/upgrade/downgrade adds the leftover volume (time) to the
+    # plan's; when false, that part of the new period is exactly this plan's. A row inserted
+    # with only the old switch copies it.
+    carry_remaining_volume: Mapped[bool] = mapped_column(
+        Boolean, default=_legacy_carry_default, server_default=text("true")
+    )
+    carry_remaining_time: Mapped[bool] = mapped_column(
+        Boolean, default=_legacy_carry_default, server_default=text("true")
     )
     # Plan-scoped customer extra stairs (volume GB / duration months), like reseller fixed.
     allow_buy_extra: Mapped[bool] = mapped_column(

@@ -32,6 +32,7 @@ from app.services.plans_catalog import (
     plan_limit_issue,
     staff_can_create_pg_template,
 )
+from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
 from app.services.shop_scope import is_platform_admin
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, trial_placement, trial_shown_to_claimed
@@ -387,7 +388,8 @@ async def plan_edit_data(session: AsyncSession, staff: dict, plan: Plan) -> dict
             "naming": _naming(plan.pg_username_prefix, plan.pg_username_suffix, plan.pg_username_pattern),
             "button_style": plan_button_style_form_value(plan.button_style),
             "is_trial": bool(plan.is_trial),
-            "carry_remaining_quota": bool(plan.carry_remaining_quota),
+            "carry_remaining_volume": plan_carries(plan, CARRY_VOLUME),
+            "carry_remaining_time": plan_carries(plan, CARRY_TIME),
             "allow_buy_extra": bool(plan.allow_buy_extra),
             "extra_gb_price": plan.extra_gb_price or 0,
             "extra_month_price": plan.extra_month_price or 0,

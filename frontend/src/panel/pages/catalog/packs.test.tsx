@@ -35,7 +35,7 @@ afterEach(() => {
 
 const USER_PLAN: PlanEdit["plan"] = {
   id: 4, name: "ویژه", price: 1000, duration_days: 30, data_limit_gb: null, description: "", category_id: null, sort_order: 0, pg_template_id: null,
-  pg_group_ids: ["2"], naming: { prefix: "", suffix: "", pattern: "" }, button_style: "inherit", is_trial: false, carry_remaining_quota: false,
+  pg_group_ids: ["2"], naming: { prefix: "", suffix: "", pattern: "" }, button_style: "inherit", is_trial: false, carry_remaining_volume: false, carry_remaining_time: true,
   allow_buy_extra: true, extra_gb_price: 700, extra_month_price: 9000,
 };
 
@@ -99,11 +99,12 @@ describe("customer plan add-on packs", () => {
     for (const key of ["extra_gb_price", "extra_month_price", "plan_vol_amount", "plan_dur_amount"]) expect(fields).not.toHaveProperty(key);
   });
 
-  it("posts the quota-carry switch with its stored value", async () => {
+  it("posts the volume and time carry switches with their stored values", async () => {
     const user = userEvent.setup();
     render(<PlanEditForm data={userEdit()} onDone={() => undefined} onCancel={() => undefined} />);
     await user.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
-    expect((await posted()).fields.carry_remaining_quota).toBe(false);
+    const { fields } = await posted();
+    expect([fields.carry_remaining_volume, fields.carry_remaining_time]).toEqual([false, true]);
   });
 
   it("starts a new plan with the default stairs once extra sales are switched on", async () => {
@@ -123,7 +124,7 @@ describe("customer plan add-on packs", () => {
     await user.click(screen.getByRole("button", { name: "ذخیره پلن" }));
     const { path, fields } = await posted();
     expect(path).toBe("/plans");
-    expect(fields).toMatchObject({ carry_remaining_quota: true, allow_buy_extra: true, extra_gb_price: "0", extra_month_price: "0" });
+    expect(fields).toMatchObject({ carry_remaining_volume: true, carry_remaining_time: true, allow_buy_extra: true, extra_gb_price: "0", extra_month_price: "0" });
     expect(fields.plan_vol_amount).toEqual(["1", "5", "10", "50"]);
     expect(fields.plan_dur_amount).toEqual(["1", "3", "6", "12"]);
     expect(fields.plan_dur_style).toEqual(["inherit", "inherit", "inherit", "inherit"]);

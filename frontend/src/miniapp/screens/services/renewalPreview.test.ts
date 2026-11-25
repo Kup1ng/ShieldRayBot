@@ -78,6 +78,27 @@ describe("renewal preview figures", () => {
     );
   });
 
+  it("names only the part a plan drops, and marks each row on its own", () => {
+    const preview = {
+      ...base,
+      terms: { volume_bytes: 25 * GB, duration_seconds: 30 * DAY },
+      remaining_bytes: 7 * GB,
+      result_remaining_bytes: 25 * GB,
+      remaining_seconds: 5 * DAY,
+      result_seconds: 35 * DAY,
+      carry_remaining: false,
+      carry_volume: false,
+      carry_time: true,
+    };
+    expect(carryLossText(preview)).toBe(
+      "با این تمدید، ۷ گیگ حجم باقی‌ماندهٔ فعلی شما از بین می‌رود و به دورهٔ جدید منتقل نمی‌شود. " +
+        "بعد از تمدید فقط ۲۵ گیگ حجم و ۳۵ روز زمانِ همین پلن را خواهید داشت.",
+    );
+    const notes = Object.fromEntries((renewalRows(preview) ?? []).map((r) => [r.label, r.note]));
+    expect(notes["حجم مانده"]).toBe("از بین می‌رود");
+    expect(notes["زمان مانده"]).toBe("منتقل می‌شود");
+  });
+
   it("warns of no loss when the plan carries over or nothing is left", () => {
     const figures = { remaining_bytes: 7 * GB, remaining_seconds: 5 * DAY, result_remaining_bytes: 32 * GB, result_seconds: 35 * DAY };
     expect(carryLossText({ ...base, terms: {}, ...figures, carry_remaining: true })).toBeNull();

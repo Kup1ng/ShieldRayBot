@@ -1820,9 +1820,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             button_style=button_style,
             category_id=category_id,
             description=description or None,
-            carry_remaining_quota=bool(form.get("carry_remaining_quota")),
             is_active=True,
         )
+        from app.services.renewal_carry import set_plan_carry_from_form
+
+        set_plan_carry_from_form(plan, form)
         from app.services.service_addons import (
             apply_plan_extra_rates_from_form,
             replace_plan_scoped_packs_from_form,
@@ -2215,7 +2217,9 @@ def create_api_app(lifespan=None) -> FastAPI:
         plan.sort_order = sort_order
         plan.pg_template_id = tpl
         plan.pg_group_ids = group_csv
-        plan.carry_remaining_quota = bool(form.get("carry_remaining_quota"))
+        from app.services.renewal_carry import set_plan_carry_from_form
+
+        set_plan_carry_from_form(plan, form)
         from app.services.orders import parse_naming_form
         from app.services.button_styles import parse_plan_button_style_form
         from app.services.plan_categories import resolve_category_for_plan_write

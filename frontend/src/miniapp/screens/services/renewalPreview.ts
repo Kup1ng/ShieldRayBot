@@ -29,18 +29,26 @@ export function durationText(seconds: number | null | undefined): string {
   return hours ? `${num(days)} روز و ${num(hours)} ساعت` : `${num(days)} روز`;
 }
 
+/** Whether the remaining volume and the remaining time carry over; an older reply says it once for both. */
+function carries(preview: RenewPreview): { volume: boolean; time: boolean } {
+  const both = preview.carry_remaining !== false;
+  return { volume: preview.carry_volume ?? both, time: preview.carry_time ?? both };
+}
+
+const carriedNote = (kept: boolean) => (kept ? "منتقل می‌شود" : "از بین می‌رود");
+
 /**
  * The rows of «پس از تمدید», or null when the server sent only its text lines (then those are shown as
  * they are). The order and the wording follow the server's lines.
  */
 export function renewalRows(preview: RenewPreview): PreviewRow[] | null {
   if (preview.remaining_seconds === undefined || !preview.terms) return null;
-  const carried = preview.carry_remaining === false ? "از بین می‌رود" : "منتقل می‌شود";
+  const carry = carries(preview);
   const rows: PreviewRow[] = [
-    { label: "حجم مانده", value: volumeText(preview.remaining_bytes), note: carried },
+    { label: "حجم مانده", value: volumeText(preview.remaining_bytes), note: carriedNote(carry.volume) },
     { label: "حجم پلن", value: volumeText(preview.terms.volume_bytes) },
     { label: "حجم پس از تمدید", value: volumeText(preview.result_remaining_bytes) },
-    { label: "زمان مانده", value: durationText(preview.remaining_seconds), note: carried },
+    { label: "زمان مانده", value: durationText(preview.remaining_seconds), note: carriedNote(carry.time) },
     { label: "زمان پلن", value: durationText(preview.terms.duration_seconds || null) },
     {
       label: "زمان پس از تمدید",
@@ -61,12 +69,13 @@ const MIN_LOST_SECONDS = 60;
  * used-up quota is not "lost"), or the server sent no figures.
  */
 export function carryLossText(preview: RenewPreview): string | null {
-  if (preview.carry_remaining !== false || preview.remaining_seconds === undefined) return null;
+  if (preview.remaining_seconds === undefined) return null;
+  const carry = carries(preview);
   const lost: string[] = [];
   const bytes = preview.remaining_bytes;
-  if (bytes !== null && bytes !== undefined && bytes > 0) lost.push(`${bytesText(bytes)} حجم`);
+  if (!carry.volume && bytes !== null && bytes !== undefined && bytes > 0) lost.push(`${bytesText(bytes)} حجم`);
   const seconds = preview.remaining_seconds;
-  if (seconds !== null && seconds >= MIN_LOST_SECONDS) lost.push(`${durationText(seconds)} زمان`);
+  if (!carry.time && seconds !== null && seconds >= MIN_LOST_SECONDS) lost.push(`${durationText(seconds)} زمان`);
   if (!lost.length) return null;
   return (
     `با این تمدید، ${lost.join(" و ")} باقی‌ماندهٔ فعلی شما از بین می‌رود و به دورهٔ جدید منتقل نمی‌شود. ` +

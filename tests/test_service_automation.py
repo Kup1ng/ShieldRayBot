@@ -741,7 +741,7 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_plan_that_drops_remaining_time_waits_for_the_expiry(self):
         async with self.Session() as session:
-            (await session.get(Plan, self.plan_id)).carry_remaining_quota = False
+            (await session.get(Plan, self.plan_id)).carry_remaining_time = False
             await session.commit()
         await self.enable()
         self.pg.info.update(expire=self.expire_in(3), used_traffic=0)

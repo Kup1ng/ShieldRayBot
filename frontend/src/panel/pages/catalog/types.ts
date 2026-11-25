@@ -165,7 +165,8 @@ export type PlanEdit = {
     naming: Naming;
     button_style: string;
     is_trial: boolean;
-    carry_remaining_quota: boolean;
+    carry_remaining_volume: boolean;
+    carry_remaining_time: boolean;
     allow_buy_extra: boolean;
     extra_gb_price: number;
     extra_month_price: number;

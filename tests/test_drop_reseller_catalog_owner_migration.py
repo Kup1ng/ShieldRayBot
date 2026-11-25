@@ -13,7 +13,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.orm import Session
 
 from app.db.alembic_runner import alembic_config, current_revision, downgrade_one, upgrade_head
-from app.db.models import BotUser, Order, OrderStatus, Plan
+from app.db.models import BotUser, Order, OrderStatus
 from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -179,13 +179,14 @@ class DropResellerCatalogOwnerHeadTests(unittest.TestCase):
             shop = BotUser(telegram_id=7001, referral_code="shop7001", role="reseller")
             session.add(shop)
             session.flush()
-            plan = Plan(name="shop plan", price=100, duration_days=30)
-            session.add(plan)
-            session.flush()
-            order = Order(user_id=shop.id, plan_id=plan.id, amount=100, status=OrderStatus.PENDING.value)
+            # Plain SQL: the models describe the head schema, which has plan columns 0121 lacks.
+            plan_id = session.execute(
+                sa.text("INSERT INTO plans (name, price, duration_days, is_active, is_trial, sort_order) VALUES ('shop plan', 100, 30, true, false, 0) RETURNING id")
+            ).scalar_one()
+            order = Order(user_id=shop.id, plan_id=plan_id, amount=100, status=OrderStatus.PENDING.value)
             session.add(order)
             session.commit()
-            shop_id, plan_id, order_id = shop.id, plan.id, order.id
+            shop_id, order_id = shop.id, order.id
         with engine.begin() as conn:
             for table in CATALOG_TABLES:
                 self.assertEqual(_owner_parts(conn, table), (True, True, True), table)
