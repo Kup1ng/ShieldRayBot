@@ -1446,8 +1446,13 @@ async def reserve_loyalty_discount(
     code: str,
     order: Order,
     base_amount: int,
+    coupon_cap: int | None = None,
 ) -> tuple[int, str]:
-    """Atomically reserve a personal loyalty discount onto a pending order."""
+    """Atomically reserve a personal loyalty discount onto a pending order.
+
+    ``coupon_cap`` bounds an automatic coupon (an entitlement with an ``issue_key``) so a shop's
+    order stays at or above the shop's cost; club rewards are not bounded by it.
+    """
     normalized = (code or "").upper().strip()
     if not normalized:
         raise ValueError("کد تخفیف نامعتبر است")
@@ -1483,6 +1488,8 @@ async def reserve_loyalty_discount(
         await session.flush()
         raise ValueError("مهلت این تخفیف تمام شده")
     discount = compute_loyalty_discount_amount(ent, base_amount)
+    if coupon_cap is not None and ent.issue_key:
+        discount = min(discount, max(0, int(coupon_cap)))
     if discount <= 0:
         if int(ent.min_purchase_toman or 0) > base_amount:
             raise ValueError(

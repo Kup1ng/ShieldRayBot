@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.customer_features import redirect
 from app.api.spa_pages import spa_response
-from app.db.models import DiscountRule
+from app.db.models import CouponProgram, DiscountRule
 from app.services.discount_rule_admin import (
     MAX_COUNT,
     MAX_DAYS,
@@ -30,6 +30,16 @@ from app.services.discount_rule_admin import (
     rule_view,
     save_rule,
     set_rule_enabled,
+)
+from app.services.coupon_programs import (
+    MAX_MONTHLY_CAP,
+    MAX_PERCENT as MAX_COUPON_PERCENT,
+    MAX_VALID_DAYS,
+    TRIGGER_REFERRAL_REWARD,
+    TRIGGERS,
+    ProgramInput,
+    load_programs,
+    save_program,
 )
 from app.services.discount_rules import AUDIENCES, EVENTS, MAX_REDUCTION_BPS
 from app.services.gift_codes import gift_code_plan_options
@@ -144,10 +154,42 @@ def rule_row(rule: DiscountRule, *, now: datetime) -> dict[str, Any]:
     }
 
 
+def program_from_form(form: Any) -> ProgramInput:
+    """The submitted coupon program; raises ``ValueError`` (safe to show)."""
+    return ProgramInput(
+        enabled=bool(form.get("enabled")),
+        percent=int(_int(form, "percent", label="درصد", upper=MAX_COUPON_PERCENT) or 0),
+        max_discount=_int(form, "max_discount", label="سقف تخفیف", optional=True) or None,
+        min_purchase=int(_int(form, "min_purchase", label="حداقل خرید") or 0),
+        valid_days=int(_int(form, "valid_days", label="مدت اعتبار", upper=MAX_VALID_DAYS) or 0),
+        monthly_cap=_int(form, "monthly_cap", label="سقف ماهانه", upper=MAX_MONTHLY_CAP, optional=True) or None,
+    )
+
+
+# A program the shop never saved shows the model's defaults, switched off.
+PROGRAM_DEFAULTS = {"percent": 10, "max_discount": None, "min_purchase": 0, "valid_days": 14, "monthly_cap": None}
+
+
+def program_row(trigger: str, program: CouponProgram | None) -> dict[str, Any]:
+    values = dict(PROGRAM_DEFAULTS) if program is None else {
+        "percent": int(program.percent), "max_discount": program.max_discount,
+        "min_purchase": int(program.min_purchase or 0), "valid_days": int(program.valid_days),
+        "monthly_cap": program.monthly_cap,
+    }
+    return {
+        "trigger": trigger,
+        "label": TRIGGERS[trigger],
+        "enabled": bool(program is not None and program.enabled),
+        "has_monthly_cap": trigger == TRIGGER_REFERRAL_REWARD,
+        **values,
+    }
+
+
 async def page_data(session: AsyncSession, staff: Mapping[str, Any], shop_id: int | None) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     rules = await list_rules(session, shop_id)
     plans = await gift_code_plan_options(session, shop_id=shop_id)
+    programs = await load_programs(session, shop_id)
     return {
         "sections": marketing_tabs(staff),
         "rules": [rule_row(rule, now=now) for rule in rules],
@@ -155,6 +197,9 @@ async def page_data(session: AsyncSession, staff: Mapping[str, Any], shop_id: in
         "audiences": [{"id": key, "label": AUDIENCE_LABELS[key]} for key in AUDIENCES],
         "events": [{"id": key, "label": EVENT_LABELS[key]} for key in EVENTS],
         "max_percent": MAX_REDUCTION_BPS // 100,
+        "programs": [program_row(trigger, programs.get(trigger)) for trigger in TRIGGERS],
+        "max_coupon_percent": MAX_COUPON_PERCENT,
+        "max_coupon_days": MAX_VALID_DAYS,
     }
 
 
@@ -207,6 +252,14 @@ def _register_rule_routes(app: FastAPI, *, form_action: Callable, require_staff:
     ) -> Response:
         async def action(shop_id: int | None, form: Any) -> None:
             await set_rule_enabled(session, shop_id, rule_id, bool(form.get("enabled")))
+        return await form_action(request, staff, session, action)
+
+    @app.post(PAGE + "/coupons/{trigger}")
+    async def coupon_program_save(
+        trigger: str, request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        async def action(shop_id: int | None, form: Any) -> None:
+            await save_program(session, shop_id, trigger, program_from_form(form))
         return await form_action(request, staff, session, action)
 
     @app.post(PAGE + "/rules/{rule_id}/delete")

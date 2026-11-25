@@ -20,6 +20,7 @@ from app.services.discount_rule_admin import (
     save_rule,
     set_rule_enabled,
 )
+from app.services.coupon_programs import TRIGGER_REFERRAL_REWARD, TRIGGERS, ProgramInput, save_program
 from app.services.marketing_nav import marketing_groups, marketing_sections
 from app.services.resellers import FEATURE_PERMS
 from tests.pgtest import pg_engine
@@ -153,6 +154,17 @@ class PageDataTests(ValidationTests):
         self.assertEqual(data["plans"], [{"id": 2, "label": "<i>p</i>", "is_active": True}])
         self.assertEqual(data["rules"][0]["events"], ["new"])
         self.assertEqual(data["max_percent"], 90)
+
+    async def test_coupon_programs_show_each_trigger_with_the_shops_own_values(self) -> None:
+        async with self.Session() as session:
+            await save_program(session, 5, TRIGGER_REFERRAL_REWARD, ProgramInput(True, 25, None, 0, 30, 3))
+            mine = await page_data(session, {"role": "reseller", "permissions": ["discount_rules"]}, 5)
+            other = await page_data(session, {"role": "reseller", "permissions": ["discount_rules"]}, 6)
+        reward = next(row for row in mine["programs"] if row["trigger"] == TRIGGER_REFERRAL_REWARD)
+        self.assertEqual((reward["enabled"], reward["percent"], reward["monthly_cap"], reward["has_monthly_cap"]),
+                         (True, 25, 3, True))
+        self.assertEqual([row["trigger"] for row in other["programs"]], list(TRIGGERS))
+        self.assertFalse(any(row["enabled"] for row in other["programs"]))
 
 
 if __name__ == "__main__":
