@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { durationText, renewalRows } from "./renewalPreview";
+import { carryLossText, durationText, renewalRows } from "./renewalPreview";
 import type { RenewPreview } from "./types";
 
 const GB = 1024 ** 3;
@@ -55,11 +55,34 @@ describe("renewal preview figures", () => {
       carry_remaining: false,
     });
     const byLabel = Object.fromEntries((rows ?? []).map((r) => [r.label, r]));
-    expect(byLabel["حجم مانده"]).toEqual({ label: "حجم مانده", value: "۰ گیگ", note: "منتقل نمی‌شود" });
+    expect(byLabel["حجم مانده"]).toEqual({ label: "حجم مانده", value: "۰ گیگ", note: "از بین می‌رود" });
     expect(byLabel["حجم پلن"].value).toBe("نامحدود");
     expect(byLabel["زمان پلن"].value).toBe("نامحدود");
     expect(byLabel["زمان پس از تمدید"].note).toBe("پس از اتصال");
     expect(byLabel["انقضای جدید"]).toBeUndefined();
+  });
+
+  it("names what a plan that does not carry over loses, and what is left, in Persian figures", () => {
+    const text = carryLossText({
+      ...base,
+      terms: { volume_bytes: 25 * GB, duration_seconds: 30 * DAY, carry_remaining: false },
+      remaining_bytes: 7 * GB,
+      result_remaining_bytes: 25 * GB,
+      remaining_seconds: 5 * DAY,
+      result_seconds: 30 * DAY,
+      carry_remaining: false,
+    });
+    expect(text).toBe(
+      "با این تمدید، ۷ گیگ حجم و ۵ روز زمان باقی‌ماندهٔ فعلی شما از بین می‌رود و به دورهٔ جدید منتقل نمی‌شود. " +
+        "بعد از تمدید فقط ۲۵ گیگ حجم و ۳۰ روز زمانِ همین پلن را خواهید داشت.",
+    );
+  });
+
+  it("warns of no loss when the plan carries over or nothing is left", () => {
+    const figures = { remaining_bytes: 7 * GB, remaining_seconds: 5 * DAY, result_remaining_bytes: 32 * GB, result_seconds: 35 * DAY };
+    expect(carryLossText({ ...base, terms: {}, ...figures, carry_remaining: true })).toBeNull();
+    expect(carryLossText({ ...base, terms: {}, ...figures, remaining_bytes: 0, remaining_seconds: 0, carry_remaining: false })).toBeNull();
+    expect(carryLossText({ ...base, terms: {}, lines: ["x"], carry_remaining: false })).toBeNull();
   });
 
   it("leaves an older reply with text lines only to those lines", () => {

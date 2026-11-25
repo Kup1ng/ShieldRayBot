@@ -24,7 +24,7 @@ import { durationLabel, volumeLabel } from "../shop/planGroups";
 import type { Plan } from "../shop/types";
 import { RenewCategoryPlans, RenewChoices } from "./RenewChoices";
 import { categoryGroups, type RenewPlan, type RenewalOptions } from "./renewalOptions";
-import { renewalRows } from "./renewalPreview";
+import { carryLossText, renewalRows } from "./renewalPreview";
 import { RENEW_UNKNOWN_OUTCOME, type RenewPreview } from "./types";
 import { useLoad } from "./useLoad";
 
@@ -38,6 +38,13 @@ function invoiceLines(preview: RenewPreview, plan: Plan): InvoiceLine[] {
     { label: "زمان", value: durationLabel(plan.days) },
     { label: "حجم", value: volumeLabel(plan.gb) },
   ];
+}
+
+/** The loss warning in the Mini App's figures first (in place of the server's text), then the server's other warnings. */
+function warningLines(preview: RenewPreview): string[] {
+  const loss = carryLossText(preview);
+  const rest = (preview.warnings ?? []).filter((line) => !(loss && line === preview.carry_warning));
+  return loss ? [loss, ...rest] : rest;
 }
 
 /** «پس از تمدید»: the service's volume and time before and after, as figures; the server's text if it sent only that. */
@@ -178,8 +185,8 @@ function RenewPay({
       <ScreenTitle title="تمدید سرویس" />
       <InvoiceCard lines={invoiceLines(preview, plan)} amount={price} originalAmount={priceView(preview).previous} />
 
-      <RenewResult preview={preview} />
-      {(preview.warnings ?? []).map((line) => (
+      {/* Read before the figures: a plan that drops what is left says so first. */}
+      {warningLines(preview).map((line) => (
         <Alert key={line} status="warning">
           <AlertGlyph status="warning" />
           <Alert.Content>
@@ -187,6 +194,7 @@ function RenewPay({
           </Alert.Content>
         </Alert>
       ))}
+      <RenewResult preview={preview} />
       {preview.notice ? <p className="text-xs leading-6 text-muted">{preview.notice}</p> : null}
 
       <PayPicker

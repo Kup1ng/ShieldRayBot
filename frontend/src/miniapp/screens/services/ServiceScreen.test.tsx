@@ -435,6 +435,39 @@ describe("renewal", () => {
     expect(result.textContent).not.toMatch(/[0-9]/);
   });
 
+  it("warns first, in Persian figures, what a plan that does not carry over takes away, and drops the server's copy", async () => {
+    const GB = 1024 ** 3;
+    const serverCopy = "⚠️ توجه: با این تمدید، 7 گیگ حجم و 5 روز زمان باقی‌ماندهٔ فعلی شما از بین می‌رود";
+    mount({
+      [OPTIONS_PATH]: { json: OPTIONS },
+      "GET /api/mini/service/7/renewal-preview?plan_id=2": {
+        json: {
+          ...PREVIEW,
+          warnings: [serverCopy, "با این پلن، حجم نامحدود به حجم محدود پلن تبدیل می‌شود."],
+          carry_warning: serverCopy,
+          terms: { version: 1, volume_bytes: 10 * GB, duration_seconds: 30 * 86400, carry_remaining: false },
+          remaining_bytes: 7 * GB,
+          result_remaining_bytes: 10 * GB,
+          remaining_seconds: 5 * 86400,
+          result_seconds: 30 * 86400,
+          result_expire: null,
+          pending_start: false,
+          carry_remaining: false,
+        },
+      },
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    await user.click(screen.getByRole("button", { name: "تمدید سرویس" }));
+    await pickPlan(user);
+    const result = await screen.findByRole("region", { name: "پس از تمدید" });
+    const loss = screen.getByText(/۷ گیگ حجم و ۵ روز زمان باقی‌ماندهٔ فعلی شما از بین می‌رود/);
+    expect(loss.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(serverCopy)).toBeNull();
+    expect(screen.getByText("با این پلن، حجم نامحدود به حجم محدود پلن تبدیل می‌شود.")).toBeTruthy();
+    expect(result.textContent).toContain("حجم مانده: ۷ گیگ (از بین می‌رود)");
+  });
+
   it("returns from the plan list to the service itself", async () => {
     mount({ [OPTIONS_PATH]: { json: OPTIONS } });
     const user = userEvent.setup();

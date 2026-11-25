@@ -58,6 +58,8 @@ export type RenewPreview = Quote & {
   /** The server's own text of the result (written for the bot); the figures below say the same. */
   lines?: string[];
   warnings?: string[];
+  /** The server's text of the loss warning (also in `warnings`); the Mini App writes its own from the figures. */
+  carry_warning?: string | null;
   notice?: string;
   /** null = unlimited. */
   remaining_bytes?: number | null;
