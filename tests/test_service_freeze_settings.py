@@ -54,6 +54,17 @@ class FreezeSettingsTests(TabHarness):
                          ("1", "72", "7"))
         self.assertEqual((owner["service_freeze_enabled"], owner["service_freeze_plans"]), ("0", ""))
 
+    async def test_the_transfer_settings_share_the_section_and_the_shops_plans(self) -> None:
+        shop = self.shop_fields((await self.call(SHOP_SESSION, "GET", SHOP_API)).json())
+        self.assertEqual([o["value"] for o in shop["service_transfer_plans"]["options"]], ["72"])
+        await self.form(SHOP_SESSION, SHOP_PAGE, {
+            "s_service_transfer_enabled": "1", "s_service_transfer_plans": "71,72",
+            "s_service_transfer_link_hours": "1000", "s_service_transfer_per_period": "2",
+        })
+        stored = await self.stored(SHOP)
+        self.assertEqual((stored["service_transfer_enabled"], stored["service_transfer_plans"]), ("1", "72"))
+        self.assertEqual(stored["service_transfer_link_hours"], "168")
+
     async def test_all_plans_and_out_of_range_numbers(self) -> None:
         await self.form(SHOP_SESSION, SHOP_PAGE, {
             "s_service_freeze_enabled": "1", "s_service_freeze_plans": "all",

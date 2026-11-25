@@ -17,6 +17,7 @@ from app.jobs.connection_status import run_connection_status
 from app.jobs.order_payment_expiry import run_order_payment_expiry
 from app.jobs.customer_notices import run_customer_notices
 from app.jobs.service_freezes import run_service_freezes
+from app.jobs.service_transfers import run_service_transfers
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
 from app.jobs.service_cleanup import run_service_cleanup
@@ -696,6 +697,8 @@ def start_background_scheduler() -> None:
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),
+        # Rotates the old owner's subscription link when it failed at acceptance; needs no bot.
+        ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
     )
     for job_id, func, interval, grace in jobs:
         if scheduler.get_job(job_id) is None:

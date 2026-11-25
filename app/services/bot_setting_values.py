@@ -21,6 +21,7 @@ from app.services.service_import_config import (
     PLACEMENT_CHOICES as IMPORT_PLACEMENT_CHOICES,
 )
 from app.services.service_freeze_settings import FREEZE_BOUNDS
+from app.services.service_transfer_settings import TRANSFER_BOUNDS
 
 CUSTOM_PLAN_MAX_GB = 100_000
 CUSTOM_PLAN_MAX_DAYS = 3650
@@ -44,6 +45,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "custom_plan_min_days": (1, CUSTOM_PLAN_MAX_DAYS),
     "custom_plan_max_days": (1, CUSTOM_PLAN_MAX_DAYS),
     **FREEZE_BOUNDS,
+    **TRANSFER_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
     **AUTO_RENEW_BOUNDS,
 }
