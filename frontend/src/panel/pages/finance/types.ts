@@ -85,6 +85,12 @@ export type CancellationRow = {
   reason: string;
   operator_note: string;
   refund_amount: number | null;
+  /** The shop's refund rule applied when the request was made; null for older requests. */
+  suggested_refund?: number | null;
+  paid_amount?: number | null;
+  remaining_percent?: number | null;
+  /** Cancelled and refunded by the shop's automatic rule, without an operator. */
+  auto_approved?: boolean;
 };
 
 export type CancellationsPayload = { rows: CancellationRow[]; next_before: number | null; can_approve: boolean };

@@ -440,6 +440,7 @@ async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
 
 
 async def cancellations_page(session: AsyncSession, staff: dict, access: FinanceAccess, *, before: str | None) -> dict[str, Any]:
+    from app.services.service_cancellation_settings import AUTO_ACTOR
     from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
 
     try:
@@ -459,6 +460,11 @@ async def cancellations_page(session: AsyncSession, staff: dict, access: Finance
                 "reason": str(row.reason or ""),
                 "operator_note": str(row.operator_note or ""),
                 "refund_amount": int(row.refund_amount) if row.refund_amount is not None else None,
+                # The shop's refund rule applied when the request was made (None for older requests).
+                "suggested_refund": int(row.suggested_refund) if row.suggested_refund is not None else None,
+                "paid_amount": int(row.paid_amount) if row.paid_amount is not None else None,
+                "remaining_percent": int(row.remaining_percent) if row.remaining_percent is not None else None,
+                "auto_approved": row.processed_by == AUTO_ACTOR,
             }
             for row, username in rows
         ],

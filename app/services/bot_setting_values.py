@@ -20,6 +20,7 @@ from app.services.service_import_config import (
     MAX_PER_USER_LIMIT as IMPORT_MAX_PER_USER_LIMIT,
     PLACEMENT_CHOICES as IMPORT_PLACEMENT_CHOICES,
 )
+from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
 
@@ -46,6 +47,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "custom_plan_max_days": (1, CUSTOM_PLAN_MAX_DAYS),
     **FREEZE_BOUNDS,
     **TRANSFER_BOUNDS,
+    **CANCEL_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
     **AUTO_RENEW_BOUNDS,
 }
@@ -54,6 +56,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
+    **CANCEL_CHOICES,
 }
 
 

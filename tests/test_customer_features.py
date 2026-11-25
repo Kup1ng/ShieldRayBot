@@ -111,7 +111,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def request(self, service_id=11, shop_id=None):
-        return await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, reason="دیگر نیاز ندارم")
+        return await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, ui={}, reason="دیگر نیاز ندارم")
 
     async def approve(self, request_id, amount=123, shop_id=None):
         return await approve_cancellation(self.session, request_id, shop_id=shop_id, amount=amount, actor="operator", note="تأیید شد")
@@ -216,7 +216,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         for uid, sid, shop in [(4, 11, None), (1, 11, 2), (1, 12, None)]:
             user = await self.session.get(BotUser, uid)
             with self.subTest(uid=uid, sid=sid), self.assertRaises(ValueError):
-                await request_cancellation(self.session, user, sid, shop_id=shop, reason="test")
+                await request_cancellation(self.session, user, sid, shop_id=shop, ui={}, reason="test")
         row = await self.request(12, 2)
         for shop in [None, 3]:
             with self.subTest(shop=shop), self.assertRaises(ValueError):
@@ -239,7 +239,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         self.assertIsNone(await cancellation_status(self.session, self.other, 11, shop_id=3))
         with self.assertRaises(ValueError):
-            await request_cancellation(self.session, self.other, 11, shop_id=3, reason="درخواست جدید")
+            await request_cancellation(self.session, self.other, 11, shop_id=3, ui={}, reason="درخواست جدید")
         self.assertEqual(await self.session.scalar(select(func.count()).select_from(ServiceCancellation)), 1)
 
     async def test_approved_cancellation_disables_automation_and_blocks_rewards(self):

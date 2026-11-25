@@ -100,6 +100,18 @@ export type CancellationRow = {
   operator_note?: string | null;
 };
 
+/** What the shop's cancellation policy offers for this service right now. */
+export type CancellationOffer = {
+  can_request: boolean;
+  blocked_reason: string | null;
+  /** The refund is credited at once without an operator. */
+  auto: boolean;
+  refund: "remaining" | "full" | "none" | string;
+  fee_percent: number;
+  /** Null when the panel did not answer or the shop gives nothing back. */
+  quote: { amount: number; paid_amount: number; remaining_percent: number } | null;
+};
+
 /** A photo step or a video the browser can show: `url` is a same-origin link the server signed. */
 export type GuideMedia = { id: string; kind: "photo" | "video"; url: string; caption: string };
 

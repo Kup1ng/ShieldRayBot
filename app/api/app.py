@@ -87,7 +87,7 @@ from app.services.users import (
     set_settings_bulk,
 )
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
-from app.services.service_actions_page import clamp_service_action_numbers
+from app.services.service_actions_page import normalize_service_action_values
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
@@ -3658,7 +3658,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
                     val = normalize_setting_value(key, val)
                 payload[key] = val
-        clamp_service_action_numbers(payload)
+        normalize_service_action_values(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

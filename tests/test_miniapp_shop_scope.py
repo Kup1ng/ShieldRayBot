@@ -11,7 +11,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import urlencode
 
 import httpx
@@ -21,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.miniapp_pages import register_miniapp_pages
-from app.db.models import Base, BotUser, BotUserShop, ResellerProfile
+from app.db.models import Base, BotUser, BotUserShop, Plan, ResellerProfile, UserService
 from app.services import miniapp_shop
 from app.services.miniapp_auth import INIT_DATA_MAX_AGE_SEC, load_mini_user
 from app.services.miniapp_shop import (
@@ -134,6 +134,27 @@ class ShopScopeTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(telegram_id=telegram_id):
                     response = await self.call(signed(SHOP_TOKEN, telegram_id), key=KEY)
                     self.assertEqual(response.json(), {"user": user_id, "shop": SHOP})
+
+    async def test_a_cancellation_offer_is_scoped_to_the_mini_apps_own_shop(self) -> None:
+        async with self.Session() as session:
+            session.add(Plan(id=1, name="ماهانه", price=100_000, duration_days=30))
+            await session.flush()
+            session.add_all([
+                UserService(id=31, bot_user_id=10, plan_id=1, pg_user_id=731, pg_username="mine", shop_id=SHOP),
+                UserService(id=32, bot_user_id=10, plan_id=1, pg_user_id=732, pg_username="theirs", shop_id=OTHER_SHOP),
+            ])
+            await session.commit()
+        path = "/api/mini/service/{service_id}/cancellation"
+        panel = SimpleNamespace(get_user_by_id=AsyncMock(return_value=None))
+        with (
+            patch.object(miniapp_shop, "SHOP_ROUTES", frozenset({path})),
+            patch("app.services.service_cancellations.get_pg", return_value=panel),
+        ):
+            own = await self.call(signed(SHOP_TOKEN, CUSTOMER), key=KEY, path="/api/mini/service/31/cancellation")
+            other = await self.call(signed(SHOP_TOKEN, CUSTOMER), key=KEY, path="/api/mini/service/32/cancellation")
+        self.assertEqual(own.status_code, 200, own.text)
+        self.assertIn("offer", own.json())
+        self.assertEqual(other.status_code, 404)
 
     async def test_shop_routes_stay_closed_until_opened(self) -> None:
         for path in (PROBE, "/api/mini/service/1/automation", "/api/mini/service/1/cancellation"):
