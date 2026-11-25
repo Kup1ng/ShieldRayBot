@@ -7,7 +7,6 @@ and a top-up of the exact shortfall when the wallet of that shop cannot pay it.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -19,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
 from app.services.button_styles import style_kwargs
 from app.services.catalog_pricing import annotate_prices, sale_price
+from app.services.auto_renew_timing import rounded_topup
 from app.services.formatting import format_toman
 from app.services.replaceable_notices import replace_notices
 from app.services.reseller_catalog import sellable_plan_clause
@@ -50,10 +50,8 @@ async def replace_previous_alerts(session: AsyncSession, sent: list[SentAlert]) 
 
 
 PRICE_PREVIEW_KEY = "user_alert_price_preview_enabled"
-# The wallet's preset-amount callback; the top-up flow validates the amount again.
+# The wallet's preset-amount callback (service_automation.TOPUP_AMOUNT_PREFIX); the top-up flow validates it again.
 TOPUP_AMOUNT_PREFIX = "nv:w:amt:"
-# The smallest top-up the wallet accepts (orders.MIN_TOPUP_AMOUNT); a smaller shortfall rounds up to it.
-TOPUP_STEP = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,10 +91,6 @@ class AlertExtras:
         quote = self.renew_quotes.get(service_id)
         return rounded_topup(quote.shortfall) if quote is not None and quote.shortfall else None
 
-
-def rounded_topup(shortfall: int) -> int:
-    """The shortfall rounded up to the wallet's top-up step, never below the smallest top-up."""
-    return max(TOPUP_STEP, math.ceil(max(0, shortfall) / TOPUP_STEP) * TOPUP_STEP)
 
 
 async def _sells_volume_packs(session: AsyncSession) -> bool:

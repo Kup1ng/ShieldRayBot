@@ -17,6 +17,7 @@ from app.services.reseller_catalog import is_sellable_plan
 from app.db.models import Order, Plan
 from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
+from app.services.renewal_carry import plan_carries_remaining_quota
 from app.services.formatting import (
     format_bytes, format_expire_short, hold_duration_from_info, is_on_hold_status,
     parse_expire,
@@ -144,11 +145,6 @@ def renewal_relation(current_plan, target_plan) -> str | None:
 class RenewalPendingReview(ValueError):
     def __init__(self):
         super().__init__("نتیجه تمدید نیاز به بررسی پشتیبانی دارد؛ پرداخت شما ثبت شده است. دوباره خرید نکنید.")
-
-
-def plan_carries_remaining_quota(plan) -> bool:
-    """Whether renewing onto ``plan`` keeps leftover volume and time (default yes)."""
-    return bool(getattr(plan, "carry_remaining_quota", True))
 
 
 def renewal_terms(plan) -> dict:

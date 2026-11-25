@@ -28,6 +28,11 @@ from app.services.entry_approval_config import (
     touches_entry_approval,
 )
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
+from app.services.auto_renew_timing import (
+    GROUP_TITLE as AUTO_RENEW_GROUP,
+    TIMING_DEFAULTS as AUTO_RENEW_DEFAULTS,
+    WEB_FIELDS as AUTO_RENEW_FIELDS,
+)
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, merge_submitted_psp_gateways
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.user_purge import purge_user_references
@@ -1224,6 +1229,7 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
+DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
@@ -1992,6 +1998,7 @@ SETTING_GROUPS = {
 }
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
+SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
 
 
 def _remaining_button_label_groups(groups: dict[str, list]) -> dict[str, list[tuple[str, str, str, str]]]:
@@ -2053,7 +2060,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
-    "notifications": ["هشدار سرویس کاربر", "گزارش و عملیات", "سلامت ارتباط پاسارگارد"],
+    "notifications": ["هشدار سرویس کاربر", AUTO_RENEW_GROUP, "گزارش و عملیات", "سلامت ارتباط پاسارگارد"],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
     "pwa": [],

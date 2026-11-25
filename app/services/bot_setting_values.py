@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from app.services import bot_feedback_texts as feedback
 from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
+from app.services.auto_renew_timing import TIMING_BOUNDS as AUTO_RENEW_BOUNDS
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.numbers import normalize_number_text
@@ -42,6 +43,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "custom_plan_min_days": (1, CUSTOM_PLAN_MAX_DAYS),
     "custom_plan_max_days": (1, CUSTOM_PLAN_MAX_DAYS),
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
+    **AUTO_RENEW_BOUNDS,
 }
 
 # Choice fields cycle through these (value, Persian label); the same values the web offers.
