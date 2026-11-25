@@ -46,6 +46,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("random_discounts", "تخفیف تصادفی فروشگاه"),
     ("gift_codes", "کد هدیه و کد تخفیف فروشگاه"),
     ("cashback", "کش‌بک خرید فروشگاه"),
+    ("discount_rules", "تخفیف خودکار فروشگاه"),
     ("wallet_adjust", "تنظیم دستی کیف پول مشتری"),
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),

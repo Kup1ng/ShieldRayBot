@@ -31,7 +31,7 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.orders.get_catalog_plan", new=AsyncMock(return_value=plan)),
             patch("app.services.orders.apply_discount", new=AsyncMock(return_value=(0, None))),
-            patch("app.services.orders.apply_random_discount", new=AsyncMock(return_value=False)) as random_discount,
+            patch("app.services.orders.apply_automatic_discounts", new=AsyncMock()) as automatic_discounts,
             patch("app.services.orders._shop_reseller_id", return_value=42),
             # The shop's wallet precheck has its own tests; here it must see the shop context.
             patch("app.services.orders.new_order_subject", new=AsyncMock(return_value="subject")) as subject,
@@ -53,7 +53,7 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         order = captured["order"]
         self.assertEqual(order.reseller_id, 42)
         self.assertNotEqual(order.reseller_id, 99)
-        self.assertEqual(random_discount.call_args.args[1].reseller_id, 42)
+        self.assertEqual(automatic_discounts.call_args.args[1].reseller_id, 42)
         self.assertEqual(subject.await_args.args[1], 42)
         self.assertEqual(precheck.await_args.args[1], 42)
 

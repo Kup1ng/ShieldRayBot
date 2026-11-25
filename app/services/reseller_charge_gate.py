@@ -79,15 +79,19 @@ async def addon_subject(session: AsyncSession, reseller_id: int, pack: ServiceAd
     return ChargeSubject(KIND_ADDON, int(pack.price), addon_pack_id=int(pack.id))
 
 
-async def precheck_shop_sale(session: AsyncSession, reseller_id: int | None, subject: ChargeSubject) -> None:
-    """Refuse a sale the shop cannot pay for now; the shop's owner is alerted (throttled)."""
+async def precheck_shop_sale(session: AsyncSession, reseller_id: int | None, subject: ChargeSubject) -> int:
+    """Refuse a sale the shop cannot pay for now; the shop's owner is alerted (throttled).
+
+    Returns the shop's cost for the sale (0 for the platform), the floor below which no automatic
+    discount may take the customer's price.
+    """
     if not reseller_id:
-        return
+        return 0
     _percent, cost = await quote_charge(session, int(reseller_id), subject)
     if cost <= 0:
-        return
+        return 0
     if await get_wallet_balance(session, int(reseller_id), shop_id=None) >= cost:
-        return
+        return int(cost)
     logger.info("shop sale refused for wallet shortfall shop=%s cost=%s", reseller_id, cost)
     schedule_sales_blocked_alert(int(reseller_id))
     raise ValueError(SALES_PAUSED_MESSAGE)
