@@ -147,6 +147,24 @@ describe("cashback page", () => {
     });
     expect(fields).not.toHaveProperty("fixed_amount");
     expect(fields).not.toHaveProperty("shop_id");
+    // A new rule leaves top-ups out until the event is chosen.
+    expect(fields.event_topup).toBe(false);
+  });
+
+  it("pays a rule on wallet top-ups once «شارژ کیف پول» is chosen", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(data({ rules: [] }));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "قانون تازه" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: /^نام قانون/ }), "شارژ");
+    await user.type(within(dialog).getByRole("textbox", { name: /^درصد/ }), "5");
+    await user.click(within(dialog).getByRole("switch", { name: /شارژ کیف پول/ }));
+    await user.click(within(dialog).getByRole("button", { name: "ساخت قانون" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    const [, fields] = action.mock.calls[0] as [string, Record<string, unknown>];
+    expect(fields).toMatchObject({ event_topup: true });
+    expect(purchasesLabel({ ...PERCENT_RULE, events: ["topup"], first_purchase_only: false })).toBe("شارژ کیف پول");
   });
 
   it("keeps the form open with its values when the handler refuses", async () => {

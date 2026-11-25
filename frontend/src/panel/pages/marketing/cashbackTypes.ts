@@ -2,7 +2,7 @@
 
 import type { MarketingSection } from "./types";
 
-export type CashbackEvent = "new" | "renew" | "addon";
+export type CashbackEvent = "new" | "renew" | "addon" | "topup";
 export type CashbackMode = "percent" | "fixed";
 
 export type CashbackRule = {

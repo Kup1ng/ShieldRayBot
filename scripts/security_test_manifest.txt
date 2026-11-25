@@ -570,3 +570,4 @@ tests/test_bot_setting_values.py
 tests/test_bot_bbc_enable_check.py
 tests/test_trial_keyboard_button.py
 tests/test_receipt_risk.py
+tests/test_cashback_topup.py

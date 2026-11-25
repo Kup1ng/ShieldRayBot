@@ -149,10 +149,17 @@ class DropResellerCatalogOwnerTests(unittest.TestCase):
         self.assertEqual(self.migration.down_revision, "0121_drop_mobile_bar_setting")
 
 
+def _head() -> str:
+    heads = list(ScriptDirectory.from_config(alembic_config()).get_heads())
+    assert len(heads) == 1, heads
+    return heads[0]
+
+
 class DropResellerCatalogOwnerHeadTests(unittest.TestCase):
-    def test_it_is_the_single_head(self) -> None:
+    def test_it_is_in_the_single_line_of_history(self) -> None:
         script = ScriptDirectory.from_config(alembic_config())
-        self.assertEqual(list(script.get_heads()), [REVISION])
+        self.assertEqual(len(script.get_heads()), 1)
+        self.assertIn(REVISION, {rev.revision for rev in script.iterate_revisions(_head(), "base")})
 
     def test_a_fresh_database_upgrades_steps_back_and_upgrades_twice(self) -> None:
         schema = ensure_schema(new_schema())
@@ -163,6 +170,9 @@ class DropResellerCatalogOwnerHeadTests(unittest.TestCase):
         with engine.connect() as conn:
             for table in CATALOG_TABLES:
                 self.assertEqual(_owner_parts(conn, table), (False, False, False), table)
+        # Step back revision by revision until this revision itself is undone.
+        while current_revision(url) != REVISION:
+            downgrade_one(url)
         downgrade_one(url)
         self.assertEqual(current_revision(url), "0121_drop_mobile_bar_setting")
         with Session(engine) as session:
@@ -185,7 +195,7 @@ class DropResellerCatalogOwnerHeadTests(unittest.TestCase):
         upgrade_head(url)
         upgrade_head(url)
         with engine.connect() as conn:
-            self.assertEqual(current_revision(url), REVISION)
+            self.assertEqual(current_revision(url), _head())
             self.assertEqual(_rows(conn, "SELECT id FROM plans WHERE id = :plan", plan=plan_id), [])
             self.assertEqual(_rows(conn, "SELECT plan_id FROM orders WHERE id = :order", order=order_id), [(None,)])
             for table in CATALOG_TABLES:
