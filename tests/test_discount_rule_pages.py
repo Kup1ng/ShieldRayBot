@@ -154,6 +154,8 @@ class PageDataTests(ValidationTests):
         self.assertEqual(data["plans"], [{"id": 2, "label": "<i>p</i>", "is_active": True}])
         self.assertEqual(data["rules"][0]["events"], ["new"])
         self.assertEqual(data["max_percent"], 90)
+        self.assertEqual((data["budget"], data["report_days"]), ({"monthly": 0, "used": 0}, 30))
+        self.assertEqual(data["rules"][0]["results"], {"orders": 0, "discount": 0, "sales": 0})
 
     async def test_coupon_programs_show_each_trigger_with_the_shops_own_values(self) -> None:
         async with self.Session() as session:

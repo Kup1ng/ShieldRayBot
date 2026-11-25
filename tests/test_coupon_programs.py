@@ -78,7 +78,7 @@ class CouponIssueTests(unittest.IsolatedAsyncioTestCase):
             session.add_all([Plan(id=1, name="پلن", price=100_000, duration_days=30),
                              *[ResellerProfile(user_id=s, discount_mode="fixed", discount_percent=30) for s in (SHOP_A, SHOP_B)]])
             await session.commit()
-        self.notify = patch("app.services.coupon_programs._notify", AsyncMock())
+        self.notify = patch("app.services.coupon_programs.notify_coupon", AsyncMock())
         self.sent = self.notify.start()
 
     async def asyncTearDown(self) -> None:

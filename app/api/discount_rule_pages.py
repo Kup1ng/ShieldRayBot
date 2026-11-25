@@ -36,11 +36,14 @@ from app.services.coupon_programs import (
     MAX_PERCENT as MAX_COUPON_PERCENT,
     MAX_VALID_DAYS,
     TRIGGER_REFERRAL_REWARD,
+    TRIGGER_WIN_BACK,
     TRIGGERS,
     ProgramInput,
     load_programs,
     save_program,
 )
+from app.services.discount_budget import MAX_BUDGET, budget_used, monthly_budget, save_monthly_budget
+from app.services.discount_report import REPORT_DAYS, CouponResult, RuleResult, coupon_results, rule_results
 from app.services.discount_rules import AUDIENCES, EVENTS, MAX_REDUCTION_BPS
 from app.services.gift_codes import gift_code_plan_options
 from app.services.marketing_panel import marketing_tabs
@@ -129,7 +132,11 @@ def rule_from_form(form: Any, *, now: datetime) -> RuleInput:
     )
 
 
-def rule_row(rule: DiscountRule, *, now: datetime) -> dict[str, Any]:
+NO_RULE_RESULT = RuleResult(orders=0, discount=0, sales=0)
+NO_COUPON_RESULT = CouponResult(issued=0, used=0)
+
+
+def rule_row(rule: DiscountRule, *, now: datetime, result: RuleResult = NO_RULE_RESULT) -> dict[str, Any]:
     view = rule_view(rule, now=now)
     return {
         "id": int(rule.id),
@@ -151,6 +158,7 @@ def rule_row(rule: DiscountRule, *, now: datetime) -> dict[str, Any]:
         "remaining_days": view.remaining_days,
         "is_expired": view.is_expired,
         "priority": int(rule.priority or 0),
+        "results": {"orders": result.orders, "discount": result.discount, "sales": result.sales},
     }
 
 
@@ -163,25 +171,30 @@ def program_from_form(form: Any) -> ProgramInput:
         min_purchase=int(_int(form, "min_purchase", label="حداقل خرید") or 0),
         valid_days=int(_int(form, "valid_days", label="مدت اعتبار", upper=MAX_VALID_DAYS) or 0),
         monthly_cap=_int(form, "monthly_cap", label="سقف ماهانه", upper=MAX_MONTHLY_CAP, optional=True) or None,
+        inactive_days=int(_int(form, "inactive_days", label="روز بدون خرید", upper=MAX_VALID_DAYS) or 0),
     )
 
 
 # A program the shop never saved shows the model's defaults, switched off.
-PROGRAM_DEFAULTS = {"percent": 10, "max_discount": None, "min_purchase": 0, "valid_days": 14, "monthly_cap": None}
+PROGRAM_DEFAULTS = {
+    "percent": 10, "max_discount": None, "min_purchase": 0, "valid_days": 14, "monthly_cap": None, "inactive_days": 0,
+}
 
 
-def program_row(trigger: str, program: CouponProgram | None) -> dict[str, Any]:
+def program_row(trigger: str, program: CouponProgram | None, result: CouponResult = NO_COUPON_RESULT) -> dict[str, Any]:
     values = dict(PROGRAM_DEFAULTS) if program is None else {
         "percent": int(program.percent), "max_discount": program.max_discount,
         "min_purchase": int(program.min_purchase or 0), "valid_days": int(program.valid_days),
-        "monthly_cap": program.monthly_cap,
+        "monthly_cap": program.monthly_cap, "inactive_days": int(program.inactive_days or 0),
     }
     return {
         "trigger": trigger,
         "label": TRIGGERS[trigger],
         "enabled": bool(program is not None and program.enabled),
         "has_monthly_cap": trigger == TRIGGER_REFERRAL_REWARD,
+        "has_inactive_days": trigger == TRIGGER_WIN_BACK,
         **values,
+        "results": {"issued": result.issued, "used": result.used},
     }
 
 
@@ -190,16 +203,23 @@ async def page_data(session: AsyncSession, staff: Mapping[str, Any], shop_id: in
     rules = await list_rules(session, shop_id)
     plans = await gift_code_plan_options(session, shop_id=shop_id)
     programs = await load_programs(session, shop_id)
+    since = now - timedelta(days=REPORT_DAYS)
+    rule_report = await rule_results(session, shop_id, since=since)
+    coupon_report = await coupon_results(session, shop_id, since=since)
     return {
         "sections": marketing_tabs(staff),
-        "rules": [rule_row(rule, now=now) for rule in rules],
+        "rules": [rule_row(rule, now=now, result=rule_report.get(int(rule.id), NO_RULE_RESULT)) for rule in rules],
         "plans": [{"id": plan_id, "label": name, "is_active": active} for plan_id, name, active in plans],
         "audiences": [{"id": key, "label": AUDIENCE_LABELS[key]} for key in AUDIENCES],
         "events": [{"id": key, "label": EVENT_LABELS[key]} for key in EVENTS],
         "max_percent": MAX_REDUCTION_BPS // 100,
-        "programs": [program_row(trigger, programs.get(trigger)) for trigger in TRIGGERS],
+        "programs": [
+            program_row(trigger, programs.get(trigger), coupon_report.get(trigger, NO_COUPON_RESULT)) for trigger in TRIGGERS
+        ],
         "max_coupon_percent": MAX_COUPON_PERCENT,
         "max_coupon_days": MAX_VALID_DAYS,
+        "budget": {"monthly": await monthly_budget(session, shop_id), "used": await budget_used(session, shop_id, at=now)},
+        "report_days": REPORT_DAYS,
     }
 
 
@@ -252,6 +272,15 @@ def _register_rule_routes(app: FastAPI, *, form_action: Callable, require_staff:
     ) -> Response:
         async def action(shop_id: int | None, form: Any) -> None:
             await set_rule_enabled(session, shop_id, rule_id, bool(form.get("enabled")))
+        return await form_action(request, staff, session, action)
+
+    @app.post(PAGE + "/budget")
+    async def discount_budget_save(
+        request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        async def action(shop_id: int | None, form: Any) -> None:
+            amount = int(_int(form, "monthly_budget", label="بودجهٔ ماهانه", upper=MAX_BUDGET) or 0)
+            await save_monthly_budget(session, shop_id, amount)
         return await form_action(request, staff, session, action)
 
     @app.post(PAGE + "/coupons/{trigger}")

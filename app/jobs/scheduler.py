@@ -330,6 +330,19 @@ async def run_cashback_mature_job() -> None:
             logger.exception("cashback maturity failed")
 
 
+async def run_coupon_winback_job() -> None:
+    """Every 6 hours: win-back coupons for customers who stopped buying, once per lapse."""
+    async with SessionLocal() as session:
+        try:
+            from app.services.coupon_winback import issue_winback_coupons
+
+            issued = await issue_winback_coupons(session)
+            if issued:
+                logger.info("win-back coupons issued %s", issued)
+        except Exception:
+            logger.exception("win-back coupons failed")
+
+
 async def run_auto_order_purge() -> None:
     """Hourly: delete the order and payment rows each shop chose for automatic deletion."""
     async with SessionLocal() as session:
@@ -667,6 +680,8 @@ def start_background_scheduler() -> None:
     """Run financial and maintenance jobs as soon as the database is ready."""
     jobs = (
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
+        # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
+        ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("order_purge", run_auto_order_purge, {"hours": 1}, 3600),
         ("scheduled_receipt_approval", run_scheduled_receipt_approvals, {"seconds": 60}, 90),
         ("crypto_rate_refresh", run_crypto_rate_refresh, {"seconds": 60}, 90),
