@@ -35,6 +35,12 @@ describe("home offer to add a previous service", () => {
     expect(screen.getByRole("button", { name: "نمایش نده" })).toBeTruthy();
   });
 
+  it("leaves «نمایش نده» out when the admin turned its switch off", async () => {
+    home({ [`GET ${OFFER_PATH}`]: offering({ ...IMPORT_ONLY, hide_allowed: false }) });
+    expect(await screen.findByRole("button", { name: "اتصال اشتراک" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "نمایش نده" })).toBeNull();
+  });
+
   it("shows nothing when the server does not offer it, or cannot answer", async () => {
     for (const reply of [{ json: { show: false, import_enabled: false, trial_available: false } }, { status: 500, json: { detail: "خطا" } }, "network-error" as const]) {
       const { api, view } = home({ [`GET ${OFFER_PATH}`]: () => reply });

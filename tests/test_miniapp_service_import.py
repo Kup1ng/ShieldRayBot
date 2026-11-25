@@ -152,6 +152,32 @@ class OfferTests(ImportRoutesCase):
         self.assertTrue(await self.offer(BOTH_NEWCOMER))
         self.assertFalse(await self.offer(BOTH_NEWCOMER, shop=True))
 
+    async def test_placed_only_in_the_services_menu_the_home_card_offers_no_import_but_the_route_still_takes_a_link(self) -> None:
+        await self.set_import_setting("service_import_button_placement", "services")
+        body = await self.offer_body(PLATFORM_NEWCOMER)
+        self.assertFalse(body["import_enabled"])
+        self.assertFalse(body["show"])
+        # The services screen carries the button instead, and adding still works from there.
+        services = await self.client.get("/api/mini/services?all=1", headers=self.headers(PLATFORM_NEWCOMER))
+        self.assertTrue(services.json()["import_enabled"])
+        self.assertEqual((await self.add(PLATFORM_NEWCOMER, PLATFORM_LINK)).status_code, 200)
+
+    async def test_placed_only_on_the_welcome_the_services_screen_has_no_import_button(self) -> None:
+        await self.set_import_setting("service_import_button_placement", "offer")
+        self.assertTrue((await self.offer_body(PLATFORM_NEWCOMER))["import_enabled"])
+        services = await self.client.get("/api/mini/services?all=1", headers=self.headers(PLATFORM_NEWCOMER))
+        self.assertFalse(services.json()["import_enabled"])
+
+    async def test_a_shops_services_screen_never_offers_importing(self) -> None:
+        services = await self.client.get("/api/mini/services?all=1", headers=self.headers(SHOP_NEWCOMER, shop=True))
+        self.assertEqual(services.status_code, 200, services.text)
+        self.assertFalse(services.json()["import_enabled"])
+
+    async def test_the_hide_button_follows_its_switch(self) -> None:
+        self.assertTrue((await self.offer_body(PLATFORM_NEWCOMER))["hide_allowed"])
+        await self.set_import_setting("service_import_offer_hide_button", "0")
+        self.assertFalse((await self.offer_body(PLATFORM_NEWCOMER))["hide_allowed"])
+
     async def test_importing_a_service_ends_the_offer(self) -> None:
         self.assertEqual((await self.add(PLATFORM_NEWCOMER, PLATFORM_LINK)).status_code, 200)
         self.assertFalse(await self.offer(PLATFORM_NEWCOMER))
@@ -190,22 +216,22 @@ class TrialOfferTests(ImportRoutesCase):
         clear_settings_cache()
 
     async def test_the_trial_is_offered_beside_adding_a_previous_service(self) -> None:
-        both = {"show": True, "import_enabled": True, "trial_available": True}
+        both = {"show": True, "import_enabled": True, "trial_available": True, "hide_allowed": True}
         self.assertEqual(await self.offer_body(PLATFORM_NEWCOMER), both)
         self.assertEqual(
-            await self.offer_body(SHOP_NEWCOMER, shop=True), {"show": True, "import_enabled": False, "trial_available": True}
+            await self.offer_body(SHOP_NEWCOMER, shop=True), {"show": True, "import_enabled": False, "trial_available": True, "hide_allowed": True}
         )
 
     async def test_the_trial_alone_is_enough_while_adding_previous_services_is_off(self) -> None:
         await self.set_import_setting("service_import_enabled", "0")
         self.assertEqual(
-            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": False, "trial_available": True}
+            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": False, "trial_available": True, "hide_allowed": True}
         )
 
     async def test_without_a_trial_the_offer_is_only_the_import(self) -> None:
         await self.set_import_setting("trial_enabled", "0")
         self.assertEqual(
-            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": True, "trial_available": False}
+            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": True, "trial_available": False, "hide_allowed": True}
         )
         await self.set_import_setting("service_import_enabled", "0")
         self.assertFalse(await self.offer(PLATFORM_NEWCOMER))
@@ -233,14 +259,14 @@ class TrialOfferTests(ImportRoutesCase):
     async def test_the_trial_needs_the_wallet_purchase_the_mini_app_starts_it_with(self) -> None:
         await self.set_import_setting("pay_wallet_enabled", "0")
         self.assertEqual(
-            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": True, "trial_available": False}
+            await self.offer_body(PLATFORM_NEWCOMER), {"show": True, "import_enabled": True, "trial_available": False, "hide_allowed": True}
         )
 
     async def test_a_customer_with_a_service_or_who_declined_gets_no_trial_offer(self) -> None:
-        self.assertEqual(await self.offer_body(1010), {"show": False, "import_enabled": False, "trial_available": False})
+        self.assertEqual(await self.offer_body(1010), {"show": False, "import_enabled": False, "trial_available": False, "hide_allowed": True})
         self.assertEqual((await self.dismiss(PLATFORM_NEWCOMER)).status_code, 200)
         self.assertEqual(
-            await self.offer_body(PLATFORM_NEWCOMER), {"show": False, "import_enabled": False, "trial_available": False}
+            await self.offer_body(PLATFORM_NEWCOMER), {"show": False, "import_enabled": False, "trial_available": False, "hide_allowed": True}
         )
 
 

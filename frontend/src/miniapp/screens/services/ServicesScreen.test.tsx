@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fakeApi, renderMini } from "../../test/harness";
 import "../../test/telegram";
 import { daysTone } from "../../ui/status";
-import { RouteProbe, currentView } from "../shop/shopTestKit";
+import { RouteProbe, SheetOutlet, currentView } from "../shop/shopTestKit";
 import { ServicesScreen } from "./ServicesScreen";
 
 const row = (id: number, extra: Record<string, unknown> = {}) => ({
@@ -21,6 +21,33 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
 });
 
 const rowOf = (name: string) => screen.getByRole("button", { name: `سرویس ${name}` });
+
+describe("adding a previous service from the services screen", () => {
+  it("shows «اتصال اشتراک قبلی» under the list where the admin placed it, and opens the link sheet", async () => {
+    fakeApi({ "GET /api/mini/services?all=1": () => ({ json: { items: [row(1)], truncated: false, import_enabled: true } }) });
+    renderMini(
+      <>
+        <ServicesScreen />
+        <SheetOutlet />
+      </>,
+    );
+    const add = await screen.findByRole("button", { name: "اتصال اشتراک قبلی" });
+    const box = screen.getByRole("region", { name: "سرویس‌های من" });
+    expect(box.contains(add)).toBe(false);
+    await userEvent.setup().click(add);
+    expect(await screen.findByRole("textbox", { name: "لینک اشتراک" })).toBeTruthy();
+  });
+
+  it("has no such button when the admin placed it only on the welcome, or the server says nothing", async () => {
+    for (const json of [{ items: [], truncated: false, import_enabled: false }, { items: [], truncated: false }]) {
+      fakeApi({ "GET /api/mini/services?all=1": () => ({ json }) });
+      const view = renderMini(<ServicesScreen />);
+      await screen.findByText("هنوز سرویسی ندارید.");
+      expect(screen.queryByRole("button", { name: "اتصال اشتراک قبلی" })).toBeNull();
+      view.unmount();
+    }
+  });
+});
 
 describe("services list", () => {
   it("loads the whole list once (names and status only) and never asks for more pages", async () => {

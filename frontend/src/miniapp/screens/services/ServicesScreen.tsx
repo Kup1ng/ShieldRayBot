@@ -8,6 +8,7 @@ import { SearchClear, SearchGlyph } from "@/components/ui/Glyphs";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { useMini } from "../../state/store";
+import { openImportSheet } from "../serviceImport/ImportSheet";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
 import { ScrollBox } from "../../ui/ScrollBox";
@@ -21,7 +22,8 @@ const SEARCH_MAX = 64;
  * with its bar on the right. The whole list (names and status) comes at once; a search filters it in place.
  */
 export function ServicesScreen() {
-  const { go, can } = useMini();
+  const mini = useMini();
+  const { go, can } = mini;
   const [text, setText] = useState("");
   const q = text.trim().slice(0, SEARCH_MAX);
   const { list, reset } = useServiceList(q);
@@ -92,6 +94,12 @@ export function ServicesScreen() {
           {list.items.length ? <div className="flex flex-col gap-3">{body}</div> : <div className="my-auto">{body}</div>}
         </ScrollBox>
       </section>
+      {/* Where the admin placed it in «سرویس‌های من»: add a service bought before; the list reads again after. */}
+      {list.importEnabled ? (
+        <ActionButton tone="neutral" icon="solar:link-round-bold" fullWidth onPress={() => openImportSheet(mini, reset)}>
+          اتصال اشتراک قبلی
+        </ActionButton>
+      ) : null}
     </>
   );
 }

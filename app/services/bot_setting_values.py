@@ -15,7 +15,9 @@ from app.services.numbers import normalize_number_text
 from app.services.service_import_config import (
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
     KEY_MODE as IMPORT_KEY_MODE,
+    KEY_PLACEMENT as IMPORT_KEY_PLACEMENT,
     MAX_PER_USER_LIMIT as IMPORT_MAX_PER_USER_LIMIT,
+    PLACEMENT_CHOICES as IMPORT_PLACEMENT_CHOICES,
 )
 
 CUSTOM_PLAN_MAX_GB = 100_000
@@ -45,6 +47,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
 # Choice fields cycle through these (value, Persian label); the same values the web offers.
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
+    IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
 }
 
 

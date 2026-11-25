@@ -41,6 +41,8 @@ from app.services.service_import_config import (
     KEY_ENABLED as IMPORT_KEY_ENABLED,
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
     KEY_MODE as IMPORT_KEY_MODE,
+    KEY_OFFER_HIDE_BUTTON as IMPORT_KEY_OFFER_HIDE_BUTTON,
+    KEY_PLACEMENT as IMPORT_KEY_PLACEMENT,
 )
 from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
 from app.services.bot_setting_values import (
@@ -318,6 +320,8 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_ENABLED, "افزودن سرویس قبلی توسط مشتری", "toggle"),
                 (IMPORT_KEY_MODE, "روش پذیرش", "select"),
                 (IMPORT_KEY_MAX_PER_USER, "سقف سرویس هر مشتری", "number"),
+                (IMPORT_KEY_PLACEMENT, "محل دکمهٔ اتصال اشتراک", "select"),
+                (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             # Same keys as the web «مینی‌اپ» tab; the brand colour stays on the web (it has a preview).
             ("miniapp", "مینی‌اپ", [

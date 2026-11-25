@@ -14,9 +14,9 @@ export type ImportOutcome = "added" | "upgraded" | "already_yours" | "pending_ap
 export type ImportReply = { outcome: ImportOutcome; message: string; service_id: number | null };
 
 /** What the home screen offers a customer with no service: a previous service, a free trial, or both. */
-export type HomeOffer = { import_enabled?: boolean; trial_available?: boolean };
+export type HomeOffer = { import_enabled?: boolean; trial_available?: boolean; hide_allowed?: boolean };
 
-const NO_OFFER = { importEnabled: false, trialAvailable: false };
+const NO_OFFER = { importEnabled: false, trialAvailable: false, hideAllowed: false };
 
 /**
  * Whether the home screen offers to add a previous service and/or take a free trial. Asked once
@@ -30,7 +30,14 @@ export function useImportOffer(enabled: boolean) {
     if (!enabled) return;
     const controller = new AbortController();
     api<HomeOffer>(OFFER_PATH, { signal: controller.signal })
-      .then((reply) => setOffer({ importEnabled: reply?.import_enabled === true, trialAvailable: reply?.trial_available === true }))
+      .then((reply) =>
+        setOffer({
+          importEnabled: reply?.import_enabled === true,
+          trialAvailable: reply?.trial_available === true,
+          // An older server sent no switch: «نمایش نده» stays, as before.
+          hideAllowed: reply?.hide_allowed !== false,
+        }),
+      )
       .catch(() => setOffer(NO_OFFER));
     return () => controller.abort();
   }, [enabled]);

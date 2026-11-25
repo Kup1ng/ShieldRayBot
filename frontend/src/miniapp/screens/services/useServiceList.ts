@@ -13,9 +13,11 @@ export type ServiceList = {
   error: string;
   /** The server stopped at its limit; older services are not in the list. */
   truncated: boolean;
+  /** The admin placed «اتصال اشتراک قبلی» in the services list (the platform's Mini App only). */
+  importEnabled: boolean;
 };
 
-const EMPTY: ServiceList = { items: [], status: "loading", error: "", truncated: false };
+const EMPTY: ServiceList = { items: [], status: "loading", error: "", truncated: false, importEnabled: false };
 const LIST_PATH = "/api/mini/services?all=1";
 
 /** The name as typed, for a case-insensitive "contains" match (Persian digits read as English ones). */
@@ -37,7 +39,15 @@ export function useServiceList(q: string) {
     let current = true;
     api<ServicesPayload>(LIST_PATH).then(
       (data) => {
-        if (current) setAll({ items: data.items ?? [], status: "ready", error: "", truncated: Boolean(data.truncated) });
+        if (current) {
+          setAll({
+            items: data.items ?? [],
+            status: "ready",
+            error: "",
+            truncated: Boolean(data.truncated),
+            importEnabled: data.import_enabled === true,
+          });
+        }
       },
       (err: unknown) => {
         if (current) setAll({ ...EMPTY, status: "error", error: err instanceof Error ? err.message : String(err) });

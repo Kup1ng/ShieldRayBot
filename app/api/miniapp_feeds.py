@@ -31,6 +31,7 @@ from app.services.miniapp_auth import load_mini_user, load_reseller_profile, res
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
 from app.services.reseller_catalog import sellable_plan_clause
+from app.services.service_import_offer import import_in_service_list
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, customer_service_briefs, page_customer_services
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
@@ -107,11 +108,16 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
         _require_commerce(user)
         if whole_list:
             # The list screen: every name and cached status at once; a service's page reads the panel.
-            briefs, truncated = await customer_service_briefs(
-                session, int(user.id), mini_scope(request).shop_id, limit=SERVICES_ALL_MAX
-            )
+            shop_id = mini_scope(request).shop_id
+            briefs, truncated = await customer_service_briefs(session, int(user.id), shop_id, limit=SERVICES_ALL_MAX)
             now = datetime.now(timezone.utc)
-            return _no_store({"items": [brief.payload(now) for brief in briefs], "truncated": truncated})
+            # Only the platform imports previous services, so a shop's list never reads the settings for it.
+            add_existing = shop_id is None and import_in_service_list(await get_all_settings(session), None)
+            return _no_store({
+                "items": [brief.payload(now) for brief in briefs],
+                "truncated": truncated,
+                "import_enabled": add_existing,
+            })
         services, has_more = await page_customer_services(
             session, int(user.id), mini_scope(request).shop_id, limit=limit, before_id=before_id, text=q
         )

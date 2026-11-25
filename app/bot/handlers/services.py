@@ -344,9 +344,9 @@ async def svc_list(callback: CallbackQuery, session: AsyncSession, db_user: BotU
     await callback.answer()
     ui = await get_all_settings(session)
     services = await list_customer_services(session, db_user.id, current_shop_reseller_id())
-    from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_enabled
+    from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services
 
-    allow_import = import_enabled(ui)
+    allow_import = import_in_services(ui)
     if not services:
         if callback.message:
             from app.services.rich_text import outbound_setting_text

@@ -92,7 +92,12 @@ def register_miniapp_service_import(app: FastAPI, *, get_db) -> None:
         _require_commerce(user)
         ui = await _scope_ui(session, request)
         offer = await home_offer(session, user_id=int(user.id), shop_id=mini_scope(request).shop_id, ui=ui)
-        return _no_store({"show": offer.show, "import_enabled": offer.import_enabled, "trial_available": offer.trial_available})
+        return _no_store({
+            "show": offer.show,
+            "import_enabled": offer.import_enabled,
+            "trial_available": offer.trial_available,
+            "hide_allowed": offer.hide_allowed,
+        })
 
     @app.post("/api/mini/service-import/dismiss")
     async def mini_import_dismiss(request: Request, session: AsyncSession = Depends(get_db)):

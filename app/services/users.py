@@ -1208,6 +1208,8 @@ DEFAULT_SETTINGS = {
     "miniapp_notice": "",
     "service_import_mode": "instant",
     "service_import_max_per_user": "5",
+    "service_import_button_placement": "both",
+    "service_import_offer_hide_button": "1",
     "service_import_paths": "",
     "service_import_admins": "",
 }
@@ -1883,6 +1885,19 @@ SETTING_GROUPS = {
             "سقف سرویس افزوده‌شده برای هر مشتری",
             "number",
             "بین ۱ تا ۲۰ — پیش‌فرض ۵",
+        ),
+        (
+            "service_import_button_placement",
+            "محل نمایش دکمهٔ «اتصال اشتراک قبلی»",
+            "select",
+            "پیام ورودی: زیر پیام خوش‌آمد برای مشتری بدون سرویس (در مینی‌اپ، کارت صفحهٔ خانه). منوی سرویس‌ها: داخل «سرویس‌های من».",
+            [("offer", "پیام ورودی"), ("services", "منوی سرویس‌ها"), ("both", "هر دو")],
+        ),
+        (
+            "service_import_offer_hide_button",
+            "دکمهٔ «نمایش نده» در پیام ورودی",
+            "toggle",
+            "مشتری با زدن آن، دیگر این پیام را نمی‌بیند.",
         ),
     ],
     "مسیرها و ادمین‌های مجاز": [

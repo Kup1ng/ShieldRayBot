@@ -90,9 +90,9 @@ async def user_sees_my_services(session: AsyncSession, db_user: BotUser) -> bool
     """
     if await user_has_services(session, int(db_user.id)):
         return True
-    from app.bot.service_import_ui import import_enabled
+    from app.bot.service_import_ui import import_in_services
 
-    return import_enabled(await get_all_settings(session))
+    return import_in_services(await get_all_settings(session))
 
 
 async def _platform_admin_pg_features(
@@ -453,9 +453,9 @@ async def show_nav_keyboard(
         # Customer keyboard only — never leak admin/reseller hub buttons
         from app.db.models import Role as _Role
 
-        from app.bot.service_import_ui import import_enabled
+        from app.bot.service_import_ui import import_in_services
 
-        has = await user_has_services(session, db_user.id) or import_enabled(ui)
+        has = await user_has_services(session, db_user.id) or import_in_services(ui)
         exit_action = (
             kb.REPLY_ACTION_RESELLER if is_reseller_bot else kb.REPLY_ACTION_ADMIN
         )

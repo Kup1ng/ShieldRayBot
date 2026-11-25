@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ServiceImportOfferDismissal, UserService
-from app.services.service_import_config import read_settings
+from app.services.service_import_config import offer_has_hide_button, read_settings, shows_in_offer, shows_in_services
 from app.services.service_scope import shop_services_clause
 from app.services.trial_offer import offerable_trial_plans
 from app.services.users import on
@@ -60,6 +60,16 @@ def import_offered(ui: Mapping[str, str] | None, shop_id: int | None) -> bool:
     return shop_id is None and read_settings(ui).enabled
 
 
+def import_in_welcome(ui: Mapping[str, str] | None, shop_id: int | None) -> bool:
+    """The add button is part of the offer under the welcome (the admin's placement allows it)."""
+    return import_offered(ui, shop_id) and shows_in_offer(ui)
+
+
+def import_in_service_list(ui: Mapping[str, str] | None, shop_id: int | None) -> bool:
+    """The add button is part of the customer's services list (the admin's placement allows it)."""
+    return import_offered(ui, shop_id) and shows_in_services(ui)
+
+
 def offer_applies(
     ui: Mapping[str, str] | None,
     *,
@@ -70,7 +80,7 @@ def offer_applies(
 ) -> bool:
     """A customer with no service who did not ask to stop, while adding an old service (platform
     only) or a free trial can be offered."""
-    return (import_offered(ui, shop_id) or trial_available) and not has_services and not dismissed
+    return (import_in_welcome(ui, shop_id) or trial_available) and not has_services and not dismissed
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +89,8 @@ class HomeOffer:
 
     import_enabled: bool
     trial_available: bool
+    # The admin lets the customer ask not to see the offer again («نمایش نده»).
+    hide_allowed: bool = True
 
     @property
     def show(self) -> bool:
@@ -101,4 +113,8 @@ async def home_offer(
     trial_available = on((ui or {}).get("pay_wallet_enabled")) and bool(
         await offerable_trial_plans(session, ui, user_id)
     )
-    return HomeOffer(import_enabled=import_offered(ui, shop_id), trial_available=trial_available)
+    return HomeOffer(
+        import_enabled=import_in_welcome(ui, shop_id),
+        trial_available=trial_available,
+        hide_allowed=offer_has_hide_button(ui),
+    )
