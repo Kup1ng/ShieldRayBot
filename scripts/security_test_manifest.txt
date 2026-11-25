@@ -580,5 +580,6 @@ tests/test_discount_budget_winback.py
 tests/test_service_freeze.py
 tests/test_service_transfer.py
 tests/test_plan_scope.py
+tests/test_trial_reset.py
 tests/test_service_cancellation_settings.py
 tests/test_trial_retrial.py

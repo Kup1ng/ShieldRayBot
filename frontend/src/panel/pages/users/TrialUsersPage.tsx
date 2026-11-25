@@ -17,6 +17,7 @@ import { UserNameLink } from "../../ui/UserNameLink";
 import { money, selectedIds } from "./format";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { SelectionBar } from "./SelectionBar";
+import { TrialResetSection } from "./TrialResetSection";
 import type { TrialOp, TrialRow, TrialUsers } from "./types";
 import { useSelection } from "./useSelection";
 import { CheckboxMark } from "@/components/ui/Glyphs";
@@ -340,6 +341,11 @@ export function TrialContent() {
               </nav>
             ) : null}
           </GlassSection>
+          {data.can_retrial ? (
+            <div className="mt-6">
+              <TrialResetSection onDone={reload} />
+            </div>
+          ) : null}
         </div>
       )}
       <SelectionBar

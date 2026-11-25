@@ -1,17 +1,21 @@
-"""Marketing page listing the customers who took the free trial and whether they bought."""
+"""Marketing page listing the customers who took the free trial and whether they bought.
+
+It also holds «ریست کاربران تست»: one group of the shop's trial takers gets the trial back in one step.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
 from app.services.authz import authz_from_staff, can_shop
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
+from app.services.trial_reset import parse_confirmed, parse_group, reset_trial_group, retrial_group_counts
 from app.services.trial_user_actions import block_trial_users, message_trial_users, reset_trials
 
 TRIAL_USERS_PATH = "/trial-users"
@@ -35,6 +39,20 @@ def trial_users_scope(staff: dict, permission: str = VIEW_PERMISSION) -> int | N
 BULK_ACTIONS = frozenset({"block", "unblock", "message", "retrial"})
 RETRIAL_PERMISSION = "trial_reset"
 NO_SELECTION = "هیچ کاربری انتخاب نشده"
+RESET_API_PATH = "/api/panel/trial-users/reset"
+GROUP_HINTS = {
+    "all": "همهٔ کسانی که از این فروشگاه تست گرفته‌اند",
+    "buyers": "تست گرفته‌اند و بعد خرید کرده‌اند",
+    "non_buyers": "تست گرفته‌اند و هنوز خریدی نکرده‌اند",
+}
+RESET_INVALID = "درخواست نامعتبر بود؛ صفحه را تازه کنید و دوباره امتحان کنید"
+RESET_NONE = "کسی از این گروه برای ریست نمانده بود"
+
+
+def retrial_scope(staff: dict) -> int | None:
+    """Both rights: the trial users page and «تست دوباره»; the shop comes from the signed-in staff."""
+    trial_users_scope(staff)
+    return trial_users_scope(staff, RETRIAL_PERMISSION)
 
 
 def trial_settings_href(staff: dict) -> str | None:
@@ -58,6 +76,8 @@ def register_trial_users_pages(
         # to staff who may open it.
         trial_users_scope(staff)
         return spa_response("trial-users")
+
+    _register_reset_routes(app, require_staff=require_staff, get_db=get_db)
 
     @app.post(f"{TRIAL_USERS_PATH}/bulk-action")
     async def trial_users_action(
@@ -100,3 +120,34 @@ async def _run_action(
     done = "کاربر مسدود شد" if action == "block" else "مسدودی برداشته شد"
     suffix = f" · {result.refused} رد شد" if result.refused else ""
     return redirect_bulk(return_to, ok=f"{result.changed} {done}{suffix}")
+
+
+def _register_reset_routes(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
+    @app.get(RESET_API_PATH)
+    async def trial_reset_groups(
+        staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
+    ) -> JSONResponse:
+        shop_id = retrial_scope(staff)
+        groups = await retrial_group_counts(session, shop_id=shop_id)
+        return JSONResponse(
+            {"groups": [
+                {"key": g.key, "label": g.label, "hint": GROUP_HINTS[g.key], "trials": g.trials, "ready": g.ready}
+                for g in groups
+            ]},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.post(f"{TRIAL_USERS_PATH}/reset/{{group}}")
+    async def trial_reset_group(
+        group: str, request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
+    ) -> RedirectResponse:
+        shop_id = retrial_scope(staff)
+        form = await request.form()
+        try:
+            chosen, confirmed = parse_group(group), parse_confirmed(form.get("confirmed"))
+        except ValueError:
+            return redirect_bulk(TRIAL_USERS_PATH, err=RESET_INVALID)
+        reset = await reset_trial_group(session, staff=staff, shop_id=shop_id, group=chosen, confirmed=confirmed)
+        if not reset:
+            return redirect_bulk(TRIAL_USERS_PATH, err=RESET_NONE)
+        return redirect_bulk(TRIAL_USERS_PATH, ok=f"{reset} کاربر می‌توانند دوباره تست بگیرند")
