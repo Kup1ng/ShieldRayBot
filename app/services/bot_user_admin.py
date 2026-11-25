@@ -39,6 +39,7 @@ from app.services.formatting import (
     time_remaining_label,
 )
 from app.services.numbers import normalize_number_text
+from app.services.service_period import clear_period_start
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -951,6 +952,16 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
         service.cleanup_warn_stage = 0
 
 
+async def _reset_usage(pg: Any, service: UserService) -> bool:
+    """Reset the panel usage; a failure keeps the quota edit going."""
+    try:
+        await pg.reset_user_by_id(int(service.pg_user_id))
+    except Exception:
+        logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
+        return False
+    return True
+
+
 async def admin_set_service_quota(
     session: AsyncSession,
     service: UserService,
@@ -960,6 +971,7 @@ async def admin_set_service_quota(
     reset_traffic: bool = False,
     activate: bool = True,
     staff: dict | None = None,
+    renew: bool = False,
 ) -> ServiceSnapshot:
     """Set absolute quota on the linked PG user and refresh local link + list cache."""
     assert_not_shop_staff(staff)
@@ -973,11 +985,7 @@ async def admin_set_service_quota(
     if do_reset and staff is not None:
         if not staff_service_actions(staff).get("reset_usage"):
             do_reset = False
-    if do_reset:
-        try:
-            await pg.reset_user_by_id(int(service.pg_user_id))
-        except Exception:
-            logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
+    reset_done = await _reset_usage(pg, service) if do_reset else False
     payload = build_user_modify_payload(
         data_limit=data_limit_bytes,
         expire_ts=expire_ts,
@@ -1013,6 +1021,9 @@ async def admin_set_service_quota(
                 sync_service_quota_cache(service, live_info)
         except Exception:
             logger.debug("quota cache refresh failed uid=%s", service.pg_user_id, exc_info=True)
+    if renew or reset_done:
+        # A staff renewal writes absolute numbers and a reset zeroes usage: raw is the period now.
+        clear_period_start(service)
     service.notified_expire = False
     service.notified_traffic = False
     await session.commit()
@@ -1073,6 +1084,7 @@ async def admin_renew_service(
         reset_traffic=reset_traffic,
         activate=True,
         staff=staff,
+        renew=True,
     )
     if next_plan_id is not None and service.plan_id != next_plan_id:
         service.plan_id = next_plan_id

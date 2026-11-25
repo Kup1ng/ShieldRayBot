@@ -22,6 +22,7 @@ from app.jobs.service_cleanup import run_service_cleanup
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.services.alert_rearm import rearm_flagged_alerts
 from app.services.formatting import format_bytes_ratio, parse_expire
+from app.services.service_period import period_usage
 from app.services.pasarguard import get_pg
 from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
 from app.services.staff_notice_buttons import platform_report_markup, shop_panel_markup
@@ -270,6 +271,8 @@ async def check_expiring_services(bot: Bot) -> None:
                                 limit_f = float(limit)
                             except (TypeError, ValueError):
                                 limit_f = 0
+                            # This period's share: a renewal adds fresh volume on top of lifetime usage.
+                            used, limit_f = period_usage(svc, used, limit_f, info.get("lifetime_used_traffic"))
                             rem_pct = traffic_remaining_pct(used, limit_f)
                             if rem_pct is not None:
                                 if rem_pct <= traffic_pct:

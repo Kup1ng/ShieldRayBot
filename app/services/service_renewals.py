@@ -273,6 +273,8 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
         "carry_volume": carry_volume, "carry_time": carry_time,
         # The loss warning on its own too, so a client writing its own figures can leave this text out.
         "carry_warning": loss,
+        # Where the new period starts, for display (service_period); not part of the panel write.
+        "period_start": {"used": used, "lifetime": info.get("lifetime_used_traffic")},
         "lines": lines, "warnings": warnings, "notice": PREVIEW_NOTICE,
     }
 
@@ -321,5 +323,6 @@ async def preview_renewal(session, *, user_id, service, plan) -> dict:
     pg = get_pg()
     result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), terms)
     result.pop("payload")
+    result.pop("period_start")
     quote = await quote_product(session, plan, shop_id=shop_id)
     return {**result, **quote.payload(), "terms": terms, "plan_name": plan.name, "request_key": secrets.token_hex(16)}
