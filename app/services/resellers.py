@@ -42,6 +42,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("broadcast", "پیام گروهی به مشتریان فروشگاه"),
     ("trial_users", "مشاهدهٔ کاربران تست و خریداران"),
     ("trial_users_manage", "پیام به کاربران تست"),
+    ("trial_reset", "اجازهٔ تست دوباره به کاربران تست بدون خرید"),
     ("catalog_discounts", "تخفیف و کاهش قیمت فروشگاه"),
     ("random_discounts", "تخفیف تصادفی فروشگاه"),
     ("gift_codes", "کد هدیه و کد تخفیف فروشگاه"),

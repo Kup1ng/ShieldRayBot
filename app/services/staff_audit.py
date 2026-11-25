@@ -64,6 +64,7 @@ ACTION_LABELS = {
     "service_cleanup_exempt": "معاف‌کردن سرویس از پاکسازی",
     "service_cleanup_unexempt": "برگرداندن سرویس به پاکسازی",
     "service_cleanup_hold": "تمدید مهلت حذف سرویس",
+    "trial_reset": "اجازهٔ تست دوباره",
 }
 
 TARGET_LABELS = {

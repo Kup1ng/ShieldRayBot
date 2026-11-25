@@ -112,7 +112,7 @@ export type UserEdit = {
 };
 
 export type TrialFilter = "all" | "non_buyers" | "buyers";
-export type TrialOp = "message" | "block" | "unblock";
+export type TrialOp = "message" | "block" | "unblock" | "retrial";
 
 export type TrialRow = {
   user_id: number;
@@ -140,6 +140,8 @@ export type TrialUsers = {
   next_before: number | null;
   can_message: boolean;
   can_block: boolean;
+  /** «تست دوباره» for customers of this shop's trial who never bought and whose trial ended. */
+  can_retrial?: boolean;
   settings_href: string | null;
   marketing_tabs: { key: string; label: string; href: string }[];
 };

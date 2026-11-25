@@ -226,8 +226,11 @@ def user_edit_payload(view: UserEditView) -> dict[str, Any]:
     }
 
 
-def _trial_row_payload(row: TrialUserRow, *, can_message: bool, can_block: bool) -> dict[str, Any]:
+def _trial_row_payload(row: TrialUserRow, *, can_message: bool, can_block: bool, can_retrial: bool = False) -> dict[str, Any]:
     ops: list[str] = []
+    # The same rule reset_trials applies; the server checks it again when the action runs.
+    if can_retrial and not row.is_blocked and not row.is_buyer and row.trial_state == "ended":
+        ops.append("retrial")
     if can_message and not row.is_blocked and not row.is_opted_out:
         ops.append("message")
     if can_block and row.can_manage:
@@ -260,6 +263,7 @@ def trial_users_payload(
     can_block: bool,
     settings_href: str | None,
     marketing_tabs: tuple[MarketingSection, ...],
+    can_retrial: bool = False,
 ) -> dict[str, Any]:
     return {
         "filter": trial_filter,
@@ -271,10 +275,14 @@ def trial_users_payload(
             "non_buyers": summary.trials - summary.buyers,
             "conversion_percent": summary.conversion_percent,
         },
-        "rows": [_trial_row_payload(r, can_message=can_message, can_block=can_block) for r in page.rows],
+        "rows": [
+            _trial_row_payload(r, can_message=can_message, can_block=can_block, can_retrial=can_retrial) for r in page.rows
+        ],
         "next_before": page.next_before,
         "can_message": can_message,
         "can_block": can_block,
+        # «تست دوباره»: customers who took this shop's trial, never bought and whose trial ended.
+        "can_retrial": can_retrial,
         "settings_href": settings_href,
         "marketing_tabs": [{"key": s.key, "label": s.label, "href": s.href} for s in marketing_tabs],
     }

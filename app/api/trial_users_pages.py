@@ -12,7 +12,7 @@ from app.api.spa_pages import spa_response
 from app.services.authz import authz_from_staff, can_shop
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
-from app.services.trial_user_actions import block_trial_users, message_trial_users
+from app.services.trial_user_actions import block_trial_users, message_trial_users, reset_trials
 
 TRIAL_USERS_PATH = "/trial-users"
 VIEW_PERMISSION = "trial_users"
@@ -32,7 +32,8 @@ def trial_users_scope(staff: dict, permission: str = VIEW_PERMISSION) -> int | N
         raise HTTPException(403) from None
 
 
-BULK_ACTIONS = frozenset({"block", "unblock", "message"})
+BULK_ACTIONS = frozenset({"block", "unblock", "message", "retrial"})
+RETRIAL_PERMISSION = "trial_reset"
 NO_SELECTION = "هیچ کاربری انتخاب نشده"
 
 
@@ -64,9 +65,9 @@ def register_trial_users_pages(
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ) -> Response:
-        shop_id = trial_users_scope(staff, MANAGE_PERMISSION)
         form = await request.form()
         action = str(form.get("action") or "").strip()
+        shop_id = trial_users_scope(staff, RETRIAL_PERMISSION if action == "retrial" else MANAGE_PERMISSION)
         return_to = sanitize_return_to(str(form.get("return_to") or TRIAL_USERS_PATH), default=TRIAL_USERS_PATH)
         ids = parse_bulk_ids(form.getlist("ids"))
         if action not in BULK_ACTIONS:
@@ -83,6 +84,12 @@ def register_trial_users_pages(
 async def _run_action(
     session: AsyncSession, staff: dict, shop_id: int | None, action: str, ids: list[int], form, return_to: str,
 ) -> RedirectResponse:
+    if action == "retrial":
+        retrial = await reset_trials(session, staff=staff, shop_id=shop_id, user_ids=ids)
+        if not retrial.reset:
+            return redirect_bulk(return_to, err="هیچ‌کدام شرط تست دوباره را نداشتند: بدون خرید، مسدود نبودن و تمام شدن تست")
+        suffix = f" · {retrial.refused} رد شد" if retrial.refused else ""
+        return redirect_bulk(return_to, ok=f"{retrial.reset} کاربر می‌توانند دوباره تست بگیرند{suffix}")
     if action == "message":
         text = str(form.get("reason") or form.get("confirm_reason") or "")
         campaign = await message_trial_users(session, staff=staff, shop_id=shop_id, user_ids=ids, text=text)

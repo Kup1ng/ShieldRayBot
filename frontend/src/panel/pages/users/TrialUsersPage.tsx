@@ -25,7 +25,7 @@ const TRIAL_PARAMS = ["filter", "q", "before"] as const;
 const BULK_PATH = "/trial-users/bulk-action";
 const SEARCH_MAX = 64;
 const MESSAGE_MAX = 1000;
-const OP_ORDER: TrialOp[] = ["message", "block", "unblock"];
+const OP_ORDER: TrialOp[] = ["message", "retrial", "block", "unblock"];
 
 type OpMeta = { label: string; question: string; confirmLabel: string; tone: "accent" | "warning"; icon: string };
 
@@ -34,12 +34,14 @@ const OPS: Record<TrialOp, OpMeta> = {
   message: { label: "پیام", question: "پیام برای {n} کاربر ارسال شود؟ کاربرانی که پیام بازاریابی را قطع کرده‌اند حذف می‌شوند.", confirmLabel: "ارسال", tone: "accent", icon: "solar:chat-round-dots-linear" },
   block: { label: "مسدود", question: "{n} کاربر در کل سیستم مسدود شوند؟ پیام برای کاربر ارسال می‌شود.", confirmLabel: "مسدود کردن", tone: "warning", icon: "solar:lock-linear" },
   unblock: { label: "رفع مسدودی", question: "مسدودیت {n} کاربر برداشته شود؟", confirmLabel: "رفع مسدودی", tone: "accent", icon: "solar:lock-unlocked-linear" },
+  retrial: { label: "تست دوباره", question: "{n} کاربر بتوانند یک بار دیگر تست همین فروشگاه را بگیرند؟ سفارش و سرویس‌های قبلی‌شان تغییر نمی‌کند.", confirmLabel: "اجازهٔ تست دوباره", tone: "accent", icon: "solar:restart-linear" },
 };
 
 const ONE_QUESTION: Record<TrialOp, string> = {
   message: "پیام برای این کاربر ارسال شود؟",
   block: "این کاربر در کل سیستم مسدود شود؟ پیام برای کاربر ارسال می‌شود.",
   unblock: "مسدودیت این کاربر برداشته شود؟",
+  retrial: "این کاربر بتواند یک بار دیگر تست همین فروشگاه را بگیرد؟",
 };
 
 function dataPath(read: (key: string) => string): string {
@@ -251,7 +253,7 @@ export function TrialContent() {
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const returnTo = `/trial-users${search}`;
-  const selectable = Boolean(data && (data.can_message || data.can_block));
+  const selectable = Boolean(data && (data.can_message || data.can_block || data.can_retrial));
 
   const finish = () => {
     clearSelection();

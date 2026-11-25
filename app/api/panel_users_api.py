@@ -14,7 +14,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.id_params import DbId
-from app.api.trial_users_pages import MANAGE_PERMISSION, parse_cursor, trial_settings_href, trial_users_scope
+from app.api.trial_users_pages import (
+    MANAGE_PERMISSION,
+    RETRIAL_PERMISSION,
+    parse_cursor,
+    trial_settings_href,
+    trial_users_scope,
+)
 from app.db.models import BotUser
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import recover_session
@@ -157,5 +163,6 @@ def register_panel_users_api(
                 can_block=can_message and is_explicit_owner_staff(staff),
                 settings_href=trial_settings_href(staff),
                 marketing_tabs=marketing_sections(staff),
+                can_retrial=can_shop(authz_from_staff(staff), RETRIAL_PERMISSION),
             )
         )
