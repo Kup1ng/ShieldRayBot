@@ -886,6 +886,8 @@ DEFAULT_SETTINGS = {
     "user_alert_low_enabled": "0",
     "user_alert_low_traffic_pct": "20",
     "user_alert_low_time_pct": "20",
+    # Renewal price (and the wallet's shortfall) under the low-time and low-volume alerts.
+    "user_alert_price_preview_enabled": "1",
     "first_use_nudge_enabled": "0",
     # Expired / volume-finished service cleanup (service_cleanup.py keeps the same defaults).
     "expired_cleanup_enabled": "0",
@@ -1498,6 +1500,12 @@ SETTING_GROUPS = {
             "کمتر از چند درصد زمان؟",
             "number",
             "۱ تا ۹۹ — مثلاً ۲۰ یعنی وقتی کمتر از ۲۰٪ از مدت سرویس مانده پیام برود",
+        ),
+        (
+            "user_alert_price_preview_enabled",
+            "نمایش قیمت تمدید در هشدار",
+            "toggle",
+            "زیر هشدار کمبود زمان و حجم، قیمت تمدید همین پلن و موجودی کیف پول نوشته می‌شود؛ اگر کیف پول کم باشد، دکمهٔ شارژ همان مبلغ کسری هم می‌آید.",
         ),
         (
             "first_use_nudge_enabled",
