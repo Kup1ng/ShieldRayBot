@@ -175,14 +175,17 @@ def program_from_form(form: Any) -> ProgramInput:
     )
 
 
-# A program the shop never saved shows the model's defaults, switched off.
+# A program the shop never saved shows the model's defaults, switched off; win-back needs a day count
+# of at least 1 to save, so it starts at a month.
 PROGRAM_DEFAULTS = {
     "percent": 10, "max_discount": None, "min_purchase": 0, "valid_days": 14, "monthly_cap": None, "inactive_days": 0,
 }
+WIN_BACK_DEFAULT_DAYS = 30
 
 
 def program_row(trigger: str, program: CouponProgram | None, result: CouponResult = NO_COUPON_RESULT) -> dict[str, Any]:
-    values = dict(PROGRAM_DEFAULTS) if program is None else {
+    defaults = {**PROGRAM_DEFAULTS, "inactive_days": WIN_BACK_DEFAULT_DAYS if trigger == TRIGGER_WIN_BACK else 0}
+    values = defaults if program is None else {
         "percent": int(program.percent), "max_discount": program.max_discount,
         "min_purchase": int(program.min_purchase or 0), "valid_days": int(program.valid_days),
         "monthly_cap": program.monthly_cap, "inactive_days": int(program.inactive_days or 0),

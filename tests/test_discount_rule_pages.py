@@ -167,6 +167,8 @@ class PageDataTests(ValidationTests):
                          (True, 25, 3, True))
         self.assertEqual([row["trigger"] for row in other["programs"]], list(TRIGGERS))
         self.assertFalse(any(row["enabled"] for row in other["programs"]))
+        win_back = next(row for row in other["programs"] if row["has_inactive_days"])
+        self.assertEqual(win_back["inactive_days"], 30, "an unsaved win-back program can be saved as shown")
 
 
 if __name__ == "__main__":
