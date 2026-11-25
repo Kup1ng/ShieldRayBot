@@ -71,6 +71,7 @@ TOKEN_MASK_TAIL = 6
 MENU_CATALOG = {
     "connection_status": ("وضعیت اتصال", False),
     "shop": ("خرید سرویس", True),
+    "trial": ("دریافت تست", False),
     "services": ("سرویس‌های من", False),
     "wallet": ("کیف پول", False),
     "support": ("پشتیبانی", False),

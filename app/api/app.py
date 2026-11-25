@@ -1869,8 +1869,20 @@ def create_api_app(lifespan=None) -> FastAPI:
             assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
+        from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, parse_trial_placement, save_trial_placement
+
+        try:
+            placement = parse_trial_placement(form.get("trial_button_placement"))
+        except ValueError as e:
+            return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
         enabled = str(form.get("trial_enabled") or "") in {"1", "on", "true", "yes"}
         await set_setting(session, "trial_enabled", "1" if enabled else "0")
+        # Both fields come with the placement choice: a form without it keeps both saved values,
+        # since an unchecked switch and a missing one look the same.
+        if placement is not None:
+            for_service_owners = str(form.get(TRIAL_SERVICE_OWNERS_KEY) or "") in {"1", "on", "true", "yes"}
+            await set_setting(session, TRIAL_SERVICE_OWNERS_KEY, "1" if for_service_owners else "0")
+            await save_trial_placement(session, placement, reseller_id=None)
         name = str(form.get("name") or "تست رایگان").strip() or "تست رایگان"
         try:
             days = max(1, int(str(form.get("duration_days") or "1")))

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { panelAction } from "../../core/api";
-import { WholesaleForm } from "./PlanForms";
+import { TrialForm, WholesaleForm } from "./PlanForms";
 import type { PlansOverview } from "./types";
 
 vi.mock("../../core/api", async (importOriginal) => {
@@ -14,6 +14,47 @@ vi.mock("../../core/api", async (importOriginal) => {
 afterEach(() => {
   cleanup();
   vi.mocked(panelAction).mockClear();
+});
+
+describe("trial form", () => {
+  const data = {
+    trial: {
+      exists: true,
+      enabled: true,
+      button_placement: "offer",
+      placement_choices: [
+        { value: "offer", label: "پیام ورودی" },
+        { value: "keyboard", label: "کیبورد اصلی" },
+        { value: "both", label: "هر دو" },
+      ],
+      for_service_owners: false,
+      name: "تست",
+      duration_days: 1,
+      data_limit_gb: 1,
+      pg_template_id: null,
+      pg_group_ids: ["1"],
+      naming: { prefix: "", suffix: "", pattern: "" },
+      button_style: "inherit",
+      limit_issue: null,
+    },
+    limits: {},
+    groups: [{ id: 1, name: "g" }],
+    templates: [],
+    naming_defaults: { prefix: "", suffix: "", pattern: "" },
+    plan_style_options: [],
+  } as unknown as PlansOverview;
+
+  it("sends where «دریافت تست» shows and whether service owners see it", async () => {
+    const user = userEvent.setup();
+    render(<TrialForm data={data} onDone={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByText("محل دکمهٔ «دریافت تست»")).toBeTruthy();
+    await user.click(screen.getByRole("switch", { name: /نمایش تست به مشتریانی که سرویس دارند/ }));
+    await user.click(screen.getByRole("button", { name: "ذخیره پلن تست" }));
+    await waitFor(() => expect(panelAction).toHaveBeenCalledTimes(1));
+    const [path, fields] = vi.mocked(panelAction).mock.calls[0] as [string, Record<string, unknown>];
+    expect(path).toBe("/plans/trial");
+    expect(fields).toMatchObject({ trial_button_placement: "offer", trial_for_service_owners: true });
+  });
 });
 
 describe("wholesale form", () => {

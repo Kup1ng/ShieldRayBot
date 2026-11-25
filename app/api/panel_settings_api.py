@@ -33,6 +33,7 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 MENU_CATALOG: dict[str, dict[str, Any]] = {
     "connection_status": {"label": "وضعیت اتصال", "required": False},
     "shop": {"label": "خرید سرویس", "required": True},
+    "trial": {"label": "دریافت تست", "required": False},
     "services": {"label": "سرویس‌های من", "required": False},
     "wallet": {"label": "کیف پول", "required": False},
     "support": {"label": "پشتیبانی", "required": False},

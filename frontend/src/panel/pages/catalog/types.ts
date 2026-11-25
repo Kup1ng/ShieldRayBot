@@ -32,6 +32,11 @@ export type PlanRow = {
 export type TrialPlan = {
   exists: boolean;
   enabled: boolean;
+  /** Where «دریافت تست» shows: the home offer, the main keyboard or both. */
+  button_placement?: string;
+  placement_choices?: { value: string; label: string }[];
+  /** Customers who already own a service may take the trial too. */
+  for_service_owners?: boolean;
   name: string;
   duration_days: number;
   data_limit_gb: number | null;

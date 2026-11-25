@@ -33,6 +33,8 @@ from app.services.plans_catalog import (
     staff_can_create_pg_template,
 )
 from app.services.shop_scope import is_platform_admin
+from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
+from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, trial_placement
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -124,10 +126,17 @@ def serialize_plan(
     }
 
 
-def serialize_trial(trial: Plan | None, *, enabled: bool, limit_issue: str | None) -> dict[str, Any]:
+def serialize_trial(
+    trial: Plan | None, *, enabled: bool, limit_issue: str | None, values: dict[str, str] | None = None
+) -> dict[str, Any]:
+    values = values or {}
     return {
         "exists": trial is not None,
         "enabled": enabled,
+        # Where «دریافت تست» shows (home offer, main keyboard or both) and whether owners of a service see it.
+        "button_placement": trial_placement(values),
+        "placement_choices": [{"value": key, "label": label} for key, label in TRIAL_PLACEMENT_LABELS.items()],
+        "for_service_owners": _is_on(values.get(TRIAL_SERVICE_OWNERS_KEY)),
         "name": trial.name if trial else "تست رایگان",
         "duration_days": trial.duration_days if trial else 1,
         "data_limit_gb": trial.data_limit_gb if trial else None,
@@ -330,7 +339,7 @@ async def plans_overview(session: AsyncSession, staff: dict) -> dict[str, Any]:
             serialize_plan(p, category_map=labels["plan_map"], live_template_ids=live_template_ids, limit_issue=issues.get(int(p.id)))
             for p in sale_plans
         ],
-        "trial": serialize_trial(trial, enabled=_is_on(values.get("trial_enabled")), limit_issue=trial_issue),
+        "trial": serialize_trial(trial, enabled=_is_on(values.get("trial_enabled")), limit_issue=trial_issue, values=values),
         "custom": serialize_custom(values, limit_issue=custom_issue),
         "wholesale": serialize_wholesale(values),
         "naming_defaults": {

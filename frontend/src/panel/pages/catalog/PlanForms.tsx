@@ -110,6 +110,8 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
   const [template, setTemplate] = useState(trial.pg_template_id ? String(trial.pg_template_id) : "");
   const [naming, setNaming] = useState<Naming>(trial.naming);
   const [style, setStyle] = useState(trial.button_style);
+  const [placement, setPlacement] = useState(trial.button_placement ?? "offer");
+  const [forOwners, setForOwners] = useState(Boolean(trial.for_service_owners));
   const { pending, send } = useFormSubmit(onDone);
 
   const submit = () =>
@@ -117,6 +119,8 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
       "/plans/trial",
       {
         trial_enabled: enabled,
+        trial_button_placement: placement,
+        trial_for_service_owners: forOwners,
         name,
         duration_days: days,
         data_limit_gb: gb,
@@ -134,6 +138,19 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
     <form className="flex flex-col gap-4" onSubmit={submitOn(() => void submit())}>
       <p className="text-sm text-muted">حجم، مدت و اتصال پاسارگارد برای تست — از فروشگاه فقط یک‌بار به کاربر نشان داده می‌شود.</p>
       <SwitchInput label="نمایش پلن تست در فروشگاه" checked={enabled} onChange={setEnabled} />
+      <SelectInput
+        label="محل دکمهٔ «دریافت تست»"
+        value={placement}
+        onChange={setPlacement}
+        options={(trial.placement_choices ?? []).map((choice) => ({ id: choice.value, label: choice.label }))}
+        help="پیام ورودی: زیر پیام خوش‌آمد. کیبورد اصلی: دکمه‌ای در منوی اصلی ربات، که با انتخاب آن به منو افزوده می‌شود و جایش را از «ترتیب منو» تغییر می‌دهید."
+      />
+      <SwitchInput
+        label="نمایش تست به مشتریانی که سرویس دارند"
+        checked={forOwners}
+        onChange={setForOwners}
+        help="روشن: مشتری‌ای که در همین فروشگاه سرویس دارد هم می‌تواند یک بار تست بگیرد."
+      />
       <FormGrid cols={3}>
         <TextInput label="نام" value={name} onChange={setName} required />
         <TextInput

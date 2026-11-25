@@ -78,9 +78,12 @@ def offer_applies(
     dismissed: bool,
     trial_available: bool = False,
 ) -> bool:
-    """A customer with no service who did not ask to stop, while adding an old service (platform
-    only) or a free trial can be offered."""
-    return (import_in_welcome(ui, shop_id) or trial_available) and not has_services and not dismissed
+    """A customer who did not ask to stop, while adding an old service (platform only, and only
+    without a service here) or a free trial (``trial_available`` already applies the shop's rules,
+    which may open the trial to customers who own a service) can be offered."""
+    if dismissed:
+        return False
+    return (import_in_welcome(ui, shop_id) and not has_services) or trial_available
 
 
 @dataclass(frozen=True, slots=True)
