@@ -53,7 +53,7 @@ describe("trial form", () => {
     await waitFor(() => expect(panelAction).toHaveBeenCalledTimes(1));
     const [path, fields] = vi.mocked(panelAction).mock.calls[0] as [string, Record<string, unknown>];
     expect(path).toBe("/plans/trial");
-    expect(fields).toMatchObject({ trial_button_placement: "offer", trial_for_service_owners: true });
+    expect(fields).toMatchObject({ trial_button_placement: "offer", trial_for_service_owners: true, trial_show_claimed: true });
   });
 });
 

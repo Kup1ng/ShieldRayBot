@@ -37,6 +37,8 @@ export type TrialPlan = {
   placement_choices?: { value: string; label: string }[];
   /** Customers who already own a service may take the trial too. */
   for_service_owners?: boolean;
+  /** The trial stays listed in the shop for a customer who already took it. */
+  show_claimed?: boolean;
   name: string;
   duration_days: number;
   data_limit_gb: number | null;

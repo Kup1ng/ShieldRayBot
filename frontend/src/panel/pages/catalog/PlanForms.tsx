@@ -112,6 +112,7 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
   const [style, setStyle] = useState(trial.button_style);
   const [placement, setPlacement] = useState(trial.button_placement ?? "offer");
   const [forOwners, setForOwners] = useState(Boolean(trial.for_service_owners));
+  const [showClaimed, setShowClaimed] = useState(trial.show_claimed !== false);
   const { pending, send } = useFormSubmit(onDone);
 
   const submit = () =>
@@ -121,6 +122,7 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
         trial_enabled: enabled,
         trial_button_placement: placement,
         trial_for_service_owners: forOwners,
+        trial_show_claimed: showClaimed,
         name,
         duration_days: days,
         data_limit_gb: gb,
@@ -150,6 +152,12 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
         checked={forOwners}
         onChange={setForOwners}
         help="روشن: مشتری‌ای که در همین فروشگاه سرویس دارد هم می‌تواند یک بار تست بگیرد."
+      />
+      <SwitchInput
+        label="نمایش تست به کسی که تستش را گرفته"
+        checked={showClaimed}
+        onChange={setShowClaimed}
+        help="خاموش: مشتری‌ای که تست همین فروشگاه را گرفته، دیگر آن را در فروشگاه نمی‌بیند."
       />
       <FormGrid cols={3}>
         <TextInput label="نام" value={name} onChange={setName} required />

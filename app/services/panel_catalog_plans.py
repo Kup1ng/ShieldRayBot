@@ -34,7 +34,7 @@ from app.services.plans_catalog import (
 )
 from app.services.shop_scope import is_platform_admin
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
-from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, trial_placement
+from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, trial_placement, trial_shown_to_claimed
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -137,6 +137,8 @@ def serialize_trial(
         "button_placement": trial_placement(values),
         "placement_choices": [{"value": key, "label": label} for key, label in TRIAL_PLACEMENT_LABELS.items()],
         "for_service_owners": _is_on(values.get(TRIAL_SERVICE_OWNERS_KEY)),
+        # Off: a customer who already took the trial no longer sees it in the shop.
+        "show_claimed": trial_shown_to_claimed(values),
         "name": trial.name if trial else "تست رایگان",
         "duration_days": trial.duration_days if trial else 1,
         "data_limit_gb": trial.data_limit_gb if trial else None,

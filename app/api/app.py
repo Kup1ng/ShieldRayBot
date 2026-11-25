@@ -1869,7 +1869,12 @@ def create_api_app(lifespan=None) -> FastAPI:
             assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
-        from app.services.trial_offer import TRIAL_SERVICE_OWNERS_KEY, parse_trial_placement, save_trial_placement
+        from app.services.trial_offer import (
+            TRIAL_SERVICE_OWNERS_KEY,
+            TRIAL_SHOW_CLAIMED_KEY,
+            parse_trial_placement,
+            save_trial_placement,
+        )
 
         try:
             placement = parse_trial_placement(form.get("trial_button_placement"))
@@ -1882,6 +1887,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         if placement is not None:
             for_service_owners = str(form.get(TRIAL_SERVICE_OWNERS_KEY) or "") in {"1", "on", "true", "yes"}
             await set_setting(session, TRIAL_SERVICE_OWNERS_KEY, "1" if for_service_owners else "0")
+            show_claimed = str(form.get(TRIAL_SHOW_CLAIMED_KEY) or "") in {"1", "on", "true", "yes"}
+            await set_setting(session, TRIAL_SHOW_CLAIMED_KEY, "1" if show_claimed else "0")
             await save_trial_placement(session, placement, reseller_id=None)
         name = str(form.get("name") or "تست رایگان").strip() or "تست رایگان"
         try:
