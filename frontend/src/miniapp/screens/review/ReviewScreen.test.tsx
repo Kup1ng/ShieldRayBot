@@ -135,9 +135,11 @@ describe("receipt queue", () => {
 
   it("puts the day beside the amount, the payer first under it, and no chip that every row would repeat", async () => {
     const createdAt = new Date().toISOString();
-    fakeApi(routes({ "GET /api/mini/review": () => ({ json: { total: 1, items: [{ ...QUEUE.items[1], payer: "سارا", created_at: createdAt }] } }) }));
+    // Its own id, so the row found is this test's and never one of the shared queue's.
+    const item = { ...QUEUE.items[1], id: 21, payer: "سارا", created_at: createdAt };
+    fakeApi(routes({ "GET /api/mini/review": () => ({ json: { total: 1, items: [item] } }) }));
     renderReview();
-    const row = await screen.findByRole("button", { name: /^رسید ۱۱/ });
+    const row = await screen.findByRole("button", { name: /^رسید ۲۱/ });
     const [firstLine, secondLine] = Array.from(row.querySelectorAll(":scope > span > span")) as HTMLElement[];
     expect(firstLine.textContent).toContain("۵۰,۰۰۰ تومان");
     // Today's day and time, without the year.
