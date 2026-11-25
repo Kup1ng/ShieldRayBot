@@ -13,6 +13,12 @@ from app.services.support_button import support_row
 WALLET = ("👛 کیف پول", "nv:w:home")
 CLUB = ("⭐ باشگاه مشتریان", "nv:loy:home")
 MY_SERVICES = ("📦 سرویس‌های من", "svc:list")
+AUTO_RENEW_LABEL = "⚙️ روشن کردن تمدید خودکار"
+
+
+def auto_renew_button(service_id: int) -> InlineKeyboardButton:
+    """Opens the automatic-renewal settings of one service under the notice."""
+    return InlineKeyboardButton(text=AUTO_RENEW_LABEL, callback_data=notice_open_data(f"svc:auto:{int(service_id)}"))
 
 
 def customer_notice_markup(

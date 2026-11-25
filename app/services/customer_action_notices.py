@@ -29,6 +29,8 @@ from app.services.customer_notice_queue import (
     NoticeOutcome,
     add_notice,
 )
+from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
+from app.services.customer_notice_buttons import auto_renew_button
 from app.services.staff_audit import StaffActor
 
 logger = logging.getLogger(__name__)
@@ -97,6 +99,8 @@ RENEW_BUTTON_ACTIONS = frozenset(
 
 def notice_text(action: str, *, service_name: str, reason: str) -> str:
     """The Persian message; every dynamic part is escaped for Telegram HTML."""
+    if action == AUTO_RENEW_OFFER:
+        return AUTO_RENEW_OFFER_TEXT.format(name=html.escape(service_name or "—"))
     template = CLEANUP_NOTICE_TEXTS.get(action)
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), date=html.escape(reason or "—"))
@@ -155,8 +159,10 @@ async def notify_customers(session: AsyncSession, targets: list[NoticeTarget], *
 BotFor = Callable[[int | None], Awaitable[Bot | None]]
 
 
-def _renew_markup(notice: CustomerNotice) -> InlineKeyboardMarkup | None:
-    """A renew button on the warnings that tell the customer a service will be deleted."""
+def notice_markup(notice: CustomerNotice) -> InlineKeyboardMarkup | None:
+    """The way out under a notice: automatic renewal on its offer, a renewal on a deletion warning."""
+    if notice.action == AUTO_RENEW_OFFER and notice.service_id:
+        return InlineKeyboardMarkup(inline_keyboard=[[auto_renew_button(int(notice.service_id))]])
     if notice.action not in RENEW_BUTTON_ACTIONS or not notice.service_id:
         return None
     return InlineKeyboardMarkup(
@@ -175,7 +181,7 @@ async def deliver_notice(session: AsyncSession, bot_for: BotFor, notice: Custome
         return NoticeOutcome(OUTCOME_SKIPPED)
     text = notice_text(notice.action, service_name=notice.service_name, reason=notice.reason)
     try:
-        await bot.send_message(int(notice.telegram_id), text, parse_mode="HTML", reply_markup=_renew_markup(notice))
+        await bot.send_message(int(notice.telegram_id), text, parse_mode="HTML", reply_markup=notice_markup(notice))
     except TelegramRetryAfter as exc:
         return NoticeOutcome(OUTCOME_RETRY, timedelta(seconds=int(exc.retry_after) + 1))
     except TelegramForbiddenError:
