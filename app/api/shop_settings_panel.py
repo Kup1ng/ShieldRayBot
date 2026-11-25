@@ -51,6 +51,7 @@ from app.services.settings_form_payload import (
     sections_payload,
     visible_groups,
 )
+from app.services.settings_plan_fields import attach_plan_choices
 from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import RESETTABLE_SETTINGS_TABS, get_all_settings, get_setting
@@ -311,6 +312,8 @@ async def shop_settings_payload(session: AsyncSession, staff: dict, tab: str) ->
         # Nobody in the shop could decide the requests, so the switch is not offered.
         groups.pop(ENTRY_APPROVAL_GROUP, None)
     nav = group_settings_tabs(tabs_with_message_variables(RESELLER_SETTINGS_TABS, staff), tab)
+    sections = sections_payload(groups, values, caption=USER_ALERT_CAPTION if tab == "notifications" else "")
+    await attach_plan_choices(session, sections, shop_id=shop_id)
     return {
         "tab": tab,
         "nav": nav_payload(nav, SETTINGS_BASE),
@@ -318,6 +321,6 @@ async def shop_settings_payload(session: AsyncSession, staff: dict, tab: str) ->
         "shop_title": values.get("shop_title", ""),
         "reset": {"enabled": tab in RESETTABLE_SETTINGS_TABS, "confirm": MENU_RESET_CONFIRM if tab == "menu" else RESET_CONFIRM},
         "style_options": _style_options() if tab in {"limits", "guides", "colors"} else [],
-        "sections": sections_payload(groups, values, caption=USER_ALERT_CAPTION if tab == "notifications" else ""),
+        "sections": sections,
         "extra": await _tab_extra(session, staff, tab, shop_id, profile, values),
     }

@@ -34,6 +34,7 @@ from app.services.formatting import (
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import is_hard_panel_rejection
 from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
+from app.services.service_freeze_guard import assert_not_frozen
 from app.services.cashback import grant_after_delivery
 from app.services.discount_rules import apply_automatic_discounts
 from app.services.reseller_catalog import in_scope_plan_ids, is_sellable_pack
@@ -1161,6 +1162,7 @@ async def create_addon_order(
     await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_rid,
     )
+    await assert_not_frozen(session, service.id)
 
     cost_floor = 0
     if shop_rid:

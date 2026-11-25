@@ -40,7 +40,7 @@ export function fieldVisible(field: SettingField, state: FormState): boolean {
 }
 
 /** Fields that need the whole row width in the two-column grid. */
-const WIDE_KINDS = new Set(["textarea", "toggle", "btn_color", "force_channels", "connection_guides", "image", "list"]);
+const WIDE_KINDS = new Set(["textarea", "toggle", "btn_color", "force_channels", "connection_guides", "image", "list", "plans"]);
 
 export function isWideField(field: SettingField): boolean {
   return WIDE_KINDS.has(field.kind);

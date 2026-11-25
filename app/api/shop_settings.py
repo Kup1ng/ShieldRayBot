@@ -33,10 +33,13 @@ from app.services.resellers import (
 )
 from app.services.rich_text import merge_rich_settings_on_save
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys, validate_screen_text_settings
+from app.services.plan_scope import normalize_plan_scopes, scope_selection
+from app.services.service_actions_page import clamp_service_action_numbers
 from app.services.secret_box import reveal_bot_token
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
 from app.services.users import (
     IMAGE_KEYS,
+    PLAN_SCOPE_KEYS,
     PLATFORM_ONLY_SETTING_KEYS,
     RESETTABLE_SETTINGS_TABS,
     SECRET_KEYS,
@@ -212,8 +215,12 @@ def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=
         for key in TOGGLE_KEYS:
             if key in known:
                 payload[key] = "1" if form.get(f"s_{key}") else "0"
+        payload.update(await normalize_plan_scopes(session, {
+            key: scope_selection(form.get(f"s_{key}_mode"), form.getlist(f"s_{key}"))
+            for key in PLAN_SCOPE_KEYS & known
+        }, shop_id=rid))
         for key in known:
-            if key in TOGGLE_KEYS or key in IMAGE_KEYS:
+            if key in TOGGLE_KEYS or key in IMAGE_KEYS or key in PLAN_SCOPE_KEYS:
                 continue
             raw = form.get(f"s_{key}")
             if raw is not None and not isinstance(raw, UploadFile):
@@ -239,6 +246,7 @@ def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=
 
                     val = normalize_dup_policy(val)
                 payload[key] = val
+        clamp_service_action_numbers(payload)
 
         if tab == "daily_report":
             from app.services.daily_report import (

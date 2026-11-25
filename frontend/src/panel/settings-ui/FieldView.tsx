@@ -9,6 +9,7 @@ import { ChannelsField } from "./ChannelsField";
 import { GuidesField } from "./GuidesField";
 import { ImageField } from "./ImageField";
 import { ListField } from "./ListField";
+import { PlanScopeField } from "./PlanScopeField";
 import { fieldVisible, isWideField, type FormState } from "./logic";
 import { TokenHints } from "./TokenHints";
 import type { GuidesExtra, SettingField, SettingGroup, StyleOption } from "./types";
@@ -39,6 +40,8 @@ function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
       return <ListField label={field.label} help={help} value={text} onChange={set} kind={field.list_kind === "money" ? "money" : "text"} placeholder={field.placeholder} />;
     case "force_channels":
       return <ChannelsField label={field.label} help={help} value={text} onChange={set} />;
+    case "plans":
+      return <PlanScopeField label={field.label} help={help} value={text} options={field.options} onChange={set} />;
     case "connection_guides":
       return <GuidesField label={field.label} help={help} value={text} onChange={set} guides={env.guides} styleOptions={env.styleOptions} />;
     case "image":

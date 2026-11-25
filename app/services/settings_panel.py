@@ -41,6 +41,7 @@ from app.services.payment_destinations import (
 )
 from app.services.rich_text import prepare_settings_values_for_web
 from app.services.settings_form_payload import listed_tabs
+from app.services.settings_plan_fields import attach_plan_choices
 from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
 from app.services.setup_wizard import current_setup_values
 from app.services.support_contacts import parse_support_contacts
@@ -369,6 +370,7 @@ async def tab_payload(session: AsyncSession, staff: dict, tab: str) -> dict[str,
         values = enrich_payment_settings(values)
     # The colors tab edits the button catalog (its own sections), not the generic field groups.
     payload["groups"] = [] if tab == "colors" else groups_payload(tab, values)
+    await attach_plan_choices(session, payload["groups"], shop_id=None)
     payload["can_reset"] = tab in RESETTABLE_SETTINGS_TABS
     payload["reset_confirm"] = MENU_RESET_CONFIRM if tab == "menu" else RESET_CONFIRM
     payload["preview"] = (
