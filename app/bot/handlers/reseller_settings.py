@@ -28,12 +28,23 @@ from app.services.support_contacts import (
 from app.services.users import (
     get_all_settings,
     get_setting,
+    normalize_force_join_channel_value,
     on,
     reset_shop_reseller_id,
     set_setting,
     set_shop_reseller_id,
 )
+from app.services.receipt_fingerprints import normalize_dup_policy
+from app.services.rich_text import pack_setting_from_message
+from app.services.bot_setting_values import (
+    SELECT_OPTIONS,
+    next_select_value,
+    number_range_hint,
+    parse_number_setting,
+    select_label,
+)
 from app.services.settings_message_texts import CONNECTION_STATUS_CUSTOMER_TEXTS, MESSAGE_TEXT_SUBS
+from app.services.settings_operation_fields import TRIAL_MIN_AGE_FIELD, USAGE_ALERT_FIELDS
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
     BTN_PAY_CRYPTO,
@@ -193,6 +204,11 @@ SECTIONS: dict[str, dict] = {
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
+            ("naming", "نام در پاسارگارد", [
+                ("pg_username_prefix", "پیشوند", "text"),
+                ("pg_username_suffix", "پسوند", "text"),
+                ("pg_username_pattern", "الگو", "text"),
+            ]),
         ],
     },
     "limits": {
@@ -224,6 +240,7 @@ SECTIONS: dict[str, dict] = {
             ("trial_gate", "سرویس تست", [
                 ("trial_require_contact", "تأیید شماره تماس", "toggle"),
                 ("trial_require_iran_phone", "فقط شماره ایران", "toggle"),
+                TRIAL_MIN_AGE_FIELD,
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -256,6 +273,14 @@ SECTIONS: dict[str, dict] = {
     "notify": {
         "title": "اعلان‌ها",
         "kind": "notify",
+        # Opened from the notify screen; the report text and metrics stay on the web (placeholder picker).
+        "subs": [
+            ("daily", "گزارش روزانه", [
+                ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
+                ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، UTC)", "number"),
+            ]),
+            ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
+        ],
     },
     # Own shop bot token only — never platform BOT_TOKEN.
     "bot": {
@@ -576,6 +601,10 @@ async def _render_notify(callback: CallbackQuery, session: AsyncSession, reselle
         rows.append(
             [InlineKeyboardButton(text="— اعلانی برای دسترسی شما نیست —", callback_data="res:st:hub")]
         )
+    rows.extend(
+        [InlineKeyboardButton(text=title, callback_data=f"res:st:sub:notify:{sub_id}")]
+        for sub_id, title, _fields in SECTIONS["notify"]["subs"]
+    )
     rows.append([kb.back_button(None, "res:st:hub")])
     if callback.message:
         await safe_edit_text(
@@ -643,6 +672,10 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
             elif kind == "toggle":
                 mark = "✅" if on(cur) else "❌"
                 rows.append([InlineKeyboardButton(text=f"{mark} {label}", callback_data=f"res:st:tog:{key}")])
+            elif kind == "select":
+                rows.append(
+                    [InlineKeyboardButton(text=f"{label}: {select_label(key, cur)}", callback_data=f"res:st:sel:{key}")]
+                )
             else:
                 shown = secret_state(cur) if is_secret(kind) else _preview(cur, limit=28)
                 rows.append(
@@ -818,6 +851,33 @@ async def settings_toggle(callback: CallbackQuery, session: AsyncSession, db_use
             await callback.answer(refusal, show_alert=True)
             return
         await set_setting(session, key, new_val, reseller_id=profile.user_id)
+    await callback.answer(feedback.SAVED)
+    loc = _owner_screen_for_key(key)
+    if loc:
+        await _render_sub(callback, session, loc[0], loc[1], profile.user_id)
+
+
+@router.callback_query(F.data.startswith("res:st:sel:"))
+async def settings_select_cycle(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """Move a choice field of the shop to its next option, on the shop's own copy."""
+    profile, err = await _gate(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    if err:
+        await callback.answer(err, show_alert=True)
+        return
+    key = callback.data.split(":", 3)[-1]
+    meta = FIELDS.get(key)
+    if meta is None or meta[2] != "select" or key not in SELECT_OPTIONS:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    with _Scoped(profile.user_id):
+        cur = await get_setting(session, key, reseller_id=profile.user_id)
+        await set_setting(session, key, next_select_value(key, cur), reseller_id=profile.user_id)
     await callback.answer(feedback.SAVED)
     loc = _owner_screen_for_key(key)
     if loc:
@@ -1019,7 +1079,8 @@ async def settings_edit_ask(
         return
     key = callback.data.split(":", 3)[-1]
     meta = FIELDS.get(key)
-    if not meta:
+    # A choice is cycled with «res:st:sel:», never typed.
+    if not meta or meta[2] == "select":
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     with _Scoped(profile.user_id):
@@ -1031,7 +1092,9 @@ async def settings_edit_ask(
     await callback.answer()
     await state.update_data(edit_key=key, reseller_id=profile.user_id, rs_loc=_owner_screen_for_key(key))
     hint = feedback.ENTER_NEW_TEXT
-    if key == "force_join_channel":
+    if meta[2] == "number":
+        hint = number_range_hint(key)
+    elif key == "force_join_channel":
         hint = "هر خط یک کانال (@channel یا آیدی).\nعضویت همه الزامی ذخیره می‌شود.\nبرای انصراف: انصراف"
     else:
         from app.services.rich_text import is_button_label_key, is_message_rich_key
@@ -1059,6 +1122,25 @@ async def settings_edit_ask(
     )
 
 
+async def _shop_value_from_message(key: str, kind: str, message: Message) -> str:
+    """The stored text of one shop setting typed in the bot; ``ValueError`` carries the hint to show.
+
+    The same normalisation the owner bot and the web apply: a number keeps to the bounds its
+    consumers accept, channels and the duplicate-receipt policy are normalised.
+    """
+    text = (message.text or "").strip()
+    if is_secret(kind):
+        await delete_user_message(message)
+        return text
+    if kind == "number":
+        return parse_number_setting(key, text)
+    if key == "force_join_channel":
+        return normalize_force_join_channel_value(text)
+    if key == "receipt_dup_policy":
+        return normalize_dup_policy(text)
+    return pack_setting_from_message(key, message)
+
+
 @router.message(ResellerSettingsStates.edit_value)
 async def settings_edit_save(message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser,
     is_reseller_bot: bool = False,
@@ -1076,16 +1158,15 @@ async def settings_edit_save(message: Message, state: FSMContext, session: Async
                             is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
         return
     meta = FIELDS.get(key)
-    if meta and is_secret(meta[2]):
-        await delete_user_message(message)
-    elif key == "force_join_channel":
-        from app.services.users import normalize_force_join_channel_value
-
-        text = normalize_force_join_channel_value(text)
-    if not (meta and is_secret(meta[2])):
-        from app.services.rich_text import pack_setting_from_message
-
-        text = pack_setting_from_message(key, message)
+    if meta is None:
+        await state.clear()
+        await message.answer(feedback.INVALID)
+        return
+    try:
+        text = await _shop_value_from_message(key, meta[2], message)
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
     await set_setting(session, key, text, reseller_id=profile.user_id)
     await _close_input_to_location(message, state, session, profile, note=feedback.SAVED_WITH_ICON)
 

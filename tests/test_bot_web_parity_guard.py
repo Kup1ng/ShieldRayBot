@@ -136,15 +136,7 @@ OWNER_BOT_GAPS: dict[str, str] = {
 
 # Web settings of «/shop-settings» the shop bot cannot edit yet.
 SHOP_BOT_GAPS: dict[str, str] = {
-    **{key: "هشدار سرویس کاربر" for key in (
-        "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
-        "user_alert_price_preview_enabled", "first_use_nudge_enabled", "auto_renew_offer_enabled",
-    )},
-    "trial_min_account_minutes": "اکانت تست",
     "wallet_topup_presets": "مبالغ آمادهٔ شارژ (فهرست)",
-    "btn_buy_continue": "متن دکمه‌ها (فقط در فهرست مالک)",
-    **{key: "قالب نام‌گذاری" for key in ("pg_username_prefix", "pg_username_suffix", "pg_username_pattern")},
-    **{key: "گزارش روزانه" for key in ("admin_daily_report_enabled", "admin_daily_report_hour")},
 }
 
 
