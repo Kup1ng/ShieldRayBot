@@ -19,6 +19,12 @@ from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, sc
 from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
 from app.services.button_styles import setting_group_fields as button_style_setting_fields
 from app.services.connection_status_texts import MONITOR_TEXT_DEFAULTS, readable_monitor_texts
+from app.services.customer_notice_texts import (
+    CLEANUP_GROUP as NOTICE_CLEANUP_GROUP,
+    STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP,
+    notice_text_defaults,
+    web_setting_groups as notice_web_setting_groups,
+)
 from app.services.entry_approval_config import (
     ENTRY_APPROVAL_DEFAULTS,
     GROUP_TITLE as ENTRY_APPROVAL_GROUP,
@@ -1256,6 +1262,7 @@ DEFAULT_SETTINGS.update(button_style_defaults())
 DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
+DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
@@ -2047,6 +2054,7 @@ SETTING_GROUPS = {
 }
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
+SETTING_GROUPS.update(notice_web_setting_groups())
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2114,7 +2122,14 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
-    "notifications": ["هشدار سرویس کاربر", AUTO_RENEW_GROUP, "گزارش و عملیات", PG_LINK_HEALTH_GROUP],
+    "notifications": [
+        "هشدار سرویس کاربر",
+        AUTO_RENEW_GROUP,
+        NOTICE_STAFF_ACTION_GROUP,
+        NOTICE_CLEANUP_GROUP,
+        "گزارش و عملیات",
+        PG_LINK_HEALTH_GROUP,
+    ],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
     "pwa": [],

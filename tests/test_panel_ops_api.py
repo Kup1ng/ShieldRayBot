@@ -31,6 +31,7 @@ from app.db.models import (
 from app.services import tickets_panel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.settings_form_payload import field_payload, media_url
+from app.services.customer_notice_texts import CLEANUP_GROUP as NOTICE_CLEANUP_GROUP, STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP
 from tests.pgtest import pg_engine
 
 OWNER = {"role": "admin", "web_owner": True, "permissions": []}
@@ -231,7 +232,11 @@ class ShopSettingsDataTests(OpsApiCase):
         allowed = {item["key"] for item in none["extra"]["items"]}
         orders = (await self.get("/api/panel/shop-settings?tab=notifications", shop_staff(SHOP_A, ["shop_settings", "orders"]))).json()
         self.assertLessEqual(allowed, {item["key"] for item in orders["extra"]["items"]})
-        self.assertEqual([section["title"] for section in orders["sections"]], ["هشدار سرویس کاربر"])
+        # A shop's customers' alerts and its own notice texts; the Owner's operations groups never appear.
+        self.assertEqual(
+            [section["title"] for section in orders["sections"]],
+            ["هشدار سرویس کاربر", NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+        )
 
     async def test_guides_start_from_the_default_guides_with_a_media_map(self) -> None:
         body = (await self.get("/api/panel/shop-settings?tab=guides", shop_staff(SHOP_A))).json()

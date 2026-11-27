@@ -13,6 +13,10 @@ from typing import Any
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
 from app.services.settings_tab_groups import SettingsTab, SettingsTabGroup
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys
+from app.services.customer_notice_texts import (
+    CLEANUP_GROUP as NOTICE_CLEANUP_GROUP,
+    STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP,
+)
 from app.services.users import (
     PLATFORM_ONLY_SETTING_GROUPS,
     SECRET_KEYS,
@@ -26,6 +30,7 @@ TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 FORCE_JOIN_GROUP = "کانال اجباری"
 TERMS_GROUP = "قوانین ورود به ربات"
 USER_ALERT_GROUP = "هشدار سرویس کاربر"
+SHOP_NOTIFICATION_GROUPS = frozenset({USER_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP})
 USER_ALERT_CAPTION = "هشدار خودکار برای مشتری‌های فروشگاه شما وقتی حجم یا زمان سرویس رو به اتمام است."
 IMPORT_ADMINS_GROUP = "مسیرها و ادمین‌های مجاز"
 # A group's own warning, drawn inside its box under the title.
@@ -104,8 +109,8 @@ def visible_groups(tab: str) -> dict[str, list[tuple]]:
         hidden = platform_only_screen_text_keys()
         groups = {name: kept for name, fields in groups.items() if (kept := [f for f in fields if f[0] not in hidden])}
     if tab == "notifications":
-        # Ops keys are Owner-only: a shop's notifications are its customers' alerts.
-        groups = {name: fields for name, fields in groups.items() if name == USER_ALERT_GROUP}
+        # Ops keys are Owner-only: a shop's notifications are its customers' alerts and notice texts.
+        groups = {name: fields for name, fields in groups.items() if name in SHOP_NOTIFICATION_GROUPS}
     return groups
 
 
