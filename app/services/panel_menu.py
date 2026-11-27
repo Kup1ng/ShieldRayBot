@@ -21,6 +21,8 @@ PG_CONNECTION_HREF = "/settings?tab=bot"
 # Group messages are their own entry: the platform page for the Owner, the shop page for a shop. Which one
 # a person may open comes from marketing_nav, which mirrors each route's guard.
 BROADCAST_HREFS: tuple[str, ...] = ("/broadcast", "/shop-broadcast")
+# Campaigns open from the group-message page, so that entry stays lit on them.
+CAMPAIGNS_HREF = "/campaigns"
 
 
 @dataclass(slots=True)
@@ -71,13 +73,14 @@ def _system_section(*, is_owner: bool) -> NavSection:
 
 
 def _marketing_items(marketing: Sequence[Any]) -> list[NavItem]:
-    """«پیام گروهی» on its own, then one «بازاریابی و وفاداری» entry for every other marketing page."""
+    """«پیام گروهی» on its own (with campaigns), then one «بازاریابی و وفاداری» entry for every other page."""
     hrefs = [str(getattr(s, "href", None) or s["href"]) for s in marketing]
     items: list[NavItem] = []
     broadcast = next((href for href in BROADCAST_HREFS if href in hrefs), None)
     if broadcast:
-        items.append(NavItem("broadcast", broadcast, "پیام گروهی", "solar:plain-linear", [broadcast]))
-    others = [href for href in hrefs if href not in BROADCAST_HREFS]
+        match = [broadcast, CAMPAIGNS_HREF] if CAMPAIGNS_HREF in hrefs else [broadcast]
+        items.append(NavItem("broadcast", broadcast, "پیام گروهی", "solar:plain-linear", match))
+    others = [href for href in hrefs if href not in BROADCAST_HREFS and href != CAMPAIGNS_HREF]
     if others:
         prefixes = [href.split("?")[0] for href in others]
         items.append(NavItem("marketing", others[0], "بازاریابی و وفاداری", "solar:gift-linear", prefixes))

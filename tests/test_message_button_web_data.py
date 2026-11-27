@@ -16,6 +16,10 @@ SHOP_ID = 5
 OTHER_SHOP_KEY = 6
 
 
+def _targets(body: dict) -> list[str]:
+    return [target["value"] for group in body["button_target_groups"] for target in group["targets"]]
+
+
 class ButtonDataCase(RoutesHarness):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -46,8 +50,8 @@ class ButtonDataCase(RoutesHarness):
 
 class ButtonDataTests(ButtonDataCase):
     async def test_the_owner_may_add_links_and_sees_only_platform_sets(self) -> None:
-        body = await self.data(OWNER_SESSION, "/api/panel/marketing/broadcast")
-        targets = [value for value, _label in body["button_targets"]]
+        body = await self.data(OWNER_SESSION, "/api/panel/broadcast")
+        targets = _targets(body)
         self.assertIn("link", targets)
         self.assertNotIn("renew", targets)
         self.assertEqual([p["name"] for p in body["button_presets"]], ["پلتفرم"])
@@ -55,7 +59,7 @@ class ButtonDataTests(ButtonDataCase):
 
     async def test_a_shop_without_the_links_permission_gets_no_link_target(self) -> None:
         body = await self.data(SHOP_SESSION, "/api/panel/shop-broadcast")
-        targets = [value for value, _label in body["button_targets"]]
+        targets = _targets(body)
         self.assertNotIn("link", targets)
         self.assertIn("shop", targets)
         self.assertEqual([p["name"] for p in body["button_presets"]], ["فروشگاه"])
@@ -63,7 +67,7 @@ class ButtonDataTests(ButtonDataCase):
     async def test_the_links_permission_adds_the_link_target_for_that_shop(self) -> None:
         await self.set_shop_permissions("broadcast,broadcast_links")
         body = await self.data(SHOP_SESSION, "/api/panel/shop-broadcast")
-        self.assertIn("link", [value for value, _label in body["button_targets"]])
+        self.assertIn("link", _targets(body))
 
 
 class PresetRouteTests(ButtonDataCase):

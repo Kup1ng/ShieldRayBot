@@ -1015,7 +1015,7 @@ DEFAULT_SETTINGS = {
     "btn_backup_refresh": "🔄 تازه‌سازی لیست",
     "btn_backup_settings": "⚙️ تنظیمات بکاپ",
     "btn_bc_aud_all": "📢 همه",
-    "btn_bc_aud_users": "👥 کاربران عادی",
+    "btn_bc_aud_users": "👥 مشتریان (بدون ادمین)",
     "btn_bc_aud_resellers": "🤝 فقط نمایندگان",
     "btn_bc_aud_admins": "🛠 ادمین‌ها",
     "btn_adm_plans_aud_users": "📦 پلن‌های کاربران",

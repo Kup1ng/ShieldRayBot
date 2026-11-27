@@ -10,15 +10,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.shop_broadcast_pages import SHOP_BROADCAST_PATH, shop_broadcast_scope
-from app.services.message_buttons import ButtonRules, delete_preset, form_inputs, save_preset, shop_may_link
-from app.services.shop_scope import is_platform_admin
+from app.services.message_buttons import delete_preset, dm_buttons_payload, form_inputs, save_preset, sender_rules
+from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id
 
 PRESETS_PATH = "/message-buttons/presets"
+DM_BUTTONS_API_PATH = "/api/panel/message-buttons/dm"
 PLATFORM_BROADCAST_PATH = "/broadcast"
 
 
@@ -34,6 +35,19 @@ def _back(shop_id: int | None, *, ok: str = "", err: str = "") -> RedirectRespon
 
 
 def register_message_button_pages(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
+    @app.get(DM_BUTTONS_API_PATH)
+    async def direct_message_buttons(
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> JSONResponse:
+        """The button editor of the direct-message dialog: the sender's targets (renewal of the recipient's
+        service included, links only where allowed), colours and saved sets. The send route checks it all again."""
+        try:
+            shop_id = resolve_shop_scope_id(staff)
+        except ShopScopeError:
+            raise HTTPException(403) from None
+        return JSONResponse(await dm_buttons_payload(session, shop_id), headers={"Cache-Control": "no-store"})
+
     @app.post(PRESETS_PATH)
     async def save_button_preset(
         request: Request,
@@ -48,7 +62,7 @@ def register_message_button_pages(app: FastAPI, *, require_staff: Callable, get_
                 shop_id,
                 name=str(form.get("name") or ""),
                 items=form_inputs(form),
-                rules=ButtonRules(allow_links=await shop_may_link(session, shop_id)),
+                rules=await sender_rules(session, shop_id),
             )
         except ValueError as exc:
             return _back(shop_id, err=str(exc))

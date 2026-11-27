@@ -1,0 +1,229 @@
+"""Group-message pages: one set of routes for the platform owner and for a shop.
+
+The platform page (``/broadcast``) is the owner's; a shop page (``/shop-broadcast``) is a shop's staff with the
+``broadcast`` permission, scoped to the shop resolved from the session, never from a form field. The page is the
+React panel's (``frontend/src/panel/pages/marketing/GroupMessagePage.tsx``): it reads ``/api/panel<path>`` for the
+composer (segments, filters, buttons, saved sets) and the history, asks ``<path>/audience`` how many people an
+audience reaches, and posts the form back to ``<path>``. Sending queues the message (broadcast_queue); a
+background worker delivers it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.spa_pages import spa_response
+from app.db.models import BroadcastLog
+from app.services.broadcast import clear_broadcast_history, delete_broadcast_log, list_broadcast_history
+from app.services.broadcast_audience import (
+    DAYS_MAX,
+    DAYS_MIN,
+    GROUPS,
+    checked_spec,
+    count_audience,
+    plan_choices,
+    segments_for,
+    spec_from_form,
+    stored_label,
+    takes_filters,
+)
+from app.services.broadcast_queue import (
+    ACTIVE_STATUSES,
+    MAX_TEXT_LENGTH,
+    STATUS_LABELS,
+    BroadcastRequest,
+    new_request_token,
+    queue_broadcast,
+)
+from app.services.campaigns import RECIPIENT_LIMIT
+from app.services.marketing_nav import can_open_campaigns
+from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
+from app.services.redact import user_safe_error
+from app.services.shop_broadcast import MAX_SHOP_TEXT_UTF16, queue_shop_broadcast
+
+PLATFORM_PATH = "/broadcast"
+SHOP_PATH = "/shop-broadcast"
+CAMPAIGNS_PATH = "/campaigns"
+API_PREFIX = "/api/panel"
+HISTORY_LIMIT = 40
+SNIPPET_LENGTH = 120
+
+
+@dataclass(frozen=True, slots=True)
+class BroadcastPage:
+    """Which tenant a request works in: the platform (``shop_id`` None) or one shop, and the page path."""
+
+    shop_id: int | None
+    path: str
+
+    @property
+    def is_platform(self) -> bool:
+        return self.shop_id is None
+
+    @property
+    def api_path(self) -> str:
+        return f"{API_PREFIX}{self.path}"
+
+    @property
+    def spa_page(self) -> str:
+        return self.path.strip("/")
+
+
+def redirect(page: BroadcastPage, *, ok: str = "", err: str = "") -> RedirectResponse:
+    key, text = ("ok", ok) if ok else ("err", err)
+    query = f"?{key}={quote(text, safe='')}" if text else ""
+    return RedirectResponse(page.path + query, status_code=303)
+
+
+def _segment_groups(page: BroadcastPage) -> list[dict[str, object]]:
+    """Segment cards grouped for the picker; a group with no segment for this tenant is left out."""
+    segments = segments_for(page.shop_id)
+    groups = []
+    for key, label in GROUPS:
+        cards = [
+            {"key": s.key, "label": s.label, "hint": s.hint, "days": s.days, "filters": takes_filters(s)}
+            for s in segments
+            if s.group == key
+        ]
+        if cards:
+            groups.append({"key": key, "label": label, "segments": cards})
+    return groups
+
+
+def history_row(row: BroadcastLog) -> dict[str, Any]:
+    """One sent or queued message as the history table shows it; the text is plain data, never HTML."""
+    text = row.text or ""
+    return {
+        "id": int(row.id),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "audience_label": stored_label(row.audience_spec, row.audience, shop_id=row.shop_id),
+        "text_snippet": text[:SNIPPET_LENGTH],
+        "text_truncated": len(text) > SNIPPET_LENGTH,
+        "has_buttons": bool(row.buttons),
+        "total": int(row.total or 0),
+        "ok_count": int(row.ok_count or 0),
+        "fail_count": int(row.fail_count or 0),
+        "review_count": int(row.review_count or 0),
+        "status": row.status,
+        "status_label": STATUS_LABELS.get(row.status, row.status),
+        "created_by": row.created_by or "",
+        "is_active": row.status in ACTIVE_STATUSES,
+    }
+
+
+def _choices(pairs: list[tuple[int, str]]) -> list[dict[str, object]]:
+    return [{"id": int(plan_id), "name": name} for plan_id, name in pairs]
+
+
+async def page_data(session: AsyncSession, page: BroadcastPage, staff: Mapping[str, Any]) -> dict[str, Any]:
+    """Everything the composer and the history table need, for this tenant only."""
+    history = await list_broadcast_history(session, limit=HISTORY_LIMIT, shop_id=page.shop_id)
+    return {
+        **(await buttons_form_context(session, page.shop_id)),
+        "is_platform": page.is_platform,
+        "page_path": page.path,
+        "segment_groups": _segment_groups(page),
+        "days_min": DAYS_MIN,
+        "days_max": DAYS_MAX,
+        "audience_plans": _choices(await plan_choices(session, shop_id=page.shop_id)),
+        # Only the owner may reach customers who turned promotional messages off (a service notice).
+        "notice_allowed": page.is_platform,
+        "recipient_limit": None if page.is_platform else RECIPIENT_LIMIT,
+        "max_text": MAX_TEXT_LENGTH if page.is_platform else MAX_SHOP_TEXT_UTF16,
+        "campaigns_href": CAMPAIGNS_PATH if can_open_campaigns(staff) else "",
+        "history": [history_row(row) for row in history],
+        # One per page load: a repeated submit of the same form queues one message.
+        "request_token": new_request_token(),
+    }
+
+
+async def audience_count(session: AsyncSession, page: BroadcastPage, params: Mapping) -> JSONResponse:
+    """How many people the audience in ``params`` reaches now; a rule violation is a 400 with a safe message."""
+    try:
+        spec = await checked_spec(session, spec_from_form(params, shop_id=page.shop_id), shop_id=page.shop_id)
+    except ValueError as exc:
+        return JSONResponse({"error": user_safe_error(exc)}, status_code=400)
+    return JSONResponse({"count": await count_audience(session, spec, shop_id=page.shop_id), "label": spec.label})
+
+
+async def queue_from_form(session: AsyncSession, page: BroadcastPage, form: Mapping, *, actor: str) -> BroadcastLog:
+    """Queue the composed message once (the request token makes a repeated submit return the same row)."""
+    spec = spec_from_form(form, shop_id=page.shop_id)
+    buttons = await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id)
+    if page.is_platform:
+        return await queue_broadcast(
+            session,
+            text=str(form.get("text") or ""),
+            audience=spec,
+            created_by=actor,
+            request=BroadcastRequest(form.get("request_token"), buttons),
+        )
+    return await queue_shop_broadcast(
+        session,
+        shop_id=int(page.shop_id),
+        text=form.get("text"),
+        created_by=actor,
+        request_key=form.get("request_token"),
+        buttons=buttons,
+        audience=spec,
+    )
+
+
+def staff_actor(staff: Mapping) -> str:
+    return str(staff.get("username") or staff.get("bot_user_id") or "staff")[:128]
+
+
+def register_broadcast_routes(
+    app: FastAPI,
+    *,
+    path: str,
+    resolve: Callable[[dict], BroadcastPage],
+    guard: Callable,
+    get_db: Callable,
+) -> None:
+    """The routes of one group-message page; ``guard`` authenticates and ``resolve`` picks the tenant (or 403)."""
+
+    @app.get(path)
+    async def broadcast_page(staff: dict = Depends(guard)) -> Response:
+        return spa_response(resolve(staff).spa_page)
+
+    @app.get(f"{API_PREFIX}{path}")
+    async def broadcast_page_data(staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> JSONResponse:
+        page = resolve(staff)
+        return JSONResponse(await page_data(session, page, staff), headers={"Cache-Control": "no-store"})
+
+    @app.get(f"{path}/audience")
+    async def broadcast_audience(request: Request, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
+        return await audience_count(session, resolve(staff), request.query_params)
+
+    @app.post(path)
+    async def broadcast_send(request: Request, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
+        page = resolve(staff)
+        try:
+            log = await queue_from_form(session, page, await request.form(), actor=staff_actor(staff))
+        except ValueError as exc:
+            await session.rollback()
+            return redirect(page, err=user_safe_error(exc))
+        return redirect(page, ok=f"در صف ارسال قرار گرفت: {log.total} مخاطب. پیشرفت را در تاریخچه ببینید.")
+
+    @app.post(f"{path}/history/clear")
+    async def broadcast_history_clear(staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
+        page = resolve(staff)
+        removed = await clear_broadcast_history(session, shop_id=page.shop_id)
+        return redirect(page, ok=f"{removed} رکورد تاریخچه حذف شد")
+
+    @app.post(f"{path}/history/{{log_id}}/delete")
+    async def broadcast_history_delete(
+        log_id: int, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        page = resolve(staff)
+        if not await delete_broadcast_log(session, log_id, shop_id=page.shop_id):
+            return redirect(page, err="رکورد یافت نشد")
+        return redirect(page, ok="رکورد حذف شد")

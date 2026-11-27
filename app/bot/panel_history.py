@@ -41,6 +41,9 @@ VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
     "res:st:hub", "shp:bc:hub", "svc:list", "shop:list",
+    # Customer screens a group-message button opens (message_buttons.SCREENS): lists and texts only;
+    # the trial and custom pickers and the top-up amounts only offer choices until the customer confirms.
+    "shop:kind:trial", "shop:kind:custom", "nv:w:topup", "nv:loy:ref", "nv:loy:wheel", "help:guide", "help:faq",
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
     "autorv:list", "payvoid:list",
     "res:dash", "res:orders", "res:tickets", "res:cancellations",

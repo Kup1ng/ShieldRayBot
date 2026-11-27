@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BroadcastLog
-from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
+from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 TOKEN = "0123456789abcdef0123456789abcdef"
 
@@ -28,10 +28,16 @@ class BroadcastRequestTokenTests(RoutesHarness):
             return int(await session.scalar(select(func.count()).select_from(BroadcastLog)) or 0)
 
     async def test_the_page_data_carries_a_fresh_token(self) -> None:
-        first = (await self.call(OWNER_SESSION, "GET", "/api/panel/marketing/broadcast")).json()["request_token"]
-        second = (await self.call(OWNER_SESSION, "GET", "/api/panel/marketing/broadcast")).json()["request_token"]
+        first = (await self.call(OWNER_SESSION, "GET", "/api/panel/broadcast")).json()["request_token"]
+        second = (await self.call(OWNER_SESSION, "GET", "/api/panel/broadcast")).json()["request_token"]
         self.assertRegex(first, re.compile(r"^[0-9a-f]{32}$"))
         self.assertNotEqual(first, second)
+
+    async def test_only_the_owner_reads_the_platform_page_data(self) -> None:
+        refused = await self.call(SHOP_SESSION, "GET", "/api/panel/broadcast")
+        self.assertIn(refused.status_code, (303, 403))
+        self.assertNotIn("history", refused.text)
+        self.assertEqual((await self.call(OWNER_SESSION, "GET", "/api/panel/broadcast")).status_code, 200)
 
     async def test_a_repeated_submit_with_the_same_token_queues_one_broadcast(self) -> None:
         for _ in range(2):

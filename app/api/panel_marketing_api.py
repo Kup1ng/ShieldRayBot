@@ -1,4 +1,4 @@
-"""JSON data endpoints of the React web panel: Marketing: loyalty club, campaigns, funnel, broadcast.
+"""JSON data endpoints of the React web panel: Marketing: loyalty club, campaigns and funnel.
 
 Read endpoints only; actions keep posting the existing form handlers (see app/api/panel_fetch.py).
 Every endpoint repeats the permission and shop-scope checks of the page it feeds.
@@ -13,17 +13,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.broadcast_pages import PLATFORM_PATH, SHOP_PATH
 from app.api.customer_features import feature_scope
 from app.services.db_safe import recover_session
 from app.services.funnel_access import funnel_shop_scope
 from app.services.loyalty_panel import loyalty_overview, loyalty_settings, loyalty_transactions
-from app.services.broadcast_queue import new_request_token
-from app.services.message_buttons import buttons_form_context
 from app.services.marketing_panel import (
     DEFAULT_AUDIENCE,
     DEFAULT_DAYS,
     FUNNEL_DAYS,
-    broadcast_history,
     campaigns_page,
     funnel_counts,
     marketing_tabs,
@@ -108,7 +106,8 @@ def register_panel_marketing_api(
             payload = await campaigns_page(session, scope=scope, audience=audience, days=days)
         except ValueError:
             raise HTTPException(400, BAD_AUDIENCE) from None
-        return _json({"sections": marketing_tabs(staff), **payload})
+        group_href = PLATFORM_PATH if scope is None else SHOP_PATH
+        return _json({"group_href": group_href, **payload})
 
     @app.get(f"{API_PREFIX}/funnel")
     async def funnel_data(
@@ -124,16 +123,3 @@ def register_panel_marketing_api(
             }
         )
 
-    @app.get(f"{API_PREFIX}/broadcast")
-    async def broadcast_data(
-        staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
-    ) -> JSONResponse:
-        return _json(
-            {
-                "history": await broadcast_history(session),
-                # One per page load: a repeated submit of the same form queues one broadcast.
-                "request_token": new_request_token(),
-                # Button targets, colours and the platform's saved button sets for the composer.
-                **(await buttons_form_context(session, None)),
-            }
-        )

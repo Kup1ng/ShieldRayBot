@@ -382,9 +382,11 @@ class InputAndFailureTests(ShopBroadcastCase):
 
 
 class AuthzWebTests(ShopBroadcastCase):
-    def test_shop_broadcast_scope_requires_broadcast_permission_and_shop(self):
-        with self.assertRaises(HTTPException):
-            shop_broadcast_scope({"role": "reseller", "permissions": ["campaigns"], "bot_user_id": SHOP_A})
+    def test_shop_broadcast_scope_requires_broadcast_or_campaigns_permission_and_shop(self):
+        # Campaigns were merged into group messages: that permission opens them too.
+        self.assertEqual(
+            shop_broadcast_scope({"role": "reseller", "permissions": ["campaigns"], "bot_user_id": SHOP_A}), SHOP_A
+        )
         with self.assertRaises(HTTPException):
             shop_broadcast_scope({"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": SHOP_A})
         with self.assertRaises(HTTPException):
@@ -456,9 +458,10 @@ class AuthzWebTests(ShopBroadcastCase):
         self.assertEqual((row["ok_count"], row["fail_count"], row["review_count"]), (0, 0, 0))
         self.assertEqual(row["total"], 3)
         self.assertEqual(row["created_by"], "a")
-        self.assertEqual(body["audiences"][0], {"value": "all", "label": "همه"})
+        segments = [s["key"] for group in body["segment_groups"] for s in group["segments"]]
+        self.assertEqual(segments[0], "all")
         # A shop is offered the customer segments only, never the platform's staff ones.
-        self.assertNotIn("admins", [a["value"] for a in body["audiences"]])
+        self.assertNotIn("admins", segments)
         self.assertEqual(body["max_text"], 4000)
         # Group messages are their own sidebar entry: the page carries no marketing tab strip.
         self.assertNotIn("sections", body)
@@ -467,7 +470,7 @@ class AuthzWebTests(ShopBroadcastCase):
             other = (await client.get(SHOP_BROADCAST_API_PATH)).json()
         self.assertEqual([entry["text_snippet"] for entry in other["history"]], ["theirs"])
 
-    async def test_page_data_cuts_long_text_and_has_a_fresh_request_key(self):
+    async def test_page_data_cuts_long_text_and_has_a_fresh_request_token(self):
         self.session.add(BroadcastLog(audience="all", text="y" * 150, total=1, status=STATUS_DONE, shop_id=SHOP_A))
         await self.session.commit()
         async with self._client(SHOP_A_STAFF) as client:
@@ -477,8 +480,8 @@ class AuthzWebTests(ShopBroadcastCase):
         self.assertEqual(len(row["text_snippet"]), 120)
         self.assertTrue(row["text_truncated"])
         self.assertFalse(row["is_active"])
-        self.assertEqual(len(first["request_key"]), 32)
-        self.assertNotEqual(first["request_key"], second["request_key"])
+        self.assertEqual(len(first["request_token"]), 32)
+        self.assertNotEqual(first["request_token"], second["request_token"])
 
     async def test_page_and_data_are_served_without_caching(self):
         async with self._client(SHOP_A_STAFF) as client:
@@ -495,7 +498,7 @@ class AuthzWebTests(ShopBroadcastCase):
         )
         profiles = [
             {},
-            {"role": "reseller", "permissions": ["campaigns"], "bot_user_id": SHOP_A},
+            {"role": "reseller", "permissions": ["catalog_discounts"], "bot_user_id": SHOP_A},
             {"role": "reseller", "permissions": ["broadcast"], "bot_user_id": None},
             {"role": "pg_staff", "permissions": ["broadcast"]},
             {"role": "admin", "web_owner": True},
@@ -514,8 +517,8 @@ class AuthzWebTests(ShopBroadcastCase):
     async def test_posting_the_form_twice_queues_one_send(self):
         key = new_shop_request_key()
         async with self._client(SHOP_A_STAFF) as client:
-            first = await client.post("/shop-broadcast", data={"text": "once", "request_key": key}, follow_redirects=False)
-            second = await client.post("/shop-broadcast", data={"text": "once", "request_key": key}, follow_redirects=False)
+            first = await client.post("/shop-broadcast", data={"text": "once", "request_token": key}, follow_redirects=False)
+            second = await client.post("/shop-broadcast", data={"text": "once", "request_token": key}, follow_redirects=False)
         self.assertIn("ok=", first.headers["location"])
         self.assertIn("ok=", second.headers["location"])
         rows = list((await self.session.scalars(select(BroadcastLog).where(BroadcastLog.shop_id == SHOP_A))).all())

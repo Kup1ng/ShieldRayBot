@@ -144,7 +144,8 @@ export type CampaignRow = {
 };
 
 export type CampaignsData = {
-  sections: MarketingSection[];
+  /** The group-message page campaigns were merged into: /broadcast for the owner, /shop-broadcast for a shop. */
+  group_href: string;
   audiences: Option[];
   audience: string;
   days: number;
@@ -173,9 +174,9 @@ export type BroadcastRow = {
   status_label: string;
   created_by: string;
   is_active: boolean;
+  /** The message carries inline buttons. */
+  has_buttons: boolean;
 };
-
-export type BroadcastData = { history: BroadcastRow[]; request_token: string };
 
 /** /api/panel/random-discounts (app/api/random_discounts.py). */
 export type RandomDiscountRow = {

@@ -14,19 +14,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import TargetedCampaign
-from app.services.broadcast import AUDIENCE_LABELS, list_broadcast_history
-from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS
 from app.services.campaigns import AUDIENCES, RECIPIENT_LIMIT, audience_count, campaign_progress_map
 from app.services.db_safe import rollback_quiet
-from app.services.marketing_nav import BROADCAST, SHOP_BROADCAST, marketing_sections
+from app.services.marketing_nav import BROADCAST, CAMPAIGNS, SHOP_BROADCAST, marketing_sections
 from app.services.ux20 import FUNNEL_STEPS, funnel_summary
 
 logger = logging.getLogger(__name__)
 
 CAMPAIGN_LIST_LIMIT = 50
-GROUP_MESSAGE_SECTIONS = frozenset({BROADCAST, SHOP_BROADCAST})
-BROADCAST_HISTORY_LIMIT = 40
-BROADCAST_SNIPPET_LENGTH = 120
+# Group messages have their own sidebar entry, and campaigns open from the group-message page.
+GROUP_MESSAGE_SECTIONS = frozenset({BROADCAST, SHOP_BROADCAST, CAMPAIGNS})
 FUNNEL_DAYS = 7
 DEFAULT_AUDIENCE = "trial"
 DEFAULT_DAYS = 7
@@ -57,7 +54,8 @@ CAMPAIGN_CONTROLLABLE = ("draft", "paused", "running")
 def marketing_tabs(staff: Mapping[str, Any]) -> list[dict[str, str]]:
     """The shared tab strip: only sections the staff member can open.
 
-    Group messages have their own sidebar entry, so the strip of the marketing pages leaves them out.
+    Group messages (and campaigns, which open from them) have their own sidebar entry, so the strip of the
+    marketing pages leaves them out.
     """
     return [
         {"key": s.key, "label": s.label, "href": s.href}
@@ -120,28 +118,3 @@ async def funnel_counts(session: AsyncSession, *, scope: int | None) -> dict[str
         await rollback_quiet(session)
         counts = {}
     return {step: int((counts or {}).get(step) or 0) for step in FUNNEL_STEPS}
-
-
-def _broadcast_row(row: Any) -> dict[str, Any]:
-    active = row.status in ACTIVE_STATUSES
-    text = row.text or ""
-    return {
-        "id": int(row.id),
-        "created_at": row.created_at.isoformat() if row.created_at else None,
-        "audience_label": AUDIENCE_LABELS.get(row.audience, row.audience),
-        "text_snippet": text[:BROADCAST_SNIPPET_LENGTH],
-        "text_truncated": len(text) > BROADCAST_SNIPPET_LENGTH,
-        "total": int(row.total or 0),
-        "ok_count": int(row.ok_count or 0),
-        "fail_count": int(row.fail_count or 0),
-        "review_count": int(row.review_count or 0),
-        "status": row.status,
-        "status_label": STATUS_LABELS.get(row.status, row.status),
-        "created_by": row.created_by or "",
-        "is_active": active,
-    }
-
-
-async def broadcast_history(session: AsyncSession) -> list[dict[str, Any]]:
-    rows = await list_broadcast_history(session, limit=BROADCAST_HISTORY_LIMIT)
-    return [_broadcast_row(row) for row in rows]
