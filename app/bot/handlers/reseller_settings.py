@@ -33,6 +33,7 @@ from app.services.users import (
     set_setting,
     set_shop_reseller_id,
 )
+from app.services.settings_message_texts import CONNECTION_STATUS_CUSTOMER_TEXTS, MESSAGE_TEXT_SUBS
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
     BTN_PAY_CRYPTO,
@@ -100,6 +101,8 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
             ]),
+            *MESSAGE_TEXT_SUBS,
+            ("status_texts", "متن‌های وضعیت اتصال", CONNECTION_STATUS_CUSTOMER_TEXTS),
         ],
     },
     "menu": {

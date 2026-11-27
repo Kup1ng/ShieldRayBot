@@ -588,3 +588,4 @@ tests/test_trial_retrial.py
 # and no automatic refund while the shop's charge for the order is still open.
 tests/test_paid_order_recovery.py
 tests/test_shop_settings_platform_only_groups.py
+tests/test_bot_message_text_settings.py

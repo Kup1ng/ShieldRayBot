@@ -55,6 +55,7 @@ from app.services.bot_setting_values import (
     select_label,
 )
 from app.services.user_errors import domain_error_text
+from app.services.settings_message_texts import CONNECTION_STATUS_CUSTOMER_TEXTS, MESSAGE_TEXT_SUBS
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
     BTN_PAY_CRYPTO,
@@ -231,6 +232,14 @@ SECTIONS: dict[str, dict] = {
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),
+            ]),
+            *MESSAGE_TEXT_SUBS,
+            ("status_texts", "متن‌های وضعیت اتصال", [
+                *CONNECTION_STATUS_CUSTOMER_TEXTS,
+                ("connection_status_admin_title", "عنوان مدیریت وضعیت اتصال", "text"),
+                ("connection_status_account_prompt", "تنظیم کاربر تست", "textarea"),
+                ("connection_status_name_prompt", "دریافت نام عمومی هاست", "text"),
+                ("connection_status_order_prompt", "دریافت ترتیب هاست", "text"),
             ]),
         ],
     },

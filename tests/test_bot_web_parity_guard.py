@@ -113,13 +113,7 @@ WEB_ONLY_SETTINGS: dict[str, str] = {
 
 # Web settings the owner bot cannot edit yet: open work, shrinking as the bot catches up.
 OWNER_BOT_GAPS: dict[str, str] = {
-    **{key: "متن پیام‌ها" for key in (
-        "guide_text", "faq_text", "empty_services_text", "shop_empty_text", "delivery_title", "payment_ok_title",
-        "wallet_success_title", "wallet_success_text", "shop_maintenance_text",
-        "connection_status_title", "connection_status_empty", "connection_status_error",
-        "connection_status_admin_title", "connection_status_account_prompt", "connection_status_name_prompt",
-        "connection_status_order_prompt",
-    )},
+    "shop_maintenance_text": "متن پیام‌ها (کنار تنظیم وضعیت فروش)",
     **{key: "هشدار سرویس کاربر" for key in (
         "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
         "user_alert_price_preview_enabled", "first_use_nudge_enabled",
@@ -158,9 +152,7 @@ OWNER_BOT_GAPS: dict[str, str] = {
 # Web settings of «/shop-settings» the shop bot cannot edit yet.
 SHOP_BOT_GAPS: dict[str, str] = {
     **{key: OWNER_BOT_GAPS[key] for key in (
-        "guide_text", "faq_text", "empty_services_text", "shop_empty_text", "delivery_title", "payment_ok_title",
-        "wallet_success_title", "wallet_success_text", "connection_status_title", "connection_status_empty",
-        "connection_status_error", "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
+        "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
         "user_alert_price_preview_enabled", "first_use_nudge_enabled", "auto_renew_offer_enabled",
         "trial_min_account_minutes", "wallet_topup_presets",
     )},
