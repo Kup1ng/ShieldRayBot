@@ -92,6 +92,10 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
     **{key: "وب: درگاه‌های API (psp_gateways)؛ ربات فقط درگاه قدیمی" for key in (
         "psp_merchant_id", "psp_pay_url", "psp_provider", "psp_sandbox", "psp_sunpay_request_method",
     )},
+    # The web edits each alert threshold as one number with a unit select beside it.
+    **{key: "وب: هشدار سرویس کاربر › واحد کنار عدد آستانه" for key in (
+        "user_alert_low_traffic_unit", "user_alert_low_time_unit",
+    )},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
     "miniapp_shops_enabled": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
@@ -113,25 +117,6 @@ WEB_ONLY_SETTINGS: dict[str, str] = {
 
 # Web settings the owner bot cannot edit yet: open work, shrinking as the bot catches up.
 OWNER_BOT_GAPS: dict[str, str] = {
-    "shop_maintenance_text": "متن پیام‌ها (کنار تنظیم وضعیت فروش)",
-    **{key: "هشدار سرویس کاربر" for key in (
-        "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
-        "user_alert_price_preview_enabled", "first_use_nudge_enabled",
-    )},
-    **{key: "تمدید خودکار" for key in (
-        "auto_renew_offer_enabled", "auto_renew_ahead_hours", "auto_renew_reminder_first_hours",
-        "auto_renew_reminder_last_hours",
-    )},
-    **{key: "گزارش و عملیات" for key in (
-        "action_center_expire_days", "one_tap_renew_enabled", "funnel_tracking_enabled",
-    )},
-    "pg_link_watchdog_enabled": "سلامت ارتباط پاسارگارد",
-    "pg_link_alerts_enabled": "سلامت ارتباط پاسارگارد",
-    "shop_maintenance_enabled": "وضعیت فروش",
-    "receipt_auto_match_enabled": "رسیدها",
-    "receipt_match_window_minutes": "رسیدها",
-    "trial_min_account_minutes": "اکانت تست",
-    "screen_editor_enabled": "حالت ویرایش منوها",
     "wallet_topup_presets": "مبالغ آمادهٔ شارژ (فهرست)",
     **{key: "بکاپ زمان‌بندی" for key in (
         "backup_schedule_enabled", "backup_schedule_hour", "backup_include_env_scheduled", "backup_keep_count",
@@ -151,11 +136,12 @@ OWNER_BOT_GAPS: dict[str, str] = {
 
 # Web settings of «/shop-settings» the shop bot cannot edit yet.
 SHOP_BOT_GAPS: dict[str, str] = {
-    **{key: OWNER_BOT_GAPS[key] for key in (
+    **{key: "هشدار سرویس کاربر" for key in (
         "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
         "user_alert_price_preview_enabled", "first_use_nudge_enabled", "auto_renew_offer_enabled",
-        "trial_min_account_minutes", "wallet_topup_presets",
     )},
+    "trial_min_account_minutes": "اکانت تست",
+    "wallet_topup_presets": "مبالغ آمادهٔ شارژ (فهرست)",
     "btn_buy_continue": "متن دکمه‌ها (فقط در فهرست مالک)",
     **{key: "قالب نام‌گذاری" for key in ("pg_username_prefix", "pg_username_suffix", "pg_username_pattern")},
     **{key: "گزارش روزانه" for key in ("admin_daily_report_enabled", "admin_daily_report_hour")},

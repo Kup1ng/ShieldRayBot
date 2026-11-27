@@ -56,6 +56,15 @@ from app.services.bot_setting_values import (
 )
 from app.services.user_errors import domain_error_text
 from app.services.settings_message_texts import CONNECTION_STATUS_CUSTOMER_TEXTS, MESSAGE_TEXT_SUBS
+from app.services.settings_operation_fields import (
+    AUTO_RENEW_FIELDS,
+    OPERATIONS_FIELDS,
+    PG_LINK_HEALTH_FIELDS,
+    RECEIPT_MATCH_FIELDS,
+    SALES_STATE_FIELDS,
+    TRIAL_MIN_AGE_FIELD,
+    USAGE_ALERT_FIELDS,
+)
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
     BTN_PAY_CRYPTO,
@@ -248,6 +257,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
+            ("editor", "حالت ویرایش منوها", [
+                ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
+            ]),
         ],
     },
     LABELS_SECTION: {
@@ -386,7 +398,9 @@ SECTIONS: dict[str, dict] = {
             ("trial_gate", "اکانت تست", [
                 ("trial_require_contact", "تأیید شماره تماس", "toggle"),
                 ("trial_require_iran_phone", "فقط شماره ایران", "toggle"),
+                TRIAL_MIN_AGE_FIELD,
             ]),
+            ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
             ]),
@@ -394,6 +408,7 @@ SECTIONS: dict[str, dict] = {
                 ("receipt_dup_policy", "رسید تکراری (warn/block)", "text"),
                 *RECEIPT_RISK_BOT_FIELDS,
             ]),
+            ("receipt_match", "تطبیق رسید", RECEIPT_MATCH_FIELDS),
             ("terms_buy", "قوانین خرید", [
                 ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
@@ -438,6 +453,10 @@ SECTIONS: dict[str, dict] = {
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، UTC)", "number"),
             ]),
+            ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
+            ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
+            ("operations", "گزارش و عملیات", OPERATIONS_FIELDS),
+            ("pg_link", "سلامت ارتباط پاسارگارد", PG_LINK_HEALTH_FIELDS),
         ],
     },
 }
@@ -821,7 +840,10 @@ async def _render_notify(callback: CallbackQuery, session: AsyncSession) -> None
             for key, title, _, default in PLATFORM_NOTIFY_PREFS
         ]
     )
-    rows.append([InlineKeyboardButton(text="📊 گزارش روزانه", callback_data="adm:st:sub:notify:daily")])
+    rows.extend(
+        [InlineKeyboardButton(text=title, callback_data=f"adm:st:sub:notify:{sub_id}")]
+        for sub_id, title, _fields in SECTIONS["notify"]["subs"]
+    )
     rows.append(_back_row("adm:st:hub"))
     if callback.message:
         await callback.message.edit_text(
@@ -901,7 +923,7 @@ async def _rerender_after_key(callback: CallbackQuery, session: AsyncSession, ke
         await _render_hub(callback, session)
         return
     sec_id, sub_id = loc
-    if sec_id == "notify":
+    if sec_id == "notify" and not sub_id:
         await _render_notify(callback, session)
     elif not sub_id:
         await _render_section(callback, session, sec_id)
@@ -947,7 +969,7 @@ async def _settings_location_panel(
     if sec_id == "support":
         # The supports list, or one support's card (sub_id is its id).
         return await (_support_view_panel(session, sub_id) if sub_id else _supports_panel(session))
-    if sec_id == "notify":
+    if sec_id == "notify" and not sub_id:
         ui = await get_all_settings(session)
         rows: list[list[InlineKeyboardButton]] = []
         for key, title, _, default in PLATFORM_NOTIFY_PREFS:

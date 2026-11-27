@@ -23,6 +23,7 @@ from app.services.service_import_config import (
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
+from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
 CUSTOM_PLAN_MAX_GB = 100_000
 CUSTOM_PLAN_MAX_DAYS = 3650
@@ -50,6 +51,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     **CANCEL_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
     **AUTO_RENEW_BOUNDS,
+    **OPERATION_NUMBER_BOUNDS,
 }
 
 # Choice fields cycle through these (value, Persian label); the same values the web offers.
@@ -57,6 +59,7 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
     **CANCEL_CHOICES,
+    **ALERT_UNIT_OPTIONS,
 }
 
 
