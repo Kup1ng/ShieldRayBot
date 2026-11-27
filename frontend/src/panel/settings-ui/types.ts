@@ -6,7 +6,7 @@ export type StyleOption = { value: string; label: string; tone: string };
 export type SettingField = {
   key: string;
   label: string;
-  /** text | textarea | toggle | select | number | image | password | list | btn_color | force_channels | connection_guides */
+  /** text | textarea | toggle | select | number | threshold | plans | image | password | list | btn_color | force_channels | connection_guides */
   kind: string;
   help: string;
   options: Array<Choice & { tone?: string }>;
@@ -21,6 +21,8 @@ export type SettingField = {
   show_when: { key: string; values: string[] } | null;
   /** Placeholder names this text accepts, with their Persian titles. */
   variables?: Record<string, string> | null;
+  /** A «threshold» field's unit: the setting that holds it, its saved value and the choices. */
+  unit?: { key: string; value: string; options: Choice[] };
 };
 
 export type GroupNotice = { title: string; text: string; items: string[] };

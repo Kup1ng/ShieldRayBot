@@ -31,7 +31,6 @@ IMPORT_ADMINS_GROUP = "مسیرها و ادمین‌های مجاز"
 # A group's own warning, drawn inside its box under the title.
 GROUP_NOTICES = {FORCE_JOIN_GROUP: "forcejoin", TERMS_GROUP: "terms"}
 MONEY_NUMBER_KEYS = frozenset({"referral_bonus", "stars_toman_per_star"})
-PERCENT_KEYS = frozenset({"user_alert_low_traffic_pct", "user_alert_low_time_pct"})
 MONEY_LIST_KEYS = frozenset({"wallet_topup_presets"})
 LIST_PLACEHOLDERS = {"wallet_topup_presets": "50000", "service_import_paths": "/sub", "service_import_admins": "admin"}
 _MEDIA_PATH = re.compile(r"^[\w.\-]+(?:/[\w.\-]+)*$")
@@ -43,6 +42,18 @@ def media_url(stored: str) -> str:
     if not path or ".." in path or not _MEDIA_PATH.fullmatch(path):
         return ""
     return f"/media/{path}"
+
+
+def threshold_unit(field: tuple, values: dict[str, str]) -> dict[str, Any]:
+    """A «threshold» field's unit: the setting that holds it, its saved value (or the first) and the choices."""
+    unit_key, choices = field[4]
+    allowed = [value for value, _label in choices]
+    saved = str(values.get(unit_key, "") or "")
+    return {
+        "key": unit_key,
+        "value": saved if saved in allowed else allowed[0],
+        "options": [{"value": value, "label": label} for value, label in choices],
+    }
 
 
 def field_payload(field: tuple, values: dict[str, str]) -> dict[str, Any]:
@@ -71,8 +82,8 @@ def field_payload(field: tuple, values: dict[str, str]) -> dict[str, Any]:
         payload["placeholder"] = LIST_PLACEHOLDERS.get(key, "")
     elif kind == "number":
         payload["money"] = key in MONEY_NUMBER_KEYS
-        if key in PERCENT_KEYS:
-            payload["min"], payload["max"] = 1, 99
+    elif kind == "threshold":
+        payload["unit"] = threshold_unit(field, values)
     rule = SETTING_VISIBILITY.get(key)
     payload["show_when"] = {"key": rule[0], "values": list(rule[1])} if rule else None
     return payload

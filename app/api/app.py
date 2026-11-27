@@ -77,6 +77,7 @@ from app.services.updates import local_version
 from app.services.redact import operator_error
 from app.services.shop_scope import payment_shop_id
 from app.services.panel_brand import brand_for_staff
+from app.services.alert_thresholds import normalize_threshold_form
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
 from app.services.users import (
@@ -3639,10 +3640,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                     from app.services.button_styles import normalize_style
 
                     val = normalize_style(val)
-                if key in ("user_alert_low_traffic_pct", "user_alert_low_time_pct"):
-                    from app.services.users import clamp_alert_percent
-
-                    val = clamp_alert_percent(val)
                 if key == "force_join_channel":
                     from app.services.users import normalize_force_join_channel_value
 
@@ -3659,6 +3656,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                     val = normalize_setting_value(key, val)
                 payload[key] = val
         normalize_service_action_values(payload)
+        normalize_threshold_form(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

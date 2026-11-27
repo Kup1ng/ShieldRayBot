@@ -184,7 +184,8 @@ class FieldTests(SettingsApiCase):
         self.assertEqual(fields["service_import_max_per_user"]["kind"], "number")
         self.assertEqual(fields["service_import_paths"]["kind"], "list")
         notifications = settings_fields(await self.body("notifications"))
-        self.assertEqual((notifications["user_alert_low_traffic_pct"]["min"], notifications["user_alert_low_traffic_pct"]["max"]), (1, 99))
+        traffic = notifications["user_alert_low_traffic_pct"]
+        self.assertEqual((traffic["kind"], traffic["unit"]["key"]), ("threshold", "user_alert_low_traffic_unit"))
 
     async def test_a_field_tied_to_another_carries_its_rule(self) -> None:
         key, (controller, values) = next(iter(SETTING_VISIBILITY.items()))

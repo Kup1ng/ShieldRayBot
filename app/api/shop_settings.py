@@ -37,6 +37,7 @@ from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import normalize_service_action_values
 from app.services.secret_box import reveal_bot_token
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
+from app.services.alert_thresholds import normalize_threshold_form
 from app.services.users import (
     IMAGE_KEYS,
     PLAN_SCOPE_KEYS,
@@ -231,10 +232,6 @@ def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=
                     from app.services.button_styles import normalize_style
 
                     val = normalize_style(val)
-                if key in ("user_alert_low_traffic_pct", "user_alert_low_time_pct"):
-                    from app.services.users import clamp_alert_percent
-
-                    val = clamp_alert_percent(val)
                 if key == "force_join_channel":
                     from app.services.users import normalize_force_join_channel_value
 
@@ -247,6 +244,7 @@ def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=
                     val = normalize_dup_policy(val)
                 payload[key] = val
         normalize_service_action_values(payload)
+        normalize_threshold_form(payload)
 
         if tab == "daily_report":
             from app.services.daily_report import (

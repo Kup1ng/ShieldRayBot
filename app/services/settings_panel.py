@@ -40,7 +40,7 @@ from app.services.payment_destinations import (
     parse_payment_gateways,
 )
 from app.services.rich_text import prepare_settings_values_for_web
-from app.services.settings_form_payload import listed_tabs
+from app.services.settings_form_payload import listed_tabs, threshold_unit
 from app.services.settings_plan_fields import attach_plan_choices
 from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
 from app.services.setup_wizard import current_setup_values
@@ -74,7 +74,6 @@ CHAT_PREVIEW_TABS = frozenset({"menu", "welcome", "messages", "buttons", "qr", "
 PROFILE_PREVIEW_TAB = "appearance"
 RESET_CONFIRM = "همهٔ متن‌ها و رنگ‌های همین بخش به پیش‌فرض ربات برمی‌گردد و تغییرهای شما در این بخش پاک می‌شود. ادامه می‌دهید؟"
 MENU_RESET_CONFIRM = "ترتیب و چیدمان دکمه‌های منو به حالت اولیهٔ ربات برمی‌گردد. ادامه می‌دهید؟"
-PERCENT_KEYS = frozenset({"user_alert_low_traffic_pct", "user_alert_low_time_pct"})
 LIST_PLACEHOLDERS = {"wallet_topup_presets": "50000", "service_import_paths": "/sub", "service_import_admins": "admin"}
 # Saved values the Telegram preview falls back to while a field is not in the form.
 PREVIEW_KEYS = (
@@ -224,8 +223,8 @@ def field_payload(field: tuple, values: dict[str, str], specs: dict[str, dict[st
     if kind == "list":
         payload["list_kind"] = "money" if key == "wallet_topup_presets" else "text"
         payload["placeholder"] = LIST_PLACEHOLDERS.get(key, "")
-    if key in PERCENT_KEYS:
-        payload["min"], payload["max"] = 1, 99
+    if kind == "threshold":
+        payload["unit"] = threshold_unit(field, values)
     rule = SETTING_VISIBILITY.get(key)
     payload["show_when"] = {"key": rule[0], "values": list(rule[1])} if rule else None
     payload["variables"] = specs.get(key) or None

@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from app.services.auto_renew_offer import queue_auto_renew_offer
 from app.services.custom_plans import discard_unsold_custom_plan
 from app.services.db_safe import rollback_and_reload, rollback_quiet
+from app.services.panel_user_note import build_panel_user_note
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
 from app.services.catalog_pricing import PriceTarget, active_discounts, annotate_prices, assert_expected_price, displayed_quote, quote_price, quote_product, sale_price
 from app.db.models import (
@@ -2427,9 +2428,14 @@ async def deliver_order(
             return existing
 
         async def _create_one(index: int) -> UserService:
-            note = f"ShieldRay order #{order.id}"
-            if qty > 1:
-                note = f"{note} ({index}/{qty})"
+            # Lets a panel admin trace the user back to the order and the Telegram account that bought it.
+            note = build_panel_user_note(
+                order_id=int(order.id),
+                telegram_id=getattr(order.user, "telegram_id", None),
+                telegram_username=getattr(order.user, "username", None),
+                index=index,
+                quantity=qty,
+            )
             username = saved_names.get(index)
             if username is not None:
                 pg_user = await _adopt_or_create(username, note)
