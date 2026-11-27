@@ -160,10 +160,9 @@ SHOP_BOT_GAPS: dict[str, str] = {
     **{key: OWNER_BOT_GAPS[key] for key in (
         "guide_text", "faq_text", "empty_services_text", "shop_empty_text", "delivery_title", "payment_ok_title",
         "wallet_success_title", "wallet_success_text", "connection_status_title", "connection_status_empty",
-        "connection_status_error", "connection_status_admin_title", "connection_status_account_prompt",
-        "connection_status_name_prompt", "connection_status_order_prompt", "user_alert_low_enabled",
-        "user_alert_low_traffic_pct", "user_alert_low_time_pct", "user_alert_price_preview_enabled",
-        "first_use_nudge_enabled", "auto_renew_offer_enabled", "trial_min_account_minutes", "wallet_topup_presets",
+        "connection_status_error", "user_alert_low_enabled", "user_alert_low_traffic_pct", "user_alert_low_time_pct",
+        "user_alert_price_preview_enabled", "first_use_nudge_enabled", "auto_renew_offer_enabled",
+        "trial_min_account_minutes", "wallet_topup_presets",
     )},
     "btn_buy_continue": "متن دکمه‌ها (فقط در فهرست مالک)",
     **{key: "قالب نام‌گذاری" for key in ("pg_username_prefix", "pg_username_suffix", "pg_username_pattern")},
