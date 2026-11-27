@@ -287,6 +287,8 @@ tests/test_payment_void_bot.py
 # Durable broadcast queue: platform audience only, no double send, cancel, admin-only.
 tests/test_broadcast_queue.py
 tests/test_shop_broadcast.py
+# Buttons under staff messages: link permission per shop, presets per shop, renewal of own services only.
+tests/test_message_buttons.py
 # First-use nudge: once per service, per-shop switch, shop bot only.
 tests/test_first_use_nudge.py
 # The app must compile and import (guards a broken merge).
@@ -599,3 +601,4 @@ tests/test_bot_topup_presets.py
 tests/test_bot_payment_destinations.py
 tests/test_broadcast_safety.py
 tests/test_broadcast_web_request_token.py
+tests/test_message_button_web_data.py

@@ -18,6 +18,7 @@ from app.services.db_safe import recover_session
 from app.services.funnel_access import funnel_shop_scope
 from app.services.loyalty_panel import loyalty_overview, loyalty_settings, loyalty_transactions
 from app.services.broadcast_queue import new_request_token
+from app.services.message_buttons import buttons_form_context
 from app.services.marketing_panel import (
     DEFAULT_AUDIENCE,
     DEFAULT_DAYS,
@@ -133,5 +134,7 @@ def register_panel_marketing_api(
                 "history": await broadcast_history(session),
                 # One per page load: a repeated submit of the same form queues one broadcast.
                 "request_token": new_request_token(),
+                # Button targets, colours and the platform's saved button sets for the composer.
+                **(await buttons_form_context(session, None)),
             }
         )
