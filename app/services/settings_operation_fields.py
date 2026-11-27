@@ -63,6 +63,18 @@ RECEIPT_MATCH_FIELDS: list[Field] = [
     ("receipt_match_window_minutes", "بازهٔ تطبیق (دقیقه)", "number"),
 ]
 
+# Same keys as the web «رمزارز» conversion settings (owner bot; shops have none on the web).
+CRYPTO_RATE_FIELDS: list[Field] = [
+    ("crypto_rate_mode", "تبدیل تومان به رمزارز", "select"),
+    ("crypto_rate_asset", "ارز مبنای تبدیل", "text"),
+    ("crypto_rate_manual", "نرخ دستی (تومان برای هر واحد)", "text"),
+    ("crypto_rate_api_url", "آدرس API نرخ (HTTPS)", "text"),
+    ("crypto_rate_api_path", "مسیر عدد در JSON", "text"),
+    ("crypto_rate_api_divisor", "تقسیم‌کنندهٔ نرخ API", "number"),
+    ("crypto_rate_margin_percent", "حاشیه روی مبلغ (٪)", "text"),
+    ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number"),
+]
+
 TRIAL_MIN_AGE_FIELD: Field = ("trial_min_account_minutes", "حداقل سن حساب (دقیقه، ۰ = خاموش)", "number")
 
 # Whole-number bounds of the fields above (the auto-renew hours carry their own, in bot_setting_values).
