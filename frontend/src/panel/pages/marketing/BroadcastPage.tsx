@@ -28,7 +28,7 @@ const MAX_TEXT = 4000;
 /** An active send moves on its own; the table follows it without a manual reload. */
 const POLL_MS = 5000;
 
-function SendForm({ onSent }: { onSent: () => void }) {
+function SendForm({ requestToken, onSent }: { requestToken: string; onSent: () => void }) {
   const [audience, setAudience] = useState("all");
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
@@ -37,7 +37,7 @@ function SendForm({ onSent }: { onSent: () => void }) {
     event.preventDefault();
     if (pending || !text.trim()) return;
     setPending(true);
-    const result = await run("/broadcast", { audience, text }, { success: "پیام در صف ارسال قرار گرفت.", refresh: onSent });
+    const result = await run("/broadcast", { audience, text, request_token: requestToken }, { success: "پیام در صف ارسال قرار گرفت.", refresh: onSent });
     if (result?.ok) setText("");
     setPending(false);
   };
@@ -268,7 +268,7 @@ function BroadcastBody() {
         <>
           <MarketingStrip sections={data.sections} />
           <div className="flex flex-col gap-6">
-            <SendForm onSent={resource.reload} />
+            <SendForm requestToken={data.request_token} onSent={resource.reload} />
             <History rows={data.history} reload={resource.reload} />
           </div>
         </>

@@ -597,3 +597,5 @@ tests/test_bot_profile_texts.py
 tests/test_bot_crypto_rate_settings.py
 tests/test_bot_topup_presets.py
 tests/test_bot_payment_destinations.py
+tests/test_broadcast_safety.py
+tests/test_broadcast_web_request_token.py

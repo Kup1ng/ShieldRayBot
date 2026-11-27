@@ -175,7 +175,7 @@ export type BroadcastRow = {
   is_active: boolean;
 };
 
-export type BroadcastData = { sections: MarketingSection[]; history: BroadcastRow[] };
+export type BroadcastData = { sections: MarketingSection[]; history: BroadcastRow[]; request_token: string };
 
 /** /api/panel/random-discounts (app/api/random_discounts.py). */
 export type RandomDiscountRow = {

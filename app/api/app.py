@@ -3748,6 +3748,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         session: AsyncSession = Depends(get_db),
         text: str = Form(...),
         audience: str = Form("all"),
+        request_token: str = Form(""),
     ):
         from app.services.broadcast_queue import queue_broadcast
 
@@ -3756,7 +3757,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             audience = "all"
         try:
             log = await queue_broadcast(
-                session, text=text, audience=audience, created_by=str(staff.get("username") or "admin")
+                session,
+                text=text,
+                audience=audience,
+                created_by=str(staff.get("username") or "admin"),
+                request_token=request_token,
             )
         except ValueError as e:
             return _redirect_msg("/broadcast", err=str(e))
