@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formFields, initialState, isDirty } from "./logic";
+import { formFields, initialState, isDirty, isWideField } from "./logic";
 import { unitLimits } from "./ThresholdField";
 import type { SettingGroup } from "./types";
 
@@ -30,6 +30,10 @@ describe("threshold field", () => {
     const changed = { ...state, user_alert_low_traffic_unit: "gb", user_alert_low_traffic_pct: "5" };
     expect(isDirty([group], changed)).toBe(true);
     expect(formFields([group], changed)).toEqual({ s_user_alert_low_traffic_pct: "5", s_user_alert_low_traffic_unit: "gb" });
+  });
+
+  it("takes a whole row so the number is never squeezed beside another field", () => {
+    expect(isWideField(group.fields[0])).toBe(true);
   });
 
   it("bounds each unit the way the server clamps it", () => {

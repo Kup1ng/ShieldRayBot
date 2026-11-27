@@ -3,4 +3,4 @@
 :HL["/static/spa/_next/static/media/YekanBakh_VF-s.p.0_bcfwnsg6-14.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"random-discounts","h":96,"c":"$Q2"}]]
-0:{"b":"QetAvW7psUG4Z2j8cQxyb","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"J-JYuBg5230Us5PPqFvsZ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

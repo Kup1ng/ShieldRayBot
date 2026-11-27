@@ -24,10 +24,14 @@ type Props = {
 
 export function ThresholdField({ label, help, value, unit, units, onValue, onUnit }: Props) {
   const [min, max] = unitLimits(unit);
+  // The help explains both controls, so it sits under the row instead of squeezing the number.
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_8rem] items-start gap-3">
-      <TextInput label={label} help={help} type="number" value={value} onChange={onValue} min={min} max={max} step={1} />
-      <SelectInput label="واحد" value={unit} onChange={onUnit} options={units.map((choice) => ({ id: choice.value, label: choice.label }))} />
+    <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_8rem] items-end gap-3">
+        <TextInput label={label} type="number" value={value} onChange={onValue} min={min} max={max} step={1} />
+        <SelectInput label="واحد" value={unit} onChange={onUnit} options={units.map((choice) => ({ id: choice.value, label: choice.label }))} />
+      </div>
+      {help ? <p className="text-xs text-muted">{help}</p> : null}
     </div>
   );
 }
