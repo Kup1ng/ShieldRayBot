@@ -18,6 +18,9 @@ PANEL_SETTINGS_TABS = ("general", "backup", "pwa", "ssl", "update")
 
 # The PasarGuard section keeps one entry: the owner's panel connection settings.
 PG_CONNECTION_HREF = "/settings?tab=bot"
+# Group messages are their own entry: the platform page for the Owner, the shop page for a shop. Which one
+# a person may open comes from marketing_nav, which mirrors each route's guard.
+BROADCAST_HREFS: tuple[str, ...] = ("/broadcast", "/shop-broadcast")
 
 
 @dataclass(slots=True)
@@ -67,6 +70,20 @@ def _system_section(*, is_owner: bool) -> NavSection:
     return NavSection("system", "وب پنل", items)
 
 
+def _marketing_items(marketing: Sequence[Any]) -> list[NavItem]:
+    """«پیام گروهی» on its own, then one «بازاریابی و وفاداری» entry for every other marketing page."""
+    hrefs = [str(getattr(s, "href", None) or s["href"]) for s in marketing]
+    items: list[NavItem] = []
+    broadcast = next((href for href in BROADCAST_HREFS if href in hrefs), None)
+    if broadcast:
+        items.append(NavItem("broadcast", broadcast, "پیام گروهی", "solar:plain-linear", [broadcast]))
+    others = [href for href in hrefs if href not in BROADCAST_HREFS]
+    if others:
+        prefixes = [href.split("?")[0] for href in others]
+        items.append(NavItem("marketing", others[0], "بازاریابی و وفاداری", "solar:gift-linear", prefixes))
+    return items
+
+
 def _shop_section(
     staff: Mapping[str, Any],
     *,
@@ -101,10 +118,7 @@ def _shop_section(
         items.append(NavItem("plans", "/plans", "پلن‌ها", "solar:box-linear", ["/plans"]))
     if is_owner or "tickets" in perms:
         items.append(NavItem("tickets", "/tickets", "پشتیبانی", "solar:chat-round-dots-linear", ["/tickets"], dot="tickets"))
-    if marketing:
-        first = getattr(marketing[0], "href", None) or marketing[0]["href"]
-        prefixes = [str(getattr(s, "href", None) or s["href"]).split("?")[0] for s in marketing]
-        items.append(NavItem("marketing", str(first), "بازاریابی و وفاداری", "solar:gift-linear", prefixes))
+    items.extend(_marketing_items(marketing))
     if _can_open_service_cleanup(staff):
         items.append(NavItem("service-cleanup", "/service-cleanup", "پاکسازی سرویس‌ها", "solar:trash-bin-trash-linear", ["/service-cleanup"]))
     if is_owner or is_reseller:

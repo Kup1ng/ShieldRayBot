@@ -33,7 +33,9 @@ class MarketingListServiceTests(unittest.TestCase):
     def test_owner_rows_are_the_owner_sections_with_description_and_icon(self) -> None:
         sections = marketing_sections(OWNER)
         hub = marketing_hub_sections(sections)
-        self.assertEqual(sorted(hrefs(hub)), sorted(s.href for s in sections))
+        # Group messages are a sidebar entry of their own, not a row of the marketing list.
+        listed = [s.href for s in sections if s.href not in ("/broadcast", "/shop-broadcast")]
+        self.assertEqual(sorted(hrefs(hub)), sorted(listed))
         for section in hub:
             for row in section.rows:
                 self.assertTrue(row.description and row.icon, row.label)
@@ -98,9 +100,10 @@ class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
         groups = response.json()["groups"]
         self.assertTrue(all(group["key"] and group["label"] for group in groups))
         rows = [row for group in groups for row in group["rows"]]
-        self.assertEqual(sorted(row["href"] for row in rows), sorted(s.href for s in marketing_sections(OWNER)))
+        listed = [s.href for s in marketing_sections(OWNER) if s.href not in ("/broadcast", "/shop-broadcast")]
+        self.assertEqual(sorted(row["href"] for row in rows), sorted(listed))
         self.assertIn("/catalog-discounts", [row["href"] for row in rows])
-        self.assertIn("/broadcast", [row["href"] for row in rows])
+        self.assertNotIn("/broadcast", [row["href"] for row in rows])
         for row in rows:
             self.assertTrue(row["icon"].startswith("solar:"), row)
             self.assertTrue(row["label"] and row["description"], row)

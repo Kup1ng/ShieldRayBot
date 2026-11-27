@@ -283,7 +283,6 @@ class HubEntryTests(unittest.TestCase):
             data,
             [
                 "nv:adm:loy",
-                "nv:adm:broadcast",
                 "nv:adm:gc",
                 "nv:adm:cmp",
                 "nv:adm:cb",

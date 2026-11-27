@@ -14,7 +14,6 @@ import { SelectInput, SubmitButton, TextAreaInput } from "../../ui/Fields";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable } from "../../ui/States";
 import { RowActions, SelectableTable, type Column } from "../catalog/Tables";
-import { MarketingStrip } from "./sections";
 import type { BroadcastRow } from "./types";
 import type { ShopBroadcastData } from "./shopBroadcastTypes";
 
@@ -199,7 +198,6 @@ function ShopBroadcastBody() {
     <Loadable state={resource} rows={4}>
       {(data) => (
         <>
-          <MarketingStrip sections={data.sections} />
           <div className="flex flex-col gap-6">
             <SendForm data={data} onSent={resource.reload} />
             <History rows={data.history} reload={resource.reload} />

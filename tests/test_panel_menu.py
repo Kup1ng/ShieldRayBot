@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import unittest
 
+from app.services.marketing_nav import marketing_sections
+from app.services.marketing_panel import marketing_tabs
 from app.services.panel_menu import panel_nav
 
 OWNER = {"role": "admin", "permissions": [], "web_owner": True}
@@ -66,3 +68,31 @@ class PasarGuardSectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroupMessageItemTests(unittest.TestCase):
+    """Group messages are their own sidebar entry, not a page inside «بازاریابی و وفاداری»."""
+
+    def items(self, staff: dict, *, is_owner: bool) -> dict[str, dict]:
+        sections = panel_nav(staff, is_owner=is_owner, marketing=marketing_sections(staff))
+        return {item["id"]: item for section in sections for item in section["items"]}
+
+    def test_the_owner_gets_the_platform_page_and_marketing_no_longer_lights_on_it(self) -> None:
+        items = self.items(OWNER, is_owner=True)
+        self.assertEqual((items["broadcast"]["href"], items["broadcast"]["label"]), ("/broadcast", "پیام گروهی"))
+        self.assertNotIn("/broadcast", items["marketing"]["match"])
+        self.assertNotEqual(items["marketing"]["href"], "/broadcast")
+
+    def test_a_shop_with_only_group_messages_gets_its_page_and_no_empty_marketing_entry(self) -> None:
+        items = self.items({"role": "reseller", "bot_user_id": 2, "permissions": ["broadcast"]}, is_owner=False)
+        self.assertEqual(items["broadcast"]["href"], "/shop-broadcast")
+        self.assertNotIn("marketing", items)
+
+    def test_a_shop_without_the_permission_has_no_group_message_entry(self) -> None:
+        items = self.items({"role": "reseller", "bot_user_id": 2, "permissions": ["orders"]}, is_owner=False)
+        self.assertNotIn("broadcast", items)
+
+    def test_the_marketing_tab_strip_leaves_group_messages_out(self) -> None:
+        keys = {tab["key"] for tab in marketing_tabs(OWNER)}
+        self.assertNotIn("broadcast", keys)
+        self.assertNotIn("shop_broadcast", keys)

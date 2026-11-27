@@ -14,7 +14,6 @@ import { EmptyBlock, Loadable } from "../../ui/States";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { asOptions } from "./format";
-import { MarketingStrip } from "./sections";
 import type { BroadcastData, BroadcastRow, Option } from "./types";
 import { CheckboxMark } from "@/components/ui/Glyphs";
 
@@ -266,7 +265,6 @@ function BroadcastBody() {
     <Loadable state={resource} rows={4}>
       {(data) => (
         <>
-          <MarketingStrip sections={data.sections} />
           <div className="flex flex-col gap-6">
             <SendForm requestToken={data.request_token} onSent={resource.reload} />
             <History rows={data.history} reload={resource.reload} />

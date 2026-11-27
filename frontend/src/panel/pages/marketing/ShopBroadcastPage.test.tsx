@@ -32,7 +32,7 @@ function row(patch: Partial<BroadcastRow> = {}): BroadcastRow {
 
 function data(patch: Partial<ShopBroadcastData> = {}): ShopBroadcastData {
   return {
-    sections: [], history: [row()], audiences: [{ value: "all", label: "همهٔ مشتریان" }], max_text: 4000, request_key: KEY, ...patch,
+    history: [row()], audiences: [{ value: "all", label: "همهٔ مشتریان" }], max_text: 4000, request_key: KEY, ...patch,
   };
 }
 

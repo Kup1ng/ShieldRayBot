@@ -43,7 +43,6 @@ from app.services.broadcast_queue import (
     run_broadcast_worker,
 )
 from app.services.campaigns import set_marketing_preference
-from app.services.marketing_nav import SHOP_BROADCAST
 from app.services.shop_broadcast import (
     SHOP_NO_BOT_MESSAGE,
     clean_shop_broadcast_text,
@@ -459,7 +458,8 @@ class AuthzWebTests(ShopBroadcastCase):
         self.assertEqual(row["created_by"], "a")
         self.assertEqual(body["audiences"], [{"value": "all", "label": "همهٔ مشتریان"}])
         self.assertEqual(body["max_text"], 4000)
-        self.assertIn(SHOP_BROADCAST, [section["key"] for section in body["sections"]])
+        # Group messages are their own sidebar entry: the page carries no marketing tab strip.
+        self.assertNotIn("sections", body)
 
         async with self._client(SHOP_B_STAFF) as client:
             other = (await client.get(SHOP_BROADCAST_API_PATH)).json()

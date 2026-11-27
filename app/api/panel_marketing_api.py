@@ -130,7 +130,6 @@ def register_panel_marketing_api(
     ) -> JSONResponse:
         return _json(
             {
-                "sections": marketing_tabs(staff),
                 "history": await broadcast_history(session),
                 # One per page load: a repeated submit of the same form queues one broadcast.
                 "request_token": new_request_token(),

@@ -18,7 +18,7 @@ from app.db.models import BroadcastLog
 from app.services.authz import authz_from_staff, can_shop
 from app.services.broadcast import clear_broadcast_history, delete_broadcast_log, list_broadcast_history
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS, cancel_broadcast
-from app.services.marketing_panel import BROADCAST_HISTORY_LIMIT, BROADCAST_SNIPPET_LENGTH, marketing_tabs
+from app.services.marketing_panel import BROADCAST_HISTORY_LIMIT, BROADCAST_SNIPPET_LENGTH
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.shop_broadcast import (
     MAX_SHOP_TEXT_UTF16,
@@ -99,7 +99,6 @@ def register_shop_broadcast_pages(
         return JSONResponse(
             {
                 **(await buttons_form_context(session, scope)),
-                "sections": marketing_tabs(staff),
                 "history": [history_row(row) for row in history],
                 "audiences": [{"value": key, "label": label} for key, label in SHOP_AUDIENCE_LABELS.items()],
                 "max_text": MAX_SHOP_TEXT_UTF16,

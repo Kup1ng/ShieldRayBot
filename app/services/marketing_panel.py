@@ -18,12 +18,13 @@ from app.services.broadcast import AUDIENCE_LABELS, list_broadcast_history
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS
 from app.services.campaigns import AUDIENCES, RECIPIENT_LIMIT, audience_count, campaign_progress_map
 from app.services.db_safe import rollback_quiet
-from app.services.marketing_nav import marketing_sections
+from app.services.marketing_nav import BROADCAST, SHOP_BROADCAST, marketing_sections
 from app.services.ux20 import FUNNEL_STEPS, funnel_summary
 
 logger = logging.getLogger(__name__)
 
 CAMPAIGN_LIST_LIMIT = 50
+GROUP_MESSAGE_SECTIONS = frozenset({BROADCAST, SHOP_BROADCAST})
 BROADCAST_HISTORY_LIMIT = 40
 BROADCAST_SNIPPET_LENGTH = 120
 FUNNEL_DAYS = 7
@@ -54,8 +55,15 @@ CAMPAIGN_CONTROLLABLE = ("draft", "paused", "running")
 
 
 def marketing_tabs(staff: Mapping[str, Any]) -> list[dict[str, str]]:
-    """The shared tab strip: only sections the staff member can open."""
-    return [{"key": s.key, "label": s.label, "href": s.href} for s in marketing_sections(staff)]
+    """The shared tab strip: only sections the staff member can open.
+
+    Group messages have their own sidebar entry, so the strip of the marketing pages leaves them out.
+    """
+    return [
+        {"key": s.key, "label": s.label, "href": s.href}
+        for s in marketing_sections(staff)
+        if s.key not in GROUP_MESSAGE_SECTIONS
+    ]
 
 
 def _audience_title(audience: str) -> str:
