@@ -17,12 +17,12 @@ from app.api.spa_pages import spa_response
 from app.db.models import BroadcastLog
 from app.services.authz import authz_from_staff, can_shop
 from app.services.broadcast import clear_broadcast_history, delete_broadcast_log, list_broadcast_history
+from app.services.broadcast_audience import segments_for, stored_label
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS, cancel_broadcast
 from app.services.marketing_panel import BROADCAST_HISTORY_LIMIT, BROADCAST_SNIPPET_LENGTH
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.shop_broadcast import (
     MAX_SHOP_TEXT_UTF16,
-    SHOP_AUDIENCE_LABELS,
     new_shop_request_key,
     queue_shop_broadcast,
 )
@@ -64,7 +64,7 @@ def history_row(row: BroadcastLog) -> dict[str, object]:
     return {
         "id": int(row.id),
         "created_at": row.created_at.isoformat() if row.created_at else None,
-        "audience_label": SHOP_AUDIENCE_LABELS.get(row.audience, row.audience),
+        "audience_label": stored_label(row.audience_spec, row.audience, shop_id=row.shop_id),
         "text_snippet": text[:BROADCAST_SNIPPET_LENGTH],
         "text_truncated": len(text) > BROADCAST_SNIPPET_LENGTH,
         "total": int(row.total or 0),
@@ -100,7 +100,7 @@ def register_shop_broadcast_pages(
             {
                 **(await buttons_form_context(session, scope)),
                 "history": [history_row(row) for row in history],
-                "audiences": [{"value": key, "label": label} for key, label in SHOP_AUDIENCE_LABELS.items()],
+                "audiences": [{"value": s.key, "label": s.label} for s in segments_for(scope)],
                 "max_text": MAX_SHOP_TEXT_UTF16,
                 # A fresh key per read: a resent form reuses its key, so it cannot queue twice.
                 "request_key": new_shop_request_key(),

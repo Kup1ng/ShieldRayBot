@@ -602,3 +602,4 @@ tests/test_bot_payment_destinations.py
 tests/test_broadcast_safety.py
 tests/test_broadcast_web_request_token.py
 tests/test_message_button_web_data.py
+tests/test_broadcast_audience.py

@@ -450,13 +450,15 @@ class AuthzWebTests(ShopBroadcastCase):
         row = body["history"][0]
         # Customer text comes back as plain data for the page to show as text.
         self.assertEqual(row["text_snippet"], "<b>mine</b>")
-        self.assertEqual(row["audience_label"], "همهٔ مشتریان")
+        self.assertEqual(row["audience_label"], "همه")
         self.assertEqual(row["status"], STATUS_QUEUED)
         self.assertTrue(row["is_active"])
         self.assertEqual((row["ok_count"], row["fail_count"], row["review_count"]), (0, 0, 0))
         self.assertEqual(row["total"], 3)
         self.assertEqual(row["created_by"], "a")
-        self.assertEqual(body["audiences"], [{"value": "all", "label": "همهٔ مشتریان"}])
+        self.assertEqual(body["audiences"][0], {"value": "all", "label": "همه"})
+        # A shop is offered the customer segments only, never the platform's staff ones.
+        self.assertNotIn("admins", [a["value"] for a in body["audiences"]])
         self.assertEqual(body["max_text"], 4000)
         # Group messages are their own sidebar entry: the page carries no marketing tab strip.
         self.assertNotIn("sections", body)

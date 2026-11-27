@@ -19,7 +19,6 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard
 from app.services.redact import user_safe_error
 from app.services.shop_broadcast import (
-    SHOP_AUDIENCE_LABELS,
     clean_shop_broadcast_text,
     new_shop_request_key,
     queue_shop_broadcast,
@@ -28,6 +27,8 @@ from app.services.shop_broadcast import (
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
+# The bot's shop message goes to all of the shop's customers (the web page offers the narrower segments).
+ALL_CUSTOMERS_LABEL = "همهٔ مشتریان"
 router = Router(name="shop_broadcast")
 
 CB_HUB = "shp:bc:hub"
@@ -237,7 +238,7 @@ async def cb_audience(
         shop_broadcast_shop_id=shop_id,
         shop_broadcast_request_key=new_shop_request_key(),
     )
-    label = SHOP_AUDIENCE_LABELS["all"]
+    label = ALL_CUSTOMERS_LABEL
     if callback.message:
         await callback.message.edit_text(
             f"📢 مخاطب: <b>{label}</b>\nمتن پیام را بفرستید.\nبرای لغو: انصراف"
@@ -326,7 +327,7 @@ async def _confirm_with_buttons(
         # The buttons exactly as customers will get them, under the message preview.
         await message.answer(preview, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await message.answer(
-        f"تأیید ارسال به <b>{SHOP_AUDIENCE_LABELS['all']}</b>؟\n\n{preview}",
+        f"تأیید ارسال به <b>{ALL_CUSTOMERS_LABEL}</b>؟\n\n{preview}",
         reply_markup=_confirm_keyboard(ui),
     )
 
