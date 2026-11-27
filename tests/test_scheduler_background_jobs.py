@@ -19,6 +19,8 @@ OPERATIONS = {
     "cashback_mature",
     # Issues win-back coupons and opens each shop's bot for the notices itself; needs no running bot.
     "coupon_win_back",
+    # Retries paid orders the panel did not apply; opens a bot only for the notices.
+    "paid_order_recovery",
     # Deletes the order and payment rows each shop chose for automatic deletion; needs no running bot.
     "order_purge",
     "scheduled_backup",

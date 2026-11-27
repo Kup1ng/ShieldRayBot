@@ -16,6 +16,7 @@ from app.jobs.chat_message_purge import run_chat_message_purge
 from app.jobs.connection_status import run_connection_status
 from app.jobs.order_payment_expiry import run_order_payment_expiry
 from app.jobs.customer_notices import run_customer_notices
+from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
@@ -697,6 +698,8 @@ def start_background_scheduler() -> None:
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),
+        # Cheap when idle (one indexed query); probes the panel only when a retry is due.
+        ("paid_order_recovery", run_paid_order_recovery, {"minutes": 1}, 120),
         # Rotates the old owner's subscription link when it failed at acceptance; needs no bot.
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
     )

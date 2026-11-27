@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import httpx
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -106,12 +107,30 @@ async def fulfill_paid_order(
         plan = await session.get(Plan, order.plan_id)
         if not service or not plan:
             raise ValueError("سرویس یا پلن تمدید یافت نشد")
-        return await apply_renewal(session, order, service, plan, reset_traffic=note.endswith(":auto"))
+        return await _apply_renewal_noting_outcome(
+            session, order, service, plan, attempt=attempt, reset_traffic=note.endswith(":auto")
+        )
     if is_addon_order_note(note):
         from app.services.service_addons import apply_service_addon
 
         return await apply_service_addon(session, order)
     return await deliver_order(session, order, attempt=attempt)
+
+
+async def _apply_renewal_noting_outcome(
+    session: AsyncSession, order: Order, service: UserService, plan: Plan,
+    *, attempt: DeliveryAttempt | None, reset_traffic: bool,
+) -> Order:
+    """Apply a renewal; an unknown panel outcome marks ``attempt`` so no caller refunds it."""
+    # Local import: service_renewals imports this module.
+    from app.services.service_renewals import RenewalPendingReview
+
+    try:
+        return await apply_renewal(session, order, service, plan, reset_traffic=reset_traffic)
+    except RenewalPendingReview:
+        if attempt is not None:
+            attempt.panel_may_hold_account = True
+        raise
 
 
 async def _referred_buyer(session: AsyncSession, order: Order) -> BotUser | None:
@@ -1188,7 +1207,14 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
     if existing.review_note == UNKNOWN_DELIVERY_NOTE:
         # The panel may already hold this buyer's account; staff decide, not a re-tap.
         raise DeliveryOutcomeUnknown()
-    return await _resume_paid_wallet_order(session, order, user)
+    resumed = await _resume_paid_wallet_order(session, order, user)
+    if resumed.status == OrderStatus.DELIVERED.value:
+        # Local import: ux20 imports this module.
+        from app.services.ux20 import resolve_delivery_failure
+
+        await resolve_delivery_failure(session, int(resumed.id))
+        await session.commit()
+    return resumed
 
 
 async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
@@ -1253,10 +1279,14 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
     attempt = DeliveryAttempt()
     try:
         return await _resume_paid_wallet_order(session, order, user, attempt=attempt)
-    except (RenewalPendingReview, AddonPendingReview, ShopChargePending):
-        # A lost panel response is not evidence that the paid change failed; the retry
-        # reuses the target saved before the write. A shop that cannot pay yet keeps the
-        # paid order for a retry after its top-up; nothing reached the panel.
+    except RenewalPendingReview as exc:
+        # A lost panel response is not evidence that the paid renewal failed: keep the money,
+        # list the order for the retry job (it re-sends the saved target) and for staff.
+        await hold_unknown_delivery_for_review(session, order, error=str(exc))
+        raise
+    except (AddonPendingReview, ShopChargePending):
+        # An add-on's outcome is for staff; a shop that cannot pay yet keeps the paid order for
+        # a retry after its top-up (nothing reached the panel).
         raise
     except Exception as exc:
         if not await _wallet_delivery_may_hold(session, order, user, payment=payment, attempt=attempt):
@@ -1393,7 +1423,9 @@ async def hold_unknown_delivery_for_review(
         .order_by(Payment.id.desc())
         .limit(1)
     )
-    if payment is not None:
+    # The stamp stops a second account. A renewal re-sends its saved absolute target instead,
+    # so a retry (a buyer's re-tap or the retry job) stays allowed.
+    if payment is not None and not _order_note(order).startswith("renew:"):
         payment.review_note = UNKNOWN_DELIVERY_NOTE
         await session.commit()
     # Local import: ux20 imports this module.
@@ -1401,6 +1433,11 @@ async def hold_unknown_delivery_for_review(
 
     await note_delivery_send_failure(session, order=order, payment=payment, error=error)
     return DeliveryOutcomeUnknown()
+
+
+def is_unsent_panel_request(exc: BaseException) -> bool:
+    """True when the panel never received the request (no connection), so nothing was created."""
+    return isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
 
 
 async def settle_failed_free_delivery(
@@ -2305,7 +2342,7 @@ async def deliver_order(
         )
         await session.commit()
 
-    panel = {"touched": False}
+    panel = {"touched": False, "orphan": False}
     charged_order_id: int | None = None
     try:
         # Every shop delivers under the platform's main admin; the order row carries the shop.
@@ -2455,7 +2492,9 @@ async def deliver_order(
                 try:
                     await pg.delete_user_by_id(int(pg_uid))
                 except Exception:
-                    logger.debug("deliver_order: ignored failure", exc_info=True)
+                    # The created user stays on the panel: a retry must not create another.
+                    panel["orphan"] = True
+                    logger.warning("deliver_order: rollback delete failed order=%s", order_id, exc_info=True)
             # Drop flushed UserService rows so _release_delivery_claim() commit
             # cannot leave orphans pointing at deleted PG users.
             for svc in list(services):
@@ -2490,7 +2529,9 @@ async def deliver_order(
         return order
     except Exception as exc:
         # Fail closed: only a definite refusal proves the panel created nothing.
-        panel_may_hold = panel["touched"] and not is_hard_panel_rejection(exc)
+        panel_may_hold = bool(panel["orphan"]) or (
+            panel["touched"] and not is_hard_panel_rejection(exc) and not is_unsent_panel_request(exc)
+        )
         if attempt is not None:
             attempt.panel_may_hold_account = panel_may_hold
         try:

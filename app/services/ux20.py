@@ -30,6 +30,12 @@ from app.db.models import (
     UserService,
 )
 from app.services.connection_guides import serialize_submitted_guides
+from app.services.delivery_recovery_policy import (
+    FIRST_AUTO_RETRY_DELAY,
+    is_auto_recoverable_kind,
+    is_delivered,
+    missing_delivery_clause,
+)
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries, set_plan_carry
 from app.services.demo_users import non_demo_customer
 from app.services.pasarguard import is_pg_permission_denied
@@ -374,6 +380,7 @@ async def record_delivery_failure(
             existing.payment_id = int(payment_id)
         await session.flush()
         return existing
+    auto = is_auto_recoverable_kind(order) and not is_delivered(order)
     row = DeliveryFailure(
         order_id=int(order.id),
         payment_id=int(payment_id) if payment_id else None,
@@ -381,6 +388,9 @@ async def record_delivery_failure(
         error=msg,
         attempts=1,
         last_attempt_at=now,
+        # Renewals and purchases are retried by paid_order_recovery; the rest stay with staff.
+        next_auto_retry_at=now + FIRST_AUTO_RETRY_DELAY if auto else None,
+        auto_retry_stopped_at=None if auto else now,
     )
     session.add(row)
     await session.flush()
@@ -426,14 +436,14 @@ async def resolve_delivery_failure(session: AsyncSession, order_id: int) -> None
 async def list_stuck_paid_orders(
     session: AsyncSession, *, reseller_id: int | None = None, limit: int = 100
 ) -> list[Order]:
-    """Orders paid/delivering with no local service — need delivery retry."""
+    """Paid orders not delivered yet (no service, or a renewal/add-on not applied) — need a retry."""
     from app.db.models import OrderStatus
 
     q = (
         select(Order)
         .where(
             Order.status.in_([OrderStatus.PAID.value, OrderStatus.DELIVERING.value]),
-            Order.service_id.is_(None),
+            missing_delivery_clause(),
         )
         .order_by(Order.id.desc())
         .limit(limit)
@@ -457,7 +467,7 @@ async def count_stuck_paid_orders(
         .select_from(Order)
         .where(
             Order.status.in_([OrderStatus.PAID.value, OrderStatus.DELIVERING.value]),
-            Order.service_id.is_(None),
+            missing_delivery_clause(),
         )
     )
     if reseller_id is None:

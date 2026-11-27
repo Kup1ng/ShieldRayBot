@@ -583,3 +583,7 @@ tests/test_plan_scope.py
 tests/test_trial_reset.py
 tests/test_service_cancellation_settings.py
 tests/test_trial_retrial.py
+#
+# Paid orders the panel did not apply: retry, one wallet refund per order, shop purse isolation,
+# and no automatic refund while the shop's charge for the order is still open.
+tests/test_paid_order_recovery.py
