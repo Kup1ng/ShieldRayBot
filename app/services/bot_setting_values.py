@@ -30,6 +30,7 @@ from app.services.service_import_config import (
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
+from app.services.wallet_topup import normalize_topup_presets
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
 CUSTOM_PLAN_MAX_GB = 100_000
@@ -134,7 +135,8 @@ def next_select_value(key: str, current: str | None) -> str:
     return values[(values.index(cur) + 1) % len(values)]
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS
+TOPUP_PRESETS_KEY = "wallet_topup_presets"
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {TOPUP_PRESETS_KEY}
 DEFAULT_WORDS: frozenset[str] = frozenset({"پیش‌فرض", "پیشفرض", "default"})
 
 
@@ -175,4 +177,5 @@ def _crypto_normalizer(key: str) -> Callable[[str], str]:
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
     MINIAPP_NOTICE: normalize_notice,
     **{key: _crypto_normalizer(key) for key in CRYPTO_TEXT_KEYS},
+    TOPUP_PRESETS_KEY: normalize_topup_presets,
 }

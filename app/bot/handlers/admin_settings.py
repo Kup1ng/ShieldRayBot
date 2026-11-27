@@ -84,6 +84,7 @@ from app.services.settings_operation_fields import (
     SALES_STATE_FIELDS,
     TRIAL_MIN_AGE_FIELD,
     USAGE_ALERT_FIELDS,
+    WALLET_TOPUP_FIELDS,
 )
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
@@ -358,6 +359,7 @@ SECTIONS: dict[str, dict] = {
                 ("auto_approve_after_returning_only", "فقط مشتریان با خرید قبلی", "toggle"),
             ]),
             ("crypto_rate", "نرخ تبدیل رمزارز", CRYPTO_RATE_FIELDS),
+            ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
         ],
     },
     "support": {

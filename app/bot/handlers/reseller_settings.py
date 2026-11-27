@@ -42,6 +42,7 @@ from app.services.bot_setting_values import (
     SELECT_OPTIONS,
     next_select_value,
     number_range_hint,
+    VALUE_NORMALIZERS,
     parse_number_setting,
     select_label,
     text_template_hint,
@@ -53,7 +54,7 @@ from app.services.settings_message_texts import (
     MESSAGE_TEXT_SUBS,
     PROFILE_BOT_FIELDS,
 )
-from app.services.settings_operation_fields import TRIAL_MIN_AGE_FIELD, USAGE_ALERT_FIELDS
+from app.services.settings_operation_fields import TRIAL_MIN_AGE_FIELD, USAGE_ALERT_FIELDS, WALLET_TOPUP_FIELDS
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
     BTN_PAY_CRYPTO,
@@ -197,6 +198,7 @@ SECTIONS: dict[str, dict] = {
                 ("crypto_pay_text", "راهنما", "textarea"),
                 *BTN_PAY_CRYPTO,
             ]),
+            ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
         ],
     },
     "support": {
@@ -1159,6 +1161,8 @@ async def _shop_value_from_message(key: str, kind: str, message: Message) -> str
         return text
     if kind == "number":
         return parse_number_setting(key, text)
+    if key in VALUE_NORMALIZERS:
+        return VALUE_NORMALIZERS[key](text)
     if key == "force_join_channel":
         return normalize_force_join_channel_value(text)
     if key == "receipt_dup_policy":
