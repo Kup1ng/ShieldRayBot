@@ -115,6 +115,7 @@ from app.bot.plan_scope_picker import (
     scope_button as plan_scope_button,
 )
 from app.services.plan_scope import plan_choices, toggle_plan_scope
+from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
@@ -805,6 +806,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             title=title,
             fields=payload,
             back_cb=back,
+            extra_rows=destination_list_rows(sec_id, sub_id, for_reseller=False),
             intro=intro,
         )
         return
@@ -1072,7 +1074,12 @@ async def _settings_location_panel(
     if isinstance(payload, list):
         intro = _bbc_fields_intro(title) if sub_id == "bbc" else None
         return await _fields_panel(
-            session, title=title, fields=payload, back_cb=back, intro=intro
+            session,
+            title=title,
+            fields=payload,
+            back_cb=back,
+            extra_rows=destination_list_rows(sec_id, sub_id, for_reseller=False),
+            intro=intro,
         )
     # menu_layout / menu_order — one Back into that sub (callback still works with nav kept)
     return (

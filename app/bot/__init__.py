@@ -131,6 +131,7 @@ def bot_routers() -> list[Router]:
         service_transfer,
         entry_approval,
         guide_editor,
+        payment_destinations_editor,
         loyalty,
         nav_hubs,
         notice_panels,
@@ -250,6 +251,8 @@ def bot_routers() -> list[Router]:
         button_colors.shop_router,
         guide_editor.owner_router,
         guide_editor.shop_router,
+        payment_destinations_editor.owner_router,
+        payment_destinations_editor.shop_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
@@ -299,6 +302,7 @@ def create_dispatcher() -> Dispatcher:
         connection_status_admin_input,
         catalog_row_editor,
         guide_editor,
+        payment_destinations_editor,
         screen_editor,
     )
 
@@ -313,6 +317,7 @@ def create_dispatcher() -> Dispatcher:
         admin_wallet_adjust.router,
         button_colors.owner_router,
         guide_editor.owner_router,
+        payment_destinations_editor.owner_router,
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
         admin_plans.router,

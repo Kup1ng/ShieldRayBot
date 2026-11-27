@@ -84,6 +84,7 @@ from app.bot.plan_scope_picker import (
     scope_button as plan_scope_button,
 )
 from app.services.plan_scope import plan_choices, toggle_plan_scope
+from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
@@ -695,6 +696,7 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                 rows.append(
                     [InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"res:st:edit:{key}")]
                 )
+    rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
     if sub_id == "bbc":
         from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML
