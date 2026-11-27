@@ -34,7 +34,9 @@ from app.services.users import (
     set_setting,
     set_shop_reseller_id,
 )
+from app.services.bot_appearance import PROFILE_TEXT_FIELDS, update_bot_profile_text
 from app.services.receipt_fingerprints import normalize_dup_policy
+from app.services.secret_box import reveal_bot_token
 from app.services.rich_text import pack_setting_from_message
 from app.services.bot_setting_values import (
     SELECT_OPTIONS,
@@ -46,7 +48,11 @@ from app.services.bot_setting_values import (
     wants_default_text,
 )
 from app.services.customer_notice_texts import CLEANUP_BOT_FIELDS, STAFF_ACTION_BOT_FIELDS
-from app.services.settings_message_texts import CONNECTION_STATUS_CUSTOMER_TEXTS, MESSAGE_TEXT_SUBS
+from app.services.settings_message_texts import (
+    CONNECTION_STATUS_CUSTOMER_TEXTS,
+    MESSAGE_TEXT_SUBS,
+    PROFILE_BOT_FIELDS,
+)
 from app.services.settings_operation_fields import TRIAL_MIN_AGE_FIELD, USAGE_ALERT_FIELDS
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
@@ -115,6 +121,7 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
             ]),
+            ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
             ("status_texts", "متن‌های وضعیت اتصال", CONNECTION_STATUS_CUSTOMER_TEXTS),
         ],
@@ -1130,6 +1137,16 @@ async def settings_edit_ask(
     )
 
 
+async def _store_shop_setting(session: AsyncSession, profile, key: str, value: str) -> None:
+    """Save one setting of the shop; its own bot's Telegram profile texts are pushed to Telegram first."""
+    if key in PROFILE_TEXT_FIELDS:
+        await update_bot_profile_text(
+            session, token=reveal_bot_token(profile.bot_token), key=key, value=value, reseller_id=profile.user_id
+        )
+        return
+    await set_setting(session, key, value, reseller_id=profile.user_id)
+
+
 async def _shop_value_from_message(key: str, kind: str, message: Message) -> str:
     """The stored text of one shop setting typed in the bot; ``ValueError`` carries the hint to show.
 
@@ -1174,10 +1191,10 @@ async def settings_edit_save(message: Message, state: FSMContext, session: Async
         return
     try:
         text = await _shop_value_from_message(key, meta[2], message)
+        await _store_shop_setting(session, profile, key, text)
     except ValueError as exc:
         await message.answer(str(exc))
         return
-    await set_setting(session, key, text, reseller_id=profile.user_id)
     await _close_input_to_location(message, state, session, profile, note=feedback.SAVED_WITH_ICON)
 
 
