@@ -96,3 +96,14 @@ class GroupMessageItemTests(unittest.TestCase):
         keys = {tab["key"] for tab in marketing_tabs(OWNER)}
         self.assertNotIn("broadcast", keys)
         self.assertNotIn("shop_broadcast", keys)
+
+    def test_campaigns_light_group_messages_for_the_owner_and_stay_under_marketing_without_them(self) -> None:
+        owner = self.items(OWNER, is_owner=True)
+        self.assertIn("/campaigns", owner["broadcast"]["match"])
+        self.assertNotIn("/campaigns", owner["marketing"]["match"])
+        self.assertNotIn("campaigns", {tab["key"] for tab in marketing_tabs(OWNER)})
+        campaigns_only = {"role": "reseller", "bot_user_id": 2, "permissions": ["campaigns"]}
+        items = self.items(campaigns_only, is_owner=False)
+        self.assertNotIn("broadcast", items)
+        self.assertEqual(items["marketing"]["href"], "/campaigns")
+        self.assertIn("campaigns", {tab["key"] for tab in marketing_tabs(campaigns_only)})

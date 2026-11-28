@@ -80,7 +80,8 @@ def _marketing_items(marketing: Sequence[Any]) -> list[NavItem]:
     if broadcast:
         match = [broadcast, CAMPAIGNS_HREF] if CAMPAIGNS_HREF in hrefs else [broadcast]
         items.append(NavItem("broadcast", broadcast, "پیام گروهی", "solar:plain-linear", match))
-    others = [href for href in hrefs if href not in BROADCAST_HREFS and href != CAMPAIGNS_HREF]
+    # Without a group-message page (campaigns permission only), campaigns stay under marketing.
+    others = [href for href in hrefs if href not in BROADCAST_HREFS and not (broadcast and href == CAMPAIGNS_HREF)]
     if others:
         prefixes = [href.split("?")[0] for href in others]
         items.append(NavItem("marketing", others[0], "بازاریابی و وفاداری", "solar:gift-linear", prefixes))

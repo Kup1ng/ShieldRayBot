@@ -14,6 +14,7 @@ import { EmptyBlock, Loadable } from "../../ui/States";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { asOptions, clampDays } from "./format";
+import { MarketingStrip } from "./sections";
 import type { CampaignRow, CampaignsData } from "./types";
 
 const MAX_TEXT = 3500;
@@ -117,6 +118,8 @@ function CampaignsBody({ resource, onPreview }: { resource: Resource<CampaignsDa
     <Loadable state={resource} rows={4}>
       {(data) => (
         <>
+          {/* Staff who may not open group messages find campaigns under marketing, with its tab strip. */}
+          {!data.group_href && data.sections.length ? <MarketingStrip sections={data.sections} /> : null}
           <div className="flex flex-col gap-6">
             <GlassSection title="انتخاب مخاطبان">
               {/* A new preview remounts the form so its fields show the values the server accepted. */}

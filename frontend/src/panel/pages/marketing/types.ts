@@ -145,7 +145,10 @@ export type CampaignRow = {
 
 export type CampaignsData = {
   /** The group-message page campaigns were merged into: /broadcast for the owner, /shop-broadcast for a shop. */
+  /** The group-message page the campaigns open from, or "" for staff who may not open it. */
   group_href: string;
+  /** The marketing tab strip, only when there is no group-message page to go back to. */
+  sections: MarketingSection[];
   audiences: Option[];
   audience: string;
   days: number;

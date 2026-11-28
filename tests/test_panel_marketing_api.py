@@ -243,8 +243,9 @@ class CampaignEndpointTests(MarketingApiCase):
         self.assertEqual(body["count"], 1)
         self.assertEqual(body["limit"], 5000)
         self.assertEqual({"trial", "expiring", "inactive", "active", "all"}, {option["value"] for option in body["audiences"]})
-        # Campaigns open from the group-message page and lead back there.
-        self.assertEqual(body["group_href"], "/shop-broadcast")
+        # Without «broadcast» there is no group-message page to go back to: the marketing tab strip stays.
+        self.assertEqual(body["group_href"], "")
+        self.assertEqual([section["key"] for section in body["sections"]], ["campaigns"])
 
     async def test_a_shop_sees_only_its_own_campaigns_with_progress_and_titles(self) -> None:
         mine = TargetedCampaign(reseller_id=2, audience="catalog_discount", days=7, text="<b>hello</b>", status="running", created_by="x")

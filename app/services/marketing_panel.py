@@ -16,14 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import TargetedCampaign
 from app.services.campaigns import AUDIENCES, RECIPIENT_LIMIT, audience_count, campaign_progress_map
 from app.services.db_safe import rollback_quiet
-from app.services.marketing_nav import BROADCAST, CAMPAIGNS, SHOP_BROADCAST, marketing_sections
+from app.services.marketing_nav import BROADCAST, CAMPAIGNS, SHOP_BROADCAST, group_message_page, marketing_sections
 from app.services.ux20 import FUNNEL_STEPS, funnel_summary
 
 logger = logging.getLogger(__name__)
 
 CAMPAIGN_LIST_LIMIT = 50
-# Group messages have their own sidebar entry, and campaigns open from the group-message page.
-GROUP_MESSAGE_SECTIONS = frozenset({BROADCAST, SHOP_BROADCAST, CAMPAIGNS})
+# Group messages have their own sidebar entry.
+GROUP_MESSAGE_SECTIONS = frozenset({BROADCAST, SHOP_BROADCAST})
 FUNNEL_DAYS = 7
 DEFAULT_AUDIENCE = "trial"
 DEFAULT_DAYS = 7
@@ -54,14 +54,11 @@ CAMPAIGN_CONTROLLABLE = ("draft", "paused", "running")
 def marketing_tabs(staff: Mapping[str, Any]) -> list[dict[str, str]]:
     """The shared tab strip: only sections the staff member can open.
 
-    Group messages (and campaigns, which open from them) have their own sidebar entry, so the strip of the
-    marketing pages leaves them out.
+    Group messages have their own sidebar entry, so the strip of the marketing pages leaves them out; so are
+    campaigns for staff who open them from the group-message page.
     """
-    return [
-        {"key": s.key, "label": s.label, "href": s.href}
-        for s in marketing_sections(staff)
-        if s.key not in GROUP_MESSAGE_SECTIONS
-    ]
+    hidden = GROUP_MESSAGE_SECTIONS | ({CAMPAIGNS} if group_message_page(staff) else set())
+    return [{"key": s.key, "label": s.label, "href": s.href} for s in marketing_sections(staff) if s.key not in hidden]
 
 
 def _audience_title(audience: str) -> str:

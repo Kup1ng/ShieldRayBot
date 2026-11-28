@@ -13,10 +13,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.broadcast_pages import PLATFORM_PATH, SHOP_PATH
 from app.api.customer_features import feature_scope
 from app.services.db_safe import recover_session
 from app.services.funnel_access import funnel_shop_scope
+from app.services.marketing_nav import group_message_page
 from app.services.loyalty_panel import loyalty_overview, loyalty_settings, loyalty_transactions
 from app.services.marketing_panel import (
     DEFAULT_AUDIENCE,
@@ -106,8 +106,10 @@ def register_panel_marketing_api(
             payload = await campaigns_page(session, scope=scope, audience=audience, days=days)
         except ValueError:
             raise HTTPException(400, BAD_AUDIENCE) from None
-        group_href = PLATFORM_PATH if scope is None else SHOP_PATH
-        return _json({"group_href": group_href, **payload})
+        # Campaigns open from the group-message page and lead back there; staff who may not open it keep
+        # the marketing tab strip instead.
+        group_href = group_message_page(staff) or ""
+        return _json({"group_href": group_href, "sections": [] if group_href else marketing_tabs(staff), **payload})
 
     @app.get(f"{API_PREFIX}/funnel")
     async def funnel_data(

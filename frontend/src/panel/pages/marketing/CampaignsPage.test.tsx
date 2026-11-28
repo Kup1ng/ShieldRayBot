@@ -16,7 +16,7 @@ import type { CampaignsData } from "./types";
 const assign = vi.fn();
 
 function campaigns(patch: Partial<CampaignsData> = {}): CampaignsData {
-  return { group_href: "/shop-broadcast", audiences: [{ value: "all", label: "همه" }], audience: "all", days: 7, count: 3, limit: 5000, campaigns: [], ...patch };
+  return { group_href: "/shop-broadcast", sections: [], audiences: [{ value: "all", label: "همه" }], audience: "all", days: 7, count: 3, limit: 5000, campaigns: [], ...patch };
 }
 
 beforeEach(() => {
@@ -54,6 +54,16 @@ describe("campaigns page", () => {
     render(<CampaignsPage />);
     await user.click(await screen.findByRole("button", { name: "پیام گروهی" }));
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("shows the marketing tab strip and no group-message link for staff who may not open group messages", async () => {
+    get.mockResolvedValue(
+      campaigns({ group_href: "", sections: [{ key: "campaigns", label: "کمپین‌ها", href: "/campaigns" }, { key: "funnel", label: "قیف", href: "/funnel" }] }),
+    );
+    render(<CampaignsPage />);
+    expect(await screen.findByText("انتخاب مخاطبان")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "پیام گروهی" })).toBeNull();
+    expect(screen.getByText("قیف")).toBeTruthy();
   });
 
   it("keeps showing the audience and the count", async () => {
