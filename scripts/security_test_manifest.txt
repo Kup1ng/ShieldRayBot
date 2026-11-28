@@ -621,6 +621,7 @@ tests/test_stuck_work.py
 tests/test_maintenance_tools.py
 tests/test_restart_and_resync.py
 tests/test_install_repair.py
+tests/test_lite_mode.py
 # Backups dump and restore with the database server's own PostgreSQL client version.
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
