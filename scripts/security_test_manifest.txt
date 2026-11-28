@@ -625,3 +625,4 @@ tests/test_lite_mode.py
 # Backups dump and restore with the database server's own PostgreSQL client version.
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
+tests/test_connection_status_interval_bot.py
