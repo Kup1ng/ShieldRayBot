@@ -16,20 +16,29 @@ def _item_ids(staff: dict, *, is_owner: bool = False) -> list[str]:
     return [item["id"] for section in sections for item in section["items"]]
 
 
-class ServiceCleanupItemTests(unittest.TestCase):
-    def test_owner_and_granted_shop_see_service_cleanup(self) -> None:
-        self.assertIn("service-cleanup", _item_ids(OWNER, is_owner=True))
-        shop = {"role": "reseller", "bot_user_id": 2, "permissions": ["service_cleanup"]}
-        self.assertIn("service-cleanup", _item_ids(shop))
+class ToolsItemTests(unittest.TestCase):
+    """Cleanup and maintenance share the «ابزار و پاکسازی» entry, shown when one of its tools admits the person."""
 
-    def test_shop_without_the_permission_or_a_shop_does_not_see_it(self) -> None:
+    def test_owner_and_a_shop_with_a_tool_see_the_tools_entry(self) -> None:
+        self.assertIn("tools", _item_ids(OWNER, is_owner=True))
+        shop = {"role": "reseller", "bot_user_id": 2, "permissions": ["service_cleanup"]}
+        self.assertIn("tools", _item_ids(shop))
+        self.assertNotIn("service-cleanup", _item_ids(shop))
+
+    def test_the_entry_opens_the_list_and_stays_lit_on_the_service_cleanup_page(self) -> None:
+        sections = panel_nav(OWNER, is_owner=True)
+        item = next(i for section in sections for i in section["items"] if i["id"] == "tools")
+        self.assertEqual((item["href"], item["label"]), ("/tools", "ابزار و پاکسازی"))
+        self.assertIn("/service-cleanup", item["match"])
+
+    def test_staff_without_any_tool_do_not_see_it(self) -> None:
         for staff in (
             {"role": "reseller", "bot_user_id": 2, "permissions": ["orders"]},
             {"role": "reseller", "permissions": ["service_cleanup"]},
             {"role": "pg_staff", "permissions": [], "pg_permissions": ["pg_users"]},
         ):
             with self.subTest(staff=staff):
-                self.assertNotIn("service-cleanup", _item_ids(staff))
+                self.assertNotIn("tools", _item_ids(staff))
 
 
 class MyPricesItemTests(unittest.TestCase):

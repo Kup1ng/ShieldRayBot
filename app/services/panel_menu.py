@@ -12,7 +12,6 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.service_cleanup import cleanup_scope
 from app.services.settings_tab_groups import (
     BOT_AREA,
     CUSTOMER_AREA,
@@ -20,6 +19,7 @@ from app.services.settings_tab_groups import (
     CUSTOMER_LIST_TAB,
     area_tab_keys,
 )
+from app.services.tools_nav import TOOLS_ACTIVE_PREFIXES, TOOLS_ICON, TOOLS_LIST_HREF, TOOLS_TITLE, tool_sections
 from app.services.users import SETTINGS_TABS
 
 # Paths the panel settings tabs live under (the "web panel" settings, not the bot settings).
@@ -58,15 +58,6 @@ class NavSection:
 def _perm_list(staff: Mapping[str, Any], key: str) -> list[str]:
     raw = staff.get(key) or []
     return [str(p) for p in raw] if isinstance(raw, (list, tuple, set)) else []
-
-
-def _can_open_service_cleanup(staff: Mapping[str, Any]) -> bool:
-    """Same rule as the cleanup page and its posts (``cleanup_scope``)."""
-    try:
-        cleanup_scope(dict(staff))
-    except PermissionError:
-        return False
-    return True
 
 
 def _system_section(*, is_owner: bool) -> NavSection:
@@ -134,8 +125,9 @@ def _shop_section(
     if is_owner or "tickets" in perms:
         items.append(NavItem("tickets", "/tickets", "پشتیبانی", "solar:chat-round-dots-linear", ["/tickets"], dot="tickets"))
     items.extend(_marketing_items(marketing))
-    if _can_open_service_cleanup(staff):
-        items.append(NavItem("service-cleanup", "/service-cleanup", "پاکسازی سرویس‌ها", "solar:trash-bin-trash-linear", ["/service-cleanup"]))
+    # Cleanup and maintenance tools share one entry, shown when at least one of them admits this person.
+    if tool_sections(staff):
+        items.append(NavItem("tools", TOOLS_LIST_HREF, TOOLS_TITLE, TOOLS_ICON, list(TOOLS_ACTIVE_PREFIXES)))
     if is_owner or is_reseller:
         items.append(NavItem("staff-actions", "/staff-actions", "گزارش کارکنان", "solar:document-text-linear", ["/staff-actions"]))
     if is_owner or "shop_settings" in perms:
