@@ -1,20 +1,21 @@
-/** Rules of the update tab: what the start button says, which banner shows, how a channel switch changes the view. */
+/** Rules of the update tab: the version card's state, the install button, the changelog's visible part, how a channel switch changes the view. */
 
-import type { JobPhase } from "./useJob";
-import type { ChannelReply, Migration, UpdatePayload } from "./types";
+import type { ChipColor } from "../../core/format";
+import type { ChannelReply, Changelog, ChangelogBlock, ChangelogTone, JobStatus, Migration, UpdatePayload } from "./types";
+import { isBusy, type JobPhase } from "./useJob";
 
-export type StartButton = { label: string; disabled: boolean; retry: boolean };
+export type StartButton = { label: string; /** The release the button installs, drawn left-to-right after the label. */ version: string | null; disabled: boolean; retry: boolean };
 
-/** The start button for the job's phase, the migration check and whether an update is on offer. */
-export function startButton(phase: JobPhase, data: Pick<UpdatePayload, "can_start" | "migration">): StartButton {
-  if (phase === "running" || phase === "restarting") return { label: "در حال اجرا…", disabled: true, retry: false };
-  if (data.migration.blocked) return { label: "آپدیت بلاک شد", disabled: true, retry: false };
-  if (phase === "error") return { label: "تلاش دوباره", disabled: false, retry: true };
-  if (data.can_start) return { label: "شروع آپدیت", disabled: false, retry: false };
-  return { label: "آپدیتی نیست", disabled: true, retry: false };
+/** The install button for the job's phase, or null when there is nothing to install. */
+export function startButton(phase: JobPhase, data: Pick<UpdatePayload, "can_start" | "migration" | "remote_version">): StartButton | null {
+  if (isBusy(phase)) return { label: "در حال اجرا…", version: null, disabled: true, retry: false };
+  if (data.migration.blocked) return { label: "آپدیت بلاک شد", version: null, disabled: true, retry: false };
+  if (phase === "error") return { label: "تلاش دوباره", version: null, disabled: false, retry: true };
+  if (data.can_start) return { label: "نصب", version: data.remote_version, disabled: false, retry: false };
+  return null;
 }
 
-/** One line for the «وضعیت» box. */
+/** One line for the status chip. */
 export function stateLabel(data: UpdatePayload, busyMessage: string | null): string {
   if (busyMessage !== null) return busyMessage || "در حال اجرا…";
   if (data.migration.blocked) return data.migration.label || "مایگریشن ناسازگار";
@@ -23,14 +24,29 @@ export function stateLabel(data: UpdatePayload, busyMessage: string | null): str
   return data.label;
 }
 
-export type BannerTone = "success" | "warning" | "danger";
+export type VersionTone = "accent" | "success" | "warning" | "danger";
+export type VersionState = { tone: VersionTone; label: string };
 
-/** The version banner: hidden while a job runs or the migration check already blocks the update. */
-export function versionBanner(data: UpdatePayload, busy: boolean): { tone: BannerTone; text: string } | null {
-  if (busy || data.migration.blocked) return null;
-  const tone: BannerTone = data.check_tone === "ok" ? "success" : data.check_tone === "err" ? "danger" : "warning";
-  const text = data.check_message || data.label;
-  return text ? { tone, text } : null;
+/** The version card's colour and the state in words: danger after a failed run, accent while an update waits or runs. */
+export function versionState(data: UpdatePayload, phase: JobPhase, busyMessage: string | null): VersionState {
+  const waiting = data.update_available && !data.migration.blocked;
+  const tone: VersionTone = phase === "error" ? "danger" : isBusy(phase) || waiting ? "accent" : data.migration.blocked || !data.checked ? "warning" : "success";
+  return { tone, label: stateLabel(data, busyMessage) };
+}
+
+/** `vOld → vNew`, only while an update waits, runs or failed; otherwise the card shows just the installed version. */
+export function versionPair(data: UpdatePayload, phase: JobPhase, status: JobStatus | null): { from: string; to: string } | null {
+  const inJob = isBusy(phase) || phase === "error";
+  if (!inJob && !(data.update_available && !data.migration.blocked)) return null;
+  const to = (inJob ? status?.to_version : null) || data.remote_version;
+  if (!to) return null;
+  return { from: (inJob ? status?.from_version : null) || data.local_version, to };
+}
+
+/** The notice of a failed version check; every other state is carried by the version card itself. */
+export function checkNotice(data: UpdatePayload, busy: boolean): string | null {
+  if (busy || data.migration.blocked || data.checked) return null;
+  return data.check_message || data.label || null;
 }
 
 /** The migration banner, or null when the check found nothing to say. */
@@ -62,4 +78,30 @@ export function applyChannelReply(prev: UpdatePayload, reply: ChannelReply): Upd
     check_message: reply.channel_check_message ?? "",
     check_tone: reply.channel_check_tone ?? "",
   };
+}
+
+/** Changes shown before «نمایش همهٔ …». */
+export const CHANGELOG_LIMIT = 5;
+
+const TONE_COLOR: Record<ChangelogTone, ChipColor> = { fix: "success", security: "warning", topic: "default" };
+
+export function toneColor(tone: ChangelogTone): ChipColor {
+  return TONE_COLOR[tone] ?? "default";
+}
+
+/** The blocks cut after `limit` changes in total; a block with nothing left is dropped. */
+export function limitBlocks(blocks: ChangelogBlock[], limit: number): ChangelogBlock[] {
+  let left = limit;
+  const out: ChangelogBlock[] = [];
+  for (const block of blocks) {
+    const items = block.items.slice(0, left);
+    if (!items.length) continue;
+    out.push({ ...block, items });
+    left -= items.length;
+  }
+  return out;
+}
+
+export function hasMoreChanges(changelog: Changelog): boolean {
+  return changelog.total > CHANGELOG_LIMIT;
 }

@@ -103,7 +103,7 @@ const UPDATE: UpdatePayload = {
   deployed_channel_label: "پایدار",
   migration: { blocked: false, tone: "ok", label: "", message: "" },
   can_start: true,
-  changelog: { title: "تغییرات نسخه 1.1.0", blocks: [{ version: "1.1.0", notes: ["رفع اشکال بکاپ"] }], has_notes: true },
+  changelog: { title: "تغییرات نسخه 1.1.0", blocks: [{ version: "1.1.0", items: [{ topic: "بکاپ", text: "رفع اشکال بکاپ", refs: ["#1465"], tone: "fix" }] }], has_notes: true, total: 1 },
   check_message: "برای کانال پایدار آپدیت جدید هست: 1.0.0 → 1.1.0",
   check_tone: "warn",
   status: { ...IDLE },
@@ -315,7 +315,7 @@ describe("update tab", () => {
     const ui = userEvent.setup();
     mount(<UpdateView />);
     await screen.findByText("رفع اشکال بکاپ");
-    await ui.click(screen.getByRole("button", { name: "شروع آپدیت" }));
+    await ui.click(screen.getByRole("button", { name: "نصب v1.1.0" }));
     await waitFor(() => expect(json).toHaveBeenCalledWith("/update/start", { target: "1.1.0", force: false }));
     expect((await screen.findAllByText("در حال پشتیبان‌گیری")).length).toBeGreaterThan(0);
   });
@@ -333,7 +333,7 @@ describe("update tab", () => {
     json.mockResolvedValue({ ok: false, error: "نسخه جدیدی برای آپدیت نیست" });
     const ui = userEvent.setup();
     mount(<UpdateView />);
-    await ui.click(await screen.findByRole("button", { name: "شروع آپدیت" }));
+    await ui.click(await screen.findByRole("button", { name: "نصب v1.1.0" }));
     await screen.findByText("نسخه جدیدی برای آپدیت نیست");
     expect(get.mock.calls.some(([path]) => path === "/update/status")).toBe(false);
   });
@@ -352,11 +352,10 @@ describe("update tab", () => {
     });
     const ui = userEvent.setup();
     mount(<UpdateView />);
-    await ui.click(await screen.findByRole("button", { name: /کانال آپدیت/ }));
-    await ui.click(await screen.findByRole("option", { name: /توسعه/ }));
+    await ui.click(await screen.findByRole("radio", { name: "توسعه" }));
     await waitFor(() => expect(json).toHaveBeenCalledWith("/update/channel", { channel: "dev" }));
-    await screen.findByText("برای کانال توسعه آپدیت جدیدی نیست — روی آخرین نسخه هستید.");
-    expect(screen.getByRole("button", { name: "آپدیتی نیست" }).hasAttribute("disabled")).toBe(true);
+    await screen.findByText("آخرین نسخه کانال توسعه");
+    expect(screen.queryByRole("button", { name: /^نصب/ })).toBeNull();
   });
 });
 
