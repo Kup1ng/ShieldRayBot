@@ -63,7 +63,7 @@ const NAV = [
 ];
 
 function settings(tab: string, patch: Partial<ShopSettings> = {}): ShopSettings {
-  return { tab, nav: NAV, preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: {}, ...patch };
+  return { tab, nav: NAV, area: { key: "bot", title: "تنظیمات فروشگاه", href: "/shop-settings" }, preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: {}, ...patch };
 }
 
 const NO_LOGO_FIELDS = {
@@ -115,6 +115,18 @@ describe("shop settings page", () => {
     expect(get).toHaveBeenCalledWith("/api/panel/shop-settings?tab=menu");
     await ui.click(screen.getByRole("button", { name: "سرویس و فروش" }));
     expect(screen.getByRole("link", { name: "متغیرهای پیام" }).getAttribute("href")).toBe("/message-variables");
+  });
+
+  it("titles the «مشتری و سرویس» area from its list address and the server's answer", async () => {
+    window.history.replaceState(null, "", "/shop-settings?tab=customer");
+    const area = { key: "customer" as const, title: "مشتری و سرویس", href: "/shop-settings?tab=customer" };
+    const customerNav = [{ key: "customer", label: "مشتری", active: true, tabs: [{ key: "links", label: "لینک‌های سریع", href: "/shop-settings?tab=links" }] }];
+    get.mockResolvedValue(settings("links", { area, nav: customerNav, extra: { bot_username: "shop_bot", links: {} } }));
+    mount(<ShopSettingsPage />);
+    expect(screen.getByRole("heading", { name: "مشتری و سرویس" })).toBeTruthy();
+    expect(await screen.findByRole("navigation", { name: "بخش‌های مشتری و سرویس" })).toBeTruthy();
+    expect(get).toHaveBeenCalledWith("/api/panel/shop-settings?tab=customer");
+    expect(screen.queryByRole("button", { name: "ظاهر و متن‌ها" })).toBeNull();
   });
 
   it("shows the live preview of the field being edited with sample values", async () => {

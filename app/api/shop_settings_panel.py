@@ -46,13 +46,20 @@ from app.services.secret_box import reveal_bot_token
 from app.services.settings_form_payload import (
     TRUE_VALUES,
     USER_ALERT_CAPTION,
+    area_payload,
     media_url,
     nav_payload,
     sections_payload,
     visible_groups,
 )
 from app.services.settings_plan_fields import attach_plan_choices
-from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
+from app.services.settings_tab_groups import (
+    area_page_tab,
+    group_settings_tabs,
+    resolve_merged_tab,
+    settings_area_of,
+    tabs_with_message_variables,
+)
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import RESETTABLE_SETTINGS_TABS, get_all_settings, get_setting
 from app.services.ux20 import build_magic_links_context
@@ -60,6 +67,7 @@ from app.services.ux20 import build_magic_links_context
 logger = logging.getLogger(__name__)
 
 SETTINGS_BASE = "/shop-settings"
+BOT_AREA_TITLE = "تنظیمات فروشگاه"
 DEFAULT_TAB = "welcome"
 ALLOWED_TABS = frozenset(key for key, _ in RESELLER_SETTINGS_TABS)
 PREVIEW_TABS = frozenset({"menu", "welcome", "messages", "buttons", "qr", "appearance", "daily_report"})
@@ -298,6 +306,8 @@ async def shop_settings_payload(session: AsyncSession, staff: dict, tab: str) ->
     shop_id = shop_owner_id(staff)
     if not shop_id:
         raise PermissionError(NO_SCOPE_MESSAGE)
+    # A merged page opens its first section and the «مشتری و سرویس» list its first page.
+    tab = area_page_tab(resolve_merged_tab(tab))[0]
     tab = tab if tab in ALLOWED_TABS else DEFAULT_TAB
     # Texts edited in the bot may be packed with premium emoji; fields show their plain text.
     values = prepare_settings_values_for_web(await get_all_settings(session, reseller_id=shop_id))
@@ -311,12 +321,13 @@ async def shop_settings_payload(session: AsyncSession, staff: dict, tab: str) ->
     if tab == "limits" and not shop_feature_allowed(key=ENTRY_APPROVAL_PERMISSION, staff=staff):
         # Nobody in the shop could decide the requests, so the switch is not offered.
         groups.pop(ENTRY_APPROVAL_GROUP, None)
-    nav = group_settings_tabs(tabs_with_message_variables(RESELLER_SETTINGS_TABS, staff), tab)
+    nav = group_settings_tabs(tabs_with_message_variables(RESELLER_SETTINGS_TABS, staff), tab, area=settings_area_of(tab))
     sections = sections_payload(groups, values, caption=USER_ALERT_CAPTION if tab == "notifications" else "")
     await attach_plan_choices(session, sections, shop_id=shop_id)
     return {
         "tab": tab,
         "nav": nav_payload(nav, SETTINGS_BASE),
+        "area": area_payload(tab, base=SETTINGS_BASE, bot_title=BOT_AREA_TITLE),
         "preview": tab in PREVIEW_TABS,
         "shop_title": values.get("shop_title", ""),
         "reset": {"enabled": tab in RESETTABLE_SETTINGS_TABS, "confirm": MENU_RESET_CONFIRM if tab == "menu" else RESET_CONFIRM},

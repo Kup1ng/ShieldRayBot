@@ -17,12 +17,19 @@ import type { GuidesExtra, NavGroup, ShopSettings } from "./types";
 const DEFAULT_TAB = "welcome";
 
 const OWN_PAGE = "/shop-settings";
+const CUSTOMER_LIST_TAB = "customer";
+const BOT_AREA: ShopSettings["area"] = { key: "bot", title: "تنظیمات فروشگاه", href: OWN_PAGE };
+const CUSTOMER_AREA: ShopSettings["area"] = { key: "customer", title: "مشتری و سرویس", href: `${OWN_PAGE}?tab=${CUSTOMER_LIST_TAB}` };
+const AREA_DESCRIPTIONS: Record<ShopSettings["area"]["key"], string> = {
+  bot: "متن‌ها، دکمه‌ها، ظاهر و اتصال ربات فروشگاه شما",
+  customer: "لینک‌های سریع، محدودیت‌ها، تحویل سرویس و سرویس‌های مشتری فروشگاه شما",
+};
 
 /**
  * The grouped menu: the groups are the pill on top; the pages of the chosen group are the vertical menu
  * beside the content. A page of this screen switches in place, one with its own page is a link.
  */
-function SettingsNav({ groups, tab, onTab, children }: { groups: NavGroup[]; tab: string; onTab: (key: string) => void; children: ReactNode }) {
+function SettingsNav({ groups, tab, label, onTab, children }: { groups: NavGroup[]; tab: string; label: string; onTab: (key: string) => void; children: ReactNode }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const activeGroup = groups.find((group) => group.tabs.some((item) => item.key === tab)) ?? groups[0];
   const current = groups.find((group) => group.key === chosen) ?? activeGroup;
@@ -36,7 +43,7 @@ function SettingsNav({ groups, tab, onTab, children }: { groups: NavGroup[]; tab
   };
   return (
     <>
-      <nav aria-label="بخش‌های تنظیمات فروشگاه" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface/70 p-1">
+      <nav aria-label={`بخش‌های ${label}`} className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface/70 p-1">
         {groups.map((group) => (
           <button
             key={group.key}
@@ -49,7 +56,7 @@ function SettingsNav({ groups, tab, onTab, children }: { groups: NavGroup[]; tab
           </button>
         ))}
       </nav>
-      <SubNavLayout label="تب‌های تنظیمات فروشگاه" items={current?.tabs ?? []} active={tab} onSelect={open}>
+      <SubNavLayout label={`صفحه‌های ${label}`} items={current?.tabs ?? []} active={tab} onSelect={open}>
         {children}
       </SubNavLayout>
     </>
@@ -107,13 +114,15 @@ function Content() {
   useUrlFlash();
   const tab = query.get("tab") || DEFAULT_TAB;
   const state = useJson<ShopSettings>(`/api/panel/shop-settings?tab=${encodeURIComponent(tab)}`, { keepPrevious: true });
+  // Until the first answer the address tells the area only for its list; every other tab starts in the bot area.
+  const header = state.data?.area ?? (tab === CUSTOMER_LIST_TAB ? CUSTOMER_AREA : BOT_AREA);
   return (
     <>
-      <PageHeader icon="solar:settings-linear" tone="purple" title="تنظیمات فروشگاه" description="متن‌ها، دکمه‌ها، ظاهر و اتصال ربات فروشگاه شما" />
+      <PageHeader icon="solar:settings-linear" tone="purple" title={header.title} description={AREA_DESCRIPTIONS[header.key]} />
       <Loadable state={state} rows={6}>
         {(data) => (
           <>
-            <SettingsNav groups={data.nav} tab={data.tab} onTab={(key) => query.set({ tab: key })}>
+            <SettingsNav groups={data.nav} tab={data.tab} label={data.area.title} onTab={(key) => query.set({ tab: key })}>
               <TabBody data={data} reload={state.reload} />
             </SettingsNav>
           </>

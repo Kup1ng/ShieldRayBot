@@ -11,6 +11,8 @@ export type NavItem = {
   icon: string;
   match: string[];
   dot: "inbox" | "tickets" | "cancellations" | null;
+  /** `?tab=` values that light this item on its own address ("" = no tab); empty means any tab. */
+  tabs: string[];
 };
 
 export type NavSection = { id: "system" | "shop" | "pg"; label: string; items: NavItem[] };

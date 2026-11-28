@@ -40,9 +40,15 @@ from app.services.payment_destinations import (
     parse_payment_gateways,
 )
 from app.services.rich_text import prepare_settings_values_for_web
-from app.services.settings_form_payload import listed_tabs, threshold_unit
+from app.services.settings_form_payload import area_payload, listed_tabs, threshold_unit
 from app.services.settings_plan_fields import attach_plan_choices
-from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
+from app.services.settings_tab_groups import (
+    area_page_tab,
+    group_settings_tabs,
+    resolve_merged_tab,
+    settings_area_of,
+    tabs_with_message_variables,
+)
 from app.services.setup_wizard import current_setup_values
 from app.services.support_contacts import parse_support_contacts
 from app.services.ux20 import build_magic_links_context
@@ -59,6 +65,7 @@ from app.services.users import (
 )
 
 DEFAULT_TAB = "welcome"
+BOT_AREA_TITLE = "تنظیمات ربات"
 # The Owner's bot connection is a system setting upstream, but the React panel edits it with the bot
 # settings, where its form lives; every other system tab is drawn by the system settings page.
 BOT_TAB = "bot"
@@ -150,8 +157,11 @@ class TabRoute:
 
 
 def resolve_tab(raw: str | None) -> TabRoute:
-    """The tab to show, following the legacy tab keys that moved to other pages."""
-    tab = (raw or DEFAULT_TAB).strip() or DEFAULT_TAB
+    """The tab to show, following the legacy tab keys that moved to other pages.
+
+    A merged page opens its first section and an area list (``?tab=customer``) its first page.
+    """
+    tab = area_page_tab(resolve_merged_tab((raw or DEFAULT_TAB).strip() or DEFAULT_TAB))[0]
     if tab in SETTINGS_DOMAIN_REDIRECTS:
         return TabRoute(tab, SETTINGS_DOMAIN_REDIRECTS[tab])
     if tab == "users":
@@ -167,7 +177,7 @@ def is_panel_tab(tab: str) -> bool:
 
 
 def nav_payload(staff: dict, tab: str) -> dict[str, Any]:
-    """Tab navigation: grouped bot tabs, or the flat panel tabs with the security page."""
+    """Tab navigation: the grouped tabs of the page's settings area, or the flat panel tabs with the security page."""
     if is_panel_tab(tab):
         return {
             "kind": "panel",
@@ -175,7 +185,8 @@ def nav_payload(staff: dict, tab: str) -> dict[str, Any]:
             "security_href": SECURITY_PATH,
             "groups": [],
         }
-    groups = group_settings_tabs(tabs_with_message_variables([*SETTINGS_TABS, OWNER_BOT_TAB], staff), tab)
+    tabs = tabs_with_message_variables([*SETTINGS_TABS, OWNER_BOT_TAB], staff)
+    groups = group_settings_tabs(tabs, tab, area=settings_area_of(tab))
     return {
         "kind": "bot",
         "panel_tabs": [],
@@ -360,6 +371,7 @@ async def tab_payload(session: AsyncSession, staff: dict, tab: str) -> dict[str,
     payload: dict[str, Any] = {"tab": tab, "nav": nav_payload(staff, tab)}
     if is_panel_tab(tab):
         return payload
+    payload["area"] = area_payload(tab, base="/settings", bot_title=BOT_AREA_TITLE)
     values = prepare_settings_values_for_web(await get_all_settings(session))
     if tab == "guides":
         values["connection_guides"] = _guides_json(values.get("connection_guides"))

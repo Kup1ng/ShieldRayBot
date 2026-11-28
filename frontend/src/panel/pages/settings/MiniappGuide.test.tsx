@@ -20,6 +20,7 @@ function tab(guide: MainAppGuide | null): TabData<MiniappExtra> {
   return {
     tab: "miniapp",
     nav: { kind: "bot", panel_tabs: [], security_href: "/security", groups: [] },
+    area: { key: "bot", title: "تنظیمات ربات", href: "/settings" },
     extra: { support_mode: "ticket", support_url: "", support_url_max: 300, accent: "", presets: [], notice: "", notice_max: 200, shops_enabled: false, miniapp_url: URL, main_app: guide },
   };
 }

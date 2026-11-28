@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
-from app.services.settings_tab_groups import SettingsTab, SettingsTabGroup
+from app.services.settings_tab_groups import SettingsTab, SettingsTabGroup, settings_area, settings_area_of
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys
 from app.services.customer_notice_texts import (
     CLEANUP_GROUP as NOTICE_CLEANUP_GROUP,
@@ -129,6 +129,12 @@ def sections_payload(groups: dict[str, list[tuple]], values: dict[str, str], *, 
 def listed_tabs(group: SettingsTabGroup) -> tuple[SettingsTab, ...]:
     """The tabs the React pages list: a merged tab is listed as its sections, each its own ``?tab=``."""
     return tuple(section for tab in group.tabs for section in (tab.sections or (tab,)))
+
+
+def area_payload(tab: str, *, base: str, bot_title: str) -> dict[str, str]:
+    """The settings area ``tab`` belongs to: the page title and the address of the area's first page."""
+    area = settings_area(settings_area_of(tab), base=base, bot_title=bot_title)
+    return {"key": area.key, "title": area.title, "href": area.list_href}
 
 
 def nav_payload(groups: tuple[SettingsTabGroup, ...], base: str) -> list[dict[str, Any]]:

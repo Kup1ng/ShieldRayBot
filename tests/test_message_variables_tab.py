@@ -121,7 +121,9 @@ class VariablesPageTests(unittest.IsolatedAsyncioTestCase):
         tabs = self._tabs(response)
         hrefs = {tab["key"]: tab["href"] for tab in tabs}
         self.assertEqual(hrefs["welcome"], "/settings?tab=welcome")
-        self.assertEqual(hrefs["naming"], "/settings?tab=naming")
+        self.assertEqual(hrefs["messages"], "/settings?tab=messages")
+        # Naming belongs to the «مشتری و سرویس» area, whose menu this page does not show.
+        self.assertNotIn("naming", hrefs)
         self.assertEqual(hrefs[MESSAGE_VARIABLES_TAB_KEY], "/message-variables")
         self.assertEqual([tab["key"] for tab in tabs if tab["active"]], [MESSAGE_VARIABLES_TAB_KEY])
         self.assertFalse(any("/shop-settings" in tab["href"] for tab in tabs))

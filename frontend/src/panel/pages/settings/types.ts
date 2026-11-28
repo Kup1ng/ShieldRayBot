@@ -13,10 +13,14 @@ export type SettingsNav = {
   groups: NavGroup[];
 };
 
+/** The settings area a page belongs to: «تنظیمات ربات» or «مشتری و سرویس», with its first page. */
+export type SettingsArea = { key: "bot" | "customer"; title: string; href: string };
+
 /** What `GET /api/panel/settings?tab=` answers for one tab; `extra` depends on the tab. */
 export type TabData<Extra = unknown> = {
   tab: string;
   nav: SettingsNav;
+  area: SettingsArea;
   groups?: SettingGroup[];
   can_reset?: boolean;
   reset_confirm?: string;

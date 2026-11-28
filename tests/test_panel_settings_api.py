@@ -14,6 +14,7 @@ from app.services import settings_panel
 from app.services.miniapp_main_app import MainAppGuide
 from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.rich_text import pack_rich_text
+from app.services.settings_tab_groups import CUSTOMER_AREA, settings_area_of
 from app.services.users import (
     DEFAULT_SETTINGS,
     SETTING_VISIBILITY,
@@ -48,6 +49,8 @@ ENV = {
 }
 MINIAPP_URL = "https://panel.example.com/miniapp/"
 BOT_TABS = [key for key, _label in SETTINGS_TABS]
+# The «مشتری و سرویس» area: the same settings page, its own menu.
+CUSTOMER_TABS = [key for key in BOT_TABS if settings_area_of(key) == CUSTOMER_AREA]
 
 
 class SettingsApiCase(RoutesHarness):
@@ -138,11 +141,14 @@ class TabRoutingTests(SettingsApiCase):
             self.assertEqual(len(active), 1, tab)
             self.assertIn(tab, [item["key"] for item in active[0]["tabs"]])
 
-    async def test_the_nav_offers_every_tab_once_and_the_variables_page_as_a_link(self) -> None:
+    async def test_the_two_areas_offer_every_tab_once_and_the_variables_page_as_a_link(self) -> None:
         nav = (await self.body("welcome"))["nav"]
         tabs = [item for group in nav["groups"] for item in group["tabs"]]
+        customer = [item for group in (await self.body("customer"))["nav"]["groups"] for item in group["tabs"]]
+        self.assertEqual(sorted(item["key"] for item in customer), sorted(CUSTOMER_TABS))
         # The Owner's bot connection is a system setting upstream; this page keeps it with the bot tabs.
-        self.assertEqual(sorted(item["key"] for item in tabs if item["href"] is None), sorted([*BOT_TABS, "bot"]))
+        bot_tabs = [key for key in BOT_TABS if key not in CUSTOMER_TABS]
+        self.assertEqual(sorted(item["key"] for item in tabs if item["href"] is None), sorted([*bot_tabs, "bot"]))
         variables = [item for item in tabs if item["href"]]
         self.assertEqual([(item["key"], item["href"]) for item in variables], [("variables", "/message-variables")])
 

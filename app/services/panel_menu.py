@@ -11,7 +11,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.service_cleanup import cleanup_scope
+from app.services.settings_tab_groups import (
+    BOT_AREA,
+    CUSTOMER_AREA,
+    CUSTOMER_AREA_TITLE,
+    CUSTOMER_LIST_TAB,
+    area_tab_keys,
+)
+from app.services.users import SETTINGS_TABS
 
 # Paths the panel settings tabs live under (the "web panel" settings, not the bot settings).
 PANEL_SETTINGS_TABS = ("general", "backup", "pwa", "ssl", "update")
@@ -35,6 +44,8 @@ class NavItem:
     match: list[str] = field(default_factory=list)
     # Sidebar dot: "inbox", "tickets" or "cancellations" — the client reads the live counts.
     dot: str | None = None
+    # ``?tab=`` values that light this item on its own address ("" = no tab); empty means any tab.
+    tabs: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -128,11 +139,29 @@ def _shop_section(
     if is_owner or is_reseller:
         items.append(NavItem("staff-actions", "/staff-actions", "گزارش کارکنان", "solar:document-text-linear", ["/staff-actions"]))
     if is_owner or "shop_settings" in perms:
-        href = "/settings" if is_owner else "/shop-settings"
-        items.append(NavItem("settings", href, "تنظیمات", "solar:tuning-2-linear", ["/settings", "/shop-settings", "/message-variables"]))
+        items.extend(_settings_items(is_owner=is_owner))
     if is_owner:
         items.append(NavItem("connection-status", "/connection-status", "وضعیت اتصال", "solar:pulse-2-linear", ["/connection-status"]))
     return NavSection("shop", "پنل ربات", items)
+
+
+# The Owner edits the bot connection as a bot settings tab in the React panel (settings_panel.OWNER_BOT_TAB).
+OWNER_BOT_TAB_KEY = "bot"
+
+
+def _settings_items(*, is_owner: bool) -> list[NavItem]:
+    """«مشتری و سرویس», then the bot settings: two areas of one settings page, each lit on its own tabs."""
+    base, tabs = ("/settings", [*SETTINGS_TABS, (OWNER_BOT_TAB_KEY, "")]) if is_owner else ("/shop-settings", RESELLER_SETTINGS_TABS)
+    return [
+        NavItem(
+            "customer-settings", f"{base}?tab={CUSTOMER_LIST_TAB}", CUSTOMER_AREA_TITLE,
+            "solar:users-group-two-rounded-linear", tabs=area_tab_keys(tabs, CUSTOMER_AREA),
+        ),
+        NavItem(
+            "settings", base, "تنظیمات", "solar:tuning-2-linear", ["/message-variables"],
+            tabs=area_tab_keys(tabs, BOT_AREA),
+        ),
+    ]
 
 
 def _pg_section() -> NavSection:

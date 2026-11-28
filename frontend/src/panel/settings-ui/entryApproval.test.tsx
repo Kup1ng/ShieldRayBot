@@ -229,6 +229,7 @@ function shopLimits(withGate: boolean): ShopSettings {
   return {
     tab: "limits",
     nav: [],
+    area: { key: "customer", title: "مشتری و سرویس", href: "/shop-settings?tab=customer" },
     preview: false,
     shop_title: "فروشگاه",
     reset: { enabled: false, confirm: "" },

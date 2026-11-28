@@ -30,6 +30,8 @@ export type NavGroup = { key: string; label: string; active: boolean; tabs: NavT
 export type ShopSettings = {
   tab: string;
   nav: NavGroup[];
+  /** «تنظیمات فروشگاه» or «مشتری و سرویس», with the area's first page. */
+  area: { key: "bot" | "customer"; title: string; href: string };
   preview: boolean;
   shop_title: string;
   reset: { enabled: boolean; confirm: string };

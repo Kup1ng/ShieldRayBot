@@ -608,3 +608,5 @@ tests/test_bot_payment_destinations.py
 tests/test_broadcast_safety.py
 tests/test_broadcast_web_request_token.py
 tests/test_message_button_web_data.py
+# The «مشتری و سرویس» settings area: its own list, sidebar entry and search rows.
+tests/test_customer_settings_area.py

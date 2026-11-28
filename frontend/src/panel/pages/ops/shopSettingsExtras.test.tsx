@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function settings(tab: string, extra: unknown): ShopSettings {
-  return { tab, nav: [], preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: extra as Record<string, unknown> };
+  return { tab, nav: [], area: { key: "bot", title: "تنظیمات فروشگاه", href: "/shop-settings" }, preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: extra as Record<string, unknown> };
 }
 
 function mount() {

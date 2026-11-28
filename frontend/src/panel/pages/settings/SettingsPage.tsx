@@ -19,9 +19,15 @@ import { MenuTab } from "./MenuTab";
 import { MiniappTab } from "./MiniappTab";
 import { NotificationsTab } from "./NotificationsTab";
 import { PANEL_TAB_KEYS, PanelTabs } from "./PanelTabs";
-import type { AppearanceExtra, BotExtra, ColorsExtra, DailyReportExtra, LinksExtra, MenuExtra, MiniappExtra, NotificationsExtra, SettingsNav, TabData } from "./types";
+import type { AppearanceExtra, BotExtra, ColorsExtra, DailyReportExtra, LinksExtra, MenuExtra, MiniappExtra, NotificationsExtra, SettingsArea, SettingsNav, TabData } from "./types";
 
 const DEFAULT_TAB = "welcome";
+const CUSTOMER_LIST_TAB = "customer";
+// The page header of each settings area; the area itself comes from the server with the tab.
+const AREA_HEADERS: Record<SettingsArea["key"], { title: string; description: string }> = {
+  bot: { title: "تنظیمات ربات", description: "متن‌ها، دکمه‌ها، منو، رنگ‌ها، مینی‌اپ و اتصال ربات تلگرام" },
+  customer: { title: "مشتری و سرویس", description: "لینک‌های سریع، محدودیت‌ها، تحویل سرویس و سرویس‌های مشتری" },
+};
 
 /** Counts up whenever the server sent a new answer, so a tab's form starts over from what was saved. */
 function useVersion(value: unknown): number {
@@ -31,7 +37,7 @@ function useVersion(value: unknown): number {
 }
 
 /** The group tabs; a group with several pages shows them as the vertical menu beside the content (see BotSettings). */
-function BotGroupTabs({ nav, onSelect }: { nav: SettingsNav; onSelect: (key: string, href: string | null) => void }) {
+function BotGroupTabs({ nav, label, onSelect }: { nav: SettingsNav; label: string; onSelect: (key: string, href: string | null) => void }) {
   const group = nav.groups.find((item) => item.is_active) ?? nav.groups[0];
   if (!group) return null;
   return (
@@ -44,7 +50,7 @@ function BotGroupTabs({ nav, onSelect }: { nav: SettingsNav; onSelect: (key: str
         }}
       >
         <Tabs.ListContainer>
-          <Tabs.List aria-label="تب‌های تنظیمات ربات">
+          <Tabs.List aria-label={`بخش‌های ${label}`}>
             {nav.groups.map((item) => (
               <Tabs.Tab key={item.key} id={item.key}>
                 {item.label}
@@ -116,9 +122,11 @@ function BotSettings({ tab, goTab }: { tab: string; goTab: (tab: string, href: s
   const version = useVersion(resource.data);
   const data = resource.data;
   const sub = data ? groupSubItems(data.nav) : null;
+  // Until the first answer the address tells the area only for its list; every other tab starts in the bot area.
+  const header = AREA_HEADERS[data?.area.key ?? (tab === CUSTOMER_LIST_TAB ? "customer" : "bot")];
   return (
-    <Frame title="تنظیمات ربات" description="متن‌ها، دکمه‌ها، منو، رنگ‌ها، مینی‌اپ و اتصال ربات تلگرام">
-      {data ? <BotGroupTabs nav={data.nav} onSelect={goTab} /> : null}
+    <Frame title={header.title} description={header.description}>
+      {data ? <BotGroupTabs nav={data.nav} label={header.title} onSelect={goTab} /> : null}
       <SubNavLayout label={sub?.label ?? "صفحه‌های تنظیمات"} items={sub?.items ?? []} active={data?.tab ?? tab} onSelect={(item) => goTab(item.key, sub?.hrefs.get(item.key) ?? null)}>
         {resource.status === "error" ? (
           <div className="mb-4">

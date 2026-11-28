@@ -16,13 +16,7 @@ import { panelAction } from "../core/api";
 import { setConfirmPresenter } from "../core/confirm";
 import { PanelSessionProvider, usePanelSession, type NavItem, type NavSection, type SessionState } from "../core/session";
 import { useKeepSelectedTabVisible } from "../ui/tabScroll";
-
-function isCurrent(item: NavItem, path: string, search: string): boolean {
-  const [hrefPath, hrefQuery] = item.href.split("?");
-  if (hrefQuery && path === hrefPath) return search.includes(hrefQuery);
-  if (path === hrefPath) return true;
-  return item.match.some((prefix) => prefix !== "/" && (path === prefix || path.startsWith(`${prefix}/`)));
-}
+import { isCurrentNavItem } from "./navCurrent";
 
 function NavDot({ item }: { item: NavItem }) {
   const { session } = usePanelSession();
@@ -53,7 +47,7 @@ function NavMenu({ sections }: { sections: NavSection[] }) {
           <Sidebar.GroupLabel>{section.label}</Sidebar.GroupLabel>
           <Sidebar.Menu aria-label={section.label} showGuideLines={false}>
             {section.items.map((item) => (
-              <Sidebar.MenuItem key={item.id} id={`${section.id}:${item.id}`} href={item.href} textValue={item.label} isCurrent={isCurrent(item, where.path, where.search)}>
+              <Sidebar.MenuItem key={item.id} id={`${section.id}:${item.id}`} href={item.href} textValue={item.label} isCurrent={isCurrentNavItem(item, where.path, where.search)}>
                 <Sidebar.MenuIcon>
                   <Icon name={item.icon} size={20} />
                 </Sidebar.MenuIcon>
