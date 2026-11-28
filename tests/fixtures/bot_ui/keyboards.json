@@ -84,6 +84,13 @@
     "inline_keyboard": [
       [
         {
+          "callback_data": "cmd:h",
+          "style": "primary",
+          "text": "⚡ مرکز فرمان"
+        }
+      ],
+      [
+        {
           "callback_data": "nv:adm:ops",
           "style": "success",
           "text": "🗓 عملیات روزانه"
@@ -155,6 +162,13 @@
           "callback_data": "adm:cancellations",
           "style": "danger",
           "text": "📝 لغو (۲)"
+        }
+      ],
+      [
+        {
+          "callback_data": "cmd:h",
+          "style": "primary",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -673,7 +687,7 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:st:find",
+          "callback_data": "cmd:hs",
           "text": "🔍 جستجو در تنظیمات"
         }
       ],
@@ -883,6 +897,13 @@
           "callback_data": "res:tickets",
           "style": "danger",
           "text": "🎫 تیکت (۱)"
+        }
+      ],
+      [
+        {
+          "callback_data": "cmd:h",
+          "style": "primary",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [

@@ -138,6 +138,7 @@ def bot_routers() -> list[Router]:
         notice_panels,
         marketing_tools,
         cashback_tools,
+        command_center,
         nav_marketing,
         shop_broadcast,
         payment_voids,
@@ -209,6 +210,8 @@ def bot_routers() -> list[Router]:
         shop_marketing_bot.router,
         shop_broadcast.router,
         nav_input_mod.router,
+        # Its typed query is matched before other input steps; menu labels there are search words.
+        command_center.router,
         connection_status_admin_input.router,
         purchase_contact.router,
         loyalty.router,
