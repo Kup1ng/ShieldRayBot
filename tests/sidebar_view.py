@@ -10,6 +10,7 @@ def sidebar(
     perms: tuple[str, ...] = (),
     owner: bool = False,
     marketing: tuple[str, ...] = (),
+    tools: tuple[tuple[str, str], ...] = (),
     path: str = "/home",
     tab: str = "",
 ) -> dict[str, list[tuple[str, str]]]:
@@ -19,12 +20,13 @@ def sidebar(
         perms=frozenset(perms),
         is_owner=owner,
         marketing_hrefs=marketing,
+        tool_links=tools,
     )
     return {s.key: [(i.label, i.href) for i in s.items] for s in build_sidebar(viewer, path=path, tab=tab)}
 
 
 def owner_sidebar(**kw) -> dict[str, list[tuple[str, str]]]:
-    return sidebar(owner=True, marketing=("/loyalty?tab=overview",), **kw)
+    return sidebar(owner=True, marketing=("/loyalty?tab=overview",), tools=(("پاکسازی سرویس‌ها", "/service-cleanup"),), **kw)
 
 
 def labels(section: list[tuple[str, str]]) -> list[str]:

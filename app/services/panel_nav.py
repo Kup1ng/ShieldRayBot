@@ -20,6 +20,12 @@ from app.services.settings_tab_groups import (
 )
 from app.services.users import PANEL_SETTINGS_KEYS
 
+TOOLS_KEY = "tools"
+TOOLS_TITLE = "ابزار و پاکسازی"
+TOOLS_LIST_HREF = "/tools"
+# The area's list and the pages it gathers that have no sidebar entry of their own light it.
+TOOLS_ACTIVE_PREFIXES: tuple[str, ...] = (TOOLS_LIST_HREF, "/service-cleanup")
+
 SYSTEM = "system"
 SHOP = "shop"
 PG = "pg"
@@ -47,6 +53,8 @@ class NavViewer:
     perms: frozenset[str]
     is_owner: bool
     marketing_hrefs: tuple[str, ...] = ()
+    # (label, href) of each tool of «ابزار و پاکسازی» the viewer may open; its entry and the search read it.
+    tool_links: tuple[tuple[str, str], ...] = ()
 
     @property
     def is_admin(self) -> bool:
@@ -67,6 +75,7 @@ def viewer_from_context(
     *,
     is_owner: bool,
     marketing_sections: Iterable[Any] = (),
+    tool_sections: Iterable[Any] = (),
 ) -> NavViewer:
     staff = staff or {}
     return NavViewer(
@@ -74,6 +83,7 @@ def viewer_from_context(
         perms=frozenset(str(p) for p in (staff.get("permissions") or [])),
         is_owner=bool(is_owner),
         marketing_hrefs=tuple(str(s.href) for s in marketing_sections),
+        tool_links=tuple((str(s.label), str(s.href)) for s in tool_sections),
     )
 
 
@@ -191,8 +201,9 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     # Placeholders: href and visibility come from marketing_nav (see _broadcast_item and _marketing_item).
     _ItemSpec(BROADCAST_KEY, "پیام گروهی", "", "broadcast", lambda v: False, lambda loc: False),
     _ItemSpec(MARKETING_KEY, "بازاریابی", "", "megaphone", lambda v: False, lambda loc: False),
-    _ItemSpec("service_cleanup", "پاکسازی سرویس‌ها", "/service-cleanup", "trash",
-              lambda v: v.is_owner or "service_cleanup" in v.perms, _starts("/service-cleanup")),
+    # One entry for the «ابزار و پاکسازی» area, when the viewer may open at least one of its tools.
+    _ItemSpec(TOOLS_KEY, TOOLS_TITLE, TOOLS_LIST_HREF, "tools", lambda v: bool(v.tool_links),
+              _starts(*TOOLS_ACTIVE_PREFIXES)),
     _ItemSpec("staff_actions", "گزارش کارکنان", "/staff-actions", "receipt",
               lambda v: v.is_owner or v.is_reseller, _starts("/staff-actions")),
     _ItemSpec("customer_settings", CUSTOMER_AREA_TITLE, f"/settings?tab={CUSTOMER_LIST_TAB}", CUSTOMER_AREA_ICON,
