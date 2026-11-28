@@ -5,6 +5,7 @@
 import { Chip } from "@heroui/react";
 
 import { SelectInput, SwitchInput, TextAreaInput, TextInput } from "../ui/Fields";
+import { WithHeavyTag } from "../ui/HeavyTag";
 import { ChannelsField } from "./ChannelsField";
 import { GuidesField } from "./GuidesField";
 import { ImageField } from "./ImageField";
@@ -25,6 +26,16 @@ export type FieldEnv = {
   onFocus?: (key: string) => void;
 };
 
+/** A heavy switch's help: its own help, then what runs in the background while it is on. */
+function HeavyHelp({ help, note }: { help?: string; note: string }) {
+  return (
+    <>
+      {help ? <span className="block">{help}</span> : null}
+      <span className="block">{note}</span>
+    </>
+  );
+}
+
 function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const { form } = env;
   const value = form.state[field.key];
@@ -33,7 +44,11 @@ function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const set = (next: string | boolean) => form.set(field.key, next);
   switch (field.kind) {
     case "toggle":
-      return <SwitchInput label={field.label} help={help} checked={value === true} onChange={set} />;
+      return field.heavy ? (
+        <SwitchInput label={<WithHeavyTag>{field.label}</WithHeavyTag>} help={<HeavyHelp help={help} note={field.heavy} />} checked={value === true} onChange={set} />
+      ) : (
+        <SwitchInput label={field.label} help={help} checked={value === true} onChange={set} />
+      );
     case "select":
     case "btn_color":
       return <SelectInput label={field.label} help={help} value={text} onChange={set} options={field.options.map((o) => ({ id: o.value, label: o.label }))} />;

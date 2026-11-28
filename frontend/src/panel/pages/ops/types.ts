@@ -145,6 +145,8 @@ export type MonitorTarget = {
 export type ConnectionStatus = {
   settings: { has_account: boolean; username: string; enabled: boolean };
   binary_configured: boolean;
+  /** What the automatic test costs the server; its card carries the «پر مصرف» tag. */
+  heavy_note: string;
   targets: MonitorTarget[];
   next_id: number | null;
 };

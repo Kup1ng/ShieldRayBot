@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.services.resource_cost import heavy_setting_note
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
 from app.services.settings_tab_groups import SettingsTab, SettingsTabGroup, settings_area, settings_area_of
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys
@@ -71,6 +72,7 @@ def field_payload(field: tuple, values: dict[str, str]) -> dict[str, Any]:
     payload: dict[str, Any] = {"key": key, "label": label, "kind": kind, "help": help_text, "options": [], "value": raw}
     if kind == "toggle":
         payload["value"] = raw in TRUE_VALUES
+        payload["heavy"] = heavy_setting_note(key) or None
     elif kind == "password" or key in SECRET_KEYS:
         payload["value"] = ""
         payload["has_value"] = bool(raw)

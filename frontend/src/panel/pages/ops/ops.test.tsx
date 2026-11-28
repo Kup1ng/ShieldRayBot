@@ -69,7 +69,7 @@ const TARGET: MonitorTarget = {
 };
 
 function status(overrides: Partial<ConnectionStatus> = {}): ConnectionStatus {
-  return { settings: { has_account: true, username: "monitor", enabled: false }, binary_configured: true, targets: [TARGET], next_id: null, ...overrides };
+  return { settings: { has_account: true, username: "monitor", enabled: false }, binary_configured: true, heavy_note: "هر دقیقه هستهٔ xray اجرا می‌شود.", targets: [TARGET], next_id: null, ...overrides };
 }
 
 describe("connection status page", () => {
@@ -81,6 +81,13 @@ describe("connection status page", () => {
     await screen.findByText("<script>alert(1)</script>");
     expect(document.querySelector("script")).toBeNull();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("tags the automatic test «پر مصرف» and says what it runs", async () => {
+    get.mockResolvedValue(status());
+    mount(<ConnectionStatusPage />);
+    expect(await screen.findByText("هر دقیقه هستهٔ xray اجرا می‌شود.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /تست خودکار/ }).textContent).toContain("پر مصرف");
   });
 
   it("asks before deleting a config, says what happens, and posts the existing handler", async () => {

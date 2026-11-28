@@ -11,6 +11,7 @@ import { fa, faText } from "../../../core/format";
 import { PanelShell } from "../../../layout/PanelShell";
 import { StatusChip } from "../../../ui/Data";
 import { SelectInput, SubmitButton, TextInput } from "../../../ui/Fields";
+import { WithHeavyTag } from "../../../ui/HeavyTag";
 import { GlassSection, PageHeader, StatTile } from "../../../ui/Page";
 import { EmptyBlock, Loadable, Notice } from "../../../ui/States";
 import type { ConnectionStatus, MonitorHost, MonitorHosts, MonitorTarget } from "../types";
@@ -76,7 +77,8 @@ function RuntimeCard({ data, reload }: { data: ConnectionStatus; reload: () => v
       if (result) reload();
     });
   return (
-    <GlassSection title="تست خودکار" actions={<StatusChip color={settings.enabled ? "success" : "default"}>{settings.enabled ? "روشن" : "خاموش"}</StatusChip>}>
+    <GlassSection title={<WithHeavyTag>تست خودکار</WithHeavyTag>} actions={<StatusChip color={settings.enabled ? "success" : "default"}>{settings.enabled ? "روشن" : "خاموش"}</StatusChip>}>
+      <p className="text-sm leading-7 text-muted">{data.heavy_note}</p>
       <p className="text-sm leading-7 text-muted">بعد از ثبت کاربر تست و انتخاب کانفیگ‌ها، تست‌ها را روشن کنید. بررسی تقریباً هر دقیقه انجام می‌شود و «تازه‌سازی» فقط آخرین نتیجه را نشان می‌دهد.</p>
       {!ready ? (
         <Notice title="هستهٔ Xray هنوز آماده نیست">

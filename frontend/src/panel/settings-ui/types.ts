@@ -23,6 +23,8 @@ export type SettingField = {
   variables?: Record<string, string> | null;
   /** A «threshold» field's unit: the setting that holds it, its saved value and the choices. */
   unit?: { key: string; value: string; options: Choice[] };
+  /** A switch whose background work is heavy: what runs while it is on (it is tagged «پر مصرف»). */
+  heavy?: string | null;
 };
 
 export type GroupNotice = { title: string; text: string; items: string[] };

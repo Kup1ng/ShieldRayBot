@@ -39,6 +39,7 @@ from app.services.payment_destinations import (
     parse_payment_crypto_wallets,
     parse_payment_gateways,
 )
+from app.services.resource_cost import heavy_setting_note
 from app.services.rich_text import prepare_settings_values_for_web
 from app.services.settings_form_payload import area_payload, listed_tabs, threshold_unit
 from app.services.settings_plan_fields import attach_plan_choices
@@ -217,6 +218,7 @@ def field_payload(field: tuple, values: dict[str, str], specs: dict[str, dict[st
     payload: dict[str, Any] = {"key": key, "label": label, "kind": kind, "help": help_text, "options": []}
     if kind == "toggle":
         payload["value"] = raw.lower() in TRUE_VALUES
+        payload["heavy"] = heavy_setting_note(key) or None
     elif kind == "password":
         payload["value"] = ""
         payload["has_value"] = bool(raw)
