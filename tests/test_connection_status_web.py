@@ -15,6 +15,8 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.connection_monitor_timing import monitor_timing
+from app.services.resource_cost import CONNECTION_MONITOR_COST
 from connection_monitor_support import MonitorDatabaseCase, OWNER_STAFF, subscription_fixture_key
 
 from app.api.app import create_api_app
@@ -177,7 +179,10 @@ class MonitorWebTests(MonitorDatabaseCase):
     async def test_empty_page_data_has_no_targets_and_makes_no_panel_calls_or_secrets(self) -> None:
         response = await self.client.get("/api/panel/connection-status")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json(), {
+        body = response.json()
+        self.assertEqual(body.pop("heavy_note"), CONNECTION_MONITOR_COST)
+        self.assertEqual(body.pop("interval")["seconds"], 60)
+        self.assertEqual(body, {
             "settings": {"has_account": False, "username": "", "enabled": False},
             "binary_configured": True, "targets": [], "next_id": None,
         })
@@ -271,6 +276,7 @@ class MonitorWebTests(MonitorDatabaseCase):
             self.staff.update(staff)
             for path, data in (("/connection-status/account", {"username": "monitor-only"}),
                                ("/connection-status/runtime", {"enabled": "1"}), (f"/connection-status/configs/{subscription_fixture_key()}", {}),
+                               ("/connection-status/interval", {"seconds": "900"}),
                                ("/connection-status/targets/1/check", {}), ("/connection-status/targets/1/pause", {}),
                                ("/connection-status/targets/1/delete", {}),
                                ("/connection-status/targets/1", {"public_name": "x", "display_order": "0", "is_public": "0"})):
@@ -281,6 +287,17 @@ class MonitorWebTests(MonitorDatabaseCase):
                     self.assertEqual((await self.client.get(path)).status_code, 403)
         self.panel.get_hosts.assert_not_called()
         self.panel.get_user_by_username.assert_not_called()
+
+    async def test_owner_changes_the_check_interval_and_odd_values_are_refused(self) -> None:
+        response = await self.client.post("/connection-status/interval", data={"seconds": "300"})
+        self.assertEqual(response.headers["location"], "/connection-status?saved=1")
+        interval = (await self.client.get("/api/panel/connection-status")).json()["interval"]
+        self.assertEqual(interval["seconds"], 300)
+        self.assertIn({"value": "300", "label": "هر ۵ دقیقه"}, interval["choices"])
+        response = await self.client.post("/connection-status/interval", data={"seconds": "45"})
+        self.assertIn("error=", response.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual((await monitor_timing(session)).interval_seconds, 300)
 
     async def test_other_shop_target_cannot_be_edited_or_checked_by_id(self) -> None:
         await self.attach()

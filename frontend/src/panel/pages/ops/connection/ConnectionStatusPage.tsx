@@ -67,9 +67,39 @@ function TestUserCard({ data, reload }: { data: ConnectionStatus; reload: () => 
   );
 }
 
+const INTERVAL_HELP = "فاصلهٔ بیشتر، اجرای هستهٔ xray و خواندن پنل را کمتر می‌کند. وضعیت «خارج از دسترس» همچنان بعد از سه دور شکست پشت‌سرهم اعلام می‌شود، پس با فاصلهٔ بیشتر دیرتر دیده می‌شود.";
+
+/** How often the automatic test runs: one of the server's choices, saved on its own. */
+function IntervalForm({ interval, reload }: { interval: ConnectionStatus["interval"]; reload: () => void }) {
+  const [seconds, setSeconds] = useState(String(interval.seconds));
+  const { pending, track } = usePending();
+  const save = () =>
+    track(async () => {
+      if (await run(`${BASE}/interval`, { seconds }, { success: DONE })) reload();
+    });
+  return (
+    <form
+      aria-label="فاصلهٔ بررسی"
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <SelectInput label="فاصلهٔ بررسی" help={INTERVAL_HELP} value={seconds} onChange={setSeconds} options={interval.choices.map((choice) => ({ id: choice.value, label: choice.label }))} />
+      <div>
+        <Button type="submit" variant="outline" className="!h-10" isPending={pending} isDisabled={seconds === String(interval.seconds)}>
+          ذخیرهٔ فاصله
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function RuntimeCard({ data, reload }: { data: ConnectionStatus; reload: () => void }) {
   const { settings, binary_configured: ready } = data;
   const { pending, track } = usePending();
+  const intervalLabel = data.interval.choices.find((choice) => choice.value === String(data.interval.seconds))?.label ?? "";
   const toggle = () =>
     track(async () => {
       const ask = settings.enabled ? { title: "توقف تست‌ها", text: "تست‌ها متوقف و همهٔ کانفیگ‌ها از فهرست کاربران مخفی می‌شوند. ادامه می‌دهید؟", confirmLabel: "توقف", tone: "danger" as const } : undefined;
@@ -79,7 +109,8 @@ function RuntimeCard({ data, reload }: { data: ConnectionStatus; reload: () => v
   return (
     <GlassSection title={<WithHeavyTag>تست خودکار</WithHeavyTag>} actions={<StatusChip color={settings.enabled ? "success" : "default"}>{settings.enabled ? "روشن" : "خاموش"}</StatusChip>}>
       <p className="text-sm leading-7 text-muted">{data.heavy_note}</p>
-      <p className="text-sm leading-7 text-muted">بعد از ثبت کاربر تست و انتخاب کانفیگ‌ها، تست‌ها را روشن کنید. بررسی تقریباً هر دقیقه انجام می‌شود و «تازه‌سازی» فقط آخرین نتیجه را نشان می‌دهد.</p>
+      <p className="text-sm leading-7 text-muted">بعد از ثبت کاربر تست و انتخاب کانفیگ‌ها، تست‌ها را روشن کنید. بررسی {intervalLabel} انجام می‌شود و «تازه‌سازی» فقط آخرین نتیجه را نشان می‌دهد.</p>
+      <IntervalForm key={data.interval.seconds} interval={data.interval} reload={reload} />
       {!ready ? (
         <Notice title="هستهٔ Xray هنوز آماده نیست">
           نصب و آپدیت با اسکریپت آن را خودکار آماده می‌کند. برای نصب قبلی یا تلاش دوباره، روی سرور این دستور را اجرا کنید:

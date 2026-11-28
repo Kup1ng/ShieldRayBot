@@ -147,6 +147,8 @@ export type ConnectionStatus = {
   binary_configured: boolean;
   /** What the automatic test costs the server; its card carries the «پر مصرف» tag. */
   heavy_note: string;
+  /** How often the automatic test runs (seconds) and the choices the owner may pick. */
+  interval: { seconds: number; choices: Array<{ value: string; label: string }> };
   targets: MonitorTarget[];
   next_id: number | null;
 };

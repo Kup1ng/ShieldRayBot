@@ -20,6 +20,7 @@ from app.services.authz import authz_from_staff
 from app.services.connection_monitor_access import MonitorAccess, require_monitor_owner
 from app.services.connection_monitor_admin import monitor_config_choices
 from app.services.connection_monitor_errors import monitor_error_message
+from app.services.connection_monitor_timing import INTERVAL_CHOICES
 from app.services.connection_monitor_views import MonitorTargetView, monitor_admin_page
 from app.services.connection_status_texts import PLAIN_STATUS_LABELS, REASON_LABELS, connection_check_time
 from app.services.db_safe import rollback_quiet
@@ -74,6 +75,10 @@ async def status_payload(session: AsyncSession, access: MonitorAccess, *, after_
         "binary_configured": bool(deployment.connection_monitor_xray_path and deployment.connection_monitor_xray_sha256),
         # The automatic test is the heaviest feature: its card carries the «پر مصرف» tag and says why.
         "heavy_note": CONNECTION_MONITOR_COST,
+        "interval": {
+            "seconds": page.timing.interval_seconds,
+            "choices": [{"value": str(seconds), "label": label} for seconds, label in INTERVAL_CHOICES.items()],
+        },
         "targets": [_target_payload(target) for target in page.targets],
         "next_id": page.next_id,
     }
