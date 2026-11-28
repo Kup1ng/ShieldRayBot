@@ -172,6 +172,10 @@ class ResellerBotManager:
         """Queue an update the shared webhook route received for one of this manager's bots."""
         await self._scheduler.submit(self.dispatcher, bot, update)
 
+    def running_count(self) -> int:
+        """Shop bots this process is running now (polling or on a webhook)."""
+        return len(self._bots)
+
     async def stop_reseller(self, reseller_profile_id: int) -> None:
         """Stop a shop bot for good (token changed, shop off): Telegram stops posting its updates."""
         async with self._lock:

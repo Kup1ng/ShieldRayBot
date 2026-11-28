@@ -476,6 +476,11 @@ def delete_backup(backup_id: str) -> bool:
             return False
 
 
+def restore_in_progress() -> bool:
+    """A restore is running or waiting for its restart; nothing else may restart the panel meanwhile."""
+    return _restore_is_active() or _restore_thread_alive()
+
+
 def _restore_is_active() -> bool:
     status = read_restore_status()
     return bool(status.get("state") == "running" or status.get("awaiting_restart"))

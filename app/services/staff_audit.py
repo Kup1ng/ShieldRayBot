@@ -66,6 +66,7 @@ ACTION_LABELS = {
     "service_cleanup_hold": "تمدید مهلت حذف سرویس",
     "trial_reset": "اجازهٔ تست دوباره",
     "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
+    "maintenance_run": "ابزار نگهداری سرور",
 }
 
 TARGET_LABELS = {

@@ -617,6 +617,10 @@ tests/test_tools_area.py
 # «سلامت سیستم» and «کارهای گیرکرده»: owner only, a re-run runs only a listed job, once, recorded.
 tests/test_system_health.py
 tests/test_stuck_work.py
+# «نگهداری سرور»: owner only, CSRF, one run at a time; restart and repair refuse during an update or restore.
+tests/test_maintenance_tools.py
+tests/test_restart_and_resync.py
+tests/test_install_repair.py
 # Backups dump and restore with the database server's own PostgreSQL client version.
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py

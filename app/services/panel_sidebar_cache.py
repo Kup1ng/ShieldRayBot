@@ -11,6 +11,11 @@ _MAX = 256
 _STORE: dict[str, tuple[float, int, bool, bool]] = {}
 
 
+def clear_sidebar_counts() -> None:
+    """Forget every cached count (the «پاک کردن کش‌ها» tool); the next page reads them again."""
+    _STORE.clear()
+
+
 def sidebar_cache_key(staff: dict[str, Any] | None) -> str:
     user = staff or {}
     role = str(user.get("role") or "")

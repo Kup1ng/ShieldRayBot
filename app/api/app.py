@@ -40,6 +40,7 @@ from app.services.orders import (
 from app.api.body_limit import BodySizeLimitMiddleware
 from app.api.guide_media_pages import register_guide_media_pages
 from app.api.help_pages import register_help_pages
+from app.api.maintenance_pages import register_maintenance_pages
 from app.api.tools_pages import register_tools_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.reseller_bots import schedule_shop_menu_sync
@@ -1096,6 +1097,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_backup_pages(app, require_admin=require_admin, get_db=get_db)
     register_tools_pages(app, require_staff=require_staff, require_admin=require_admin, get_db=get_db)
+    register_maintenance_pages(app, require_admin=require_admin, get_db=get_db)
     register_security_pages(
         app,
         require_staff=require_staff,
