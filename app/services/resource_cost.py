@@ -60,6 +60,7 @@ JOB_LABELS: dict[str, str] = {
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "chat_message_purge": "پاکسازی پیام‌های گفتگو",
     "service_cleanup": "پاکسازی سرویس‌ها",
+    "switch_reverts": "برگشت سوییچ‌های زمان‌دار",
     "bot_profile_photo": "عکس پروفایل ربات",
     "user_photo_prune": "پاکسازی عکس کاربران",
     "cancellation_notifications": "اعلان لغو سرویس",

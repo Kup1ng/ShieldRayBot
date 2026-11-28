@@ -21,7 +21,7 @@ from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarn
 TIMED_JOBS = (
     "cashback_mature", "coupon_win_back", "scheduled_receipt_approval", "crypto_rate_refresh", "scheduled_backup",
     "bbc_settlement_poll", "psp_settlement_poll", "paid_order_recovery", "order_payment_expiry", "service_freezes",
-    "service_transfers", "cancellation_notifications", "customer_notices", "targeted_campaigns", "broadcast",
+    "service_transfers", "switch_reverts", "cancellation_notifications", "customer_notices", "targeted_campaigns", "broadcast",
     "service_automation", "expiry", "admin_daily_report", "connection_status", "pg_link_watchdog",
 )
 

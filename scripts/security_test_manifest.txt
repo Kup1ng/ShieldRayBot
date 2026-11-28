@@ -630,3 +630,4 @@ tests/test_connection_status_interval_bot.py
 tests/test_command_center.py
 tests/test_quick_switches.py
 tests/test_command_data_search.py
+tests/test_switch_schedule.py

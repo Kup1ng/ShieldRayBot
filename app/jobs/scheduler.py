@@ -31,6 +31,7 @@ from app.jobs.service_transfers import run_service_transfers
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
 from app.jobs.service_cleanup import run_service_cleanup
+from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
 from app.services.alert_thresholds import (
@@ -719,6 +720,8 @@ def start_background_scheduler() -> None:
         ("paid_order_recovery", run_paid_order_recovery, {"minutes": 1}, 120),
         # Rotates the old owner's subscription link when it failed at acceptance; needs no bot.
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
+        # Timed quick switches; one indexed query when nothing is due.
+        ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
     )
     for job_id, func, interval, grace in jobs:
         if scheduler.get_job(job_id) is None:
