@@ -44,10 +44,7 @@ def heavy_setting_note(key: str) -> str:
 
 # Persian names of the scheduled jobs (ids from app/jobs/scheduler.py) for the resource view.
 JOB_LABELS: dict[str, str] = {
-    "billing_tick": "صورت‌حساب مصرفی نماینده‌ها",
-    "credit_cycle": "دورهٔ اعتبار نماینده‌ها",
     "cashback_mature": "آزادسازی کش‌بک",
-    "pg_admin_subscription": "اشتراک ادمین‌های پنل",
     "order_purge": "پاکسازی سفارش‌های قدیمی",
     "scheduled_receipt_approval": "تأیید زمان‌دار رسید",
     "crypto_rate_refresh": "نرخ رمزارز",
@@ -57,10 +54,12 @@ JOB_LABELS: dict[str, str] = {
     "bbc_settlement_poll": "پیگیری پرداخت «بزن به کارت»",
     "psp_settlement_poll": "پیگیری پرداخت درگاه",
     "paid_order_recovery": "بازیابی سفارش پرداخت‌شده",
-    "volume_external_sync": "شمارش حجم کاربران پنل",
+    "order_payment_expiry": "بستن پرداخت‌های تمام‌نشدهٔ سفارش",
+    "coupon_win_back": "کوپن بازگشت مشتری",
+    "service_freezes": "پایان توقف سرویس‌ها",
+    "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "chat_message_purge": "پاکسازی پیام‌های گفتگو",
     "service_cleanup": "پاکسازی سرویس‌ها",
-    "switch_reverts": "برگشت سوییچ‌های زمان‌دار",
     "bot_profile_photo": "عکس پروفایل ربات",
     "user_photo_prune": "پاکسازی عکس کاربران",
     "cancellation_notifications": "اعلان لغو سرویس",
@@ -74,8 +73,8 @@ JOB_LABELS: dict[str, str] = {
     "admin_daily_report": "گزارش روزانه",
 }
 
-# Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.
-HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge", "volume_external_sync"})
+# Jobs behind the switches tagged above, and the connection test.
+HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge"})
 
 RESOURCE_VIEW_LIMIT = 10
 
