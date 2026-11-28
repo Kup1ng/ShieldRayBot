@@ -1095,7 +1095,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, require_admin=require_admin, get_db=get_db)
-    register_tools_pages(app, require_staff=require_staff)
+    register_tools_pages(app, require_staff=require_staff, require_admin=require_admin, get_db=get_db)
     register_security_pages(
         app,
         require_staff=require_staff,

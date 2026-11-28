@@ -65,6 +65,7 @@ ACTION_LABELS = {
     "service_cleanup_unexempt": "برگرداندن سرویس به پاکسازی",
     "service_cleanup_hold": "تمدید مهلت حذف سرویس",
     "trial_reset": "اجازهٔ تست دوباره",
+    "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
 }
 
 TARGET_LABELS = {
@@ -72,6 +73,7 @@ TARGET_LABELS = {
     "customer": "مشتری",
     "pg_user": "کاربر پاسارگارد",
     "service": "سرویس",
+    "job": "کار پس‌زمینه",
 }
 
 
