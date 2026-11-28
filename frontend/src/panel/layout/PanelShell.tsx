@@ -16,6 +16,7 @@ import { panelAction } from "../core/api";
 import { setConfirmPresenter } from "../core/confirm";
 import { PanelSessionProvider, usePanelSession, type NavItem, type NavSection, type SessionState } from "../core/session";
 import { useKeepSelectedTabVisible } from "../ui/tabScroll";
+import { PanelSearch } from "./CommandPalette";
 import { isCurrentNavItem } from "./navCurrent";
 
 function NavDot({ item }: { item: NavItem }) {
@@ -121,6 +122,7 @@ function TopBar({ title }: { title: ReactNode }) {
         <h1 className="sr-only">{title}</h1>
         <Navbar.Spacer />
         <Navbar.Content className="gap-1">
+          <PanelSearch />
           <Tooltip delay={600}>
             <Button isIconOnly variant="ghost" aria-label="راهنما" onPress={() => window.open("/help/", "_blank", "noopener")}>
               <Icon name="solar:question-circle-linear" size={22} />
