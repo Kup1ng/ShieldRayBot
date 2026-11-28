@@ -629,3 +629,4 @@ tests/test_connection_status_interval_bot.py
 # Command center: each viewer finds only what their own menus show.
 tests/test_command_center.py
 tests/test_quick_switches.py
+tests/test_command_data_search.py
