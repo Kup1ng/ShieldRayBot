@@ -67,6 +67,8 @@ ACTION_LABELS = {
     "trial_reset": "اجازهٔ تست دوباره",
     "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
     "maintenance_run": "ابزار نگهداری سرور",
+    "setting_on": "روشن کردن تنظیم",
+    "setting_off": "خاموش کردن تنظیم",
 }
 
 TARGET_LABELS = {
@@ -75,6 +77,7 @@ TARGET_LABELS = {
     "pg_user": "کاربر پاسارگارد",
     "service": "سرویس",
     "job": "کار پس‌زمینه",
+    "setting": "تنظیم",
 }
 
 
