@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.error import URLError
+
+from app.services.panel_update import _update_via_archive
 
 from app.services.update_channel import (
     badge_context,
@@ -224,6 +229,53 @@ class ChannelAwareUpdateCheckTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(info["checked"])
         self.assertEqual(info["remote_version"], "3.2.2")
         self.assertEqual(info["channel"], "main")
+
+
+SHIELDRAY = "Kup1ng/ShieldRayBot"
+
+
+class UpdateSourceTests(unittest.IsolatedAsyncioTestCase):
+    """Every update read goes to ShieldRay's own repository, never to the project it was forked from."""
+
+    def setUp(self):
+        clear_update_cache()
+
+    async def test_the_update_check_asks_only_the_shieldray_repository(self):
+        calls: list[str] = []
+
+        async def fake_get(url, **kwargs):
+            calls.append(str(url))
+            return _FakeResp(404)
+
+        client = MagicMock()
+        client.get = AsyncMock(side_effect=fake_get)
+        client.__aenter__ = AsyncMock(return_value=client)
+        client.__aexit__ = AsyncMock(return_value=None)
+
+        with patch("app.services.updates.httpx.AsyncClient", return_value=client):
+            info = await check_github_update(force=True, channel="main")
+
+        self.assertTrue(calls)
+        self.assertEqual([u for u in calls if f"/{SHIELDRAY}/" not in u], [])
+        self.assertEqual(info["repo_url"], f"https://github.com/{SHIELDRAY}")
+        for channel in ("main", "dev"):
+            self.assertIn(f"/{SHIELDRAY}/{channel}/", github_version_url(channel=channel))
+            self.assertIn(f"/{SHIELDRAY}/{channel}/", github_release_notes_url(channel=channel))
+
+    def test_the_update_archive_is_downloaded_from_the_shieldray_repository(self):
+        requested: list[str] = []
+
+        def refuse(request, **kwargs):
+            requested.append(request.full_url)
+            raise URLError("offline")
+
+        with tempfile.TemporaryDirectory() as root, patch("urllib.request.urlopen", side_effect=refuse), patch(
+            "app.services.panel_update._append_log"
+        ):
+            with self.assertRaises(RuntimeError):
+                _update_via_archive(Path(root), ref="main")
+
+        self.assertEqual(requested, [f"https://github.com/{SHIELDRAY}/archive/refs/heads/main.zip"])
 
 
 class MigrationFlashNoDuplicateTests(unittest.TestCase):

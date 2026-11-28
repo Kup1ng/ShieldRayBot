@@ -27,6 +27,8 @@ GIT_ENV = {
     "GIT_CONFIG_NOSYSTEM": "1",
 }
 
+SHIELDRAY_REPO = "https://github.com/Kup1ng/ShieldRayBot.git"
+
 # Stand-in manager: get.sh hands off to it, it reports what it was given.
 STUB_MANAGER = """#!/usr/bin/env bash
 echo "MANAGER head=$(git rev-parse HEAD) ref=${PGCLOCK_REF:-} args=$*"
@@ -38,6 +40,20 @@ def _env(**extra: str) -> dict[str, str]:
     env.update(GIT_ENV)
     env.update(extra)
     return env
+
+
+def _github_through(origin: Path, nowhere: Path) -> dict[str, str]:
+    """Git settings that serve the ShieldRay repository from ``origin`` and fail any other GitHub URL locally.
+
+    The longer ``insteadOf`` prefix wins, so only the exact ShieldRay URL reaches the fixture.
+    """
+    return {
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": f"url.{origin}.insteadOf",
+        "GIT_CONFIG_VALUE_0": SHIELDRAY_REPO,
+        "GIT_CONFIG_KEY_1": f"url.{nowhere}/.insteadOf",
+        "GIT_CONFIG_VALUE_1": "https://github.com/",
+    }
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -164,6 +180,21 @@ class SyncCodeTests(PgclockShellHarness):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertEqual(_git(install, "rev-parse", "HEAD"), tip)
         self.assertEqual(_git(install, "remote", "get-url", "origin"), str(self.origin))
+
+    def test_channel_sync_without_a_repo_override_follows_the_shieldray_repository(self) -> None:
+        self.publish("one")
+        install = self.clone_install()
+        tip = self.publish("two")
+
+        res = self.run_pgclock(
+            install,
+            "unset PGCLOCK_REPO\nsync_code_to_channel main",
+            **_github_through(self.origin, self.tmp / "nowhere"),
+        )
+
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(_git(install, "rev-parse", "HEAD"), tip)
+        self.assertEqual(_git(install, "config", "--get", "remote.origin.url"), SHIELDRAY_REPO)
 
 
 # Stubs for everything cmd_update touches outside git. Each records a call so the
@@ -404,10 +435,12 @@ class GetShTests(_RepoFixture):
             ["bash", str(GET_SH), *args],
             cwd=self.tmp,
             env=_env(
-                PGCLOCK_REPO=str(self.origin),
-                PATH=f"{self.bin}:{os.environ['PATH']}",
-                TMPDIR=str(self.tmpdir),
-                **env,
+                **{
+                    "PGCLOCK_REPO": str(self.origin),
+                    "PATH": f"{self.bin}:{os.environ['PATH']}",
+                    "TMPDIR": str(self.tmpdir),
+                    **env,
+                }
             ),
             capture_output=True,
             text=True,
@@ -423,6 +456,12 @@ class GetShTests(_RepoFixture):
         res = self.run_get("status")
         self.assertIn(f"MANAGER head={tip}", res.stdout)
         self.assertIn("args=status", res.stdout)
+
+    def test_fresh_server_without_a_repo_override_clones_the_shieldray_repository(self) -> None:
+        tip = self.publish("one")
+        res = self.run_get("status", PGCLOCK_REPO="", **_github_through(self.origin, self.tmp / "nowhere"))
+        self.assertIn(f"MANAGER head={tip}", res.stdout)
+        self.assertEqual(_git(self.tmp / "PGClockBot", "config", "--get", "remote.origin.url"), SHIELDRAY_REPO)
 
     def test_running_panel_code_is_not_changed_by_bootstrap(self) -> None:
         old = self.publish("one")
