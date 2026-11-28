@@ -614,3 +614,4 @@ tests/test_message_button_web_data.py
 tests/test_customer_settings_area.py
 # Backups dump and restore with the database server's own PostgreSQL client version.
 tests/test_backup_tool_version.py
+tests/test_backup_restore_newer_client.py
