@@ -448,7 +448,7 @@ Use HeroUI's default rounded shape language and Tailwind radius utilities. Custo
 | `SectionTabs.tsx` | `SectionTabs` |
 | `SubNav.tsx` | `SubNavLayout`, `SubNav` |
 | `PasswordInput.tsx` | `PasswordInput` |
-| `SettingsRow.tsx` | `SettingsRow` |
+| `SettingsRow.tsx` | `SettingsRow`, `SettingsLinkRow`, `SettingsStaticRow` |
 
 - **Shared pieces** used by both the panel and the Mini App: `IconTile` and `InfoRow` (`components/ui`), the toast and the confirm dialog (`components/feedback`), `Icon` (`icons`). Panel data and actions come from `panel/core`: `useJson`, `useQuery`, `run`, `confirm`, and the formatters `fa`, `toman`, `formatDate`.
 
@@ -531,6 +531,14 @@ An inner shape has a smaller radius than the one around it; inside a padded trac
 - **Threshold setting.** A limit measured in a chosen unit (`threshold` kind, `settings-ui/ThresholdField.tsx`) takes a whole row of the settings grid: the number (`TextInput type="number"`, bounded by the unit) and a narrow `SelectInput` «واحد» side by side (`grid-cols-[minmax(0,1fr)_8rem]`), with the help as muted text under both. The unit is a setting of its own, posted beside the number.
 - **Heavy switch.** A switch whose background work costs the server noticeably more (it reads every service from the panel, or runs the xray core) carries a warning-tone `StatusChip` «پر مصرف» on its label line (`ui/HeavyTag.tsx`, `WithHeavyTag`), and its description ends with one line saying what runs and how often, not just that it is heavy. The switch's default and behaviour do not change. A field gets it by having its key in `HEAVY_SETTINGS` (`app/services/resource_cost.py`), which the payload sends as `heavy`. A page with its own switch (the connection test) puts the same tag beside its section title and the same line under it.
 - **Plan list setting.** A setting that applies to chosen plans (`plans` kind, `settings-ui/PlanScopeField.tsx`) is a `SwitchInput` «…: همهٔ پلن‌ها» and, when it is off, a `CheckGroup` (`columns`) of the plans the shop sells; nothing checked means the feature is on for no plan, and the group's help says so. The value stays one string (`all` or ids joined by commas).
+
+## Status lines
+- **What they are.** A page that reports the state of the system and offers a few tools beside it (`tools/SystemHealthPage.tsx`, `tools/MaintenancePage.tsx`) is a stack of groups of status lines. Each group is one `GlassSection` titled with the group's label, holding a list of rows at `gap-2`. A page of tool entries (`tools/ToolsPage.tsx`) is the same list as links, with the group label as a small muted heading above each card.
+- **One line** is the `SettingsRow` anatomy (`ui/SettingsRow.tsx`): icon tile, title, one summary line that truncates, then the state chip, then a chevron. The chip is a `StatusChip` coloured by meaning: «عادی» success, «هشدار» warning, «خطا» danger, «بدون داده» default. A line with no state (a tool such as «کش‌های پنل») has no chip. The chip carries the state in words, so colour is never the only signal.
+- **Pressable only when it does something.** A line with a link is an `<a>` (`SettingsLinkRow`), a line with an action is a `<button>` (`SettingsRow`), and both show the chevron. A line with neither is a plain row with no chevron, no hover and no focus stop.
+- **Actions ask first.** Pressing an action line opens the confirmation with the server's title, text and verb. A line that must not be run by accident (repairing the installation) asks for a typed word instead: a `FormModal` with the text, a `TextInput` and a danger-tone submit that stays disabled until the typed text equals the word exactly. A line is disabled while its own post is pending, and the whole list while the service restarts.
+- **No primary button.** These pages have no ink button: every line is its own action. The header may hold a ghost «تازه‌سازی» and, on a detail page, an outline way back to the list.
+- **Background work.** While the server reports `busy`, the page shows a `Notice` and re-reads its data every 5 seconds, pausing while the tab is hidden, until `busy` is false again.
 
 ## Settings cards saved one by one
 - A section that holds several independent settings (the four personal coupon programs on `marketing/DiscountRulesPage.tsx`, `CouponPrograms.tsx`) is a grid of `inset-tile` cards (`grid gap-3 lg:grid-cols-2`), one `<form aria-label>` per card: a `SwitchInput` first (its description carries the card's figures), a `FormGrid` of fields, and one save button. A card's save is a secondary (`variant="outline"`, `!h-10`) button, because the page's single ink button is the one that creates things («قانون تازه»). The switch is part of the card's form and takes effect with its save button; the section's description says so.
