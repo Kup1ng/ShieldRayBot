@@ -99,3 +99,20 @@ class SchedulerListenerTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobUsageRowTests(unittest.TestCase):
+    def test_rows_are_named_in_persian_capped_and_tag_heavy_jobs(self):
+        from app.services.resource_cost import job_usage_rows
+
+        metrics = JobMetrics()
+        for job_id, seconds in (("expiry", 4.0), ("scheduled_backup", 0.0025), ("unknown_job", 0.5)):
+            metrics.mark_started(job_id, now=0.0)
+            metrics.mark_finished(job_id, succeeded=True, now=seconds)
+        rows = job_usage_rows(metrics.snapshot(), limit=2)
+        self.assertEqual([r.job_id for r in rows], ["expiry", "unknown_job"])
+        self.assertEqual(rows[0].label, "هشدار کمبود حجم و زمان")
+        self.assertTrue(rows[0].is_heavy)
+        self.assertEqual(rows[0].average_ms, 4000)
+        self.assertEqual(rows[1].label, "unknown_job")
+        self.assertFalse(rows[1].is_heavy)

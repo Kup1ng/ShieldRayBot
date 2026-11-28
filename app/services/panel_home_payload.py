@@ -7,12 +7,13 @@ wording lives here so the screens stay presentation only.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
 from app.services.identity_chrome import HOME_OWNER
 from app.services.pg_link_reconnect import owner_may_reconnect
+from app.services.resource_cost import JobUsageRow
 
 UNCHECKED_DETAIL = "بررسی نشده"
 OWNER_BOT_HREF = "/settings?tab=bot"
@@ -365,8 +366,12 @@ def overview_payload(
     bot_setup_needed: bool,
     figures: Mapping[str, Any] | None,
     host: Mapping[str, Any] | None,
+    jobs: Sequence[JobUsageRow] | None = None,
 ) -> dict[str, Any]:
-    """The bot overview (/dashboard) of one shop; ``figures`` is None when it has no bot or no shop."""
+    """The bot overview (/dashboard) of one shop; ``figures`` is None when it has no bot or no shop.
+
+    ``jobs`` (the busiest background jobs of this process) is sent only beside the server meters.
+    """
     payload: dict[str, Any] = {
         "viewer": {
             "has_shop": bool(viewer.has_shop),
@@ -382,6 +387,7 @@ def overview_payload(
         "compare_label": compare_label,
         "bot_setup_needed": bot_setup_needed,
         "host": dict(host) if host else None,
+        "jobs": [asdict(row) for row in jobs] if jobs is not None else None,
         "figures": None,
     }
     if figures is None:

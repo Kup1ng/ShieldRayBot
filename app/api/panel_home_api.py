@@ -20,6 +20,7 @@ from app.services import bot_overview as overview
 from app.services.db_safe import rollback_quiet
 from app.services.host_gauges import empty_host_gauges, gauges_json
 from app.services.identity_chrome import HOME_OWNER, resolve_staff_home
+from app.services.job_metrics import job_metrics
 from app.services.panel_home_payload import (
     connection_notice,
     home_shell_payload,
@@ -29,6 +30,7 @@ from app.services.panel_home_payload import (
     staff_actions_payload,
 )
 from app.services.platform_identity import identity_help_fa
+from app.services.resource_cost import job_usage_rows
 from app.services.staff_audit import (
     PAGE_SIZE,
     list_staff_actions,
@@ -67,7 +69,9 @@ async def _overview_response(staff: dict, session: AsyncSession, period: str) ->
         return overview_payload(**common, bot_setup_needed=True, figures=None, host=None)
     figures = await shop_figures(session, viewer, period) if viewer.has_shop else None
     host = await _server_gauges() if viewer.has_shop and viewer.shop_id is None else None
-    return overview_payload(**common, bot_setup_needed=False, figures=figures, host=host)
+    # Background jobs of this process: the server owner sees them next to the server meters.
+    jobs = job_usage_rows(job_metrics.snapshot()) if host is not None else None
+    return overview_payload(**common, bot_setup_needed=False, figures=figures, host=host, jobs=jobs)
 
 
 def register_panel_home_api(

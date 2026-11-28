@@ -16,6 +16,7 @@ from app.api.panel_home_api import register_panel_home_api
 from app.db import Base
 from app.db.models import BotUser, Order, Payment
 from app.services.host_gauges import build_host_gauges
+from app.services.job_metrics import JobMetrics
 from app.services.panel_home_payload import (
     action_center_payload,
     connection_notice,
@@ -297,6 +298,7 @@ class DashboardEndpointTests(ApiHarness):
         self.assertEqual(figures["kpis"]["current"]["revenue"], 1111)
         self.assertEqual(figures["stats"]["revenue"], 1111)
         self.assertIsNone(body["host"])
+        self.assertIsNone(body["jobs"])
         self.assertFalse(body["viewer"]["is_platform"])
         self.assertEqual(body["viewer"]["settings_href"], "/shop-settings")
 
@@ -324,6 +326,19 @@ class DashboardEndpointTests(ApiHarness):
         self.assertEqual(body["host"]["cpu_percent"], 12)
         self.assertEqual(body["figures"]["recent_orders"], [])
         self.assertEqual(body["viewer"]["settings_href"], "/settings?tab=bot")
+
+    async def test_the_owner_sees_the_busiest_background_jobs_beside_the_server_gauges(self) -> None:
+        metrics = JobMetrics()
+        for job_id, seconds in (("scheduled_backup", 0.25), ("expiry", 4.0)):
+            metrics.mark_started(job_id, now=0.0)
+            metrics.mark_finished(job_id, succeeded=job_id != "expiry", now=seconds)
+        with patch("app.api.panel_home_api.job_metrics", metrics):
+            body = (await self.client.get("/api/panel/dashboard")).json()
+        self.assertEqual([job["job_id"] for job in body["jobs"]], ["expiry", "scheduled_backup"])
+        heaviest = body["jobs"][0]
+        self.assertEqual((heaviest["label"], heaviest["average_ms"], heaviest["failures"]), ("هشدار کمبود حجم و زمان", 4000, 1))
+        self.assertTrue(heaviest["is_heavy"])
+        self.assertFalse(body["jobs"][1]["is_heavy"])
 
     async def test_a_shop_without_its_bot_gets_only_the_setup_notice(self) -> None:
         self.staff = shop(SHOP_A, ["dashboard", "payments"])

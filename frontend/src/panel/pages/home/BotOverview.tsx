@@ -15,6 +15,7 @@ import { PanelShell } from "../../layout/PanelShell";
 import { Ltr, StatusChip } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { ErrorBlock, LoadingBlock } from "../../ui/States";
+import { BackgroundJobs } from "./BackgroundJobs";
 import { describeChange } from "./format";
 import { SalesChart } from "./SalesChart";
 import type { HostGauges, Overview, OverviewRow, PaymentRow, TileState } from "./types";
@@ -305,6 +306,8 @@ function Figures({ data, selected, onPeriod }: { data: Overview; selected: strin
           ) : null}
         </div>
       ) : null}
+      {/* The server owner's view of this process's background work, after the shop's own figures. */}
+      {data.jobs ? <BackgroundJobs jobs={data.jobs} /> : null}
     </>
   );
 }

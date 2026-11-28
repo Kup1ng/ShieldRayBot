@@ -118,6 +118,8 @@ export type Overview = {
   compare_label: string;
   bot_setup_needed: boolean;
   host: HostGauges | null;
+  /** The busiest background jobs since the last start; sent only to the server owner, beside the meters. */
+  jobs: JobUsage[] | null;
   figures: {
     stats: Record<"users" | "orders" | "plans" | "resellers" | "revenue" | "services" | "pending" | "tickets", number>;
     kpis: {
@@ -130,6 +132,18 @@ export type Overview = {
     recent_orders: OverviewRow[] | null;
     bot: { state: TileState; username: string | null; detail: string };
   } | null;
+};
+
+/** One scheduled job's run figures since the last start (``resource_cost.JobUsageRow``). */
+export type JobUsage = {
+  job_id: string;
+  label: string;
+  runs: number;
+  average_ms: number;
+  max_ms: number;
+  failures: number;
+  overlaps: number;
+  is_heavy: boolean;
 };
 
 export type HostGauges = {
