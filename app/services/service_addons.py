@@ -46,6 +46,7 @@ from app.services.reseller_charge_gate import (
     reserve_for_delivery,
     settle_for_delivery,
 )
+from app.services.service_addon_eligibility import addon_refusal, ended_from_cache, ended_from_panel
 from app.services.service_live_info import validate_service_info
 from app.services.service_scope import assert_service_in_shop
 from app.services.shop_scope import ShopScopeError
@@ -1026,6 +1027,21 @@ def calculate_addon_preview(
     }
 
 
+def _assert_pack_fits_cached_quota(
+    service: UserService, pack: ServiceAddonPack, *, check_reactivation: bool
+) -> None:
+    """Refuse a pack the last synced quota shows cannot apply or cannot bring the service back."""
+    if service.quota_synced_at is not None:
+        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
+            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
+        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
+            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
+    if check_reactivation:
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_cache(service))
+        if refusal:
+            raise ValueError(refusal)
+
+
 async def validate_addon_selection(
     session: AsyncSession,
     *,
@@ -1033,8 +1049,12 @@ async def validate_addon_selection(
     service: UserService,
     pack: ServiceAddonPack,
     shop_id: int | None,
+    check_reactivation: bool = True,
 ) -> dict[str, Any]:
-    """Shared ownership / shop / plan-scope / quota gates for preview and pay."""
+    """Shared ownership / shop / plan-scope / quota gates for preview and pay.
+
+    ``check_reactivation=False`` is for automation, which buys every due pack in one pass.
+    """
     if not pack or not pack.is_active:
         raise ValueError("بسته یافت نشد")
     if pack.kind not in VALID_KINDS:
@@ -1079,11 +1099,7 @@ async def validate_addon_selection(
             "این بسته برای پلن این سرویس نیست — بسته متناسب با همان سرویس را انتخاب کنید"
         )
     await assert_service_quota_available(session, service.id)
-    if service.quota_synced_at is not None:
-        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
-            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
-        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
-            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
+    _assert_pack_fits_cached_quota(service, pack, check_reactivation=check_reactivation)
     return addon_terms(pack)
 
 
@@ -1104,11 +1120,13 @@ async def preview_addon(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_id,
     )
     pg = get_pg()
-    result = calculate_addon_preview(
-        await pg.get_user_by_id(service.pg_user_id),
-        kind=pack.kind,
-        amount=float(pack.amount),
-    )
+    info = await pg.get_user_by_id(service.pg_user_id)
+    live = validate_service_info(info)
+    if not live.get("error"):
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_panel(live))
+        if refusal:
+            raise ValueError(refusal)
+    result = calculate_addon_preview(info, kind=pack.kind, amount=float(pack.amount))
     quote = await quote_product(session, pack, shop_id=shop_id)
     return {
         **result,
@@ -1142,6 +1160,7 @@ async def create_addon_order(
     commit: bool = True,
     expected_price: int | None = None,
     request_key: str | None = None,
+    check_reactivation: bool = True,
 ) -> Order:
     """Create a pending addon order. Price is snapshotted from the pack."""
     from app.services.orders import _shop_reseller_id
@@ -1164,6 +1183,7 @@ async def create_addon_order(
 
     await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_rid,
+        check_reactivation=check_reactivation,
     )
     await assert_not_frozen(session, service.id)
 

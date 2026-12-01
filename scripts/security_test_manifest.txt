@@ -653,3 +653,6 @@ tests/test_payment_read_budget.py
 tests/test_delivery_rewards_after_db_error.py
 tests/test_delivery_completes_after_reward_failure.py
 tests/test_finance_receipt_suggestions.py
+# Add-on packs: no charge for a pack that leaves an expired or volume-finished service ended.
+tests/test_addon_reactivation_gate.py
+tests/test_pg_user_modify_status.py
