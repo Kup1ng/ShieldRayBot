@@ -419,7 +419,7 @@ async def _customer_summary(session: AsyncSession, user: BotUser, *, scope: Mini
         "commerce_allowed": True,
         "home": home,
         "badges": (await home_badges(session, user, shop_id=scope.shop_id, takes_tickets=takes_tickets(ui))).payload(),
-        "checkout": await checkout_options(session, user, scope),
+        "checkout": await checkout_options(session, user, scope, ui=ui),
         **support_payload(ui),
     }
     shop_id = scope.shop_id

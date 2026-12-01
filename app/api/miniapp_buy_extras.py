@@ -1,4 +1,4 @@
-"""Mini App purchase extras: the service name and staff free checkout.
+"""Mini App purchase extras: the service name, staff free checkout and the code field.
 
 In the Mini App every purchase needs a service name, checked with the bot's own rules
 (``custom_service_name``; the shop's name-step setting only governs the bot), and the shop
@@ -8,6 +8,7 @@ owner with ``free_checkout`` may take their own order free.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,12 +23,16 @@ from app.services.miniapp_auth import ERROR_HEADER
 from app.services.miniapp_shop import MiniScope
 from app.services.redact import user_safe_error
 from app.services.staff_free_checkout import deliver_staff_free_order, may_use_staff_free
+from app.services.users import on
 
 logger = logging.getLogger(__name__)
 
 STAFF_FREE_MODE = "staff_free"
 # ``X-Mini-Error`` value on every 400 caused by the service name, so the page can mark the field.
 SERVICE_NAME_ERROR_CODE = "service_name"
+# The same switch hides the bot's «کد تخفیف» button on the payment screen.
+DISCOUNT_CODE_SWITCH = "pay_discount_enabled"
+DISCOUNT_CODE_DISABLED = "کد تخفیف غیرفعال است"
 SERVICE_NAME_MAX_INPUT = 64
 DELIVERY_UNDER_REVIEW = (
     "پنل به ساخت سرویس پاسخ نداد. سفارش در «تحویل‌های ناموفق» ثبت شد؛ سفارش دیگری ثبت نکنید."
@@ -35,13 +40,21 @@ DELIVERY_UNDER_REVIEW = (
 DELIVERY_FAILED = "ساخت سرویس ناموفق بود؛ سفارش لغو شد. دوباره تلاش کنید."
 
 
-async def checkout_options(session: AsyncSession, user: BotUser, scope: MiniScope) -> dict[str, bool]:
-    """What the checkout card shows: whether the name field is required, and the staff free button."""
+def discount_codes_enabled(ui: Mapping[str, object]) -> bool:
+    """Whether the shop lets customers type a discount code at checkout."""
+    return on(ui.get(DISCOUNT_CODE_SWITCH))
+
+
+async def checkout_options(
+    session: AsyncSession, user: BotUser, scope: MiniScope, *, ui: Mapping[str, object]
+) -> dict[str, bool]:
+    """What the checkout card shows: a required name field, the staff free button and the code field."""
     return {
         # Every Mini App purchase needs a service name (the bot keeps its own setting).
         "service_name_required": True,
         # The platform Mini App has no commerce for its owner, so only a shop owner gets it.
         "staff_free": scope.is_shop and await may_use_staff_free(session, user, shop_owner_id=scope.shop_id),
+        "discount_code_enabled": discount_codes_enabled(ui),
     }
 
 

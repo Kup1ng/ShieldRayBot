@@ -316,7 +316,7 @@ function ShopFlow({ data }: { data: PlansPayload }) {
         checkout={activeCheckout}
         wallet={wallet}
         walletEnabled={data.wallet_pay_enabled}
-        allowCode={features.gift}
+        allowCode={features.gift && customer?.checkout?.discount_code_enabled !== false}
         allowTopup={features.topup}
         applying={busy("discount")}
         cancelling={busy("checkout-cancel")}

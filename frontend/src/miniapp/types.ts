@@ -41,8 +41,9 @@ export type CustomerSummary = {
   /** Present (true) only where the shop or platform runs a loyalty club; `points` is the customer's balance there. */
   loyalty_enabled?: boolean;
   points?: number;
-  /** Extras of the purchase flow: a required service name, and free checkout for shop staff. */
-  checkout?: { service_name_required?: boolean; staff_free?: boolean };
+  /** Extras of the purchase flow: a required service name, free checkout for shop staff, and whether the
+   * shop takes discount codes (its «کد تخفیف» switch; missing means yes). */
+  checkout?: { service_name_required?: boolean; staff_free?: boolean; discount_code_enabled?: boolean };
   /** What «پشتیبانی» does: the ticket screen, or (link mode) a chat with the shop's support account. */
   support_mode?: "ticket" | "link";
   support_url?: string;
