@@ -644,3 +644,5 @@ tests/test_panel_removed_service_purchases.py
 tests/test_panel_read_budget_paths.py
 # Every function-local import in app/ resolves (a moved name broke the shop's group-message screen).
 tests/test_local_imports_resolve.py
+# Bot setting edit prompts show the stored value escaped; shop saves use the owner bot's normalisation.
+tests/test_bot_settings_edit_path.py

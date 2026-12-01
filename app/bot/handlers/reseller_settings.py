@@ -95,6 +95,7 @@ from app.bot.handlers.settings_labels import (
 from app.bot.handlers.guide_editor import entry_button as guides_entry_button
 from app.bot.handlers.screen_editor import entry_button as editor_entry_button
 from app.services.screen_editor import is_editor_enabled
+import html
 import logging
 
 logger = logging.getLogger(__name__)
@@ -1133,7 +1134,7 @@ async def settings_edit_ask(
         prompt=(
             secret_prompt(meta[1], cur)
             if is_secret(meta[2])
-            else f"<b>{meta[1]}</b>\nفعلی:\n<code>{_preview(cur)}</code>\n\n{hint}"
+            else f"<b>{meta[1]}</b>\nفعلی:\n<code>{html.escape(_preview(cur))}</code>\n\n{hint}"
         ),
         cancel_code="rs_set",
         fsm_state=ResellerSettingsStates.edit_value,
