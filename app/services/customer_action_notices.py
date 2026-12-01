@@ -95,6 +95,11 @@ CLEANUP_NOTICE_TEXTS = {
         "🗑 <b>سرویس شما حذف شد</b>\nسرویس: <code>{name}</code>\n"
         "حجم این سرویس تمام شده بود و در مهلت تعیین‌شده تمدید نشد. برای ادامه می‌توانید سرویس جدید بخرید."
     ),
+    # A service added from outside the bot only leaves the list; its panel account is not the bot's to delete.
+    "cleanup_detached": (
+        "📤 <b>سرویس از لیست شما جدا شد</b>\nسرویس: <code>{name}</code>\n"
+        "این سرویس در مهلت تعیین‌شده تمدید نشد و از ربات جدا شد. حساب آن روی سرور حذف نشده است."
+    ),
 }
 # Only the warnings that leave the customer a way out carry the renew button.
 RENEW_BUTTON_ACTIONS = frozenset(
