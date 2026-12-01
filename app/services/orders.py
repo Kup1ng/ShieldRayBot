@@ -213,20 +213,16 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
     referrer = await session.get(BotUser, int(buyer.referred_by_id))
     if not referrer:
         return
+    buyer_id, referrer_id = int(buyer.id), int(referrer.id)  # readable after a rollback below
     try:
         await credit_wallet(
             session, referrer, bonus, reason, shop_id=shop_id
         )
-    except IntegrityError:
-        # Unique (user_id, reason) — concurrent first-delivery race
-        pass
     except Exception:
-        logger.warning(
-            "referral bonus failed buyer=%s referrer=%s",
-            getattr(buyer, "id", None),
-            getattr(referrer, "id", None),
-            exc_info=True,
-        )
+        # A failed ledger write leaves the shared session unusable, and the caller goes on to the
+        # loyalty and cashback steps of the same order: roll back and reload the order for them.
+        logger.warning("referral bonus failed buyer=%s referrer=%s", buyer_id, referrer_id, exc_info=True)
+        await rollback_and_reload(session, order)
 
 
 DEFAULT_USERNAME_PATTERN = "{prefix}_{random}{suffix}"
@@ -2534,10 +2530,13 @@ async def deliver_order(
         await settle_for_delivery(session, charged_order_id, commit=False)
         await session.commit()
         await session.refresh(order)
+        # The order is committed as delivered. Each reward below is best effort, and a failed one rolls
+        # the shared session back so the next one (cashback last) still runs.
         try:
             await _maybe_pay_referral_bonus(session, order)
         except Exception:
-            logger.debug("deliver_order: ignored failure", exc_info=True)
+            logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
+            await rollback_and_reload(session, order)
         try:
             from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
 
@@ -2545,7 +2544,8 @@ async def deliver_order(
             await session.commit()
             await on_order_delivered(session, order)
         except Exception:
-            logger.warning("loyalty on_order_delivered failed order=%s", order.id, exc_info=True)
+            logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
+            await rollback_and_reload(session, order)
         await grant_after_delivery(session, order)
         await issue_after_delivery(session, order)
         await _issue_referrer_coupon(session, order)

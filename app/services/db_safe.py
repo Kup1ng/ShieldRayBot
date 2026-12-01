@@ -24,7 +24,6 @@ async def rollback_quiet(session: AsyncSession | None) -> None:
         logger.debug("session rollback failed", exc_info=True)
 
 
-
 async def rollback_and_reload(session: AsyncSession, *instances: object) -> None:
     """rollback_quiet, then reload what the rollback expired so the caller can keep reading it.
 
