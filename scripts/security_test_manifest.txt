@@ -633,3 +633,5 @@ tests/test_command_data_search.py
 tests/test_switch_schedule.py
 tests/test_command_center_recent.py
 tests/test_command_center_navigation.py
+# Shop maintenance: the Mini App refuses new purchases the bot refuses.
+tests/test_shop_maintenance.py
