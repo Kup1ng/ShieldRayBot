@@ -396,7 +396,7 @@ async def open_services_list(
 ) -> None:
     from app.bot.nav_inline import present_inline_only
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id())
+    services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), listed_only=True)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SERVICES, push=push)
     from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services

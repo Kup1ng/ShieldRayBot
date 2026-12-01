@@ -378,7 +378,7 @@ async def svc_auto_set(callback: CallbackQuery, session: AsyncSession, db_user: 
 async def svc_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     await callback.answer()
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id())
+    services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), listed_only=True)
     from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services
 
     allow_import = import_in_services(ui)
