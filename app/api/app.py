@@ -1782,10 +1782,10 @@ def create_api_app(lifespan=None) -> FastAPI:
                         status_code=303,
                     )
                 try:
-                    # Must use staff PG credentials — never owner token for non-admin
-                    from app.api.pg_pages import _staff_pg
+                    # Only the platform owner reaches this route (require_admin), so the platform's client.
+                    from app.services.pasarguard import get_pg
 
-                    pg_client, _as_owner = await _staff_pg(session, staff)
+                    pg_client = get_pg()
                     tpl_payload: dict = {
                         "name": name.strip(),
                         "group_ids": ids,

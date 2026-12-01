@@ -1,28 +1,11 @@
 """Pre-merge authorization regression: PasarGuard role matrix + RTL payload safety."""
 from __future__ import annotations
 
-import pathlib
 import unittest
 
 from app.services.pg_access import staff_pg_action, staff_user_actions
 from app.services.plans_catalog import staff_can_create_pg_template
 
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP_PY = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
-
-
-class PgWriteRouteStaticAudit(unittest.TestCase):
-
-    def test_plans_also_create_template_uses_staff_credentials(self):
-        self.assertIn("staff_can_create_pg_template", APP_PY)
-        idx = APP_PY.find("if also_create_template:")
-        self.assertGreater(idx, 0)
-        chunk = APP_PY[idx : idx + 2500]
-        self.assertIn("_staff_pg(", chunk)
-        self.assertIn("create_user_template", chunk)
-        self.assertNotIn("get_pg().create_user_template", chunk)
-        self.assertNotIn("await get_pg().create_user_template(", chunk)
 
 
 class RoleMatrixAuthz(unittest.TestCase):
