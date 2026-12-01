@@ -637,3 +637,5 @@ tests/test_command_center_recent.py
 tests/test_command_center_navigation.py
 # Shop maintenance: the Mini App refuses new purchases the bot refuses.
 tests/test_shop_maintenance.py
+# No renewal or pack is sold for a service the panel removed; retrying its paid order says why.
+tests/test_panel_removed_service_purchases.py

@@ -38,7 +38,7 @@ from app.services.delivery_recovery_policy import (
 )
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries, set_plan_carry
 from app.services.demo_users import non_demo_customer
-from app.services.pasarguard import is_pg_permission_denied
+from app.services.pasarguard import is_pg_not_found, is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
 from app.services.secret_box import reveal_bot_token
 from app.services.service_scope import shop_services_clause
@@ -495,6 +495,13 @@ async def list_open_delivery_failures(
     return list((await session.execute(q)).scalars().all())
 
 
+# Short enough for a Telegram alert after the «تلاش مجدد ناموفق: » prefix.
+SERVICE_USER_MISSING = (
+    "کاربر این سرویس در پنل پیدا نشد (احتمالاً حذف شده)؛ تلاش دوباره فایده ندارد. "
+    "«لغو و بازگشت وجه» یا «بستن بدون بازگشت وجه» را بزنید."
+)
+
+
 class DeliveryNotRetryable(ValueError):
     """The order can never be delivered again from the failure queue; the admin may dismiss it."""
 
@@ -612,6 +619,9 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
     except Exception as exc:
         await record_delivery_failure(session, order=order, error=str(exc))
         await session.commit()
+        if order.service_id and is_pg_not_found(exc):
+            # A renewal or pack for a panel user that is gone: the same press will fail the same way.
+            raise ValueError(SERVICE_USER_MISSING) from exc
         raise
 
 
