@@ -15,6 +15,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.pasarguard import failure_text
 from app.db.models import (
     BotUser,
     Order,
@@ -683,7 +684,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
             else:
                 order = await apply_service_addon(session, order)
         except Exception as exc:
-            delivery_error = str(exc)
+            delivery_error = failure_text(exc)
             log.exception(
                 "automatic delivery needs review service=%s order=%s",
                 service.id,
