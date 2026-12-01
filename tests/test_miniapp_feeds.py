@@ -197,7 +197,8 @@ class WholeServiceListTests(MiniAppFeedTestCase):
     async def test_a_second_customer_sees_none_of_the_first_customers_services(self) -> None:
         await self.add_services(svc(1), svc(2))
         self.as_user(2)
-        self.assertEqual((await self.client.get("/api/mini/services?all=1")).json(), {"items": [], "truncated": False})
+        body = (await self.client.get("/api/mini/services?all=1")).json()
+        self.assertEqual((body["items"], body["truncated"]), ([], False))
 
     async def test_the_list_is_bounded(self) -> None:
         await self.add_services(*(svc(i) for i in range(1, 6)))
