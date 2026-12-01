@@ -11,6 +11,7 @@ from app.db.session import SessionLocal
 from app.services.customer_action_notices import deliver_notice
 from app.services.customer_notice_queue import process_notice_batch
 from app.services.reseller_bots import open_notify_bot_for_reseller
+from app.services.usage_alerts import sells_volume_packs
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,8 @@ SEND_PAUSE_SECONDS = 0.05  # about 20 messages per second, below Telegram's over
 async def run_customer_notices(bot: Bot) -> None:
     """Send one batch; the platform bot serves platform customers, each shop's own bot its customers."""
     opened: dict[int, tuple[Bot | None, bool]] = {}
+    # Per batch only; every shop sells the Owner's packs, so one answer covers all of them.
+    packs: dict[str, bool] = {}
     try:
         async with SessionLocal() as session:
 
@@ -30,8 +33,13 @@ async def run_customer_notices(bot: Bot) -> None:
                     opened[int(shop_id)] = await open_notify_bot_for_reseller(session, int(shop_id))
                 return opened[int(shop_id)][0]
 
+            async def packs_for(_shop_id: int | None) -> bool:
+                if "any" not in packs:
+                    packs["any"] = await sells_volume_packs(session)
+                return packs["any"]
+
             async def send(notice):
-                outcome = await deliver_notice(session, bot_for, notice)
+                outcome = await deliver_notice(session, bot_for, notice, packs_for=packs_for)
                 await asyncio.sleep(SEND_PAUSE_SECONDS)
                 return outcome
 

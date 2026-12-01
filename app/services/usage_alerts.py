@@ -1,9 +1,9 @@
 """Buttons and notes for the low-time and low-volume alerts a customer receives.
 
 The alert job sends one message per service, so everything here is computed per batch from a few
-queries and the job only formats the result. A customer is offered what fits: a one-tap renewal, a
-volume pack when the shop sells one, the price of renewing the same plan with what the wallet holds,
-and a top-up of the exact shortfall when the wallet of that shop cannot pay it.
+queries and the job only formats the result. A customer is offered what fits: renewal, a volume pack
+when the shop sells one, a wallet top-up when automatic renewal is on but the wallet of that shop
+cannot pay it, and always the way to their services and to support.
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
-from app.services.button_styles import style_kwargs
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.auto_renew_timing import rounded_topup
+from app.services.customer_notice_buttons import help_row, renew_button, volume_pack_button
 from app.services.formatting import format_toman
 from app.services.replaceable_notices import replace_notices
 from app.services.reseller_catalog import sellable_plan_clause
@@ -91,9 +91,8 @@ class AlertExtras:
         return rounded_topup(quote.shortfall) if quote is not None and quote.shortfall else None
 
 
-
-async def _sells_volume_packs(session: AsyncSession) -> bool:
-    """Every shop sells the Owner's packs, so one answer covers the platform and all shops."""
+async def sells_volume_packs(session: AsyncSession) -> bool:
+    """Whether a volume pack is on sale; every shop sells the Owner's packs, so one answer covers all."""
     found = await session.scalar(
         select(ServiceAddonPack.id)
         .where(ServiceAddonPack.is_active.is_(True), ServiceAddonPack.kind == "volume")
@@ -151,7 +150,7 @@ async def alert_extras(
     balance_of = {sid: int(balances.get(int(svc.bot_user_id), 0)) for sid, svc in by_id.items()}
     wallet_on = on(ui.get("pay_wallet_enabled", "1"))
     return AlertExtras(
-        sells_volume_packs=await _sells_volume_packs(session),
+        sells_volume_packs=await sells_volume_packs(session),
         renew_shortfalls={
             sid: prices[plan_id] for sid, plan_id in auto_plans.items()
             if plan_id in prices and balance_of[sid] < prices[plan_id]
@@ -182,12 +181,6 @@ def quote_note(quote: RenewQuote) -> str:
     return line
 
 
-def _renew_button(ui: dict, service_id: int) -> InlineKeyboardButton:
-    return InlineKeyboardButton(
-        text="🔄 تمدید یک‌ضربی", callback_data=f"svc:renew:{service_id}", **style_kwargs(ui, "one_tap_renew", fallback="primary")
-    )
-
-
 def _topup_row(extras: AlertExtras, service_id: int) -> list[list[InlineKeyboardButton]]:
     amount = extras.topup_amount(service_id)
     if amount is None:
@@ -195,22 +188,19 @@ def _topup_row(extras: AlertExtras, service_id: int) -> list[list[InlineKeyboard
     return [[InlineKeyboardButton(text=f"➕ شارژ {format_toman(amount)}", callback_data=f"{TOPUP_AMOUNT_PREFIX}{amount}")]]
 
 
-def _markup(rows: list[list[InlineKeyboardButton]]) -> InlineKeyboardMarkup | None:
-    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+def _renew_rows(ui: dict, service_id: int) -> list[list[InlineKeyboardButton]]:
+    return [[renew_button(service_id, ui)]] if on(ui.get("one_tap_renew_enabled", "1")) else []
 
 
-def time_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup | None:
-    rows = [[_renew_button(ui, service_id)]] if on(ui.get("one_tap_renew_enabled", "1")) else []
-    return _markup(rows + _topup_row(extras, service_id))
+def time_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup:
+    rows = _renew_rows(ui, service_id) + _topup_row(extras, service_id)
+    return InlineKeyboardMarkup(inline_keyboard=[*rows, help_row()])
 
 
-def traffic_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup | None:
-    rows: list[list[InlineKeyboardButton]] = []
-    if extras.sells_volume_packs:
-        rows.append([InlineKeyboardButton(text="📦 خرید بستهٔ حجم", callback_data=f"svc:addon:{service_id}:volume")])
-    if on(ui.get("one_tap_renew_enabled", "1")):
-        rows.append([_renew_button(ui, service_id)])
-    return _markup(rows + _topup_row(extras, service_id))
+def traffic_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup:
+    rows = [[volume_pack_button(service_id)]] if extras.sells_volume_packs else []
+    rows += _renew_rows(ui, service_id) + _topup_row(extras, service_id)
+    return InlineKeyboardMarkup(inline_keyboard=[*rows, help_row()])
 
 
 def period_seconds(*, plan_days: int | None, created_at: datetime | None, expire: datetime) -> float | None:

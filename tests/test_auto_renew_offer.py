@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, CustomerNotice, Order, Plan, ServiceAutomation, UserService
 from app.services.auto_renew_offer import ACTION, queue_auto_renew_offer
-from app.services.customer_action_notices import notice_markup, notice_text
+from app.services.customer_action_notices import notice_markup_for, notice_text
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,7 +111,7 @@ class AutoRenewOfferTests(unittest.IsolatedAsyncioTestCase):
     def test_the_notice_escapes_the_name_and_opens_the_automation_settings(self) -> None:
         self.assertIn("svc&lt;b&gt;", notice_text(ACTION, service_name="svc<b>", reason=""))
         notice = CustomerNotice(action=ACTION, service_id=10, bot_user_id=1, telegram_id=1001, reason="")
-        data = [b.callback_data for row in notice_markup(notice).inline_keyboard for b in row]
+        data = [b.callback_data for row in notice_markup_for(notice).inline_keyboard for b in row]
         self.assertEqual(data[0], "nto:svc:auto:10")
 
 

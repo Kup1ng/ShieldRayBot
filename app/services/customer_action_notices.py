@@ -30,11 +30,19 @@ from app.services.customer_notice_queue import (
     add_notice,
 )
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
-from app.services.customer_notice_buttons import auto_renew_button
-from app.services.customer_notice_texts import CLEANUP_ACTION_LABELS, notice_text_key
-from app.services.message_variables import DOMAIN_SERVICE_NOTICE, render_message_template
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
+from app.services.customer_notice_buttons import (
+    auto_renew_button,
+    buy_new_button,
+    help_row,
+    renew_button,
+    services_button,
+    support_button,
+    volume_pack_button,
+)
+from app.services.customer_notice_texts import CLEANUP_ACTION_LABELS, notice_text_key
+from app.services.message_variables import DOMAIN_SERVICE_NOTICE, render_message_template
 from app.services.staff_audit import StaffActor
 from app.services.users import get_all_settings
 
@@ -105,6 +113,14 @@ CLEANUP_NOTICE_TEXTS = {
 RENEW_BUTTON_ACTIONS = frozenset(
     {"cleanup_expired", "cleanup_warning", "cleanup_volume_finished", "cleanup_volume_warning"}
 )
+# The volume warnings may also offer a pack, when the shop sells one.
+VOLUME_PACK_ACTIONS = frozenset({"cleanup_volume_finished", "cleanup_volume_warning"})
+# The service is gone: offer a new one instead of the customer's service list.
+SERVICE_GONE_ACTIONS = frozenset(
+    {"cleanup_deleted", "cleanup_volume_deleted", "cleanup_detached", "service_delete", "pg_user_delete", "service_detach"}
+)
+# The customer needs their service list (a new link, a service now in the list) more than support.
+SERVICES_ONLY_ACTIONS = frozenset({"pg_user_revoke_sub", "service_import_assign"})
 
 
 def notice_text(action: str, *, service_name: str, reason: str) -> str:
@@ -194,21 +210,44 @@ async def notify_customers(session: AsyncSession, targets: list[NoticeTarget], *
 
 
 BotFor = Callable[[int | None], Awaitable[Bot | None]]
+PacksFor = Callable[[int | None], Awaitable[bool]]
 
 
-def notice_markup(notice: CustomerNotice) -> InlineKeyboardMarkup | None:
-    """The way out under a notice: automatic renewal on its offer, a renewal on a deletion warning."""
-    if notice.action == AUTO_RENEW_OFFER and notice.service_id:
-        return InlineKeyboardMarkup(inline_keyboard=[[auto_renew_button(int(notice.service_id))]])
-    if notice.action not in RENEW_BUTTON_ACTIONS or not notice.service_id:
-        return None
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="🔄 تمدید سرویس", callback_data=f"svc:renew:{int(notice.service_id)}")]]
-    )
+def _way_out_rows(notice: CustomerNotice, *, sells_volume_packs: bool) -> list[list[InlineKeyboardButton]]:
+    """What the customer can do about the service: a pack, a renewal, or a new service."""
+    if notice.action in SERVICE_GONE_ACTIONS:
+        return [[buy_new_button()]]
+    if not notice.service_id:
+        return []
+    if notice.action == AUTO_RENEW_OFFER:
+        return [[auto_renew_button(int(notice.service_id))]]
+    rows = []
+    if notice.action in VOLUME_PACK_ACTIONS and sells_volume_packs:
+        rows.append([volume_pack_button(int(notice.service_id))])
+    if notice.action in RENEW_BUTTON_ACTIONS:
+        rows.append([renew_button(int(notice.service_id))])
+    return rows
 
 
-async def deliver_notice(session: AsyncSession, bot_for: BotFor, notice: CustomerNotice) -> NoticeOutcome:
-    """Send one queued notice through its shop's bot and say what happened to it."""
+def notice_markup_for(notice: CustomerNotice, *, sells_volume_packs: bool = False) -> InlineKeyboardMarkup:
+    """The buttons under one customer notice; every notice ends with its help row."""
+    rows = _way_out_rows(notice, sells_volume_packs=sells_volume_packs)
+    if notice.action in SERVICES_ONLY_ACTIONS:
+        rows.append([services_button()])
+    elif notice.action in SERVICE_GONE_ACTIONS:
+        rows.append([support_button()])
+    else:
+        rows.append(help_row())
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def deliver_notice(
+    session: AsyncSession, bot_for: BotFor, notice: CustomerNotice, *, packs_for: PacksFor | None = None
+) -> NoticeOutcome:
+    """Send one queued notice through its shop's bot and say what happened to it.
+
+    ``packs_for`` says whether a shop sells volume packs; the job memoises it per batch.
+    """
     user = await session.get(BotUser, int(notice.bot_user_id))
     if user is None or user.is_blocked:
         return NoticeOutcome(OUTCOME_SKIPPED)
@@ -223,9 +262,11 @@ async def deliver_notice(session: AsyncSession, bot_for: BotFor, notice: Custome
         service_name=notice.service_name,
         reason=notice.reason,
     )
+    sells_packs = bool(packs_for and notice.action in VOLUME_PACK_ACTIONS and await packs_for(notice.shop_id))
+    markup = notice_markup_for(notice, sells_volume_packs=sells_packs)
     try:
         await _send_with_default_fallback(
-            bot, int(notice.telegram_id), custom_text, default_text, markup=notice_markup(notice), notice_id=notice.id
+            bot, int(notice.telegram_id), custom_text, default_text, markup=markup, notice_id=notice.id
         )
     except TelegramRetryAfter as exc:
         return NoticeOutcome(OUTCOME_RETRY, timedelta(seconds=int(exc.retry_after) + 1))
@@ -246,7 +287,7 @@ async def _send_with_default_fallback(
     custom_text: str | None,
     default_text: str,
     *,
-    markup: InlineKeyboardMarkup | None,
+    markup: InlineKeyboardMarkup,
     notice_id: int | None,
 ) -> None:
     """Send the shop's text; when Telegram refuses it (stray ``<``, open tag), send the built-in text.
