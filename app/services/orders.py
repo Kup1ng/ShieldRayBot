@@ -39,6 +39,7 @@ from app.db.models import (
     WalletTransaction,
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
+from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.pasarguard import (
     PasarGuardError,
     explain_missing_group,
@@ -93,6 +94,7 @@ def is_addon_order_note(note: str | None) -> bool:
     return (note or "").strip().startswith("svc_addon:")
 
 
+@outside_web_read_budget
 async def fulfill_paid_order(
     session: AsyncSession, order: Order, *, attempt: DeliveryAttempt | None = None
 ) -> Order:
@@ -1228,6 +1230,7 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
     return resumed
 
 
+@outside_web_read_budget
 async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
     if order.status == OrderStatus.DELIVERED.value:
         return order
@@ -1929,6 +1932,7 @@ async def _sync_payment_review_messages(
         logger.warning("payment review sync failed payment=%s", payment_id, exc_info=True)
 
 
+@outside_web_read_budget
 async def approve_payment(
     session: AsyncSession,
     payment: Payment,
@@ -2254,6 +2258,7 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
     return order
 
 
+@outside_web_read_budget
 async def deliver_order(
     session: AsyncSession, order: Order, *, attempt: DeliveryAttempt | None = None
 ) -> Order:
@@ -2907,6 +2912,7 @@ async def _release_failed_renewal(session: AsyncSession, order: Order, run: _Ren
     return run.snapshot is not None and run.write_attempted
 
 
+@outside_web_read_budget
 async def apply_renewal(
     session: AsyncSession, order: Order, service: UserService, plan: Plan,
     *, reset_traffic: bool = False,
