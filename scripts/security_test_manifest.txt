@@ -656,3 +656,5 @@ tests/test_finance_receipt_suggestions.py
 # Add-on packs: no charge for a pack that leaves an expired or volume-finished service ended.
 tests/test_addon_reactivation_gate.py
 tests/test_pg_user_modify_status.py
+# A customer cancels only their own unpaid order; abandoned discounted orders are released atomically.
+tests/test_checkout_abandon.py
