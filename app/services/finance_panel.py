@@ -301,11 +301,15 @@ async def _receipt_matches(session: AsyncSession, staff: dict, payments: list[Pa
     for payment in payments:
         if payment.status != "pending" or not payment.receipt_file_id:
             continue
+        payment_id = int(payment.id)
         try:
-            found = await suggest_receipt_matches(session, payment=payment, window_minutes=window, reseller_id=shop_id)
+            # A savepoint: a failed suggestion must not expire the payments the list still shows.
+            async with session.begin_nested():
+                found = await suggest_receipt_matches(
+                    session, payment=payment, window_minutes=window, reseller_id=shop_id
+                )
         except Exception:  # noqa: BLE001 - a hint failing must not blank the list
-            logger.warning("receipt match failed payment=%s", payment.id, exc_info=True)
-            await rollback_quiet(session)
+            logger.warning("receipt match failed payment=%s", payment_id, exc_info=True)
             continue
         if found:
             matches[int(payment.id)] = [int(m["id"]) for m in found[:RECEIPT_MATCH_LIMIT]]

@@ -652,3 +652,4 @@ tests/test_payment_read_budget.py
 # A failed referral bonus or loyalty step rolls back and lets cashback still run.
 tests/test_delivery_rewards_after_db_error.py
 tests/test_delivery_completes_after_reward_failure.py
+tests/test_finance_receipt_suggestions.py
