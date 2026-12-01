@@ -639,3 +639,5 @@ tests/test_command_center_navigation.py
 tests/test_shop_maintenance.py
 # No renewal or pack is sold for a service the panel removed; retrying its paid order says why.
 tests/test_panel_removed_service_purchases.py
+# Read budget: gateway returns, payment webhooks and the Telegram webhook run without a page deadline.
+tests/test_panel_read_budget_paths.py
