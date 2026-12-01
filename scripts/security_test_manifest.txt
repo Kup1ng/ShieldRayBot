@@ -641,3 +641,5 @@ tests/test_shop_maintenance.py
 tests/test_panel_removed_service_purchases.py
 # Read budget: gateway returns, payment webhooks and the Telegram webhook run without a page deadline.
 tests/test_panel_read_budget_paths.py
+# Every function-local import in app/ resolves (a moved name broke the shop's group-message screen).
+tests/test_local_imports_resolve.py
