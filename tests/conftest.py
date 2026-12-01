@@ -135,6 +135,18 @@ def _guide_media_in_a_temporary_folder(tmp_path, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _new_upstream_scope_per_test():
+    """``tests/postgres_support`` shares one schema per test; the next test gets new ones."""
+    yield
+    try:
+        # Imported here: postgres_support needs the app, which a pytest-only install lacks.
+        from tests.postgres_support import reset_scope
+    except ImportError:
+        return
+    reset_scope()
+
+
 def pytest_unconfigure(config: pytest.Config) -> None:
     if "name" not in _created:
         return
