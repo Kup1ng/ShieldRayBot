@@ -41,6 +41,7 @@ from app.db.models import (
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.pasarguard import (
     PasarGuardError,
+    explain_missing_group,
     extract_sub_token,
     get_pg,
     is_hard_panel_rejection,
@@ -2413,15 +2414,18 @@ async def deliver_order(
                     "note": note,
                 }
                 return await pg.create_user_from_template(payload)
-            return await pg.create_user(
-                build_user_create_payload(
-                    username=username,
-                    group_ids=group_ids or [],
-                    data_limit=data_limit,
-                    expire_ts=expire,
-                    note=note,
+            try:
+                return await pg.create_user(
+                    build_user_create_payload(
+                        username=username,
+                        group_ids=group_ids or [],
+                        data_limit=data_limit,
+                        expire_ts=expire,
+                        note=note,
+                    )
                 )
-            )
+            except PasarGuardError as exc:
+                raise explain_missing_group(exc, group_ids or []) from exc
 
         async def _adopt_or_create(username: str, note: str) -> dict:
             """Retry a saved name; a user the lost attempt already created is delivered, not made twice."""
