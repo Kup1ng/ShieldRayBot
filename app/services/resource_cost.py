@@ -72,6 +72,7 @@ JOB_LABELS: dict[str, str] = {
     "broadcast": "ارسال همگانی",
     "first_use_nudge": "پیام سرویس بدون مصرف",
     "service_automation": "تمدید و افزایش خودکار",
+    "service_link_resets": "پیگیری تغییر لینک مشتری",
     "expiry": "هشدار کمبود حجم و زمان",
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",

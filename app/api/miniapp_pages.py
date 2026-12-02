@@ -86,6 +86,7 @@ from app.services.pasarguard import get_pg
 from app.services.service_automation import renew_switch_state
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
+from app.services.service_link_reset import link_reset_button
 from app.services.shop_maintenance import maintenance_plain_text
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import get_wallet_balance
@@ -704,6 +705,7 @@ def register_miniapp_pages(app: FastAPI, *, get_db) -> None:
         row["auto_renew"] = await renew_switch_state(session, svc.id)
         plan = await purchased_plan(session, svc.plan_id)
         row["plan"] = plan.payload() if plan else None
+        row["link_reset_allowed"] = await link_reset_button(session, svc, await _scope_ui(session, request))
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")

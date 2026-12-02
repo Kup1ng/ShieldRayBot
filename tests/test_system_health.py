@@ -31,7 +31,7 @@ class HealthPageTests(RoutesHarness):
         with patch.object(health, "bot_status", AsyncMock(return_value={"state": "ok", "username": "shopbot"})):
             response = await self.get(OWNER_SESSION)
         self.assertEqual(response.status_code, 200)
-        stuck = ["settlements", "deliveries", "freezes", "cashback", "transfers"]
+        stuck = ["settlements", "deliveries", "freezes", "cashback", "transfers", "link_resets"]
         self.assertEqual([key for key, _ in line_tones(response.json())], [*health.CHECKS, *stuck])
         listing = (await self.get(OWNER_SESSION, "/api/panel/tools")).json()
         self.assertIn("/tools/health", [row["href"] for section in listing["sections"] for row in section["rows"]])

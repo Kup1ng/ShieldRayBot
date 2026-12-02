@@ -74,6 +74,10 @@ from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
     GROUP_TITLE as SERVICE_TRANSFER_GROUP,
 )
+from app.services.service_link_reset_settings import (
+    BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
+    GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
+)
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.bot.handlers.button_colors import COLORS_SECTION
@@ -222,6 +226,7 @@ SECTIONS: dict[str, dict] = {
             ]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
+            ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
             ("naming", "نام در پاسارگارد", [
                 ("pg_username_prefix", "پیشوند", "text"),
