@@ -21,7 +21,7 @@ from app.services.daily_report import format_jalali_parts
 from app.services.formatting import format_bytes_ratio
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.numbers import to_fa_digits
-from app.services.rich_text import rich_plain_text
+from app.services.rich_text import rich_plain_text, rich_setting_html
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,8 @@ def days_left(expire: datetime, now: datetime) -> float | None:
 
 
 def _template(ui: dict, key: str, default: str) -> str:
-    return (ui.get(key) or "").strip() or default
+    """The shop's text as Telegram HTML, premium emoji included, or the built-in text when blank."""
+    return rich_setting_html(ui.get(key)).strip() or default
 
 
 def time_alert_text(ui: dict, *, service_name: str, expire: datetime, now: datetime, renew_button: bool) -> str:

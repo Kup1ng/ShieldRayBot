@@ -16,6 +16,7 @@ from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KE
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
+from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
@@ -143,7 +144,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
 TOPUP_PRESETS_KEY = "wallet_topup_presets"
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {TOPUP_PRESETS_KEY, TIME_TEXT_KEY, TRAFFIC_TEXT_KEY}
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | {TOPUP_PRESETS_KEY, TIME_TEXT_KEY, TRAFFIC_TEXT_KEY}
 DEFAULT_WORDS: frozenset[str] = frozenset({"پیش‌فرض", "پیشفرض", "default"})
 
 

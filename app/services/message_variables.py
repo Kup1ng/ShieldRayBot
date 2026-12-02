@@ -18,6 +18,7 @@ import html
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from app.services.bot_texts import BOT_TEXT_PLACEHOLDERS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS, notice_variables
 from app.services.safe_format import safe_format
 
@@ -96,6 +97,8 @@ SETTING_DOMAIN: dict[str, str] = {
     **{key: DOMAIN_SERVICE_NOTICE for key in sorted(NOTICE_TEXT_KEYS)},
     "user_alert_time_text": DOMAIN_USAGE_ALERT,
     "user_alert_traffic_text": DOMAIN_USAGE_ALERT,
+    # Only the invoice titles take a placeholder ({order_id}); they belong to the order domain.
+    **{key: DOMAIN_ORDER for key in sorted(BOT_TEXT_PLACEHOLDERS)},
 }
 
 # Values actually supplied by each field's renderer, not the entire domain.
@@ -118,6 +121,8 @@ _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     ),
     "force_join_msg": frozenset({"channels"}),
     **{key: notice_variables(key) for key in sorted(NOTICE_TEXT_KEYS)},
+    # Editable bot texts take only the placeholders their renderer fills (the invoice: the order number).
+    **BOT_TEXT_PLACEHOLDERS,
 }
 
 

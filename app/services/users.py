@@ -19,6 +19,7 @@ from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, sc
 from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
 from app.services.button_styles import setting_group_fields as button_style_setting_fields
 from app.services.connection_status_texts import MONITOR_TEXT_DEFAULTS, readable_monitor_texts
+from app.services.bot_texts import BOT_TEXT_DEFAULTS, web_setting_groups as bot_text_web_groups
 from app.services.customer_notice_texts import (
     CLEANUP_GROUP as NOTICE_CLEANUP_GROUP,
     STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP,
@@ -1296,6 +1297,7 @@ DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
+DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
 
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
@@ -2130,12 +2132,17 @@ def _remaining_button_label_groups(groups: dict[str, list]) -> dict[str, list[tu
 
 BUTTON_LABEL_GROUPS_MORE = _remaining_button_label_groups(SETTING_GROUPS)
 SETTING_GROUPS.update(BUTTON_LABEL_GROUPS_MORE)
+# One card per message for the fixed bot texts a shop can reword (bot_texts).
+BOT_TEXT_WEB_GROUPS = bot_text_web_groups()
+if set(BOT_TEXT_WEB_GROUPS) & set(SETTING_GROUPS):
+    raise RuntimeError("bot text group name clashes with a settings group")
+SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
     "welcome": ["خوش‌آمد و هویت"],
-    "messages": ["متن پیام‌ها", MONITOR_ADMIN_TEXTS_GROUP],
+    "messages": ["متن پیام‌ها", *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
     "colors": ["رنگ دکمه‌ها"],
