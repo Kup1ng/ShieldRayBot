@@ -78,6 +78,8 @@ export type HomeWidgets = {
   degraded: boolean;
   notice: { kind: "stale" | "unavailable"; minutes: number } | null;
   update: { remote_version: string } | null;
+  /** Settings page that switches customer usage alerts on, while they are off and the viewer may edit them. */
+  alerts_off_href: string | null;
   bot_setup_needed: boolean;
   kpi: {
     sales_today: number;

@@ -685,6 +685,8 @@
   "user_alert_low_traffic_pct": "20",
   "user_alert_low_traffic_unit": "pct",
   "user_alert_price_preview_enabled": "1",
+  "user_alert_time_text": "",
+  "user_alert_traffic_text": "",
   "volume_cleanup_days": "30",
   "volume_cleanup_enabled": "0",
   "volume_cleanup_enabled_at": "",

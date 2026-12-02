@@ -39,13 +39,12 @@ from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
 from app.services.alert_thresholds import (
     AlertThreshold,
-    threshold_label,
     time_is_low,
     time_threshold,
     traffic_is_low,
     traffic_threshold,
 )
-from app.services.formatting import format_bytes_ratio, parse_expire
+from app.services.formatting import parse_expire
 from app.services.service_period import period_usage
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
@@ -56,6 +55,11 @@ from app.services.pasarguard import get_pg
 from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
 from app.services.staff_notice_buttons import platform_report_markup, shop_panel_markup
 from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES
+from app.services.usage_alert_messages import (
+    send_alert_with_default_fallback,
+    time_alert_text,
+    traffic_alert_text,
+)
 from app.services.usage_alerts import (
     ALERT_CHECK_INTERVAL_HOURS,
     ALERT_TIME,
@@ -269,14 +273,15 @@ async def check_expiring_services(bot: Bot) -> None:
                                 try:
                                     one_tap = on(_ui.get("one_tap_renew_enabled", "1"))
                                     markup = time_alert_markup(_ui, svc.id, extras)
-                                    alert = await send_bot.send_message(
+                                    alert = await send_alert_with_default_fallback(
+                                        send_bot,
                                         user.telegram_id,
-                                        f"⏰ زمان سرویس <b>{svc.pg_username}</b> به کمتر از "
-                                        f"<b>{threshold_label(time_limit)}</b> رسیده است.\n"
-                                        + ("برای تمدید، دکمهٔ زیر را بزنید." if one_tap else "از «سرویس‌های من» تمدید کنید.")
-                                        + extras.note_for(svc.id),
-                                        parse_mode="HTML",
-                                        reply_markup=markup,
+                                        _ui,
+                                        lambda ui, name=svc.pg_username or "", end=expire, button=one_tap: time_alert_text(
+                                            ui, service_name=name, expire=end, now=now, renew_button=button
+                                        ),
+                                        note=extras.note_for(svc.id),
+                                        markup=markup,
                                     )
                                     svc.notified_expire = True
                                     sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
@@ -300,14 +305,15 @@ async def check_expiring_services(bot: Bot) -> None:
                             used, limit_f = period_usage(svc, used, limit_f, info.get("lifetime_used_traffic"))
                             if traffic_is_low(used, limit_f, traffic_limit):
                                 try:
-                                    alert = await send_bot.send_message(
+                                    alert = await send_alert_with_default_fallback(
+                                        send_bot,
                                         user.telegram_id,
-                                        f"📉 حجم باقی‌مانده سرویس <b>{svc.pg_username}</b> کمتر از "
-                                        f"<b>{threshold_label(traffic_limit)}</b> است "
-                                        f"({format_bytes_ratio(used, limit_f, joiner=' از ')})."
-                                        + extras.note_for(svc.id),
-                                        parse_mode="HTML",
-                                        reply_markup=traffic_alert_markup(_ui, svc.id, extras),
+                                        _ui,
+                                        lambda ui, name=svc.pg_username or "", used=used, limit=limit_f: traffic_alert_text(
+                                            ui, service_name=name, used=used, limit=limit
+                                        ),
+                                        note=extras.note_for(svc.id),
+                                        markup=traffic_alert_markup(_ui, svc.id, extras),
                                     )
                                     svc.notified_traffic = True
                                     sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))

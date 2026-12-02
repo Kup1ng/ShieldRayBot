@@ -32,6 +32,7 @@ from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
 from app.services.wallet_topup import normalize_topup_presets
 from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
+from app.services.usage_alert_messages import TIME_TEXT_KEY, TRAFFIC_TEXT_KEY
 from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
@@ -140,7 +141,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
 TOPUP_PRESETS_KEY = "wallet_topup_presets"
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {TOPUP_PRESETS_KEY}
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {TOPUP_PRESETS_KEY, TIME_TEXT_KEY, TRAFFIC_TEXT_KEY}
 DEFAULT_WORDS: frozenset[str] = frozenset({"پیش‌فرض", "پیشفرض", "default"})
 
 

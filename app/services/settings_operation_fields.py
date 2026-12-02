@@ -20,6 +20,7 @@ from app.services.alert_thresholds import (
 )
 from app.services.auto_renew_timing import BOT_FIELDS as AUTO_RENEW_TIMING_FIELDS
 from app.services.trial_guard import MAX_WAIT_MINUTES
+from app.services.usage_alert_messages import TIME_TEXT_KEY, TRAFFIC_TEXT_KEY
 
 # (key, short label, kind) — the shape of every bot settings field.
 Field = tuple[str, str, str]
@@ -34,6 +35,8 @@ USAGE_ALERT_FIELDS: list[Field] = [
     (TIME_VALUE_KEY, "هشدار وقتی زمان کمتر از", "number"),
     (TIME_UNIT_KEY, "واحد آستانهٔ زمان", "select"),
     ("user_alert_price_preview_enabled", "قیمت تمدید در هشدار", "toggle"),
+    (TIME_TEXT_KEY, "متن هشدار کمبود زمان", "textarea"),
+    (TRAFFIC_TEXT_KEY, "متن هشدار کمبود حجم", "textarea"),
     ("first_use_nudge_enabled", "پیام کمکی سرویس بدون مصرف", "toggle"),
     ("auto_renew_offer_enabled", "پیشنهاد تمدید خودکار", "toggle"),
 ]

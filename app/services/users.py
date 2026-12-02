@@ -933,6 +933,9 @@ DEFAULT_SETTINGS = {
     # One threshold per alert: the number above and the unit it is measured in (alert_thresholds).
     "user_alert_low_traffic_unit": "pct",
     "user_alert_low_time_unit": "pct",
+    # Empty = the built-in alert texts (usage_alert_messages).
+    "user_alert_time_text": "",
+    "user_alert_traffic_text": "",
     "first_use_nudge_enabled": "0",
     # One message after the second manual renewal of a service, pointing to automatic renewal.
     "auto_renew_offer_enabled": "1",
@@ -1592,6 +1595,18 @@ SETTING_GROUPS = {
             "نمایش قیمت تمدید در هشدار",
             "toggle",
             "زیر هشدار کمبود زمان و حجم، قیمت تمدید همین پلن و موجودی کیف پول نوشته می‌شود؛ اگر کیف پول کم باشد، دکمهٔ شارژ همان مبلغ کسری هم می‌آید.",
+        ),
+        (
+            "user_alert_time_text",
+            "متن هشدار کمبود زمان",
+            "textarea",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {days_left} {expire_date} {shop_title}",
+        ),
+        (
+            "user_alert_traffic_text",
+            "متن هشدار کمبود حجم",
+            "textarea",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_used} {shop_title}",
         ),
         (
             "first_use_nudge_enabled",

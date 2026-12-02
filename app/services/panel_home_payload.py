@@ -271,6 +271,14 @@ def home_shell_payload(
     }
 
 
+# The settings pages the «customer alerts are off» reminder may open (alerts_off_settings_page).
+ALERT_SETTINGS_PAGES = frozenset({"/settings?tab=notifications", "/shop-settings?tab=notifications"})
+
+
+def _alerts_off_href(page: Any) -> str | None:
+    return page if page in ALERT_SETTINGS_PAGES else None
+
+
 def home_widgets_payload(
     staff: Mapping[str, Any],
     variant: str,
@@ -297,6 +305,7 @@ def home_widgets_payload(
         if owner and update_info.get("update_available")
         else None,
         "bot_setup_needed": bool(ctx.get("bot_setup_needed")),
+        "alerts_off_href": _alerts_off_href(ctx.get("alerts_off_page")),
         "kpi": _kpi_payload(periods, action_center, ctx.get("trend"), links),
         "tiles": tiles,
         "link_health": link_health_payload(ctx.get("pg_link_health"), can_reconnect=owner_may_reconnect(staff)) if owner else None,

@@ -33,6 +33,7 @@ DOMAIN_NAMING = "naming"
 DOMAIN_QR = "qr"
 DOMAIN_DAILY_REPORT = "daily_report"
 DOMAIN_SERVICE_NOTICE = "service_notice"
+DOMAIN_USAGE_ALERT = "usage_alert"
 
 DOMAIN_LABELS_FA: dict[str, str] = {
     DOMAIN_SHOP: "فروشگاه (سراسری)",
@@ -46,6 +47,7 @@ DOMAIN_LABELS_FA: dict[str, str] = {
     DOMAIN_QR: "کپشن QR",
     DOMAIN_DAILY_REPORT: "گزارش روزانه",
     DOMAIN_SERVICE_NOTICE: "اعلان سرویس به مشتری",
+    DOMAIN_USAGE_ALERT: "هشدار کمبود سرویس",
 }
 
 # Relative to bot settings base, or absolute panel path for modal-hosted texts.
@@ -61,6 +63,7 @@ DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_QR: "?tab=qr",
     DOMAIN_DAILY_REPORT: "?tab=daily_report",
     DOMAIN_SERVICE_NOTICE: "?tab=notifications",
+    DOMAIN_USAGE_ALERT: "?tab=notifications",
 }
 
 
@@ -91,11 +94,15 @@ SETTING_DOMAIN: dict[str, str] = {
     "custom_plan_username_pattern": DOMAIN_NAMING,
     "admin_daily_report_template": DOMAIN_DAILY_REPORT,
     **{key: DOMAIN_SERVICE_NOTICE for key in sorted(NOTICE_TEXT_KEYS)},
+    "user_alert_time_text": DOMAIN_USAGE_ALERT,
+    "user_alert_traffic_text": DOMAIN_USAGE_ALERT,
 }
 
 # Values actually supplied by each field's renderer, not the entire domain.
 # Naming uses the catalog directly; daily reports additionally filter by role.
 _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
+    "user_alert_time_text": frozenset({"service_name", "days_left", "expire_date", "shop_title"}),
+    "user_alert_traffic_text": frozenset({"service_name", "traffic_used", "shop_title"}),
     "welcome_text": frozenset({"user_name", "user_id", "username", "shop_title"}),
     "purchase_success_text": frozenset({"order_id", "plan_name", "plan_type", "shop_title", "url"}),
     "wallet_success_text": frozenset({"amount", "payment_id", "shop_title"}),
@@ -141,15 +148,16 @@ _VARS: tuple[MessageVar, ...] = (
                 DOMAIN_WALLET,
                 DOMAIN_REFERRAL,
                 DOMAIN_SERVICE_NOTICE,
+                DOMAIN_USAGE_ALERT,
             }
         ),
     ),
     MessageVar(
         key="service_name",
         title_fa="نام سرویس",
-        description_fa="نام سرویسی که اعلان دربارهٔ آن است.",
+        description_fa="نام سرویسی که هشدار یا اعلان دربارهٔ آن است.",
         example="ali_30d",
-        domains=frozenset({DOMAIN_SERVICE_NOTICE}),
+        domains=frozenset({DOMAIN_SERVICE_NOTICE, DOMAIN_USAGE_ALERT}),
     ),
     MessageVar(
         key="reason",
@@ -164,6 +172,27 @@ _VARS: tuple[MessageVar, ...] = (
         description_fa="تاریخی که سرویس در صورت تمدید نشدن حذف می‌شود.",
         example="۱۴۰۵/۹/۲",
         domains=frozenset({DOMAIN_SERVICE_NOTICE}),
+    ),
+    MessageVar(
+        key="days_left",
+        title_fa="روزهای باقی‌مانده",
+        description_fa="تعداد روز تا پایان اعتبار سرویس (رو به بالا گرد شده).",
+        example="۳",
+        domains=frozenset({DOMAIN_USAGE_ALERT}),
+    ),
+    MessageVar(
+        key="expire_date",
+        title_fa="تاریخ پایان",
+        description_fa="تاریخ شمسی پایان اعتبار سرویس.",
+        example="۱۴۰۵/۹/۲",
+        domains=frozenset({DOMAIN_USAGE_ALERT}),
+    ),
+    MessageVar(
+        key="traffic_used",
+        title_fa="حجم مصرف‌شده از کل",
+        description_fa="مصرف و سقف حجم سرویس، مثلاً «۴۵ گیگ از ۵۰ گیگ».",
+        example="۴۵ GB از ۵۰ GB",
+        domains=frozenset({DOMAIN_USAGE_ALERT}),
     ),
     MessageVar(
         key="bot_username",
