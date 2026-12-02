@@ -17,10 +17,10 @@ vi.mock("../../core/session", () => ({
 }));
 vi.mock("../../layout/PanelShell", () => ({ PanelShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-import { deadlineColor, ServiceCleanupPage } from "./ServiceCleanupPage";
+import { deadlineColor, reasonColor, ServiceCleanupPage } from "./ServiceCleanupPage";
 import type { ServiceCleanupData } from "./types";
 
-const ROW = { service_id: 11, user_id: 20, username: "svc11", customer: "Eve", kind: "انقضا", since: "2026-10-21", deadline: "2026-11-11", days_left: 1, retrying: false };
+const ROW = { service_id: 11, user_id: 20, username: "svc11", customer: "Eve", kind: "انقضا", since: "2026-10-21", deadline: "2026-11-11", days_left: 1, retrying: false, reason: null };
 
 function data(patch: Partial<ServiceCleanupData> = {}): ServiceCleanupData {
   return {
@@ -29,6 +29,7 @@ function data(patch: Partial<ServiceCleanupData> = {}): ServiceCleanupData {
     max_days: 365,
     preview: { cache_note: "بر اساس آخرین اطلاعات", expired_total: 4, volume_total: 2, time_due_now: 1, time_due_soon: 2, volume_due_now: 1, volume_due_soon: 0, rows: [ROW] },
     exempt: [{ service_id: 31, user_id: 21, username: "kept", customer: "Bob" }],
+    reasons: [],
     ...patch,
   };
 }
@@ -172,5 +173,22 @@ describe("service cleanup page", () => {
     get.mockResolvedValue(data({ preview: { ...data().preview, rows: [{ ...ROW, retrying: true }] } }));
     mount();
     expect(await screen.findByText("تلاش مجدد")).toBeTruthy();
+  });
+
+  it("says why due services wait, a failed delete first", async () => {
+    const failed = { code: "delete_failed", label: "حذف در پنل انجام نشد؛ دوباره تلاش می‌شود", count: 2, last_at: "2026-11-30", tone: "danger" as const };
+    const held = { code: "auto_renew", label: "تمدید خودکار روشن است", count: 1, last_at: "", tone: "neutral" as const };
+    get.mockResolvedValue(data({ reasons: [failed, held], preview: { ...data().preview, rows: [{ ...ROW, days_left: 0, reason: held }] } }));
+    mount();
+    expect(await screen.findByText("چرا سرویس‌های سررسیده هنوز حذف نشده‌اند")).toBeTruthy();
+    expect(screen.getByText(failed.label)).toBeTruthy();
+    expect(screen.getByText("2026-11-30")).toBeTruthy();
+    expect(screen.getAllByText(held.label)).toHaveLength(2);
+  });
+
+  it("colours a failure red and a deliberate hold neutral", () => {
+    expect(reasonColor("danger")).toBe("danger");
+    expect(reasonColor("info")).toBe("accent");
+    expect(reasonColor("neutral")).toBe("default");
   });
 });

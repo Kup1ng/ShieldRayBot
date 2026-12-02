@@ -9,6 +9,17 @@ export type CleanupPolicy = {
   volume_days: number;
 };
 
+/** Why due services are still here (app/services/service_cleanup_report.py). */
+export type CleanupReason = {
+  code: string;
+  label: string;
+  count: number;
+  /** Local date (YYYY-MM-DD) of the latest failure; empty for a deliberate hold. */
+  last_at: string;
+  /** A failure needs attention (danger); the next run is info; a deliberate hold is neutral. */
+  tone: "danger" | "info" | "neutral";
+};
+
 export type CleanupPreviewRow = {
   service_id: number;
   user_id: number;
@@ -23,6 +34,8 @@ export type CleanupPreviewRow = {
   days_left: number;
   /** A delete was tried and failed; the next try waits. */
   retrying: boolean;
+  /** Why a row past its deadline is still here; null before the deadline. */
+  reason: CleanupReason | null;
 };
 
 export type CleanupPreview = {
@@ -49,4 +62,6 @@ export type ServiceCleanupData = {
   max_days: number;
   preview: CleanupPreview;
   exempt: CleanupExemptRow[];
+  /** Last failures and, for services past their deadline, the first thing holding each back. */
+  reasons: CleanupReason[];
 };
