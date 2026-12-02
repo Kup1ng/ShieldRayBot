@@ -76,8 +76,8 @@ def _from_https(parts) -> str:
         return _from_telegram_host(parts)
     netloc = host if port in (None, 443) else f"{host}:{port}"
     # Rebuild from the parsed parts so the stored value carries nothing the parser skipped.
-    path = quote(parts.path, safe="/%:@!$&'()*+,;=-._~")
-    query = f"?{quote(parts.query, safe='=&%:@!$\'()*+,;/?-._~')}" if parts.query else ""
+    path = quote(parts.path, safe=_PATH_SAFE)
+    query = f"?{quote(parts.query, safe=_QUERY_SAFE)}" if parts.query else ""
     return f"https://{netloc}{path}{query}"
 
 

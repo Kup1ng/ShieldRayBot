@@ -18,7 +18,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from enum import StrEnum
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
@@ -26,6 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.py_compat import StrEnum
 from app.services.pasarguard import failure_text, is_panel_rejection
 from app.db.models import DeliveryFailure, Order, OrderStatus, Payment, PaymentStatus, Plan
 from app.services.db_safe import rollback_quiet
