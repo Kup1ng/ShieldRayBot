@@ -98,6 +98,21 @@ function GiftCodesBody({ data, reload }: { data: GiftCodesData; reload: () => vo
                       reload();
                     },
                   },
+                  {
+                    id: "delete",
+                    label: "حذف",
+                    icon: "solar:trash-bin-trash-linear",
+                    tone: "danger",
+                    confirmText: {
+                      message: `کد ${c.code} و سابقهٔ استفاده‌اش حذف شود؟`,
+                      description: "سفارش‌ها و شارژهایی که قبلاً با این کد انجام شده‌اند عوض نمی‌شوند. این کار برگشت ندارد.",
+                      confirmLabel: "حذف",
+                    },
+                    run: async () => {
+                      await run(`/plans/gift-codes/${c.id}/delete`);
+                      reload();
+                    },
+                  },
                 ]}
               />,
             ]}
