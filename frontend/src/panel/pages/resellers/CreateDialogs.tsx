@@ -12,9 +12,6 @@ import type { CreateOptions } from "./types";
 
 const OPTIONS_PATH = "/api/panel/resellers/create-options";
 
-/** A Telegram id typed as digits; the server checks the rest. */
-export const telegramIdOk = (raw: string): boolean => /^\d{1,15}$/.test(raw.trim());
-
 function CreateForm({ options, onDone, onClose }: { options: CreateOptions; onDone: () => void; onClose: () => void }) {
   const [telegramId, setTelegramId] = useState("");
   const [tag, setTag] = useState("green");
@@ -51,7 +48,7 @@ function CreateForm({ options, onDone, onClose }: { options: CreateOptions; onDo
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <p className="text-sm text-muted">بعد از ثبت، اطلاعات ورود به وب‌پنل در تلگرام فرستاده می‌شود.</p>
-      <TextInput label="آیدی عددی تلگرام" type="number" value={telegramId} onChange={setTelegramId} required ltr placeholder="۱۲۳۴۵۶۷۸۹" help="مثال: ۱۲۳۴۵۶۷۸۹" />
+      <TextInput label="آیدی عددی یا یوزرنیم تلگرام" value={telegramId} onChange={setTelegramId} required ltr placeholder="123456789 یا @username" help="مثال: 123456789 یا @username" />
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground">تگ ریسک</span>
         <RiskTagPicker tags={options.color_tags} value={tag} onChange={setTag} />
@@ -64,7 +61,7 @@ function CreateForm({ options, onDone, onClose }: { options: CreateOptions; onDo
           ))}
         </div>
       </FormSection>
-      <FormActions submitLabel="ذخیره و ارسال اطلاعات" pending={pending} disabled={!telegramIdOk(telegramId)} onCancel={onClose} />
+      <FormActions submitLabel="ذخیره و ارسال اطلاعات" pending={pending} disabled={telegramId.trim().length === 0} onCancel={onClose} />
     </form>
   );
 }

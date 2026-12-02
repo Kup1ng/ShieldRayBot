@@ -3,7 +3,7 @@
 import { Input, Label, TextArea, TextField } from "@heroui/react";
 import { useState } from "react";
 
-import { LatinTextField, NumericTextField } from "@/components/ui/DigitFields";
+import { LatinTextField } from "@/components/ui/DigitFields";
 
 import { confirm } from "../../core/confirm";
 import { run } from "../../core/actions";
@@ -150,7 +150,7 @@ function CreateForm({ tags, listReturn, onClose, onDone }: { tags: RiskTag[]; li
       icon="solar:user-plus-bold"
       submitLabel="ساخت کاربر"
       pending={pending}
-      canSubmit={/^\d+$/.test(telegramId.trim())}
+      canSubmit={telegramId.trim().length > 0}
       onSubmit={async () => {
         const ok = await confirm("کاربر جدید با این شناسه تلگرام ساخته شود؟", { confirmLabel: "ساخت کاربر" });
         if (!ok) return;
@@ -162,11 +162,11 @@ function CreateForm({ tags, listReturn, onClose, onDone }: { tags: RiskTag[]; li
       }}
     >
       <p className="text-sm text-muted">کاربر با نقش «کاربر» ساخته می‌شود. اگر بعداً در ربات /start بزند، پروفایل تلگرام به‌روز می‌شود.</p>
-      <NumericTextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
-        <Label>شناسه تلگرام (عددی)</Label>
-        <Input dir="ltr" className="text-start" placeholder="مثلاً ۱۲۳۴۵۶۷۸۹" autoComplete="off" autoFocus />
-        <p className="text-xs text-muted">همان عددی که در @userinfobot یا پروفایل تلگرام می‌بینید — نه @username</p>
-      </NumericTextField>
+      <LatinTextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
+        <Label>آیدی عددی یا یوزرنیم تلگرام</Label>
+        <Input dir="ltr" className="text-start" placeholder="123456789 یا @username" autoComplete="off" autoFocus />
+        <p className="text-xs text-muted">آیدی عددی را از @userinfobot یا پروفایل تلگرام بگیرید؛ یوزرنیم هم پذیرفته می‌شود.</p>
+      </LatinTextField>
       <LatinTextField value={username} onChange={setUsername} fullWidth>
         <Label>نام کاربری تلگرام</Label>
         <Input dir="ltr" className="text-start" maxLength={64} placeholder="@username (اختیاری)" autoComplete="off" />
