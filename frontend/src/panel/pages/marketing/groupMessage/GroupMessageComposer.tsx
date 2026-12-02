@@ -2,6 +2,7 @@
 
 /** The group-message form: audience, text, buttons and the send, with the Telegram preview beside it. */
 
+import { Button, toast } from "@heroui/react";
 import { useState, type FormEvent } from "react";
 
 import { Icon } from "@/icons/Icon";
@@ -16,7 +17,10 @@ import { MessagePreview } from "../../messageButtons/MessagePreview";
 import type { ButtonRow } from "../../messageButtons/types";
 import { AudiencePicker } from "./AudiencePicker";
 import { audienceParams, initialAudience, reachCount } from "./audience";
-import { buildSendForm, newRequestKey } from "./compose";
+import { buildSendForm, buildTestForm, newRequestKey, textLimit } from "./compose";
+import { MediaSection } from "./MediaSection";
+import { initialSchedule, isScheduleReady, ScheduleSection, type ScheduleDraft } from "./ScheduleSection";
+import { postTestSend } from "./testSend";
 import type { AudienceDraft, GroupMessageData } from "./types";
 import { useAudienceCount } from "./useAudienceCount";
 
@@ -30,32 +34,50 @@ type ComposerProps = {
 export function GroupMessageComposer({ data, rows, onRowsChange, reload }: ComposerProps) {
   const [audience, setAudience] = useState<AudienceDraft>(() => initialAudience(data.segment_groups));
   const [text, setText] = useState("");
+  const [media, setMedia] = useState<File | null>(null);
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => initialSchedule(data.send_days));
   const [pending, setPending] = useState(false);
+  const [testing, setTesting] = useState(false);
   // The key stays the same after a refused or lost send, so sending again can never queue the message twice;
   // an accepted send takes a new one.
   const [token, setToken] = useState(data.request_token);
   const { state: count, retry } = useAudienceCount(data.page_path, audienceParams(audience, data).toString());
 
   const reach = count.status === "ready" ? reachCount(count.count, data.recipient_limit) : null;
-  const canSend = !pending && text.trim().length > 0 && reach !== null && reach > 0;
+  const limit = textLimit(data, media);
+  const hasMessage = text.trim().length > 0;
+  const canSend = !pending && hasMessage && isScheduleReady(schedule) && reach !== null && reach > 0;
+
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      const result = await postTestSend(data.page_path, buildTestForm({ text, rows, media }));
+      if (result.ok) toast.success(result.message);
+      else toast.danger(result.message);
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSend || count.status !== "ready" || reach === null) return;
     setPending(true);
     try {
-      const result = await run(data.page_path, buildSendForm({ text, token, audience, rows }, data), {
+      const result = await run(data.page_path, buildSendForm({ text, token, audience, rows, media, schedule: schedule.enabled ? schedule : null }, data), {
         ask: {
           title: "ارسال پیام گروهی",
           text: `پیام برای ${fa(reach)} نفر در صف ارسال قرار می‌گیرد${count.label ? ` (${count.label})` : ""}. پیام‌های فرستاده‌شده برنمی‌گردند.`,
           confirmLabel: "ارسال",
           tone: "warning",
         },
-        success: "پیام در صف ارسال قرار گرفت.",
+        success: schedule.enabled ? "پیام زمان‌بندی شد." : "پیام در صف ارسال قرار گرفت.",
         refresh: reload,
       });
       if (result?.ok) {
         setText("");
+        setMedia(null);
+        setSchedule(initialSchedule(data.send_days));
         onRowsChange([]);
         setToken(newRequestKey());
       }
@@ -76,24 +98,30 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
             value={text}
             onChange={setText}
             rows={8}
-            maxLength={data.max_text}
+            maxLength={limit}
             required
             placeholder="متن پیام…"
             help={
               <>
-                <bdi className="num">{fa(text.length)}</bdi> از <bdi className="num">{fa(data.max_text)}</bdi> نویسه · ارسال از صف انجام می‌شود؛ از اسپم خودداری کنید.
+                <bdi className="num">{fa(text.length)}</bdi> از <bdi className="num">{fa(limit)}</bdi> نویسه · ارسال از صف انجام می‌شود؛ از اسپم خودداری کنید.
               </>
             }
           />
         </GlassSection>
+        <MediaSection file={media} onChange={setMedia} />
         <GlassSection title="دکمه‌ها (اختیاری)" description={`تا ${fa(data.button_max)} دکمه زیر پیام؛ مشتری با یک لمس به همان بخش ربات می‌رود.`}>
           <ButtonEditor data={data} rows={rows} onChange={onRowsChange} />
         </GlassSection>
-        <div>
+        <ScheduleSection draft={schedule} days={data.send_days} onChange={setSchedule} />
+        <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pending={pending} isDisabled={!canSend}>
             <Icon name="solar:plain-bold" size={20} />
             {reach !== null && reach > 0 ? `ارسال پیام به ${fa(reach)} نفر` : "ارسال پیام"}
           </SubmitButton>
+          <Button variant="outline" className="!h-12 !rounded-lg" isPending={testing} isDisabled={!hasMessage || pending} onPress={() => void sendTest()}>
+            <Icon name="solar:test-tube-linear" size={20} />
+            ارسال آزمایشی
+          </Button>
         </div>
       </form>
       <MessagePreview text={text} rows={rows} data={data} />

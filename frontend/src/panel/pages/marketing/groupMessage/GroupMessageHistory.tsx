@@ -13,6 +13,7 @@ import { BulkBar, Ltr, StatusChip } from "../../../ui/Data";
 import { GlassSection } from "../../../ui/Page";
 import { RowActions, SelectableTable, selectedIds, type Column, type RowAction } from "../../catalog/Tables";
 import type { BroadcastRow } from "../types";
+import { GroupMessageDetail } from "./GroupMessageDetail";
 
 /** An active send moves on its own; the table follows it without a manual reload. */
 export const POLL_MS = 5000;
@@ -53,6 +54,15 @@ function ResultCell({ row }: { row: BroadcastRow }) {
   );
 }
 
+function TimeCell({ row }: { row: BroadcastRow }) {
+  return (
+    <div className="flex flex-col gap-0.5 text-muted">
+      <Ltr>{formatDateTime(row.created_at)}</Ltr>
+      {row.scheduled_for ? <span className="text-xs">زمان‌بندی: {row.scheduled_for}</span> : null}
+    </div>
+  );
+}
+
 function TextCell({ row }: { row: BroadcastRow }) {
   return (
     <div className="flex max-w-[260px] flex-col items-start gap-1 whitespace-normal">
@@ -60,9 +70,18 @@ function TextCell({ row }: { row: BroadcastRow }) {
         {row.text_snippet}
         {row.text_truncated ? "…" : ""}
       </span>
-      {row.has_buttons ? <StatusChip color="default">با دکمه</StatusChip> : null}
+      {row.has_buttons || row.media_label ? (
+        <div className="flex flex-wrap gap-1">
+          {row.has_buttons ? <StatusChip color="default">با دکمه</StatusChip> : null}
+          {row.media_label ? <StatusChip color="default">{row.media_label}</StatusChip> : null}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function detailAction(row: BroadcastRow, open: (id: number) => void): RowAction {
+  return { id: "detail", label: "جزئیات", icon: "solar:document-text-linear", run: () => open(row.id) };
 }
 
 /** A running send is stopped first; a finished one is deleted. Both ask what will happen. */
@@ -97,6 +116,7 @@ type HistoryProps = {
 
 export function GroupMessageHistory({ rows, pagePath, selectable, reload }: HistoryProps) {
   const [keys, setKeys] = useState<Selection>(new Set());
+  const [detailId, setDetailId] = useState<number | null>(null);
   const anyActive = rows.some((row) => row.is_active);
   useEffect(() => {
     if (!anyActive) return;
@@ -150,13 +170,13 @@ export function GroupMessageHistory({ rows, pagePath, selectable, reload }: Hist
         unselectable={(row) => row.is_active}
         cells={(row) => [
           <Ltr key="i">{fa(row.id)}</Ltr>,
-          <Ltr key="t" className="text-muted">{formatDateTime(row.created_at)}</Ltr>,
+          <TimeCell key="t" row={row} />,
           <span key="a">{row.audience_label}</span>,
           <TextCell key="x" row={row} />,
           <ResultCell key="r" row={row} />,
           <span key="b" className="text-muted">{row.created_by || "—"}</span>,
           <RowStatus key="s" row={row} />,
-          <RowActions key="o" label={`عملیات پیام ${fa(row.id)}`} actions={[rowAction(row, pagePath, reload)]} />,
+          <RowActions key="o" label={`عملیات پیام ${fa(row.id)}`} actions={[detailAction(row, setDetailId), rowAction(row, pagePath, reload)]} />,
         ]}
       />
       {selectable ? (
@@ -167,6 +187,7 @@ export function GroupMessageHistory({ rows, pagePath, selectable, reload }: Hist
           buttons={[{ op: "delete", label: "حذف", count: selected.length, danger: true, onPress: bulkDelete }]}
         />
       ) : null}
+      <GroupMessageDetail pagePath={pagePath} id={detailId} onClose={() => setDetailId(null)} reload={reload} />
     </GlassSection>
   );
 }

@@ -3,6 +3,7 @@
 import { appendButtonFields } from "../../messageButtons/buttonRows";
 import type { ButtonRow } from "../../messageButtons/types";
 import { audienceParams } from "./audience";
+import { appendSchedule, type Schedule } from "./schedule";
 import type { AudienceDraft, GroupMessageData } from "./types";
 
 const REQUEST_KEY_BYTES = 16;
@@ -14,14 +15,39 @@ export function newRequestKey(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export type Composition = { text: string; token: string; audience: AudienceDraft; rows: readonly ButtonRow[] };
+export type Composition = {
+  text: string;
+  token: string;
+  audience: AudienceDraft;
+  rows: readonly ButtonRow[];
+  /** The photo or video that goes with the text. */
+  media?: File | null;
+  /** null sends now. */
+  schedule?: Schedule | null;
+};
 
-/** The send as the server's form: text, request token, the audience fields, then the repeated `btn_*` rows. */
-export function buildSendForm({ text, token, audience, rows }: Composition, data: Pick<GroupMessageData, "segment_groups" | "notice_allowed">): FormData {
+/** The text limit: a photo or video turns the text into a caption with the shorter limit. */
+export function textLimit(data: Pick<GroupMessageData, "max_text" | "caption_max">, media: File | null): number {
+  return media ? data.caption_max : data.max_text;
+}
+
+/** The send as the server's form: text, request token, the audience fields, the `btn_*` rows, the media and the schedule. */
+export function buildSendForm({ text, token, audience, rows, media, schedule }: Composition, data: Pick<GroupMessageData, "segment_groups" | "notice_allowed">): FormData {
   const form = new FormData();
   form.append("text", text);
   form.append("request_token", token);
   audienceParams(audience, data).forEach((value, key) => form.append(key, value));
   appendButtonFields(form, rows);
+  if (media) form.append("media", media);
+  appendSchedule(form, schedule ?? null);
+  return form;
+}
+
+/** The test send: the message itself (text, buttons, media) with no audience, key or schedule. */
+export function buildTestForm({ text, rows, media }: Pick<Composition, "text" | "rows" | "media">): FormData {
+  const form = new FormData();
+  form.append("text", text);
+  appendButtonFields(form, rows);
+  if (media) form.append("media", media);
   return form;
 }

@@ -27,6 +27,10 @@ export type GroupMessageData = ButtonEditorData & {
   /** A shop's cap of recipients per message. */
   recipient_limit: number | null;
   max_text: number;
+  /** The text limit once a photo or video is attached. */
+  caption_max: number;
+  /** Today and the next seven days in Tehran, for «زمان ارسال». */
+  send_days: SendDay[];
   /** The campaigns page the staff member may open from here, or empty. */
   campaigns_href: string;
   history: BroadcastRow[];
@@ -51,3 +55,21 @@ export type CountState =
   | { status: "loading" }
   | { status: "ready"; count: number; label: string }
   | { status: "error"; message: string; retryable: boolean };
+
+export type SendDay = { offset: number; label: string };
+
+/** One group of failures with the same cause, most common first. */
+export type FailureReason = { kind: string; label: string; hint: string; count: number };
+
+/** What a retry would cover; `existing_id` is a resend already queued. */
+export type RetryOffer = { failed: number; with_unknown: number; existing_id: number | null };
+
+/** GET {page_path}/history/{id}: the history row plus why people failed and what a resend offers. */
+export type BroadcastDetail = BroadcastRow & {
+  reasons: FailureReason[];
+  /** Failures from before reasons were recorded. */
+  unrecorded: number;
+  unknown_hint: string;
+  /** null while the send is still running. */
+  retry: RetryOffer | null;
+};

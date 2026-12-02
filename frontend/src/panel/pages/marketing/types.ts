@@ -179,6 +179,10 @@ export type BroadcastRow = {
   is_active: boolean;
   /** The message carries inline buttons. */
   has_buttons: boolean;
+  /** When a scheduled message goes out («۵ آذر، ساعت ۰۹:۳۰»), "" for an immediate send. */
+  scheduled_for: string;
+  /** «عکس» or «ویدیو» when the message carries media, else "". */
+  media_label: string;
 };
 
 /** /api/panel/random-discounts (app/api/random_discounts.py). */

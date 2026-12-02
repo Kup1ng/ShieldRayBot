@@ -9,7 +9,7 @@ export function historyRow(patch: Partial<BroadcastRow> = {}): BroadcastRow {
   return {
     id: 5, created_at: "2026-05-01T10:00:00+00:00", audience_label: "همهٔ مشتریان", text_snippet: "سلام به همه", text_truncated: false,
     total: 10, ok_count: 9, fail_count: 1, review_count: 0, status: "done", status_label: "انجام شد", created_by: "owner1", is_active: false,
-    has_buttons: false, ...patch,
+    has_buttons: false, scheduled_for: "", media_label: "", ...patch,
   };
 }
 
@@ -36,6 +36,8 @@ export function pageData(patch: Partial<GroupMessageData> = {}): GroupMessageDat
     notice_allowed: false,
     recipient_limit: 5000,
     max_text: 4000,
+    caption_max: 1000,
+    send_days: [{ offset: 0, label: "امروز" }, { offset: 1, label: "فردا" }, { offset: 2, label: "۴ آذر" }],
     campaigns_href: "",
     history: [historyRow()],
     request_token: TOKEN,
