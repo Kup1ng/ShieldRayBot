@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from fastapi import Depends, FastAPI
 
+from app.api.broadcast_detail_pages import register_broadcast_detail_routes
 from app.api.broadcast_pages import PLATFORM_PATH, BroadcastPage, redirect, register_broadcast_routes
 from app.services.broadcast_queue import cancel_broadcast
 
@@ -19,6 +20,7 @@ def platform_page(_staff: dict) -> BroadcastPage:
 
 def register_platform_broadcast_pages(app: FastAPI, *, require_admin: Callable, get_db: Callable) -> None:
     register_broadcast_routes(app, path=PLATFORM_PATH, resolve=platform_page, guard=require_admin, get_db=get_db)
+    register_broadcast_detail_routes(app, path=PLATFORM_PATH, resolve=platform_page, guard=require_admin, get_db=get_db)
 
 
 def register_broadcast_queue_pages(app: FastAPI, *, require_admin: Callable, get_db: Callable) -> None:
