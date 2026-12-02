@@ -27,6 +27,8 @@ export type OrderRow = {
   created_at: string;
   stuck: boolean;
   receipt_payment_id: number | null;
+  /** How many photos the receipt has (0 when there is none). */
+  receipt_count: number;
   actions: OrderAction[];
   bulk_ops: BulkOp[];
 };
@@ -41,6 +43,8 @@ export type PaymentRow = {
   status: string;
   order_id: number | null;
   has_receipt: boolean;
+  /** How many photos the receipt has (0 when there is none). */
+  receipt_count: number;
   void_review: boolean;
   can_void: boolean;
   can_retry_void: boolean;

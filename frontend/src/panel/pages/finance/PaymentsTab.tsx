@@ -13,6 +13,7 @@ import { availableOps, eligibleIds } from "./bulk";
 import { countText, runBulk, type BulkSpec } from "./bulkRun";
 import { VoidDialog, type VoidTarget } from "./Dialogs";
 import { faId, paymentStatusColor, paymentStatusLabel } from "./format";
+import { receiptMenuLabel } from "./receipt";
 import { useRowSelection } from "./selection";
 import type { BulkOp, PaymentRow, PaymentsPayload } from "./types";
 import { UserCell } from "./ui";
@@ -24,10 +25,10 @@ const BULK: Record<string, BulkSpec> = {
   reject: { label: "رد", danger: true, ask: (n) => ({ title: "رد گروهی", text: countText("{n} پرداخت رد شوند؟", n), confirmLabel: "رد", tone: "danger" }) },
 };
 
-function rowActions(row: PaymentRow, h: { onReceipt: (id: number) => void; onVoid: (target: VoidTarget) => void; refresh: () => void }): MenuAction[] {
+function rowActions(row: PaymentRow, h: { onReceipt: (id: number, count: number) => void; onVoid: (target: VoidTarget) => void; refresh: () => void }): MenuAction[] {
   const actions: MenuAction[] = [];
   if (row.has_receipt) {
-    actions.push({ id: "receipt", label: "مشاهده رسید", icon: "solar:document-text-linear", onAction: () => h.onReceipt(row.id) });
+    actions.push({ id: "receipt", label: receiptMenuLabel(row.receipt_count), icon: "solar:document-text-linear", onAction: () => h.onReceipt(row.id, row.receipt_count) });
   }
   if (row.status === "pending") {
     actions.push({
@@ -70,7 +71,7 @@ function rowActions(row: PaymentRow, h: { onReceipt: (id: number) => void; onVoi
   return actions;
 }
 
-function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPayload; onReceipt: (id: number) => void; onVoid: (target: VoidTarget) => void; refresh: () => void }) {
+function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPayload; onReceipt: (id: number, count: number) => void; onVoid: (target: VoidTarget) => void; refresh: () => void }) {
   const { keys, setKeys, ids, clear } = useRowSelection(data.rows);
   const buttons = availableOps(data.rows, ids, BULK_ORDER).map((op) => {
     const eligible = eligibleIds(data.rows, ids, op);
@@ -179,7 +180,7 @@ function PaymentsTable({ data, onReceipt, onVoid, refresh }: { data: PaymentsPay
   );
 }
 
-export function PaymentsTab({ onReceipt }: { onReceipt: (id: number) => void }) {
+export function PaymentsTab({ onReceipt }: { onReceipt: (id: number, count: number) => void }) {
   const query = useQuery();
   const q = query.get("q");
   const page = query.get("page");

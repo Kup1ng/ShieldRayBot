@@ -12,6 +12,7 @@ import { GlassSection } from "../../ui/Page";
 import { availableOps, eligibleIds } from "./bulk";
 import { countText, runBulk, type BulkSpec } from "./bulkRun";
 import { faId, orderStatusColor, orderStatusLabel, payMethodLabel, stamp } from "./format";
+import { receiptMenuLabel } from "./receipt";
 import { useRowSelection } from "./selection";
 import type { BulkOp, OrderAction, OrderRow, OrdersPayload } from "./types";
 import { UserCell } from "./ui";
@@ -66,10 +67,10 @@ const CALLS: Record<Exclude<OrderAction, "receipt">, OrderCall> = {
   },
 };
 
-function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (paymentId: number) => void; refresh: () => void }) {
+function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (paymentId: number, count: number) => void; refresh: () => void }) {
   const actions: MenuAction[] = row.actions.map((action) => {
     if (action === "receipt") {
-      return { id: action, label: "مشاهده رسید", icon: "solar:document-text-linear", onAction: () => row.receipt_payment_id && onReceipt(row.receipt_payment_id) };
+      return { id: action, label: receiptMenuLabel(row.receipt_count), icon: "solar:document-text-linear", onAction: () => row.receipt_payment_id && onReceipt(row.receipt_payment_id, row.receipt_count) };
     }
     const call = CALLS[action];
     return { id: action, label: call.label, icon: call.icon, danger: call.danger, onAction: () => void run(call.path(row.id), {}, { ask: call.ask, refresh }) };
@@ -77,7 +78,7 @@ function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (pa
   return <RowMenu label={`عملیات سفارش ${faId(row.id)}`} actions={actions} />;
 }
 
-function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; onReceipt: (paymentId: number) => void; refresh: () => void; noun: string }) {
+function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; onReceipt: (paymentId: number, count: number) => void; refresh: () => void; noun: string }) {
   const { keys, setKeys, ids, clear } = useRowSelection(data.rows);
   const buttons = availableOps(data.rows, ids, BULK_ORDER).map((op) => {
     const eligible = eligibleIds(data.rows, ids, op);
@@ -176,7 +177,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
   );
 }
 
-export function OrdersTab({ onReceipt }: { onReceipt: (paymentId: number) => void }) {
+export function OrdersTab({ onReceipt }: { onReceipt: (paymentId: number, count: number) => void }) {
   const query = useQuery();
   const q = query.get("q");
   const page = query.get("page");

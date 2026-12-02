@@ -50,7 +50,8 @@ function useAddressFlash(ready: boolean) {
 function Content({ overview }: { overview: FinanceOverview }) {
   const query = useQuery();
   const { session } = usePanelSession();
-  const [receiptId, setReceiptId] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<{ id: number; count: number } | null>(null);
+  const openReceipt = (id: number, count: number) => setReceipt({ id, count });
   const tab = pickTab(query.get("tab"), overview.tabs);
   const settings = query.get("settings");
   const settingsOpen = overview.can_settings && SETTINGS_TABS.has(settings);
@@ -77,12 +78,12 @@ function Content({ overview }: { overview: FinanceOverview }) {
       <FinanceTabStrip tabs={overview.tabs} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={goTab} />
       {tab === "reports" ? <ReportsTab goTab={goTab} /> : null}
       {tab === "charts" ? <ChartsTab /> : null}
-      {tab === "orders" ? <OrdersTab onReceipt={setReceiptId} /> : null}
-      {tab === "payments" ? <PaymentsTab onReceipt={setReceiptId} /> : null}
+      {tab === "orders" ? <OrdersTab onReceipt={openReceipt} /> : null}
+      {tab === "payments" ? <PaymentsTab onReceipt={openReceipt} /> : null}
       {tab === "delivery" ? <DeliveryTab /> : null}
       {tab === "cancellations" ? <CancellationsTab /> : null}
       {tab === "automation" ? <AutomationTab onGoDelivery={() => goTab("delivery")} /> : null}
-      <ReceiptDialog paymentId={receiptId} onClose={() => setReceiptId(null)} />
+      <ReceiptDialog paymentId={receipt?.id ?? null} count={receipt?.count ?? 0} onClose={() => setReceipt(null)} />
       <SettingsDialog
         open={settingsOpen}
         tab={settings}

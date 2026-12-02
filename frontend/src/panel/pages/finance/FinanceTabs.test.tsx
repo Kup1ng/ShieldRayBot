@@ -39,8 +39,8 @@ const orders: OrdersPayload = {
   q: "",
   pager,
   rows: [
-    { id: 5, user, plan_name: "پلن ۱", amount: 100000, status: "awaiting_approval", payment_method: "card", created_at: "2026-01-01 10:00", stuck: false, receipt_payment_id: 9, actions: ["receipt", "approve_deliver", "reject", "cancel"], bulk_ops: ["approve", "reject", "cancel"] },
-    { id: 6, user: { id: null, name: "x", is_demo: true }, plan_name: "—", amount: 5, status: "delivered", payment_method: "wallet", created_at: "2026-01-01 11:00", stuck: false, receipt_payment_id: null, actions: [], bulk_ops: [] },
+    { id: 5, user, plan_name: "پلن ۱", amount: 100000, status: "awaiting_approval", payment_method: "card", created_at: "2026-01-01 10:00", stuck: false, receipt_payment_id: 9, receipt_count: 1, actions: ["receipt", "approve_deliver", "reject", "cancel"], bulk_ops: ["approve", "reject", "cancel"] },
+    { id: 6, user: { id: null, name: "x", is_demo: true }, plan_name: "—", amount: 5, status: "delivered", payment_method: "wallet", created_at: "2026-01-01 11:00", stuck: false, receipt_payment_id: null, receipt_count: 0, actions: [], bulk_ops: [] },
   ],
 };
 
@@ -49,8 +49,8 @@ const payments: PaymentsPayload = {
   pager,
   can_void_payment: true,
   rows: [
-    { id: 9, user, amount: 70000, is_wallet_topup: false, status: "approved", order_id: 5, has_receipt: false, void_review: false, can_void: true, can_retry_void: false, void_reason: "", void_refund: false, matches: [], bulk_ops: [] },
-    { id: 10, user, amount: 70000, is_wallet_topup: false, status: "pending", order_id: 6, has_receipt: true, void_review: false, can_void: false, can_retry_void: false, void_reason: "", void_refund: false, matches: [11, 12], bulk_ops: ["approve", "reject"] },
+    { id: 9, user, amount: 70000, is_wallet_topup: false, status: "approved", order_id: 5, has_receipt: false, receipt_count: 0, void_review: false, can_void: true, can_retry_void: false, void_reason: "", void_refund: false, matches: [], bulk_ops: [] },
+    { id: 10, user, amount: 70000, is_wallet_topup: false, status: "pending", order_id: 6, has_receipt: true, receipt_count: 1, void_review: false, can_void: false, can_retry_void: false, void_reason: "", void_refund: false, matches: [11, 12], bulk_ops: ["approve", "reject"] },
   ],
 };
 
