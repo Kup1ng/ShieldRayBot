@@ -5,8 +5,8 @@ import { useState, type FormEvent } from "react";
 
 import { Icon } from "@/icons/Icon";
 
-import { run } from "../../core/actions";
-import { useJson, useQuery, useUrlFlash } from "../../core/data";
+import { followLocation, run } from "../../core/actions";
+import { useJson, useQuery, useUrlFlash, type Resource } from "../../core/data";
 import { fa, type ChipColor } from "../../core/format";
 import { StatusChip } from "../../ui/Data";
 import { TextInput, SelectInput, TextAreaInput, SubmitButton } from "../../ui/Fields";
@@ -113,22 +113,17 @@ function CampaignCard({ row, refresh }: { row: CampaignRow; refresh: () => void 
   );
 }
 
-function CampaignsBody() {
-  const query = useQuery();
-  useUrlFlash();
-  const params = new URLSearchParams();
-  if (query.get("audience")) params.set("audience", query.get("audience"));
-  if (query.get("days")) params.set("days", query.get("days"));
-  const resource = useJson<CampaignsData>(`/api/panel/marketing/campaigns${params.size ? `?${params}` : ""}`);
+function CampaignsBody({ resource, onPreview }: { resource: Resource<CampaignsData>; onPreview: (audience: string, days: number) => void }) {
   return (
     <Loadable state={resource} rows={4}>
       {(data) => (
         <>
-          <MarketingStrip sections={data.sections} />
+          {/* Staff who may not open group messages find campaigns under marketing, with its tab strip. */}
+          {!data.group_href && data.sections.length ? <MarketingStrip sections={data.sections} /> : null}
           <div className="flex flex-col gap-6">
             <GlassSection title="انتخاب مخاطبان">
               {/* A new preview remounts the form so its fields show the values the server accepted. */}
-              <AudienceForm key={`${data.audience}:${data.days}`} data={data} onPreview={(audience, days) => query.set({ audience, days: String(days) })} />
+              <AudienceForm key={`${data.audience}:${data.days}`} data={data} onPreview={onPreview} />
               <p className="text-sm text-foreground">
                 <bdi className="num font-semibold">{fa(data.count)}</bdi> مخاطب واجد شرایط؛ سقف هر کمپین <bdi className="num">{fa(data.limit)}</bdi> نفر.
               </p>
@@ -151,11 +146,33 @@ function CampaignsBody() {
   );
 }
 
+/** The way back to the group-message page the campaigns were merged into (an outline button, as on the edit pages). */
+function GroupMessageLink({ href }: { href: string }) {
+  return (
+    <Button variant="outline" className="!h-12 !rounded-lg" onPress={() => followLocation(href)}>
+      <Icon name="solar:arrow-right-linear" size={20} />
+      پیام گروهی
+    </Button>
+  );
+}
+
 export function CampaignsPage() {
+  const query = useQuery();
+  useUrlFlash();
+  const params = new URLSearchParams();
+  if (query.get("audience")) params.set("audience", query.get("audience"));
+  if (query.get("days")) params.set("days", query.get("days"));
+  const resource = useJson<CampaignsData>(`/api/panel/marketing/campaigns${params.size ? `?${params}` : ""}`);
+  const groupHref = resource.data?.group_href;
   return (
     <PanelShell title="کمپین هدفمند">
-      <PageHeader icon="solar:target-bold" title="کمپین هدفمند" description="پیش‌نمایش مخاطبان، ساخت پیش‌نویس و کنترل ارسال به مشتریان فروشگاه" />
-      <CampaignsBody />
+      <PageHeader
+        icon="solar:target-bold"
+        title="کمپین هدفمند"
+        description="پیش‌نمایش مخاطبان، ساخت پیش‌نویس و کنترل ارسال به مشتریان فروشگاه"
+        actions={groupHref ? <GroupMessageLink href={groupHref} /> : null}
+      />
+      <CampaignsBody resource={resource} onPreview={(audience, days) => query.set({ audience, days: String(days) })} />
     </PanelShell>
   );
 }

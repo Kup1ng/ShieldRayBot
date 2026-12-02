@@ -201,25 +201,6 @@ class AdminWalletDebitIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AdminWalletAdjustUiContractTests(unittest.TestCase):
-    def test_template_mode_buttons(self):
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("تنظیم کیف پول", edit)
-        self.assertIn("wallet_adjust_form", edit)
-        form = Path("app/web/templates/_wallet_adjust_form.html").read_text(encoding="utf-8")
-        self.assertIn('name="mode" value="debit"', form)
-        self.assertIn('name="mode" value="credit"', form)
-        self.assertIn("wallet-adjust-modes", form)
-        self.assertIn("wallet-mode-btn--debit", form)
-        self.assertIn("wallet-mode-btn--credit", form)
-        self.assertIn("user-edit-wallet-pill", edit)
-        self.assertIn("is-positive", edit)
-        self.assertIn("user-edit-wallet-delete-warn", edit)
-        self.assertIn("user-edit-wallet-delete-warn-amt", edit)
-        self.assertIn("user-edit-wallet-delete-warn-note", edit)
-        self.assertNotIn("مبلغ منفی", edit)
-        self.assertNotIn("-۵۰,۰۰۰", edit)
 
     def test_route_uses_mode(self):
         pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
@@ -245,26 +226,6 @@ class AdminWalletAdjustUiContractTests(unittest.TestCase):
         wallet_row = kb.split("افزایش کیف", 1)[1].split("سرویس", 1)[0]
         self.assertIn("wdebit:", wallet_row)
         self.assertNotIn("svcs:", wallet_row)
-
-    def test_css_mode_grid(self):
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".wallet-adjust-modes", css)
-        block = css.split(".wallet-adjust-modes {", 1)[1].split("}", 1)[0]
-        self.assertIn("grid-template-columns: 1fr 1fr", block)
-        self.assertIn("grid-column: 1 / -1", block)
-        self.assertIn(".wallet-mode-btn--credit", css)
-        self.assertIn(".wallet-mode-btn--debit", css)
-        credit = css.split(".wallet-mode-btn--credit {", 1)[1].split("}", 1)[0]
-        debit = css.split(".wallet-mode-btn--debit {", 1)[1].split("}", 1)[0]
-        self.assertIn("--ok", credit)
-        self.assertIn("--destructive", debit)
-        pill = css.split(".user-edit-wallet-pill.is-positive {", 1)[1].split("}", 1)[0]
-        self.assertIn("var(--ok)", pill)
-
-    def test_confirm_preserves_submitter_mode(self):
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("const submitter = e.submitter", js)
-        self.assertIn("overrides[submitter.name] = submitter.value", js)
 
 
 if __name__ == "__main__":
@@ -499,10 +460,7 @@ class PlatformWalletIdempotencyTests(unittest.IsolatedAsyncioTestCase):
         staff = {
             "role": "admin",
             "username": "root",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
         async def get_db():
@@ -510,7 +468,7 @@ class PlatformWalletIdempotencyTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         nonce = secrets.token_hex(8)
         with patch("app.services.manual_adjust_notices.schedule_customer_notice") as schedule:
             transport = httpx.ASGITransport(app=app)

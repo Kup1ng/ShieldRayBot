@@ -33,8 +33,7 @@ SHOP_A = 81
 SHOP_B = 82
 OLD = datetime.now(timezone.utc) - timedelta(days=60)
 OWNER = {
-    "role": "admin", "id": 1, "username": "root", "org_principal_id": 1,
-    "org_depth": 0, "org_parent_id": None, "org_status": "active",
+    "role": "admin", "id": 1, "username": "root", "web_owner": True,
 }
 
 
@@ -51,9 +50,10 @@ class TagAndScopeTests(unittest.TestCase):
 
     def test_days(self):
         self.assertEqual(parse_days("30"), 30)
-        for bad in ("0", "-1", "3651", "1.5", "", "abc", "۳۰", True):
+        for bad in ("0", "-1", "3651", "1.5", "", "abc", True):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 parse_days(bad)
+        self.assertEqual(parse_days("۳۰"), 30)
 
     def test_scope(self):
         self.assertIsNone(purge_scope(OWNER))
@@ -338,45 +338,6 @@ class PurgeRouteTests(PurgeDbHarness):
         self.assertEqual((await self._save(**{"t_order:cancelled": "1"})).headers["location"], "/home")
         self.assertEqual((await self.client.post("/finance/cleanup/purge-run")).headers["location"], "/home")
         self.assertEqual(await self._count(Order), 1)
-
-
-class CleanupTabTemplateTests(PurgeDbHarness):
-    """One tab: tags, age, auto, one save; run-now is a separate form."""
-
-    async def _render(self, purge) -> str:
-        from app.api.app import templates
-
-        return templates.env.get_template("_settings_cleanup_tab.html").render(
-            purge=purge,
-            cleanup_settings_action="/finance/cleanup/save",
-            app_version="t",
-        )
-
-    async def test_tags_age_auto_and_run_share_the_tab(self):
-        async with self.Session() as session:
-            ctx = await purge_panel_context(session, OWNER, {KEY_TAGS: "order:cancelled", KEY_AUTO: "1"}, return_to="/finance?tab=orders")
-        html = await self._render(ctx)
-        settings_form = html.split('action="/finance/cleanup/save"', 1)[1].split("</form>", 1)[0]
-        self.assertEqual(settings_form.count('name="t_'), 10)
-        self.assertIn("هنوز پرداخت شروع نشده", settings_form)
-        self.assertIn('name="auto" value="1" checked', settings_form)
-        self.assertIn('name="days"', settings_form)
-        self.assertNotIn("t_order:paid", html)
-        self.assertNotIn("t_order:delivering", html)
-        self.assertNotIn("s_pending_order", html)
-        self.assertNotIn("cancel-pending-orders", html)
-        self.assertEqual(html.count("ui-modal-sticky-save"), 1)
-        self.assertEqual(html.count("/finance/cleanup/purge-run"), 1)
-        self.assertIn("حذف از پایگاه الان", html)
-        self.assertIn("برای همیشه از پایگاه داده حذف", html)
-
-    async def test_without_orders_purge_shows_access_note(self):
-        async with self.Session() as session:
-            self.assertIsNone(await purge_panel_context(session, _reseller(SHOP_A, ["shop_settings"]), {}, return_to="/x"))
-        html = await self._render(None)
-        self.assertNotIn('name="t_', html)
-        self.assertNotIn("purge-run", html)
-        self.assertIn("حذف سفارش‌ها و پرداخت‌ها", html)
 
 
 class SoftCancelDisableTests(PurgeDbHarness):

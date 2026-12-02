@@ -21,7 +21,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.auth import resolve_bot_principal_bridge
+from app.bot.auth import owner_enriched_staff
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.handlers.subscription_lookup import delete_typed_link
 from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel
@@ -29,9 +29,8 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.action_reasons import bot_actor
-from app.services.bot_principal_identity import shop_bot_panel_staff
 from app.services.formatting import format_message, info_block, kv_line
-from app.services.reseller_access import load_reseller_actor
+from app.services.reseller_access import load_reseller_actor, shop_panel_staff
 from app.services.service_import import ImportOutcome
 from app.services.service_import_assign import (
     KIND_LINK,
@@ -105,11 +104,10 @@ async def assign_context(
         )
         if not owner_id or profile is None:
             return None
-        staff = await shop_bot_panel_staff(session, profile=profile, db_user=db_user)
+        staff = shop_panel_staff(profile)
         shop_id: int | None = int(owner_id)
     else:
-        bridge = await resolve_bot_principal_bridge(session, db_user, is_reseller_bot=False)
-        staff = dict(bridge.staff) if bridge and bridge.staff else None
+        staff = await owner_enriched_staff(db_user)
         if staff is not None and not is_platform_admin(staff):
             staff = None
         shop_id = None

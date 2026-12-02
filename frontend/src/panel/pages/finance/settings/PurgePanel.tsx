@@ -1,7 +1,9 @@
 "use client";
 
-import { Button, Input, Label, Switch, TextField } from "@heroui/react";
+import { Button, Input, Label, Switch } from "@heroui/react";
 import { useState } from "react";
+
+import { NumericTextField } from "@/components/ui/DigitFields";
 
 import { run } from "../../../core/actions";
 import { fa, type ChipColor } from "../../../core/format";
@@ -20,12 +22,12 @@ const TAG_COLORS: Record<string, ChipColor> = {
   voided: "danger",
 };
 
-type RulesState = { tags: Record<string, boolean>; auto: boolean; days: string };
+type RulesState = { tags: Record<string, boolean>; auto: boolean; days: string; expiry: boolean; hours: string };
 
 function initialRules(purge: PurgePayload): RulesState {
   const tags: Record<string, boolean> = {};
   for (const section of purge.sections) for (const row of section.rows) tags[row.token] = row.on;
-  return { tags, auto: purge.auto_on, days: String(purge.days) };
+  return { tags, auto: purge.auto_on, days: String(purge.days), expiry: purge.expiry.on, hours: String(purge.expiry.hours) };
 }
 
 function ManualRun({ purge, refresh }: { purge: PurgePayload; refresh: () => void }) {
@@ -74,13 +76,17 @@ function Rules({ purge, refresh }: { purge: PurgePayload; refresh: () => void })
   const [pending, setPending] = useState(false);
   const days = Number(state.days);
   const validDays = /^\d+$/.test(state.days) && days >= purge.min_days && days <= purge.max_days;
+  const hours = Number(state.hours);
+  const validHours = /^\d+$/.test(state.hours) && hours >= purge.expiry.min_hours && hours <= purge.expiry.max_hours;
+  const valid = validDays && validHours;
 
   const submit = async () => {
-    if (!validDays || pending) return;
+    if (!valid || pending) return;
     setPending(true);
-    const fields: Record<string, string> = { days: state.days };
+    const fields: Record<string, string> = { days: state.days, expiry_hours: state.hours };
     for (const [token, on] of Object.entries(state.tags)) if (on) fields[`t_${token}`] = "1";
     if (state.auto) fields.auto = "1";
+    if (state.expiry) fields.expiry = "1";
     await run(purge.rules_action, fields, { success: "قواعد حذف ذخیره شد", refresh });
     setPending(false);
   };
@@ -130,13 +136,38 @@ function Rules({ purge, refresh }: { purge: PurgePayload; refresh: () => void })
             <Switch.Thumb />
           </Switch.Control>
         </Switch>
-        <TextField isRequired value={state.days} onChange={(next) => setState((prev) => ({ ...prev, days: next }))} inputMode="numeric" isInvalid={!validDays}>
+        <NumericTextField isRequired value={state.days} onChange={(next) => setState((prev) => ({ ...prev, days: next }))} isInvalid={!validDays}>
           <Label>قدیمی‌تر از (روز)</Label>
           <Input dir="ltr" className="text-start" />
-        </TextField>
+        </NumericTextField>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          <h5 className="text-xs font-semibold text-muted">لغو خودکار خرید نیمه‌تمام</h5>
+          <p className="text-xs leading-5 text-muted">
+            خریدی که پرداختی ندارد (رسیدی نفرستاده و پرداخت آنلاینی در جریان ندارد) بعد از این مهلت لغو می‌شود و به مشتری خبر داده می‌شود.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Switch
+            isSelected={state.expiry}
+            onChange={(expiry) => setState((prev) => ({ ...prev, expiry }))}
+            aria-label="لغو خودکار خرید نیمه‌تمام"
+            className="w-full justify-between"
+          >
+            <Switch.Content className="text-sm font-medium text-foreground">لغو خودکار</Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch>
+          <NumericTextField isRequired value={state.hours} onChange={(next) => setState((prev) => ({ ...prev, hours: next }))} isInvalid={!validHours}>
+            <Label>مهلت پرداخت (ساعت)</Label>
+            <Input dir="ltr" className="text-start" />
+          </NumericTextField>
+        </div>
       </div>
       <div>
-        <Button type="submit" className="button--ink" isPending={pending} isDisabled={!validDays}>
+        <Button type="submit" className="button--ink" isPending={pending} isDisabled={!valid}>
           ذخیره تنظیمات
         </Button>
       </div>
@@ -146,7 +177,7 @@ function Rules({ purge, refresh }: { purge: PurgePayload; refresh: () => void })
 
 export function PurgePanel({ purge, refresh }: { purge: PurgePayload; refresh: () => void }) {
   // A fresh answer from the server (after saving or running) restarts the forms from it.
-  const signature = JSON.stringify([purge.sections, purge.days, purge.auto_on, purge.ready, purge.last_run]);
+  const signature = JSON.stringify([purge.sections, purge.days, purge.auto_on, purge.ready, purge.last_run, purge.expiry]);
   return (
     <div className="flex flex-col gap-4">
       <ManualRun key={`run:${signature}`} purge={purge} refresh={refresh} />

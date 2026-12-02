@@ -13,7 +13,7 @@ import { UserNameLink } from "../../ui/UserNameLink";
 import { RowActions, SelectableTable, type Column, type RowAction } from "../catalog/Tables";
 import { ReasonDialog, type ReasonRequest } from "../users/ReasonDialog";
 import { PolicyForm } from "./PolicyForm";
-import type { CleanupExemptRow, CleanupPreviewRow, ServiceCleanupData } from "./types";
+import type { CleanupExemptRow, CleanupPreviewRow, CleanupReason, ServiceCleanupData } from "./types";
 
 const PAGE = "/service-cleanup";
 const HOLD_CHOICES = [7, 30];
@@ -27,6 +27,12 @@ const PREVIEW_COLUMNS: Column[] = [
   { id: "since", label: "از تاریخ", className: "hidden md:table-cell" },
   { id: "deadline", label: "حذف در" },
   { id: "actions", label: <span className="sr-only">عملیات</span> },
+];
+
+const REASON_COLUMNS: Column[] = [
+  { id: "label", label: "علت", rowHeader: true },
+  { id: "count", label: "تعداد" },
+  { id: "last", label: "آخرین خطا", className: "hidden md:table-cell" },
 ];
 
 const EXEMPT_COLUMNS: Column[] = [
@@ -90,6 +96,45 @@ function exemptAction(row: { service_id: number; username: string }, keep: boole
   };
 }
 
+/** A failure is red, the next run is the accent colour, a deliberate hold stays neutral. */
+export function reasonColor(tone: CleanupReason["tone"]): "danger" | "accent" | "default" {
+  if (tone === "danger") return "danger";
+  return tone === "info" ? "accent" : "default";
+}
+
+/** The queue row's cause: why a due service waits, a failed delete, or why it is queued at all. */
+function RowCause({ row }: { row: CleanupPreviewRow }) {
+  if (row.reason) return <StatusChip color={reasonColor(row.reason.tone)}>{row.reason.label}</StatusChip>;
+  return <StatusChip color={row.retrying ? "danger" : "default"}>{row.retrying ? "تلاش مجدد" : row.kind}</StatusChip>;
+}
+
+function ReasonsSection({ reasons }: { reasons: CleanupReason[] }) {
+  return (
+    <GlassSection
+      title="چرا سرویس‌های سررسیده هنوز حذف نشده‌اند"
+      description="خطاهای آخرین تلاش پاکسازی، و برای سرویس‌هایی که مهلتشان گذشته، اولین دلیلی که جلوی حذفشان را گرفته است. هر سرویس یک بار شمرده می‌شود."
+    >
+      <SelectableTable
+        ariaLabel="علت‌های حذف‌نشدن"
+        columns={REASON_COLUMNS}
+        rows={reasons.map((reason, index) => ({ ...reason, index }))}
+        rowId={(row) => row.index}
+        empty="هیچ سرویسی از مهلتش نگذشته و خطایی هم در پاکسازی نبوده است."
+        minWidth={420}
+        cells={(row) => [
+          <StatusChip key="l" color={reasonColor(row.tone)}>{row.label}</StatusChip>,
+          <span key="c" className="num">{fa(row.count)}</span>,
+          row.last_at ? (
+            <bdi key="d" dir="ltr" className="font-mono text-sm text-muted">{row.last_at}</bdi>
+          ) : (
+            <span key="d" className="text-muted">—</span>
+          ),
+        ]}
+      />
+    </GlassSection>
+  );
+}
+
 function StatusSection({ data }: { data: ServiceCleanupData }) {
   const { preview } = data;
   return (
@@ -121,7 +166,7 @@ function QueueSection({ data, ask, reload }: { data: ServiceCleanupData; ask: As
         cells={(row) => [
           <CustomerLink key="c" row={row} />,
           <bdi key="s" dir="ltr" className="font-mono text-sm">{row.username}</bdi>,
-          <StatusChip key="k" color={row.retrying ? "danger" : "default"}>{row.retrying ? "تلاش مجدد" : row.kind}</StatusChip>,
+          <RowCause key="k" row={row} />,
           <bdi key="f" dir="ltr" className="font-mono text-sm text-muted">{row.since}</bdi>,
           <StatusChip key="d" color={deadlineColor(row.days_left)}>
             <bdi dir="ltr" className="font-mono">{row.deadline}</bdi>
@@ -165,6 +210,7 @@ function CleanupBody({ data, reload }: { data: ServiceCleanupData; reload: () =>
       <StatusSection data={data} />
       <PolicyForm policy={data.policy} minDays={data.min_days} maxDays={data.max_days} onSaved={reload} />
       <QueueSection data={data} ask={setReason} reload={reload} />
+      <ReasonsSection reasons={data.reasons} />
       <ExemptSection rows={data.exempt} ask={setReason} reload={reload} />
       <ReasonDialog request={reason} onClose={() => setReason(null)} />
     </div>

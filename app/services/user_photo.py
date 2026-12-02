@@ -36,8 +36,9 @@ logger = logging.getLogger(__name__)
 
 CACHE_SECONDS = 24 * 3600
 PRUNE_AFTER_SECONDS = 7 * 24 * 3600
-# The card draws the photo at 48px (96px on retina screens).
-PHOTO_MIN_SIDE = 96
+# The panel card draws the photo at 48px and the Mini App's home avatar at up to 256px; Telegram's
+# 320px size is sharp for both.
+PHOTO_MIN_SIDE = 320
 PHOTO_MAX_BYTES = 256 * 1024
 TELEGRAM_TIMEOUT_SECONDS = 8
 JPEG_MAGIC = b"\xff\xd8\xff"

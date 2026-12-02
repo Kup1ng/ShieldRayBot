@@ -51,7 +51,7 @@ function ActionsTable({ rows }: { rows: StaffActionRow[] }) {
                   <Ltr>{row.target}</Ltr>
                 </Table.Cell>
                 <Table.Cell>{row.amount === null ? "—" : <Ltr>{fa(row.amount)}</Ltr>}</Table.Cell>
-                <Table.Cell>
+                <Table.Cell className="min-w-56 whitespace-normal">
                   <span dir="auto">{row.reason || "—"}</span>
                 </Table.Cell>
               </Table.Row>

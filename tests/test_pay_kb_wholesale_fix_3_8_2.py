@@ -41,6 +41,16 @@ class PaymentActivityReasonTests(unittest.TestCase):
         self.assertIn("کارت", reason)
         self.assertIn("10", reason)
 
+    def test_every_payment_method_is_named_in_persian(self):
+        # An online (PSP) renewal used to read «تمدید سرویس #102 (psp)» in the customer's transactions.
+        for method in PaymentMethod:
+            with self.subTest(method=method.value):
+                order = SimpleNamespace(id=102, quantity=1, note="renew:5")
+                payment = SimpleNamespace(order=order, order_id=102, method=method.value, amount=1000)
+                reason = _payment_activity_reason(payment)
+                self.assertTrue(reason.startswith("تمدید سرویس #102 ("), reason)
+                self.assertNotRegex(reason, "[A-Za-z]")
+
 
 class OrderQuantityFallbackTests(unittest.TestCase):
     def test_note_fallback(self):

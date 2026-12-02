@@ -1,4 +1,5 @@
-"""The expired-service cleanup page: the shop's (or the platform's) rule and a read-only preview.
+"""The expired-service cleanup page: the shop's (or the platform's) rule, a read-only preview and why due
+services wait.
 
 The page is the React panel's (``frontend/src/panel/pages/cleanup/ServiceCleanupPage.tsx``); it reads
 ``/api/panel/service-cleanup`` and posts the form handlers below, which keep the scope checks.
@@ -24,6 +25,7 @@ from app.services.service_cleanup_manage import (
     parse_hold_days,
     set_exempt,
 )
+from app.services.service_cleanup_report import ReasonCount, due_row_reasons, reason_summary
 from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_audit import actor_from_staff
 from app.services.service_cleanup import (
@@ -108,6 +110,15 @@ async def _hold_service(
     return _back(ok=f"مهلت حذف تا {until} تمدید شد")
 
 
+def _preview_json(preview: Any, row_reasons: Mapping[int, ReasonCount]) -> dict[str, Any]:
+    """The preview, each row with why it is still here once past its deadline (``reason``, or None)."""
+    data = asdict(preview)
+    for row in data["rows"]:
+        why = row_reasons.get(int(row["service_id"]))
+        row["reason"] = asdict(why) if why else None
+    return data
+
+
 def register_service_cleanup_pages(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
     @app.get(SERVICE_CLEANUP_PATH)
     async def service_cleanup_page(staff: dict = Depends(require_staff)) -> Response:
@@ -125,12 +136,15 @@ def register_service_cleanup_pages(app: FastAPI, *, require_staff: Callable, get
         policy = await load_policy(session, shop_id=shop_id)
         preview = await build_preview(session, shop_id=shop_id, policy=policy)
         exempt = await list_exempt(session, shop_id=shop_id)
+        reasons = await reason_summary(session, shop_id=shop_id, policy=policy)
+        row_reasons = await due_row_reasons(session, preview.rows)
         return JSONResponse(
             {
                 "policy": _policy_json(policy),
+                "reasons": [asdict(item) for item in reasons],
                 "min_days": MIN_DAYS,
                 "max_days": MAX_DAYS,
-                "preview": asdict(preview),
+                "preview": _preview_json(preview, row_reasons),
                 "exempt": [asdict(row) for row in exempt],
             },
             headers={"Cache-Control": "no-store"},

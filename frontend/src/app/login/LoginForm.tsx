@@ -1,16 +1,20 @@
 "use client";
 
-import { Alert, Button, Input, Label, TextField } from "@heroui/react";
-import { useState, type FormEvent } from "react";
+import { Alert, Button, Input, Label } from "@heroui/react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { AppToastProvider } from "@/components/feedback/AppToast";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CrystalBackdrop } from "@/components/shell/CrystalBackdrop";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 import { useLocation } from "@/lib/location";
 import { safeNext } from "@/lib/safeNext";
 import { panelAction, safeMessage } from "@/panel/core/api";
+import { PasswordInput } from "@/panel/ui/PasswordInput";
+
+import { RESTART_PARAM, RESTART_SLOW_TEXT, RESTARTING_TEXT, waitForService, withoutRestartFlag } from "./restartWatch";
 
 export function LoginForm() {
   const [username, setUsername] = useState("");
@@ -23,6 +27,21 @@ export function LoginForm() {
   const params = new URLSearchParams(search);
   const shownError = error || (addressDismissed ? "" : safeMessage(params.get("err"), ""));
   const notice = addressDismissed ? "" : safeMessage(params.get("ok"), "");
+  const restarting = params.get(RESTART_PARAM) === "1";
+  const [restartOutcome, setRestartOutcome] = useState<"" | "back" | "slow">("");
+  const restartText = !restarting || restartOutcome === "back" ? "" : restartOutcome === "slow" ? RESTART_SLOW_TEXT : RESTARTING_TEXT;
+
+  // /login?restarting=1: the service is coming back; the hint stays until the health check answers again.
+  useEffect(() => {
+    if (!restarting) return;
+    const controller = new AbortController();
+    void waitForService({ signal: controller.signal }).then((outcome) => {
+      if (outcome === "stopped") return;
+      setRestartOutcome(outcome);
+      if (outcome === "back") window.history.replaceState(null, "", window.location.pathname + withoutRestartFlag(window.location.search));
+    });
+    return () => controller.abort();
+  }, [restarting]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -63,6 +82,13 @@ export function LoginForm() {
             <h1 className="text-2xl font-bold text-foreground">ورود به پنل</h1>
             <p className="text-sm text-muted">برای مدیریت شیلدری وارد حساب خود شوید.</p>
           </div>
+          {restartText ? (
+            <Alert status={restartText === RESTARTING_TEXT ? "accent" : "warning"}>
+              <Alert.Content>
+                <Alert.Description>{restartText}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
           {notice ? (
             <Alert status="success">
               <Alert.Content>
@@ -71,14 +97,11 @@ export function LoginForm() {
             </Alert>
           ) : null}
           <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} noValidate>
-            <TextField name="username" isRequired value={username} onChange={setUsername} autoComplete="username">
+            <LatinTextField name="username" isRequired value={username} onChange={setUsername} autoComplete="username">
               <Label>نام کاربری</Label>
               <Input dir="ltr" className="text-start" placeholder="admin" />
-            </TextField>
-            <TextField name="password" type="password" isRequired value={password} onChange={setPassword} autoComplete="current-password">
-              <Label>رمز ورود</Label>
-              <Input dir="ltr" className="text-start" />
-            </TextField>
+            </LatinTextField>
+            <PasswordInput name="password" label="رمز ورود" required value={password} onChange={setPassword} autoComplete="current-password" />
             {shownError ? (
               <p role="alert" className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
                 <Icon name="solar:danger-circle-bold" size={18} />

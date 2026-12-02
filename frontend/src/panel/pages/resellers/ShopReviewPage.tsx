@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { run } from "../../core/actions";
 import { useJson, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { Ltr } from "../../ui/Data";
 import { SelectInput, SubmitButton } from "../../ui/Fields";
@@ -68,10 +68,10 @@ function Content({ data, reload }: { data: ShopReview; reload: () => void }) {
             {data.rows.map((row) => (
               <Table.Row key={row.service_id} id={row.service_id}>
                 <Table.Cell>
-                  <Ltr>{row.pg_username}</Ltr> <span className="text-xs text-muted"><Ltr>#{row.service_id}</Ltr></span>
+                  <Ltr>{row.pg_username}</Ltr> <span className="text-xs text-muted"><Ltr>#{faId(row.service_id)}</Ltr></span>
                 </Table.Cell>
                 <Table.Cell>
-                  <Ltr>{row.customer_id}</Ltr>
+                  <Ltr>{faId(row.customer_id)}</Ltr>
                 </Table.Cell>
                 <Table.Cell>{shopName(row.attributed_shop)}</Table.Cell>
                 <Table.Cell>{shopsText(row.order_shops)}</Table.Cell>

@@ -22,7 +22,6 @@ export type RecentTopup = {
 
 export type TopupOptions = {
   methods: TopupMethod[];
-  presets: number[];
   min_amount: number;
   max_amount: number;
   /** Card-to-card through the bot («بزن به کارت») is on: only the bot offers it. */

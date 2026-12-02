@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 
 class CreateBackupDefaultTests(unittest.TestCase):
@@ -32,19 +31,6 @@ class WebBackupConfirmTests(unittest.TestCase):
         self.assertIn("confirm_include_env", src)
         self.assertIn("want_env and not confirmed", src)
         self.assertIn("تأیید امنیتی", src)
-
-    def test_template_default_unchecked_and_second_confirm(self):
-        tpl = Path("app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
-        self.assertIn('id="backup-include-env"', tpl)
-        self.assertNotIn(
-            'name="include_env" value="1" checked',
-            tpl,
-        )
-        self.assertIn("confirm_include_env", tpl)
-        self.assertIn("هشدار امنیتی", tpl)
-        self.assertIn("web_admin.json", tpl)
-        self.assertIn("backup-env-confirm-wrap", tpl)
-
 
 class BotBackupConfirmTests(unittest.TestCase):
     def test_reply_keyboard_default_is_safe(self):

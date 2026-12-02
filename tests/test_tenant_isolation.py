@@ -8,9 +8,8 @@ from unittest.mock import MagicMock
 
 from app.services.plans_catalog import (
     apply_catalog_owner_filter,
-    catalog_owner_id,
+    assert_catalog_manager,
     plan_belongs_to_staff,
-    require_catalog_owner_id,
 )
 from app.services.shop_scope import (
     ShopScopeError,
@@ -26,10 +25,7 @@ class ShopOwnerIdTests(unittest.TestCase):
     def _owner(self, **extra):
         staff = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
             "bot_user_id": 99,
         }
         staff.update(extra)
@@ -94,72 +90,59 @@ class CatalogIsolationTests(unittest.TestCase):
     def _owner(self):
         return {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
-    def test_catalog_owner_id(self):
-        self.assertIsNone(catalog_owner_id(self._owner()))
-        self.assertIsNone(catalog_owner_id({"role": "admin"}))  # bare → no platform
-        self.assertEqual(catalog_owner_id({"role": "reseller", "bot_user_id": 3}), 3)
-        self.assertIsNone(catalog_owner_id({"role": "pg_staff"}))
-        self.assertIsNone(catalog_owner_id({"role": "reseller", "bot_user_id": 0}))
-
     def test_require_catalog_write(self):
-        self.assertIsNone(require_catalog_owner_id(self._owner()))
-        self.assertEqual(require_catalog_owner_id({"role": "reseller", "bot_user_id": 9}), 9)
+        assert_catalog_manager(self._owner())  # raises nothing for the Owner
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "pg_staff"})
+            assert_catalog_manager({"role": "reseller", "bot_user_id": 9})
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "reseller"})
+            assert_catalog_manager({"role": "reseller", "bot_user_id": 3})
         with self.assertRaises(ShopScopeError):
-            require_catalog_owner_id({"role": "admin"})
+            assert_catalog_manager({"role": "pg_staff"})
+        with self.assertRaises(ShopScopeError):
+            assert_catalog_manager({"role": "reseller"})
+        with self.assertRaises(ShopScopeError):
+            assert_catalog_manager({"role": "admin"})
 
     def test_filter_fails_closed_for_pg_staff(self):
         q = MagicMock()
         q.where = MagicMock(return_value="filtered")
         out = apply_catalog_owner_filter(q, {"role": "pg_staff"})
         self.assertEqual(out, "filtered")
-        # Must use impossible id predicate, not platform owner_reseller_id IS NULL
+        # Must use the impossible id predicate, never the whole catalog.
         args, _kwargs = q.where.call_args
         expr = args[0]
         self.assertIn("plans.id", str(expr).lower().replace('"', ""))
 
-    def test_filter_reseller_scoped(self):
+    def test_filter_gives_a_shop_no_plans_to_manage(self):
         q = MagicMock()
         q.where = MagicMock(return_value="ok")
         apply_catalog_owner_filter(q, {"role": "reseller", "bot_user_id": 5})
-        expr = str(q.where.call_args[0][0]).lower()
-        self.assertIn("owner_reseller_id", expr)
+        expr = str(q.where.call_args[0][0]).lower().replace('"', "")
+        self.assertIn("plans.id", expr)
 
-    def test_filter_admin_platform_only(self):
+    def test_filter_leaves_the_owner_the_whole_catalog(self):
         q = MagicMock()
-        q.where = MagicMock(return_value="ok")
-        apply_catalog_owner_filter(q, self._owner())
-        expr = str(q.where.call_args[0][0]).lower()
-        self.assertIn("owner_reseller_id", expr)
-        self.assertIn("is null", expr)
+        self.assertIs(apply_catalog_owner_filter(q, self._owner()), q)
+        q.where.assert_not_called()
 
     def test_bare_admin_catalog_not_platform(self):
         q = MagicMock()
         q.where = MagicMock(return_value="empty")
         apply_catalog_owner_filter(q, {"role": "admin"})
-        # Fail closed — not platform IS NULL filter
+        # Fail closed — never the whole catalog.
         expr = str(q.where.call_args[0][0]).lower().replace('"', "")
         self.assertIn("plans.id", expr)
 
     def test_plan_belongs_to_staff(self):
-        platform = SimpleNamespace(owner_reseller_id=None)
-        shop = SimpleNamespace(owner_reseller_id=5)
+        platform = SimpleNamespace(id=1)
         self.assertTrue(plan_belongs_to_staff(platform, self._owner()))
-        self.assertFalse(plan_belongs_to_staff(shop, self._owner()))
+        self.assertFalse(plan_belongs_to_staff(None, self._owner()))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "admin"}))
-        self.assertTrue(plan_belongs_to_staff(shop, {"role": "reseller", "bot_user_id": 5}))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "reseller", "bot_user_id": 5}))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "pg_staff"}))
-        self.assertFalse(plan_belongs_to_staff(shop, {"role": "pg_staff"}))
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "reseller"}))
 
 

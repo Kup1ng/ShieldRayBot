@@ -9,7 +9,8 @@ import type { UserCardPage } from "../pages/users/types";
 
 /** The nav entries that exist only for staff who hold the users right (the card's own permission). */
 const USERS_NAV_IDS = new Set(["users", "customers"]);
-const NAME_CLASS = "truncate font-medium text-foreground";
+/** A long name is cut, not wrapped: tables keep their cells on one line and the full name is in the tooltip. */
+const NAME_CLASS = "inline-block max-w-56 truncate align-bottom font-medium text-foreground";
 
 /** Whether this staff member may open a customer's card; the server checks it again on every card request. */
 export function useCanOpenUserCard(): boolean {
@@ -46,7 +47,7 @@ export function UserNameLink({ userId, name, page }: Props) {
   const [mounted, setMounted] = useState(false);
   if (!userId || !allowed) {
     return (
-      <span dir="auto" className={NAME_CLASS}>
+      <span dir="auto" className={NAME_CLASS} title={name}>
         {name}
       </span>
     );
@@ -57,13 +58,13 @@ export function UserNameLink({ userId, name, page }: Props) {
       <Button
         variant="ghost"
         aria-haspopup="dialog"
-        className="!h-auto !min-w-0 !justify-start !p-0 font-medium text-foreground underline-offset-4 hover:underline"
+        className="!h-auto !max-w-56 !min-w-0 !justify-start !p-0 font-medium text-foreground underline-offset-4 hover:underline"
         onPress={() => {
           setMounted(true);
           setOpened(true);
         }}
       >
-        <span className="truncate" dir="auto">
+        <span className="truncate" dir="auto" title={name}>
           {name}
         </span>
       </Button>

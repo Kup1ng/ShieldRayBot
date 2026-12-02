@@ -24,9 +24,8 @@ OTHER_SHOP = 77
 
 
 def _category(cid: int, name: str, *, order: int = 0, active: bool = True, audience: str = "users",
-              style: str | None = None, owner: int | None = None) -> PlanCategory:
-    return PlanCategory(id=cid, name=name, sort_order=order, is_active=active, audience=audience,
-                        button_style=style, owner_reseller_id=owner)
+              style: str | None = None) -> PlanCategory:
+    return PlanCategory(id=cid, name=name, sort_order=order, is_active=active, audience=audience, button_style=style)
 
 
 def _plan(pid: int, name: str, *, category: int | None = None, active: bool = True) -> Plan:
@@ -75,9 +74,8 @@ class PlanBoardTests(unittest.TestCase):
         self.assertEqual(board.other_title, "بدون دسته")
         self.assertIn("«پلن‌های ما»", board.other_note)
 
-    def test_no_user_category_means_no_grouping(self):
-        plans = [_plan(1, "a", category=5), _plan(2, "b")]
-        board = build_plan_board(plans, [_category(5, "نمایندگان", audience="resellers")])
+    def test_no_category_means_no_grouping(self):
+        board = build_plan_board([_plan(1, "a"), _plan(2, "b")], [])
         self.assertFalse(board.has_categories)
         self.assertEqual(_names(board.other_plans), ["a", "b"])
 
@@ -97,8 +95,7 @@ class PlanBoardTests(unittest.TestCase):
 
 
 def _admin() -> dict:
-    return {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-            "org_status": "active", "pg_is_owner": True}
+    return {"role": "admin", "web_owner": True, "pg_is_owner": True}
 
 
 def _reseller(shop: int) -> dict:
@@ -106,7 +103,7 @@ def _reseller(shop: int) -> dict:
 
 
 class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
-    """Two shops, the platform and a reseller-audience category, each with its own order."""
+    """The Owner's category order, and two shops that manage none of it."""
 
     async def asyncSetUp(self) -> None:
         self.engine = pg_engine()
@@ -114,30 +111,25 @@ class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         async with self.Session() as session:
-            # The shops own their categories by foreign key, so they exist first.
             session.add_all([
                 BotUser(id=SHOP, telegram_id=9000 + SHOP, referral_code=f"shop{SHOP}", role="reseller"),
                 BotUser(id=OTHER_SHOP, telegram_id=9000 + OTHER_SHOP, referral_code=f"shop{OTHER_SHOP}", role="reseller"),
             ])
             await session.flush()
             session.add_all([
-                _category(1, "الف", order=0, owner=SHOP),
-                _category(2, "ب", order=0, owner=SHOP),
-                _category(3, "ج", order=7, owner=SHOP),
-                _category(4, "نمایندگان", order=1, owner=SHOP, audience="resellers"),
-                _category(5, "فروشگاه دیگر", order=0, owner=OTHER_SHOP),
-                _category(6, "پلتفرم", order=0, owner=None),
+                _category(1, "الف", order=0),
+                _category(2, "ب", order=0),
+                _category(3, "ج", order=7),
             ])
             await session.commit()
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
 
-    async def _order(self, owner: int | None, audience: str = "users") -> list[str]:
+    async def _order(self) -> list[str]:
         async with self.Session() as session:
-            cond = PlanCategory.owner_reseller_id.is_(None) if owner is None else PlanCategory.owner_reseller_id == owner
             rows = await session.scalars(
-                select(PlanCategory).where(cond, PlanCategory.audience == audience)
+                select(PlanCategory).where(PlanCategory.audience == "users")
                 .order_by(PlanCategory.sort_order, PlanCategory.id)
             )
             return [row.name for row in rows]
@@ -146,49 +138,41 @@ class _CategoryDbCase(unittest.IsolatedAsyncioTestCase):
 class MoveCategoryTests(_CategoryDbCase):
     async def test_moving_up_swaps_with_the_neighbour_and_renumbers(self):
         async with self.Session() as session:
-            self.assertTrue(await move_category(session, _reseller(SHOP), 2, direction="up"))
-        self.assertEqual(await self._order(SHOP), ["ب", "الف", "ج"])
+            self.assertTrue(await move_category(session, _admin(), 2, direction="up"))
+        self.assertEqual(await self._order(), ["ب", "الف", "ج"])
         async with self.Session() as session:
             orders = [c.sort_order for c in await session.scalars(
-                select(PlanCategory).where(PlanCategory.owner_reseller_id == SHOP, PlanCategory.audience == "users")
+                select(PlanCategory).where(PlanCategory.audience == "users")
                 .order_by(PlanCategory.sort_order))]
         self.assertEqual(orders, [0, 1, 2])
 
     async def test_moving_down_from_the_middle(self):
         async with self.Session() as session:
-            self.assertTrue(await move_category(session, _reseller(SHOP), 2, direction="down"))
-        self.assertEqual(await self._order(SHOP), ["الف", "ج", "ب"])
+            self.assertTrue(await move_category(session, _admin(), 2, direction="down"))
+        self.assertEqual(await self._order(), ["الف", "ج", "ب"])
 
     async def test_the_first_cannot_move_up_and_the_last_cannot_move_down(self):
         async with self.Session() as session:
-            self.assertFalse(await move_category(session, _reseller(SHOP), 1, direction="up"))
-            self.assertFalse(await move_category(session, _reseller(SHOP), 3, direction="down"))
-        self.assertEqual(await self._order(SHOP), ["الف", "ب", "ج"])
+            self.assertFalse(await move_category(session, _admin(), 1, direction="up"))
+            self.assertFalse(await move_category(session, _admin(), 3, direction="down"))
+        self.assertEqual(await self._order(), ["الف", "ب", "ج"])
 
-    async def test_other_shops_and_audiences_keep_their_order(self):
+    async def test_a_shop_cannot_move_any_category(self):
         async with self.Session() as session:
-            await move_category(session, _reseller(SHOP), 3, direction="up")
-        self.assertEqual(await self._order(SHOP, "resellers"), ["نمایندگان"])
-        self.assertEqual(await self._order(OTHER_SHOP), ["فروشگاه دیگر"])
-        self.assertEqual(await self._order(None), ["پلتفرم"])
-
-    async def test_another_shop_cannot_move_a_category(self):
-        async with self.Session() as session:
-            with self.assertRaises(ShopScopeError):
-                await move_category(session, _reseller(OTHER_SHOP), 1, direction="down")
-            with self.assertRaises(ShopScopeError):
-                await move_category(session, _admin(), 1, direction="down")
-        self.assertEqual(await self._order(SHOP), ["الف", "ب", "ج"])
+            for shop, category_id in ((OTHER_SHOP, 1), (SHOP, 2)):
+                with self.assertRaises(ShopScopeError):
+                    await move_category(session, _reseller(shop), category_id, direction="down")
+        self.assertEqual(await self._order(), ["الف", "ب", "ج"])
 
     async def test_an_unknown_direction_is_rejected(self):
         async with self.Session() as session:
             with self.assertRaises(ValueError):
-                await move_category(session, _reseller(SHOP), 1, direction="sideways")
+                await move_category(session, _admin(), 1, direction="sideways")
 
 
 
 class CategoryRouteTests(_CategoryDbCase):
-    """The panel routes: the shop comes from the signed-in staff, never from the request."""
+    """The panel routes: the Owner manages categories; a shop's session changes nothing."""
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -197,14 +181,14 @@ class CategoryRouteTests(_CategoryDbCase):
 
         from app.api.plan_catalog_extras import register_plan_catalog_extras
 
-        self.staff = _reseller(SHOP)
+        self.staff = _admin()
 
         async def get_db():
             async with self.Session() as session:
                 yield session
 
         app = FastAPI()
-        register_plan_catalog_extras(app, require_perm=lambda _key: (lambda: self.staff), get_db=get_db)
+        register_plan_catalog_extras(app, require_admin=lambda: self.staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:
@@ -216,13 +200,14 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.headers["location"].startswith("/plans?ok="))
         self.assertTrue(response.headers["location"].endswith("#plan-category-board"))
-        self.assertEqual(await self._order(SHOP), ["الف", "ج", "ب"])
+        self.assertEqual(await self._order(), ["الف", "ج", "ب"])
 
-    async def test_move_of_another_shops_category_changes_nothing(self):
-        self.staff = _reseller(OTHER_SHOP)
-        response = await self.client.post("/plans/categories/2/move", data={"direction": "up"})
-        self.assertIn("err=", response.headers["location"])
-        self.assertEqual(await self._order(SHOP), ["الف", "ب", "ج"])
+    async def test_a_shop_moving_a_category_changes_nothing(self):
+        for shop, category_id in ((OTHER_SHOP, 2), (SHOP, 3)):
+            self.staff = _reseller(shop)
+            response = await self.client.post(f"/plans/categories/{category_id}/move", data={"direction": "up"})
+            self.assertIn("err=", response.headers["location"])
+        self.assertEqual(await self._order(), ["الف", "ب", "ج"])
 
     async def test_toggle_from_the_list_goes_back_to_the_list(self):
         response = await self.client.post("/plans/categories/1/toggle", data={"back": "list"})
@@ -241,8 +226,8 @@ class CategoryRouteTests(_CategoryDbCase):
             made = await session.scalar(select(PlanCategory).where(PlanCategory.name == "پرسرعت"))
         self.assertTrue(location.startswith("/plans?ok="))
         self.assertTrue(location.endswith(f"#plan-cat-{made.id}"))
-        self.assertEqual((made.owner_reseller_id, made.audience), (SHOP, "users"))
-        self.assertEqual((await self._order(SHOP))[-1], "پرسرعت")
+        self.assertEqual(made.audience, "users")
+        self.assertEqual((await self._order())[-1], "پرسرعت")
 
     async def test_a_category_made_in_the_modal_keeps_the_modal_open(self):
         response = await self.client.post("/plans/categories", data={"name": "مودال"})
@@ -254,7 +239,7 @@ class CategoryRouteTests(_CategoryDbCase):
             "/plans/categories/2/edit", data={"name": "ب تازه", "button_style": "danger", "back": "list"}
         )
         self.assertTrue(response.headers["location"].endswith("#plan-cat-2"))
-        self.assertEqual(await self._order(SHOP), ["ب تازه", "الف", "ج"])
+        self.assertEqual(await self._order(), ["ب تازه", "الف", "ج"])
         async with self.Session() as session:
             self.assertEqual((await session.get(PlanCategory, 2)).button_style, "danger")
 
@@ -264,12 +249,13 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertTrue(location.startswith("/plans?err="))
         self.assertTrue(location.endswith("#plan-category-board"))
 
-    async def test_another_shop_cannot_edit_a_category(self):
-        self.staff = _reseller(OTHER_SHOP)
-        response = await self.client.post("/plans/categories/1/edit", data={"name": "ربوده"})
-        self.assertIn("err=", response.headers["location"])
-        async with self.Session() as session:
-            self.assertEqual((await session.get(PlanCategory, 1)).name, "الف")
+    async def test_a_shop_cannot_edit_a_category(self):
+        for shop, category_id, name in ((OTHER_SHOP, 1, "الف"), (SHOP, 2, "ب")):
+            self.staff = _reseller(shop)
+            response = await self.client.post(f"/plans/categories/{category_id}/edit", data={"name": "ربوده"})
+            self.assertIn("err=", response.headers["location"])
+            async with self.Session() as session:
+                self.assertEqual((await session.get(PlanCategory, category_id)).name, name)
 
     async def test_quick_create_returns_the_category_and_a_repeat_returns_the_same_one(self):
         first = (await self.client.post("/plans/categories/quick", data={"name": " طلایی "})).json()
@@ -278,9 +264,9 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertEqual((again["id"], again["created"]), (first["id"], False))
         async with self.Session() as session:
             category = await session.get(PlanCategory, first["id"])
-            self.assertEqual((category.owner_reseller_id, category.audience), (SHOP, "users"))
+            self.assertEqual(category.audience, "users")
         # A new category goes last in the bot.
-        self.assertEqual((await self._order(SHOP))[-1], "طلایی")
+        self.assertEqual((await self._order())[-1], "طلایی")
 
     async def test_quick_create_saves_the_chosen_colour_and_answers_with_its_tone(self):
         made = (await self.client.post(
@@ -293,12 +279,13 @@ class CategoryRouteTests(_CategoryDbCase):
         again = (await self.client.post("/plans/categories/quick", data={"name": "سبز", "button_style": "danger"})).json()
         self.assertEqual((again["id"], again["tone"], again["created"]), (made["id"], "success", False))
 
-    async def test_quick_create_keeps_shops_apart(self):
+    async def test_a_shop_cannot_quick_create_a_category(self):
         self.staff = _reseller(OTHER_SHOP)
-        made = (await self.client.post("/plans/categories/quick", data={"name": "الف"})).json()
-        self.assertTrue(made["created"])
+        response = await self.client.post("/plans/categories/quick", data={"name": "تازه"})
+        self.assertEqual((response.status_code, response.json()["ok"]), (400, False))
         async with self.Session() as session:
-            self.assertEqual((await session.get(PlanCategory, made["id"])).owner_reseller_id, OTHER_SHOP)
+            made = await session.scalar(select(PlanCategory).where(PlanCategory.name == "تازه"))
+        self.assertIsNone(made)
 
     async def test_quick_create_rejects_an_empty_name_and_a_switched_off_twin(self):
         empty = await self.client.post("/plans/categories/quick", data={"name": "  "})
@@ -318,9 +305,9 @@ class PlanFormCategoriesTests(unittest.TestCase):
     def offered(categories: list[PlanCategory], current: int | None = None) -> list[dict]:
         return plan_form_categories(categories, current, {1: "success"})
 
-    def test_only_switched_on_user_categories_are_offered(self):
+    def test_only_switched_on_categories_are_offered(self):
         offered = self.offered([
-            _category(1, "ویژه"), _category(2, "خاموش", active=False), _category(3, "نمایندگان", audience="resellers"),
+            _category(1, "ویژه"), _category(2, "خاموش", active=False),
         ])
         self.assertEqual([(c["id"], c["tone"]) for c in offered], [(1, "success")])
 

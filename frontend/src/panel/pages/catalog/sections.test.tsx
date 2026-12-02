@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { panelAction } from "../../core/api";
-import { ResellerPlansSection } from "./ResellerPlansSection";
-import type { PlansOverview, ResellerPlanRow } from "./types";
+import type { PlansOverview } from "./types";
 import { UserPlansSection } from "./UserPlansSection";
 
 vi.mock("../../core/api", async (importOriginal) => {
@@ -30,11 +29,6 @@ const OVERVIEW = {
   wholesale: { enabled: false, min_qty: "5", max_qty: "20", button_text: "x", tiers: [] },
   addon_packs: [{ id: 1, name: "ده گیگ", description: "", kind: "volume", amount: 10, price: 5000, sort_order: 0, is_active: true, is_general: true, category_id: null, category_name: null }],
 } as unknown as PlansOverview;
-
-const reseller = (over: Partial<ResellerPlanRow>): ResellerPlanRow => ({
-  id: 1, group: "fixed", name: "نقره‌ای", description: "", price: 100, plan_kind: "subscription", billing_mode: "fixed", price_per_gb: 0, pg_group_ids: null,
-  addon_gb: 0, addon_users: 0, is_system: false, is_active: true, category_id: null, category_name: null, ...over,
-});
 
 describe("user plans section", () => {
   it("lists plans, the trial, custom and wholesale rows and the add-on packs, escaping names", () => {
@@ -63,19 +57,5 @@ describe("user plans section", () => {
     const [path, fields] = vi.mocked(panelAction).mock.calls[0] as [string, Record<string, unknown>];
     expect(path).toBe("/plans/bulk-action");
     expect(fields).toMatchObject({ action: "toggle", ids: ["4"], return_to: "/plans" });
-  });
-});
-
-describe("reseller plans section", () => {
-  it("never lets a system plan be selected, toggled or deleted", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    render(<ResellerPlansSection plans={[reseller({ id: 1, name: "ظرفیت فعلی", is_system: true }), reseller({ id: 2, name: "عادی" })]} error={null} reload={() => undefined} />);
-    const table = screen.getByRole("grid", { name: "پلن‌های اشتراک ثابت نمایندگان" });
-    const boxes = within(table).getAllByRole("checkbox").slice(1);
-    expect((boxes[0] as HTMLInputElement).disabled || boxes[0].getAttribute("aria-disabled") === "true").toBe(true);
-    await user.click(screen.getByRole("button", { name: "عملیات ظرفیت فعلی" }));
-    expect(await screen.findByRole("menuitem", { name: "ویرایش" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "حذف" })).toBeNull();
   });
 });

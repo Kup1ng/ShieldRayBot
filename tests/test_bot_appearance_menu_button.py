@@ -63,7 +63,7 @@ class SaveAppearanceBotKindTests(unittest.IsolatedAsyncioTestCase):
     async def saved_as(self, reseller_id: int | None) -> bool:
         apply = AsyncMock(return_value=BotAppearance(ok=True))
         with patch.object(bot_appearance, "apply_appearance", apply), \
-                patch("app.services.users.set_settings_bulk", AsyncMock()):
+                patch.object(bot_appearance, "set_settings_bulk", AsyncMock()):
             ok, _msg = await save_appearance_from_form(
                 None, {"bot_tg_name": "n"}, token="1:tok", reseller_id=reseller_id,
             )

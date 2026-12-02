@@ -14,6 +14,7 @@ from app.services import settings_panel
 from app.services.miniapp_main_app import MainAppGuide
 from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.rich_text import pack_rich_text
+from app.services.settings_tab_groups import CUSTOMER_AREA, settings_area_of
 from app.services.users import (
     DEFAULT_SETTINGS,
     SETTING_VISIBILITY,
@@ -48,6 +49,8 @@ ENV = {
 }
 MINIAPP_URL = "https://panel.example.com/miniapp/"
 BOT_TABS = [key for key, _label in SETTINGS_TABS]
+# The «مشتری و سرویس» area: the same settings page, its own menu.
+CUSTOMER_TABS = [key for key in BOT_TABS if settings_area_of(key) == CUSTOMER_AREA]
 
 
 class SettingsApiCase(RoutesHarness):
@@ -138,11 +141,16 @@ class TabRoutingTests(SettingsApiCase):
             self.assertEqual(len(active), 1, tab)
             self.assertIn(tab, [item["key"] for item in active[0]["tabs"]])
 
-    async def test_the_nav_offers_every_tab_once_and_the_variables_page_as_a_link(self) -> None:
+    async def test_the_two_areas_offer_every_tab_once_and_the_variables_page_as_a_link(self) -> None:
         nav = (await self.body("welcome"))["nav"]
         tabs = [item for group in nav["groups"] for item in group["tabs"]]
+        customer = [item for group in (await self.body("customer"))["nav"]["groups"] for item in group["tabs"]]
+        # «سوالات متداول» is its own page in the customer area, listed as a link.
+        self.assertEqual(sorted(item["key"] for item in customer), sorted([*CUSTOMER_TABS, "faq"]))
+        self.assertIn(("faq", "/faq"), [(item["key"], item["href"]) for item in customer])
         # The Owner's bot connection is a system setting upstream; this page keeps it with the bot tabs.
-        self.assertEqual(sorted(item["key"] for item in tabs if item["href"] is None), sorted([*BOT_TABS, "bot"]))
+        bot_tabs = [key for key in BOT_TABS if key not in CUSTOMER_TABS]
+        self.assertEqual(sorted(item["key"] for item in tabs if item["href"] is None), sorted([*bot_tabs, "bot"]))
         variables = [item for item in tabs if item["href"]]
         self.assertEqual([(item["key"], item["href"]) for item in variables], [("variables", "/message-variables")])
 
@@ -184,7 +192,8 @@ class FieldTests(SettingsApiCase):
         self.assertEqual(fields["service_import_max_per_user"]["kind"], "number")
         self.assertEqual(fields["service_import_paths"]["kind"], "list")
         notifications = settings_fields(await self.body("notifications"))
-        self.assertEqual((notifications["user_alert_low_traffic_pct"]["min"], notifications["user_alert_low_traffic_pct"]["max"]), (1, 99))
+        traffic = notifications["user_alert_low_traffic_pct"]
+        self.assertEqual((traffic["kind"], traffic["unit"]["key"]), ("threshold", "user_alert_low_traffic_unit"))
 
     async def test_a_field_tied_to_another_carries_its_rule(self) -> None:
         key, (controller, values) = next(iter(SETTING_VISIBILITY.items()))
@@ -288,6 +297,22 @@ class SpecialTabTests(SettingsApiCase):
             await session.commit()
         clear_settings_cache()
         self.assertEqual((await self.body("miniapp"))["extra"]["accent"], "")
+
+    async def test_the_miniapp_tab_shows_the_saved_support_choice_and_hides_a_bad_row(self) -> None:
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("ticket", ""))
+        async with self.Session() as session:
+            session.add_all([Setting(key="miniapp_support_mode", value="link"), Setting(key="miniapp_support_url", value="https://t.me/some_support")])
+            await session.commit()
+        clear_settings_cache()
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("link", "https://t.me/some_support"))
+        async with self.Session() as session:
+            await session.execute(update(Setting).where(Setting.key == "miniapp_support_url").values(value="javascript:alert(1)"))
+            await session.commit()
+        clear_settings_cache()
+        extra = (await self.body("miniapp"))["extra"]
+        self.assertEqual((extra["support_mode"], extra["support_url"]), ("ticket", ""))
 
     async def test_the_miniapp_tab_carries_the_open_button_guide_without_the_token(self) -> None:
         response = await self.tab("miniapp")

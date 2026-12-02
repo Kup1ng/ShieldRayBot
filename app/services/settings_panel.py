@@ -31,6 +31,7 @@ from app.services.daily_report import (
     parse_metric_keys,
 )
 from app.services.home_overview import check_bot_connection
+from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES, WebhookHealth, last_webhook_health
 from app.services.message_variables import template_variable_specs
 from app.services.notifications import PLATFORM_NOTIFY_PREFS, SYSTEM_NOTIFY_KEYS, get_notify_prefs
 from app.services.payment_destinations import (
@@ -39,9 +40,17 @@ from app.services.payment_destinations import (
     parse_payment_crypto_wallets,
     parse_payment_gateways,
 )
+from app.services.resource_cost import heavy_setting_note
 from app.services.rich_text import prepare_settings_values_for_web
-from app.services.settings_form_payload import listed_tabs
-from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
+from app.services.settings_form_payload import area_payload, listed_tabs, threshold_unit
+from app.services.settings_plan_fields import attach_plan_choices
+from app.services.settings_tab_groups import (
+    area_page_tab,
+    group_settings_tabs,
+    resolve_merged_tab,
+    settings_area_of,
+    tabs_with_page_tabs,
+)
 from app.services.setup_wizard import current_setup_values
 from app.services.support_contacts import parse_support_contacts
 from app.services.ux20 import build_magic_links_context
@@ -50,6 +59,7 @@ from app.services.users import (
     PANEL_SETTINGS_TABS,
     RESETTABLE_SETTINGS_TABS,
     SETTING_GROUPS,
+    SETTING_RISK_NOTES,
     SETTING_VISIBILITY,
     SETTINGS_DOMAIN_REDIRECTS,
     SETTINGS_TABS,
@@ -58,6 +68,7 @@ from app.services.users import (
 )
 
 DEFAULT_TAB = "welcome"
+BOT_AREA_TITLE = "تنظیمات ربات"
 # The Owner's bot connection is a system setting upstream, but the React panel edits it with the bot
 # settings, where its form lives; every other system tab is drawn by the system settings page.
 BOT_TAB = "bot"
@@ -73,7 +84,6 @@ CHAT_PREVIEW_TABS = frozenset({"menu", "welcome", "messages", "buttons", "qr", "
 PROFILE_PREVIEW_TAB = "appearance"
 RESET_CONFIRM = "همهٔ متن‌ها و رنگ‌های همین بخش به پیش‌فرض ربات برمی‌گردد و تغییرهای شما در این بخش پاک می‌شود. ادامه می‌دهید؟"
 MENU_RESET_CONFIRM = "ترتیب و چیدمان دکمه‌های منو به حالت اولیهٔ ربات برمی‌گردد. ادامه می‌دهید؟"
-PERCENT_KEYS = frozenset({"user_alert_low_traffic_pct", "user_alert_low_time_pct"})
 LIST_PLACEHOLDERS = {"wallet_topup_presets": "50000", "service_import_paths": "/sub", "service_import_admins": "admin"}
 # Saved values the Telegram preview falls back to while a field is not in the form.
 PREVIEW_KEYS = (
@@ -150,8 +160,11 @@ class TabRoute:
 
 
 def resolve_tab(raw: str | None) -> TabRoute:
-    """The tab to show, following the legacy tab keys that moved to other pages."""
-    tab = (raw or DEFAULT_TAB).strip() or DEFAULT_TAB
+    """The tab to show, following the legacy tab keys that moved to other pages.
+
+    A merged page opens its first section and an area list (``?tab=customer``) its first page.
+    """
+    tab = area_page_tab(resolve_merged_tab((raw or DEFAULT_TAB).strip() or DEFAULT_TAB))[0]
     if tab in SETTINGS_DOMAIN_REDIRECTS:
         return TabRoute(tab, SETTINGS_DOMAIN_REDIRECTS[tab])
     if tab == "users":
@@ -167,7 +180,7 @@ def is_panel_tab(tab: str) -> bool:
 
 
 def nav_payload(staff: dict, tab: str) -> dict[str, Any]:
-    """Tab navigation: grouped bot tabs, or the flat panel tabs with the security page."""
+    """Tab navigation: the grouped tabs of the page's settings area, or the flat panel tabs with the security page."""
     if is_panel_tab(tab):
         return {
             "kind": "panel",
@@ -175,7 +188,8 @@ def nav_payload(staff: dict, tab: str) -> dict[str, Any]:
             "security_href": SECURITY_PATH,
             "groups": [],
         }
-    groups = group_settings_tabs(tabs_with_message_variables([*SETTINGS_TABS, OWNER_BOT_TAB], staff), tab)
+    tabs = tabs_with_page_tabs([*SETTINGS_TABS, OWNER_BOT_TAB], staff)
+    groups = group_settings_tabs(tabs, tab, area=settings_area_of(tab))
     return {
         "kind": "bot",
         "panel_tabs": [],
@@ -206,6 +220,9 @@ def field_payload(field: tuple, values: dict[str, str], specs: dict[str, dict[st
     payload: dict[str, Any] = {"key": key, "label": label, "kind": kind, "help": help_text, "options": []}
     if kind == "toggle":
         payload["value"] = raw.lower() in TRUE_VALUES
+        payload["heavy"] = heavy_setting_note(key) or None
+        # A switch whose «on» accepts a security risk says so under it, in danger tone.
+        payload["risk_note"] = SETTING_RISK_NOTES.get(key)
     elif kind == "password":
         payload["value"] = ""
         payload["has_value"] = bool(raw)
@@ -223,8 +240,8 @@ def field_payload(field: tuple, values: dict[str, str], specs: dict[str, dict[st
     if kind == "list":
         payload["list_kind"] = "money" if key == "wallet_topup_presets" else "text"
         payload["placeholder"] = LIST_PLACEHOLDERS.get(key, "")
-    if key in PERCENT_KEYS:
-        payload["min"], payload["max"] = 1, 99
+    if kind == "threshold":
+        payload["unit"] = threshold_unit(field, values)
     rule = SETTING_VISIBILITY.get(key)
     payload["show_when"] = {"key": rule[0], "values": list(rule[1])} if rule else None
     payload["variables"] = specs.get(key) or None
@@ -336,6 +353,21 @@ async def _bot_extra() -> dict[str, Any]:
         "pg_subscription_path": env.get("PG_SUBSCRIPTION_PATH") or "/sub",
         "pg_username": env.get("PG_USERNAME") or "",
         "has_pg_api_key": bool(env.get("PG_API_KEY")),
+        "webhook_health": _webhook_health_payload(last_webhook_health()),
+        "webhook_check_minutes": WEBHOOK_CHECK_MINUTES,
+    }
+
+
+def _webhook_health_payload(health: WebhookHealth | None) -> dict[str, Any] | None:
+    """The newest «is Telegram still delivering here» check (None before the first one)."""
+    if health is None:
+        return None
+    return {
+        "ok": health.is_ok,
+        "text": health.text,
+        "mode": health.mode,
+        "pending_updates": int(health.pending_updates),
+        "checked_at": health.checked_at.isoformat(),
     }
 
 
@@ -360,6 +392,7 @@ async def tab_payload(session: AsyncSession, staff: dict, tab: str) -> dict[str,
     payload: dict[str, Any] = {"tab": tab, "nav": nav_payload(staff, tab)}
     if is_panel_tab(tab):
         return payload
+    payload["area"] = area_payload(tab, base="/settings", bot_title=BOT_AREA_TITLE)
     values = prepare_settings_values_for_web(await get_all_settings(session))
     if tab == "guides":
         values["connection_guides"] = _guides_json(values.get("connection_guides"))
@@ -369,6 +402,7 @@ async def tab_payload(session: AsyncSession, staff: dict, tab: str) -> dict[str,
         values = enrich_payment_settings(values)
     # The colors tab edits the button catalog (its own sections), not the generic field groups.
     payload["groups"] = [] if tab == "colors" else groups_payload(tab, values)
+    await attach_plan_choices(session, payload["groups"], shop_id=None)
     payload["can_reset"] = tab in RESETTABLE_SETTINGS_TABS
     payload["reset_confirm"] = MENU_RESET_CONFIRM if tab == "menu" else RESET_CONFIRM
     payload["preview"] = (

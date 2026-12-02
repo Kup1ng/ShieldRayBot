@@ -18,8 +18,8 @@ describe("legacy edit redirect", () => {
 
 
 describe("reseller area tabs", () => {
-  it("has the list and the applications, and no plans tab (plans live under /plans)", () => {
-    expect(RESELLER_TABS.map((tab) => tab.href)).toEqual(["/resellers", "/resellers/applications"]);
+  it("has the list, the applications, the discount levels and the charges to decide, and no plans tab (plans live under /plans)", () => {
+    expect(RESELLER_TABS.map((tab) => tab.href)).toEqual(["/resellers", "/resellers/applications", "/resellers/levels", "/resellers/charges"]);
     expect(RESELLER_TABS.some((tab) => tab.href.includes("/plans"))).toBe(false);
   });
 });

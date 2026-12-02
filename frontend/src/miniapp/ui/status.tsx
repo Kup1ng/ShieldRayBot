@@ -2,6 +2,8 @@
 
 import { Chip } from "@heroui/react";
 
+import { faDigits } from "../core/format";
+
 export type Tone = "success" | "warning" | "danger" | "default";
 
 export function isOnHoldStatus(status: unknown): boolean {
@@ -43,7 +45,7 @@ type ServiceStatus = {
 
 /** Cancelled and pending-cancellation win over the panel status. */
 export function ServiceStatusChip({ service }: { service: ServiceStatus }) {
-  let label = String(service.status_fa || service.status || "—");
+  let label = faDigits(service.status_fa || service.status || "—");
   let tone: Tone = statusTone(service.status);
   if (service.is_cancelled) {
     label = "لغوشده";

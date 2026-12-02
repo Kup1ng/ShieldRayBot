@@ -14,8 +14,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.id_params import DbId
-from app.api.trial_users_pages import MANAGE_PERMISSION, parse_cursor, trial_settings_href, trial_users_scope
+from app.api.trial_users_pages import (
+    MANAGE_PERMISSION,
+    RETRIAL_PERMISSION,
+    parse_cursor,
+    trial_settings_href,
+    trial_users_scope,
+)
 from app.db.models import BotUser
+from app.services.account_hold_actions import customer_hold_panel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import recover_session
 from app.services.marketing_nav import marketing_sections
@@ -68,7 +75,6 @@ def register_panel_users_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
@@ -108,7 +114,8 @@ def register_panel_users_api(
         # ``from`` only ever selects one of the known pages; anything else is the users list.
         opened_from = user_card_page(request.query_params.get("from"))
         actions = user_card_actions(staff, user, shop_scope=shop_id, opened_from=opened_from)
-        return _json(user_card_payload(card, actions, opened_from=opened_from))
+        hold = await customer_hold_panel(session, staff, int(user.id))
+        return _json(user_card_payload(card, actions, opened_from=opened_from, account_hold=hold))
 
     @app.get("/api/panel/users/{user_id}/identity")
     async def panel_user_identity(
@@ -158,5 +165,6 @@ def register_panel_users_api(
                 can_block=can_message and is_explicit_owner_staff(staff),
                 settings_href=trial_settings_href(staff),
                 marketing_tabs=marketing_sections(staff),
+                can_retrial=can_shop(authz_from_staff(staff), RETRIAL_PERMISSION),
             )
         )

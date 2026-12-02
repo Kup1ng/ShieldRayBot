@@ -80,9 +80,7 @@ class DeletePostOnly405Tests(unittest.TestCase):
 
         app = create_api_app()
         for method, path in (
-            ("GET", "/pg/admins/bob/delete"),
             ("GET", "/plans/3/delete"),
-            ("POST", "/pg/admins/bob/delete"),
             ("POST", "/plans/3/delete"),
         ):
             scope = {

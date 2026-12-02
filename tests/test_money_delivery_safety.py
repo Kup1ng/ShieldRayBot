@@ -26,10 +26,13 @@ class LoyaltyIdempotencyKeyTests(unittest.TestCase):
 
 class RedemptionSlotKeyTests(unittest.IsolatedAsyncioTestCase):
     async def test_double_tap_shares_the_key_and_a_new_redemption_moves_it(self):
+        from datetime import timedelta
+
+        from sqlalchemy import func, update
         from sqlalchemy.ext.asyncio import async_sessionmaker
 
         from app.db.models import Base, BotUser, LoyaltyReward, RewardRedemption
-        from app.services.loyalty import next_redemption_key
+        from app.services.loyalty import REPEAT_TAP_SECONDS, next_redemption_key
 
         engine = pg_engine()
         async with engine.begin() as conn:
@@ -43,6 +46,11 @@ class RedemptionSlotKeyTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(first, await next_redemption_key(session, 1, 7, 5), "another service is another slot")
             session.add(RewardRedemption(user_id=1, reward_id=7, points_spent=1, reward_type="wallet_credit",
                                          reward_value=1, status="completed", idempotency_key=first))
+            await session.commit()
+            self.assertEqual(first, await next_redemption_key(session, 1, 7, None), "a repeat tap reuses the slot")
+            await session.execute(
+                update(RewardRedemption).values(created_at=func.now() - timedelta(seconds=REPEAT_TAP_SECONDS + 1))
+            )
             await session.commit()
             self.assertNotEqual(first, await next_redemption_key(session, 1, 7, None))
         await engine.dispose()

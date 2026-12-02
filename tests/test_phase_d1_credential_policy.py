@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.credential_policy import (
     generate_compliant_password,
@@ -91,56 +90,22 @@ class GeneratorTests(unittest.TestCase):
 
 
 class SourceGuardTests(unittest.TestCase):
-    def test_pg_admins_create_validates(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def pg_admins_create") : src.find("async def pg_admins_web_access")]
-        self.assertIn("validate_credentials", fn)
 
     def test_cli_validates(self):
         src = Path("scripts/set_web_password.py").read_text(encoding="utf-8")
         self.assertIn("validate_password_strength", src)
 
     def test_apply_reseller_validates(self):
-        src = Path("app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def apply_reseller_panel_password") : src.find(
-                "def _rand_username"
-            )
-        ]
-        self.assertIn("validate_password_strength", fn)
+        from types import SimpleNamespace
 
-    def test_d1_did_not_require_d2_yet_marker_removed(self):
-        """D2 supersedes D1 grant-route freeze; staff path must use grant_web_access."""
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("async def pg_admins_web_access_staff", src)
-        self.assertIn("grant_web_access", src)
+        from app.services.resellers import _rand_password, apply_reseller_panel_password
 
-
-class EncryptFailClosedTests(unittest.IsolatedAsyncioTestCase):
-    async def test_grant_fails_when_encrypt_none(self):
-        from app.services import pg_staff_access as psa
-
-        session = AsyncMock()
-        session.add = MagicMock()
-        with (
-            patch.object(psa, "conflict_message_for_new_grant", new=AsyncMock(return_value=None)),
-            patch.object(psa, "_username_taken", new=AsyncMock(return_value=None)),
-            patch.object(psa, "resolve_pg_role_id_for_admin", new=AsyncMock(return_value=1)),
-            patch.object(psa, "hash_password", return_value="h"),
-            patch("app.services.pasarguard.get_pg") as gp,
-            patch("app.services.pasarguard.reset_pg"),
-            patch("app.services.secret_box.encrypt_secret", return_value=None),
-        ):
-            gp.return_value.modify_admin = AsyncMock()
-            row, err = await psa.grant_web_access(
-                session,
-                pg_username="staffx",
-                web_username="staffx",
-                password=_OK,
-            )
-        self.assertIsNone(row)
-        self.assertIn("رمز‌گذاری", err or "")
-        gp.return_value.modify_admin.assert_not_awaited()
+        profile = SimpleNamespace(web_username="shop_one", web_password_hash=None)
+        with self.assertRaises(ValueError):
+            apply_reseller_panel_password(profile, "weak")
+        self.assertIsNone(profile.web_password_hash)
+        apply_reseller_panel_password(profile, _rand_password())
+        self.assertTrue(profile.web_password_hash)
 
 
 if __name__ == "__main__":

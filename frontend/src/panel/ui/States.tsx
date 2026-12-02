@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/icons/Icon";
 
 import type { Resource } from "../core/data";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 /** Placeholder rows while a list or a section loads. */
 export function LoadingBlock({ rows = 5, height = "h-12" }: { rows?: number; height?: string }) {
@@ -25,7 +26,7 @@ export function LoadingBlock({ rows = 5, height = "h-12" }: { rows?: number; hei
 export function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Alert status="danger">
-      <Alert.Indicator />
+      <AlertGlyph status="danger" />
       <Alert.Content>
         <Alert.Title>بارگذاری انجام نشد</Alert.Title>
         <Alert.Description>{message || "ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید."}</Alert.Description>
@@ -60,7 +61,7 @@ export function EmptyBlock({ icon = "solar:inbox-line-linear", title, descriptio
 export function Notice({ tone = "warning", title, children, action }: { tone?: "warning" | "danger" | "accent" | "success"; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <Alert status={tone}>
-      <Alert.Indicator />
+      <AlertGlyph status={tone} />
       <Alert.Content>
         {title ? <Alert.Title>{title}</Alert.Title> : null}
         {children ? <Alert.Description>{children}</Alert.Description> : null}

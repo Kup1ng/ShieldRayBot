@@ -1,28 +1,27 @@
 "use client";
 
-import { Chip } from "@heroui/react";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
-
-import { money, num } from "../../core/format";
+import { currencyLabel, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { Settled } from "../../ui/ScreenState";
 import { AttentionList, PanelShortcuts, RESELLER_STATS, type OpsData } from "./opsKit";
 import { Block, HeroCard, StatGrid } from "./parts";
 
-/** Shop hero: revenue, bot state and, for pay-as-you-go shops, the credit left. */
+/** Shop hero: revenue, the bot's state and its username (which sat alone above the card before). */
 function ShopHero({ ops }: { ops: OpsData }) {
   const shop = ops.shop ?? {};
-  const billing = shop.billing;
+  const bot = String(shop.bot_username || "");
   return (
-    <HeroCard label="درآمد فروشگاه" chip={shop.active ? "ربات فعال" : "ربات غیرفعال"} value={money(ops.stats?.revenue)} ariaLabel="فروشگاه من">
-      {billing ? (
-        <span>
-          اعتبار فروشگاه (پرداخت به‌ازای مصرف): <bdi className="num font-semibold">{money(billing.balance)}</bdi>
-          {billing.suspended ? <strong>، مسدود</strong> : null}
-        </span>
-      ) : null}
+    <HeroCard
+      label="درآمد فروشگاه"
+      unit={currencyLabel()}
+      chip={shop.active ? "ربات فعال" : "ربات غیرفعال"}
+      value={num(ops.stats?.revenue)}
+      ariaLabel="فروشگاه من"
+    >
+      {bot ? <bdi className="ltr">@{bot}</bdi> : null}
     </HeroCard>
   );
 }
@@ -50,20 +49,10 @@ export function OpsScreen() {
   const { persona, go, openPanelPath } = useMini();
   const ops = useResource<OpsData>("ops");
   const reseller = persona === "reseller";
-  const botName = ops.status === "ready" ? String(ops.data.shop?.bot_username || "") : "";
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionBadge icon={reseller ? "solar:shop-bold" : "solar:widget-bold"} title={reseller ? "فروشگاه من" : "میانبرها"} />
-        {reseller && botName ? (
-          <Chip size="sm" variant="soft" color="accent">
-            <Chip.Label>
-              <bdi className="ltr">@{botName}</bdi>
-            </Chip.Label>
-          </Chip>
-        ) : null}
-      </div>
-      <Settled resource={ops} rows={4} onRetry={() => invalidateResource("ops")}>
+      <ScreenTitle title={reseller ? "فروشگاه من" : "میانبرها"} />
+      <Settled resource={ops} onRetry={() => invalidateResource("ops")}>
         {(data) =>
           reseller ? (
             <ResellerOps ops={data} />

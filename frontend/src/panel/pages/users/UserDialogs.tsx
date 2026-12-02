@@ -3,8 +3,14 @@
 import { Input, Label, TextArea, TextField } from "@heroui/react";
 import { useState } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
+
 import { confirm } from "../../core/confirm";
 import { run } from "../../core/actions";
+import { useJson } from "../../core/data";
+import { ButtonEditor } from "../messageButtons/ButtonEditor";
+import { formWithButtons, isButtonEditorData } from "../messageButtons/buttonRows";
+import type { ButtonEditorData, ButtonRow } from "../messageButtons/types";
 import { FormModal } from "./FormModal";
 import { fa } from "../../core/format";
 import { editIdFrom, FILTER_LABELS } from "./format";
@@ -20,6 +26,14 @@ function returnFields({ filter, q }: ListReturn): Record<string, string> {
 }
 
 const MESSAGE_MAX = 2000;
+/** The button editor of the direct message: the sender's targets (renewal of the recipient's service included) and saved sets. */
+const DM_BUTTONS_PATH = "/api/panel/message-buttons/dm";
+
+/** Loaded when the dialog opens; without it (a failed call, an unexpected answer) the message goes as text only. */
+function useDirectMessageButtons(): ButtonEditorData | null {
+  const resource = useJson<ButtonEditorData>(DM_BUTTONS_PATH);
+  return isButtonEditorData(resource.data) ? resource.data : null;
+}
 
 /** The page a message returns to: the card's known page, or the users list's own filter and search. */
 function messageReturnFields(target: MessageTarget, listReturn: ListReturn | null): Record<string, string> {
@@ -28,7 +42,9 @@ function messageReturnFields(target: MessageTarget, listReturn: ListReturn | nul
 
 function MessageForm({ target, listReturn, onClose, onDone }: { target: MessageTarget; listReturn: ListReturn | null; onClose: () => void; onDone?: () => void }) {
   const [body, setBody] = useState("");
+  const [rows, setRows] = useState<ButtonRow[]>([]);
   const [pending, setPending] = useState(false);
+  const editor = useDirectMessageButtons();
   return (
     <FormModal
       open
@@ -39,9 +55,11 @@ function MessageForm({ target, listReturn, onClose, onDone }: { target: MessageT
       submitLabel="ارسال"
       pending={pending}
       canSubmit={body.trim().length > 0}
+      size={editor ? "lg" : "md"}
       onSubmit={async () => {
         setPending(true);
-        const result = await run(`/users/${target.id}/message`, { body, ...messageReturnFields(target, listReturn) }, { success: "پیام ارسال شد" });
+        const fields = { body, ...messageReturnFields(target, listReturn) };
+        const result = await run(`/users/${target.id}/message`, rows.length ? formWithButtons(fields, rows) : fields, { success: "پیام ارسال شد" });
         setPending(false);
         if (result?.ok) onClose();
         onDone?.();
@@ -54,6 +72,15 @@ function MessageForm({ target, listReturn, onClose, onDone }: { target: MessageT
         <Label>متن پیام</Label>
         <TextArea rows={5} maxLength={MESSAGE_MAX} placeholder="پیام کوتاه پشتیبانی…" autoFocus />
       </TextField>
+      {editor ? (
+        <section aria-label="دکمه‌های پیام" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h4 className="text-sm font-semibold text-foreground">دکمه‌ها (اختیاری)</h4>
+            <p className="text-xs leading-5 text-muted">تا {fa(editor.button_max)} دکمه زیر پیام؛ «تمدید سرویس» فوری‌ترین سرویس همین کاربر را باز می‌کند.</p>
+          </div>
+          <ButtonEditor data={editor} rows={rows} onChange={setRows} />
+        </section>
+      ) : null}
     </FormModal>
   );
 }
@@ -123,7 +150,7 @@ function CreateForm({ tags, listReturn, onClose, onDone }: { tags: RiskTag[]; li
       icon="solar:user-plus-bold"
       submitLabel="ساخت کاربر"
       pending={pending}
-      canSubmit={/^\d+$/.test(telegramId.trim())}
+      canSubmit={telegramId.trim().length > 0}
       onSubmit={async () => {
         const ok = await confirm("کاربر جدید با این شناسه تلگرام ساخته شود؟", { confirmLabel: "ساخت کاربر" });
         if (!ok) return;
@@ -135,15 +162,15 @@ function CreateForm({ tags, listReturn, onClose, onDone }: { tags: RiskTag[]; li
       }}
     >
       <p className="text-sm text-muted">کاربر با نقش «کاربر» ساخته می‌شود. اگر بعداً در ربات /start بزند، پروفایل تلگرام به‌روز می‌شود.</p>
-      <TextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
-        <Label>شناسه تلگرام (عددی)</Label>
-        <Input dir="ltr" className="text-start" inputMode="numeric" placeholder="مثلاً 123456789" autoComplete="off" autoFocus />
-        <p className="text-xs text-muted">همان عددی که در @userinfobot یا پروفایل تلگرام می‌بینید — نه @username</p>
-      </TextField>
-      <TextField value={username} onChange={setUsername} fullWidth>
+      <LatinTextField value={telegramId} onChange={setTelegramId} isRequired fullWidth>
+        <Label>آیدی عددی یا یوزرنیم تلگرام</Label>
+        <Input dir="ltr" className="text-start" placeholder="123456789 یا @username" autoComplete="off" autoFocus />
+        <p className="text-xs text-muted">آیدی عددی را از @userinfobot یا پروفایل تلگرام بگیرید؛ یوزرنیم هم پذیرفته می‌شود.</p>
+      </LatinTextField>
+      <LatinTextField value={username} onChange={setUsername} fullWidth>
         <Label>نام کاربری تلگرام</Label>
         <Input dir="ltr" className="text-start" maxLength={64} placeholder="@username (اختیاری)" autoComplete="off" />
-      </TextField>
+      </LatinTextField>
       <TextField value={fullName} onChange={setFullName} fullWidth>
         <Label>نام نمایشی</Label>
         <Input maxLength={255} placeholder="نام کامل (اختیاری)" autoComplete="off" />

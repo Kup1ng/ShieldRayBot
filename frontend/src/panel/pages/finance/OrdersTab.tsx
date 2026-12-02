@@ -12,9 +12,11 @@ import { GlassSection } from "../../ui/Page";
 import { availableOps, eligibleIds } from "./bulk";
 import { countText, runBulk, type BulkSpec } from "./bulkRun";
 import { faId, orderStatusColor, orderStatusLabel, payMethodLabel, stamp } from "./format";
+import { receiptMenuLabel } from "./receipt";
 import { useRowSelection } from "./selection";
 import type { BulkOp, OrderAction, OrderRow, OrdersPayload } from "./types";
 import { UserCell } from "./ui";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const BULK_ORDER: BulkOp[] = ["approve", "reject", "cancel"];
 const BULK: Record<string, BulkSpec> = {
@@ -65,10 +67,10 @@ const CALLS: Record<Exclude<OrderAction, "receipt">, OrderCall> = {
   },
 };
 
-function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (paymentId: number) => void; refresh: () => void }) {
+function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (paymentId: number, count: number) => void; refresh: () => void }) {
   const actions: MenuAction[] = row.actions.map((action) => {
     if (action === "receipt") {
-      return { id: action, label: "مشاهده رسید", icon: "solar:document-text-linear", onAction: () => row.receipt_payment_id && onReceipt(row.receipt_payment_id) };
+      return { id: action, label: receiptMenuLabel(row.receipt_count), icon: "solar:document-text-linear", onAction: () => row.receipt_payment_id && onReceipt(row.receipt_payment_id, row.receipt_count) };
     }
     const call = CALLS[action];
     return { id: action, label: call.label, icon: call.icon, danger: call.danger, onAction: () => void run(call.path(row.id), {}, { ask: call.ask, refresh }) };
@@ -76,7 +78,7 @@ function RowActions({ row, onReceipt, refresh }: { row: OrderRow; onReceipt: (pa
   return <RowMenu label={`عملیات سفارش ${faId(row.id)}`} actions={actions} />;
 }
 
-function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; onReceipt: (paymentId: number) => void; refresh: () => void; noun: string }) {
+function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; onReceipt: (paymentId: number, count: number) => void; refresh: () => void; noun: string }) {
   const { keys, setKeys, ids, clear } = useRowSelection(data.rows);
   const buttons = availableOps(data.rows, ids, BULK_ORDER).map((op) => {
     const eligible = eligibleIds(data.rows, ids, op);
@@ -106,7 +108,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                 <Checkbox aria-label="انتخاب همهٔ سفارش‌ها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -129,7 +131,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                     <Checkbox aria-label={`انتخاب سفارش ${faId(row.id)}`} slot="selection" variant="secondary">
                       <Checkbox.Content>
                         <Checkbox.Control>
-                          <Checkbox.Indicator />
+                          <CheckboxMark />
                         </Checkbox.Control>
                       </Checkbox.Content>
                     </Checkbox>
@@ -139,7 +141,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
                   </Table.Cell>
                   <Table.Cell>
                     <UserCell user={row.user} />
-                    <p className="mt-0.5 text-xs text-muted md:hidden">
+                    <p className="mt-0.5 text-xs whitespace-normal text-muted md:hidden">
                       {row.plan_name} · {payMethodLabel(row.payment_method)} · <Ltr>{stamp(row.created_at)}</Ltr>
                     </p>
                   </Table.Cell>
@@ -175,7 +177,7 @@ function OrdersTable({ data, onReceipt, refresh, noun }: { data: OrdersPayload; 
   );
 }
 
-export function OrdersTab({ onReceipt }: { onReceipt: (paymentId: number) => void }) {
+export function OrdersTab({ onReceipt }: { onReceipt: (paymentId: number, count: number) => void }) {
   const query = useQuery();
   const q = query.get("q");
   const page = query.get("page");

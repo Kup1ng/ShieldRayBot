@@ -1,11 +1,10 @@
-"""The shop owner's wallet, credit and charges pages: owner only, own purse only, own rows only."""
+"""The shop owner's wallet page: owner only, own purse only, own rows only."""
 
 from __future__ import annotations
 
 import secrets
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -16,11 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import spa_pages
-from app.api.reseller_finance_pages import (
-    CHARGES_PAGE_SIZE,
-    register_reseller_finance_pages,
-)
-from app.db.models import Base, BotUser, CreditStatement, Payment, ResellerCharge, ResellerProfile
+from app.api.reseller_finance_pages import register_reseller_finance_pages
+from app.db.models import Base, BotUser, Payment, ResellerProfile
 from app.services.payment_destinations import dump_payment_cards
 from app.services.payment_settlement import PspCheckOutcome
 from app.services.wallet_topup import (
@@ -35,9 +31,10 @@ from tests.pgtest import pg_engine
 
 OWNER = {"role": "reseller", "bot_user_id": 5}
 OTHER_OWNER = {"role": "reseller", "bot_user_id": 6}
-NOW = datetime(2026, 11, 8, tzinfo=timezone.utc)
 API = "/api/panel/my-subscription"
-PAGES = ("wallet", "credit", "charges")
+PAGES = ("wallet",)
+# The credit-line and pay-as-you-go charges pages were removed with reseller PAYG billing.
+REMOVED_PAGES = ("credit", "charges")
 JPEG = b"\xff\xd8\xff"
 
 
@@ -53,24 +50,15 @@ class FinancePagesCase(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         async with self.Session() as session:
             session.add_all([
-                BotUser(id=5, telegram_id=55, referral_code="a", role="reseller", wallet_balance=-3_000),
+                BotUser(id=5, telegram_id=55, referral_code="a", role="reseller", wallet_balance=3_000),
                 BotUser(id=6, telegram_id=66, referral_code="b", role="reseller", wallet_balance=777_000),
                 BotUser(id=7, telegram_id=77, referral_code="c", role="user"),
-                ResellerProfile(id=1, user_id=5, billing_mode="payg"),
-                ResellerProfile(id=2, user_id=6, billing_mode="payg"),
-                CreditStatement(shop_id=5, period_start=NOW, period_end=NOW, amount_due=3_000, charges_total=4_000, due_at=NOW),
-                CreditStatement(shop_id=6, period_start=NOW, period_end=NOW, amount_due=999_999, due_at=NOW),
+                ResellerProfile(id=1, user_id=5),
+                ResellerProfile(id=2, user_id=6),
                 Payment(id=40, user_id=5, amount=50_000, method="card", is_wallet_topup=True),
                 Payment(id=41, user_id=6, amount=123_456, method="card", is_wallet_topup=True),
                 Payment(id=42, user_id=5, amount=88_000, method="card", is_wallet_topup=True, wallet_shop_id=6),
             ])
-            for n in range(CHARGES_PAGE_SIZE + 3):
-                session.add(ResellerCharge(shop_id=5, event="create", status="settled", request_key=f"order:{n:04d}",
-                                           attempt=1, quantity=1, pg_username=f"mine{n}", amount=1_000,
-                                           idempotency_key=f"payg:5:order:{n:04d}#1"))
-            session.add(ResellerCharge(shop_id=6, event="create", status="settled", request_key="order:9999",
-                                       attempt=1, quantity=1, pg_username="theirs", amount=1_000,
-                                       idempotency_key="payg:6:order:9999#1"))
             await session.commit()
 
         app = FastAPI()
@@ -84,7 +72,7 @@ class FinancePagesCase(unittest.IsolatedAsyncioTestCase):
 
         register_reseller_finance_pages(app, require_staff=require_staff, get_db=get_db)
         self.spa = tempfile.TemporaryDirectory()
-        for page in PAGES:
+        for page in PAGES + REMOVED_PAGES:
             folder = Path(self.spa.name) / "my-subscription" / page
             folder.mkdir(parents=True)
             (folder / "index.html").write_text(f"<html>my-{page}</html>", encoding="utf-8")
@@ -114,39 +102,20 @@ class OwnerTests(FinancePagesCase):
             self.assertEqual(response.status_code, 200, page)
             self.assertIn(f"my-{page}", response.text)
 
+    async def test_the_credit_and_charges_pages_are_gone(self) -> None:
+        for page in REMOVED_PAGES:
+            with self.subTest(page=page):
+                self.assertEqual((await self.client.get(f"/my-subscription/{page}")).status_code, 404)
+                self.assertEqual((await self.client.get(f"{API}/{page}")).status_code, 404)
+
     async def test_wallet_data_is_the_owners_own_purse(self) -> None:
         data = (await self.client.get(f"{API}/wallet")).json()
-        self.assertEqual(data["balance"], -3_000)
-        self.assertEqual(data["credit"]["used"], 3_000)
+        self.assertEqual(data["balance"], 3_000)
+        self.assertFalse({"credit", "is_payg"} & set(data))
         self.assertEqual([row["id"] for row in data["recent"]], [40])  # not 41 (another user) or 42 (a shop purse)
         self.assertEqual(data["options"]["methods"], [])
         self.assertRegex(data["request_key"], r"^[0-9a-f]{32}$")
         self.assertNotEqual(data["request_key"], (await self.client.get(f"{API}/wallet")).json()["request_key"])
-
-    async def test_credit_data_lists_only_own_statements(self) -> None:
-        data = (await self.client.get(f"{API}/credit")).json()
-        self.assertEqual([row["amount_due"] for row in data["statements"]], [3_000])
-        self.assertEqual(data["statements"][0]["period"], "2026-11")
-        self.assertNotIn("999999", str(data))
-
-    async def test_charges_data_pages_by_id_and_hides_other_shops(self) -> None:
-        first = (await self.client.get(f"{API}/charges")).json()
-        self.assertEqual(len(first["charges"]), CHARGES_PAGE_SIZE)
-        self.assertTrue(first["is_payg"])
-        self.assertNotIn("theirs", str(first))
-        self.assertIsNotNone(first["next_before"])
-        second = (await self.client.get(f"{API}/charges", params={"before": first["next_before"]})).json()
-        self.assertEqual(len(second["charges"]), 3)
-        self.assertIsNone(second["next_before"])
-        self.assertNotIn("theirs", str(second))
-        seen = {row["id"] for row in first["charges"]} | {row["id"] for row in second["charges"]}
-        self.assertEqual(len(seen), CHARGES_PAGE_SIZE + 3)
-
-    async def test_bad_page_cursor_falls_back_to_the_first_page(self) -> None:
-        for before in ("abc", "-4", "0", "99999999999"):
-            with self.subTest(before=before):
-                data = (await self.client.get(f"{API}/charges", params={"before": before})).json()
-                self.assertEqual(len(data["charges"]), CHARGES_PAGE_SIZE)
 
     async def test_top_up_goes_to_the_owners_platform_purse(self) -> None:
         start = AsyncMock(return_value=TopupStart(payment_id=7, method="card", amount=50_000, needs_receipt=True,
@@ -292,11 +261,6 @@ class OtherOwnerTests(FinancePagesCase):
         wallet = (await self.client.get(f"{API}/wallet")).json()
         self.assertEqual(wallet["balance"], 777_000)
         self.assertEqual([row["id"] for row in wallet["recent"]], [41])
-        credit = (await self.client.get(f"{API}/credit")).json()
-        self.assertEqual([row["amount_due"] for row in credit["statements"]], [999_999])
-        charges = (await self.client.get(f"{API}/charges")).json()
-        self.assertEqual([row["pg_username"] for row in charges["charges"]], ["theirs"])
-        self.assertNotIn("mine", str(charges))
 
     async def test_a_receipt_cannot_be_attached_to_another_owners_top_up(self) -> None:
         bot = type("B", (), {"session": type("S", (), {"close": AsyncMock()})(), "send_photo": AsyncMock()})()
@@ -328,7 +292,7 @@ class NotOwnerTests(FinancePagesCase):
                     self.assertEqual((await self.client.get(f"/my-subscription/{page}")).status_code, 403)
                     response = await self.client.get(f"{API}/{page}")
                     self.assertEqual(response.status_code, 403)
-                    self.assertNotIn("mine", response.text)
+                    self.assertNotIn("3000", response.text)
             with self.subTest(staff=staff, action="topup"):
                 response = await self.client.post("/my-subscription/wallet/topup", json={
                     "amount": 50_000, "method": "card", "request_key": self.request_key})

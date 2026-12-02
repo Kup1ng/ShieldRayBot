@@ -32,8 +32,10 @@ const PAYMENT_STATUS: Record<string, string> = {
   voided: "ابطال‌شده",
 };
 
-export function paymentStatusLabel(status: string | null | undefined): string {
+/** A payment closed without a receipt (its deadline passed or its order was cancelled) was never reviewed: «لغوشده». */
+export function paymentStatusLabel(status: string | null | undefined, hasReceipt = true): string {
   if (!status) return "نامشخص";
+  if (status === "rejected" && !hasReceipt) return ORDER_STATUS.cancelled;
   return PAYMENT_STATUS[status] ?? status;
 }
 
@@ -92,8 +94,4 @@ export function changeText(pct: number | null, days: number, none: string): { te
   return { text: `${pct > 0 ? "▲" : "▼"} ${fa(Math.abs(pct))}٪ ${against}`, tone: pct > 0 ? "up" : "down" };
 }
 
-/** An identifier (order, payment, request number) in Persian digits, never grouped. */
-export function faId(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  return Number(value).toLocaleString("fa-IR", { useGrouping: false });
-}
+export { faId } from "../../core/format";

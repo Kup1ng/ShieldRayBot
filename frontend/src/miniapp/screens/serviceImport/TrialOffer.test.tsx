@@ -22,7 +22,7 @@ describe("taking the free trial from the home offer", () => {
     stubBrowserConfirm(true);
     let taken = false;
     const trialed = customerMe();
-    trialed.customer.home = { service_count: 1, attention: [], recent: [] };
+    trialed.customer.home = { service_count: 1 };
     const api = fakeApi({
       "GET /api/mini/club": () => ({ json: { club: { enabled: false } } }),
       [`GET ${OFFER_PATH}`]: () => ({ json: taken ? { show: false, import_enabled: false, trial_available: false } : { show: true, import_enabled: true, trial_available: true } }),

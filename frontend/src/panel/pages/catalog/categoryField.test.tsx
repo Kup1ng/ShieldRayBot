@@ -215,14 +215,14 @@ describe("categories dialog", () => {
   const request = (over: Partial<CategoriesRequest> = {}): CategoriesRequest => ({ key: 1, back: "list", editId: null, ...over });
 
   function renderDialog(req: CategoriesRequest, onSaved = vi.fn()) {
-    render(<CategoriesDialog isOpen onOpenChange={() => undefined} request={req} categories={[row(3, "ویژه")]} isAdmin={false} styleOptions={STYLES} reload={() => undefined} onSaved={onSaved} />);
+    render(<CategoriesDialog isOpen onOpenChange={() => undefined} request={req} categories={[row(3, "ویژه")]} styleOptions={STYLES} reload={() => undefined} onSaved={onSaved} />);
     return onSaved;
   }
 
   it("has no order field: a category keeps its place in the bot until it is moved from the list", async () => {
     const user = userEvent.setup();
     const onSaved = renderDialog(request({ back: "" }));
-    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /ترتیب/ })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "ترتیب" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: /^نام برچسب/ }), "تازه");
     await user.click(screen.getByRole("button", { name: "افزودن برچسب" }));

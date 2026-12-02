@@ -41,6 +41,8 @@ PROMPT_CHAT_ID = "_nav_input_prompt_chat_id"
 CANCEL_CODE_KEY = "_nav_input_cancel_code"
 # Callback data of the screen a prompt was opened from; cancel replays it (one step back).
 RETURN_TO_KEY = "_nav_input_return_to"
+# The prompt text, so a later step (the button picker) can ask exactly this step again with «بازگشت».
+PROMPT_TEXT_KEY = "_nav_input_prompt_text"
 
 CancelReopen = Callable[..., Awaitable[Any]]
 
@@ -82,12 +84,21 @@ def cancel_keyboard(cancel_code: str, *, label: str = "انصراف") -> InlineK
 def _merge_inline(
     cancel_code: str,
     extra: InlineKeyboardMarkup | None,
+    cancel_button: InlineKeyboardButton | None = None,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if extra is not None:
         rows.extend(list(extra.inline_keyboard))
-    rows.extend(cancel_keyboard(cancel_code).inline_keyboard)
+    if cancel_button is not None:
+        rows.append([cancel_button])
+    else:
+        rows.extend(cancel_keyboard(cancel_code).inline_keyboard)
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def cancel_callback(cancel_code: str) -> str:
+    """The callback that leaves a prompt of ``cancel_code`` (for a custom-labelled leave button)."""
+    return f"nv:cancel:{cancel_code}"
 
 
 async def ask_text(
@@ -100,6 +111,7 @@ async def ask_text(
     extra_inline: InlineKeyboardMarkup | None = None,
     edit: bool = False,
     return_to: str | None = None,
+    cancel_button: InlineKeyboardButton | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Prompt for free text with an inline cancel button; main ReplyKeyboard untouched.
@@ -116,7 +128,9 @@ async def ask_text(
     if cancel_code not in CANCEL_REGISTRY:
         raise KeyError(f"cancel code not registered: {cancel_code!r}")
     await state.set_state(fsm_state)
-    markup = _merge_inline(cancel_code, extra_inline)
+    # ``cancel_button`` (callback ``cancel_callback(cancel_code)``) replaces the «انصراف» row, for a
+    # prompt that is a screen of its own, whose way out reads «بازگشت».
+    markup = _merge_inline(cancel_code, extra_inline, cancel_button)
     msg: Message | None = None
     if isinstance(target, CallbackQuery):
         if not target.message:
@@ -146,6 +160,7 @@ async def ask_text(
                 PROMPT_CHAT_ID: int(msg.chat.id),
                 CANCEL_CODE_KEY: cancel_code,
                 RETURN_TO_KEY: return_to,
+                PROMPT_TEXT_KEY: prompt,
             }
         )
         await _tidy_after_step(target.message if isinstance(target, CallbackQuery) else target, msg)
@@ -364,7 +379,7 @@ async def nv_cancel_input(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     if entry.owner_only and not await require_bot_owner(
-        session, db_user, is_reseller_bot=is_reseller_bot, callback=callback
+        db_user, is_reseller_bot=is_reseller_bot, callback=callback
     ):
         return
     await callback.answer()

@@ -33,7 +33,7 @@ def _parse_choice(raw: str) -> int | None:
 
 
 def register_service_shop_review_pages(
-    app: FastAPI, *, render: Callable, require_admin: Callable, get_db: Callable
+    app: FastAPI, *, require_admin: Callable, get_db: Callable
 ) -> None:
     @app.get(PAGE_URL, response_class=HTMLResponse)
     async def service_shop_review_page(staff: dict = Depends(require_admin)):

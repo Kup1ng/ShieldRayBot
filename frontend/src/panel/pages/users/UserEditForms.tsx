@@ -11,6 +11,7 @@ import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { RiskTagPicker } from "./RiskTagChip";
 import type { UserEdit } from "./types";
 import { WalletAdjustForm } from "./WalletAdjustForm";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 type SectionProps = { edit: UserEdit; reload: () => void };
 
@@ -33,14 +34,14 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
       <Label>{label}</Label>
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
           {options.map((option) => (
             <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
               {option.label}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>
@@ -105,47 +106,45 @@ export function NoteSection({ edit, reload }: SectionProps) {
   );
 }
 
+// «مدیر» is not offered: only ADMIN_IDS in the bot settings makes a bot admin (app/services/bot_admins.py).
 const ROLE_OPTIONS = [
   { id: "user", label: "کاربر" },
   { id: "reseller", label: "نماینده" },
-  { id: "admin", label: "مدیر" },
 ];
 
-const RESELLER_ROLE = "reseller";
-/** React Aria cannot select an empty key, so «no package» travels as this one. */
-const NO_PLAN = "none";
-
-/** The package field exists only for a new reseller: the role is being changed to «نماینده» and the Owner has packages to give. */
-export function takesResellerPlan(edit: UserEdit, role: string): boolean {
-  return role === RESELLER_ROLE && edit.user.role !== RESELLER_ROLE && edit.reseller_plans.length > 0;
-}
-
-export function roleFields(edit: UserEdit, role: string, planId: string): Record<string, string> {
-  return takesResellerPlan(edit, role) && planId !== NO_PLAN ? { role, reseller_plan_id: planId } : { role };
-}
+export const BOT_ADMIN_ROLE_LOCKED =
+  "این شخص ادمین ربات است و نقشش از این فرم عوض نمی‌شود. برای برداشتن دسترسی، آیدی تلگرامش را از تنظیمات ربات ← آیدی ادمین‌ها پاک کنید.";
 
 export function RoleSection({ edit, reload }: SectionProps) {
-  const [role, setRole] = useState(edit.user.role);
-  const [planId, setPlanId] = useState(NO_PLAN);
+  if (edit.user.bot_admin) {
+    return (
+      <GlassSection title="تغییر نقش" description="نقش فعلی: ادمین ربات">
+        <p className="text-sm text-muted">{BOT_ADMIN_ROLE_LOCKED}</p>
+        <div>
+          <a href="/settings?tab=bot" className="text-sm font-medium text-accent hover:underline">
+            تنظیمات ربات
+          </a>
+        </div>
+      </GlassSection>
+    );
+  }
+  return <RoleForm edit={edit} reload={reload} />;
+}
+
+function RoleForm({ edit, reload }: SectionProps) {
+  const [role, setRole] = useState(edit.user.role === "reseller" ? "reseller" : "user");
   const { pending, save } = useSave(reload);
   const current = ROLE_OPTIONS.find((option) => option.id === edit.user.role)?.label ?? "کاربر";
-  const planOptions = [{ id: NO_PLAN, label: "— بدون پلن —" }, ...edit.reseller_plans.map((plan) => ({ id: String(plan.id), label: plan.label }))];
   return (
     <GlassSection title="تغییر نقش" description={`نقش فعلی: ${current}`}>
       <Choice label="نقش جدید" value={role} onChange={setRole} options={ROLE_OPTIONS} />
-      {takesResellerPlan(edit, role) ? (
-        <>
-          <Choice label="پلن نمایندگی" value={planId} onChange={setPlanId} options={planOptions} />
-          <p className="text-xs text-muted">نقش پاسارگارد، سقف‌ها و دسترسی‌ها از همین پلن گرفته می‌شود؛ اگر پنل چند نقش دارد، انتخاب پلن لازم است.</p>
-        </>
-      ) : null}
       <div>
         <Button
           className="button--ink !h-12 !rounded-lg"
           isPending={pending}
           onPress={async () => {
             if (!(await confirm("نقش این کاربر تغییر کند؟", { confirmLabel: "اعمال نقش", tone: "warning" }))) return;
-            await save(`/users/${edit.user.id}/role`, roleFields(edit, role, planId), "نقش به‌روز شد");
+            await save(`/users/${edit.user.id}/role`, { role }, "نقش به‌روز شد");
           }}
         >
           اعمال نقش
@@ -323,14 +322,14 @@ export function AssignPlanSection({ edit, reload }: SectionProps) {
             <Label>پلن</Label>
             <Select.Trigger>
               <Select.Value />
-              <Select.Indicator />
+              <SelectChevron />
             </Select.Trigger>
             <Select.Popover>
               <ListBox>
                 {edit.plans.map((item) => (
                   <ListBox.Item key={item.id} id={String(item.id)} textValue={item.label}>
                     {item.label}
-                    <ListBox.ItemIndicator />
+                    <OptionCheck />
                   </ListBox.Item>
                 ))}
               </ListBox>

@@ -39,7 +39,7 @@ def parse_form(form: Mapping[str, object]) -> DiscountInput:
 
 
 def register_catalog_discounts(
-    app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable,
+    app: FastAPI, *, require_staff: Callable, get_db: Callable,
 ) -> None:
     @app.get("/catalog-discounts")
     async def discount_page(staff: dict = Depends(require_staff)) -> Response:

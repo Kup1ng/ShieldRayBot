@@ -10,17 +10,19 @@ import { run, type Ask } from "../../core/actions";
 import { FALLBACK_ERROR, panelAction } from "../../core/api";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
 import { fa } from "../../core/format";
+import { disableRequest, enableHold } from "../accountHold/accountHold";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "../../ui/States";
-import { BULK_META, BULK_ORDER, eligibleIds, fill, FILTER_LABELS, FILTER_ORDER, isSubscriptionLink, LINK_SEARCH_PATH, money, samePath } from "./format";
+import { BULK_META, BULK_ORDER, eligibleIds, fill, FILTER_LABELS, FILTER_ORDER, isSubscriptionLink, LINK_SEARCH_PATH, money, renewQuestion, samePath } from "./format";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { SelectionBar } from "./SelectionBar";
-import type { BulkOp, UserRow, UsersFilter, UsersList } from "./types";
+import type { BulkOp, ServiceSummary, UserRow, UsersFilter, UsersList } from "./types";
 import { BulkMessageDialog, CreateUserDialog, MessageDialog, type ListReturn } from "./UserDialogs";
 import { UserCardModal, type MessageTarget } from "./UserCardModal";
 import { useSelection } from "./useSelection";
 import { UsersTable, type RowAction } from "./UsersTable";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
 const ALL_TAGS = "all";
 const LIST_PARAMS = ["q", "filter", "color", "uid"] as const;
@@ -63,18 +65,18 @@ function SearchBar({ q, color, tags, onSearch, onColor }: { q: string; color: st
         <Select aria-label="فیلتر تگ ریسک" value={color || ALL_TAGS} onChange={(key) => onColor(key === ALL_TAGS || key === null ? "" : String(key))} variant="secondary" className="w-44">
           <Select.Trigger>
             <Select.Value />
-            <Select.Indicator />
+            <SelectChevron />
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
               <ListBox.Item id={ALL_TAGS} textValue="همه تگ‌ها">
                 همه تگ‌ها
-                <ListBox.ItemIndicator />
+                <OptionCheck />
               </ListBox.Item>
               {tags.map((tag) => (
                 <ListBox.Item key={tag.key} id={tag.key} textValue={tag.title}>
                   {tag.title}
-                  <ListBox.ItemIndicator />
+                  <OptionCheck />
                 </ListBox.Item>
               ))}
             </ListBox>
@@ -134,19 +136,24 @@ export function UsersContent() {
 
   const returnFields = { return_filter: listReturn.filter, ...(listReturn.q ? { return_q: listReturn.q } : {}) };
 
-  const rowAction = async (row: UserRow, action: RowAction) => {
+  const rowAction = async (row: UserRow, action: RowAction, service?: ServiceSummary) => {
     if (action === "message") setMessage({ id: row.id, name: row.message_name });
     else if (action === "edit") window.location.assign(`/users/${row.id}/edit`);
     else if (action === "renew") {
       setReason({
         title: "تمدید سرویس",
-        message: "سرویس بحرانی (نزدیک‌ترین انقضا) با پلن فعلی تمدید شود؟ مصرف ریست می‌شود.",
+        message: renewQuestion(service),
         confirmLabel: "تمدید",
         reasonLabel: "علت تمدید",
         onConfirm: async (text) => {
-          await run(`/users/${row.id}/quick-renew`, { ...returnFields, reason: text }, { success: "سرویس تمدید شد", refresh });
+          const target = service ? { service_id: String(service.id) } : {};
+          await run(`/users/${row.id}/quick-renew`, { ...returnFields, ...target, reason: text }, { success: "سرویس تمدید شد", refresh });
         },
       });
+    } else if (action === "hold_disable") {
+      setReason(disableRequest({ kind: "customer", id: row.id, name: row.name }, refresh));
+    } else if (action === "hold_enable") {
+      await enableHold({ kind: "customer", id: row.id, name: row.name }, refresh);
     } else if (action === "block") {
       await run(`/users/${row.id}/block`, {}, {
         ask: {
@@ -249,7 +256,7 @@ export function UsersContent() {
             ) : (
               <>
                 <p className="num text-xs text-muted">{fa(rows.length)} کاربر</p>
-                <UsersTable rows={rows} can={data.can} focusUid={data.focus_uid} selected={selected} onSelect={setSelected} onOpenCard={setCardId} onRowAction={(row, action) => void rowAction(row, action)} />
+                <UsersTable rows={rows} can={data.can} focusUid={data.focus_uid} selected={selected} onSelect={setSelected} onOpenCard={setCardId} onRowAction={(row, action, service) => void rowAction(row, action, service)} />
               </>
             )}
           </GlassSection>

@@ -1,8 +1,9 @@
-"""Mini App renewal choices: the service's own plan, then the shop's categories, like the bot.
+"""Mini App renewal choices: the plans of the service's own type, like the bot.
 
-The service must be the Mini App user's and sold by this Mini App's shop; the plans and categories
-come from that shop's catalog only. Picking a plan still goes through the renewal preview and the
-wallet payment endpoints, which re-check the plan and the service.
+The service must be the Mini App user's and sold by this Mini App's shop; the plans come from that
+shop's catalog only, and only of the service's own type (category) when its plan is known. Picking a
+plan still goes through the renewal preview and the wallet payment endpoints, which re-check the
+plan, the type and the service.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from app.api.miniapp_pages import _no_store, _owned_service_or_404, _require_com
 from app.db.models import UserService
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
-from app.services.service_renewals import RenewalChoices, load_renewal_choices
+from app.services.service_renewals import RENEWAL_UNAVAILABLE, RenewalChoices, load_renewal_choices
 from app.services.users import on
 
 LINKED_NOT_RENEWABLE = "سرویس متصل‌شده فقط مشاهده است؛ تمدید از این مسیر ممکن نیست"
@@ -26,10 +27,11 @@ def _plan_row(choices: RenewalChoices, plan: object) -> dict:
 
 
 def renewal_options_payload(choices: RenewalChoices, *, wallet_pay_enabled: bool) -> dict:
-    """Grouped when the shop has categories (current plan, categories, «سایر»); otherwise one list."""
+    """One flat list for a service of known type; grouped (current plan, categories, «سایر») only for a service without a known plan."""
     grouped = bool(choices.categories)
     return {
         "wallet_pay_enabled": wallet_pay_enabled,
+        "unavailable": "" if choices.options else RENEWAL_UNAVAILABLE,
         "grouped": grouped,
         "current": _plan_row(choices, choices.current) if choices.current else None,
         "categories": [

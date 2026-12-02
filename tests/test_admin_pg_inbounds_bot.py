@@ -10,16 +10,15 @@ from app.services import bot_feedback_texts as feedback
 from app.services import bot_pg_page_authz as authz
 from app.services.bot_pg_page_authz import BotPgPageGate
 
-OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active",
+OWNER_STAFF = {"role": "admin", "web_owner": True,
                "pg_permissions": ["pg_inbounds", "pg_admins"], "pg_is_owner": True, "pg_capabilities_ok": True}
 
 
 class PageGateTests(unittest.IsolatedAsyncioTestCase):
-    async def gate(self, identity, *, page="pg_inbounds", owner_only=False, ready=True, allowed=True):
+    async def gate(self, identity, *, page="pg_inbounds", owner_only=False, allowed=True):
         with patch.object(authz, "resolve_bot_pg_family_identity", AsyncMock(return_value=identity)), \
-                patch.object(authz, "principal_pg_authz_ready", MagicMock(return_value=ready)), \
                 patch.object(authz, "authorize_pg_page", MagicMock(return_value=SimpleNamespace(allowed=allowed))), \
-                patch.object(authz, "bot_pg_client_for_resolution", AsyncMock(return_value=(MagicMock(), True))):
+                patch.object(authz, "bot_pg_client_for_identity", MagicMock(return_value=(MagicMock(), True))):
             return await authz.authorize_bot_pg_page(
                 MagicMock(), db_user=MagicMock(), page=page, owner_only=owner_only,
             )
@@ -45,17 +44,12 @@ class PageGateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_client_construction_failure_is_logged_and_denied(self) -> None:
         with patch.object(authz, "resolve_bot_pg_family_identity", AsyncMock(return_value=SimpleNamespace(staff=dict(OWNER_STAFF)))), \
-                patch.object(authz, "principal_pg_authz_ready", MagicMock(return_value=True)), \
                 patch.object(authz, "authorize_pg_page", MagicMock(return_value=SimpleNamespace(allowed=True))), \
-                patch.object(authz, "bot_pg_client_for_resolution", AsyncMock(side_effect=RuntimeError("no panel"))), \
+                patch.object(authz, "bot_pg_client_for_identity", MagicMock(side_effect=RuntimeError("no panel"))), \
                 self.assertLogs("app.services.bot_pg_page_authz", level="WARNING") as logs:
             gate = await authz.authorize_bot_pg_page(MagicMock(), db_user=MagicMock(), page="pg_inbounds")
         self.assertFalse(gate.allowed)
         self.assertIn("pg_inbounds", logs.output[0])
-
-    async def test_unready_staff_is_denied(self) -> None:
-        gate = await self.gate(SimpleNamespace(staff=dict(OWNER_STAFF)), ready=False)
-        self.assertFalse(gate.allowed)
 
 
 class HubButtonTests(unittest.TestCase):

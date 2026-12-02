@@ -1,11 +1,10 @@
-"""Enforce PasarGuard admin role quotas for restricted staff.
+"""Enforce PasarGuard admin role quotas for a restricted main admin.
 
-Mirrors PasarGuard ``RoleLimits`` + limited-admin write gate so resellers
-and credentialed staff cannot exceed the same role limits when acting
-through PGClock.
+Mirrors PasarGuard ``RoleLimits`` + limited-admin write gate so a limited main
+admin cannot exceed its role limits when acting through ShieldRay. A shop has no panel role of its own, so its staff are not checked here.
 
 Quota load/enforce uses the actor's own PasarGuard client (env client for
-Hybrid Owner / explicit Owner Principal). Never Owner ``get_pg()`` to read
+Hybrid Owner / explicit Owner). Never Owner ``get_pg()`` to read
 another admin's limits.
 """
 
@@ -343,7 +342,7 @@ def _check_sent_hwid(
 def _staff_uses_env_pg_client(staff: dict) -> bool:
     """True when this staff's PG identity is the process env client.
 
-    Explicit Owner Principal and Hybrid Owner (``role=admin`` +
+    The explicit Owner and Hybrid Owner (``role=admin`` +
     ``pg_is_owner is False``) both authenticate as the ``.env`` PasarGuard
     account — ``get_pg()`` is *their* client, not a parent token.
     """
@@ -373,54 +372,6 @@ async def _quota_pg_client(
         return await staff_pg_read_client(session, staff)
     except PgReadDenied as e:
         raise PgQuotaError(e.message) from e
-
-
-async def _client_for_named_pg_admin(
-    *,
-    session: Any | None,
-    username: str,
-    reseller_user_id: int | None = None,
-    client: Any | None = None,
-):
-    """Own-credential client for a linked shop/staff PG admin. Never Owner token."""
-    if client is not None:
-        return client
-    from app.services.pasarguard import (
-        PasarGuardError,
-        get_pg_for_reseller,
-        get_pg_for_staff,
-    )
-
-    try:
-        if reseller_user_id:
-            if session is None:
-                raise PgQuotaError("نشست پایگاه‌داده برای خواندن سقف فروشگاه لازم است")
-            return await get_pg_for_reseller(session, int(reseller_user_id))
-        if session is None:
-            raise PgQuotaError(
-                "خواندن سقف پاسارگارد بدون اعتبارنامه این حساب ممکن نیست"
-            )
-        from sqlalchemy import func, select
-
-        from app.db.models import ResellerProfile
-
-        uname = str(username).strip().lower()
-        profile = (
-            await session.execute(
-                select(ResellerProfile).where(
-                    func.lower(ResellerProfile.pg_admin_username) == uname
-                )
-            )
-        ).scalar_one_or_none()
-        if profile and getattr(profile, "user_id", None):
-            return await get_pg_for_reseller(session, int(profile.user_id))
-        return await get_pg_for_staff(session, pg_username=username)
-    except PgQuotaError:
-        raise
-    except PasarGuardError as e:
-        raise PgQuotaError(e.user_message(fallback=str(e))) from e
-    except Exception as e:
-        raise PgQuotaError(str(e) or "خواندن سقف پاسارگارد ناموفق بود") from e
 
 
 def _admin_username(admin: Mapping[str, Any] | None) -> str:
@@ -698,14 +649,21 @@ def staff_needs_quota_check(staff: dict) -> bool:
     any other restricted admin. Skipping the check for every ``role="admin"``
     used to mean a Hybrid Owner would only discover their own max_users /
     data-cap by PasarGuard's raw rejection instead of the same friendly
-    Persian message resellers/pg_staff already get.
+    Persian message other restricted admins already get.
 
-    Any non-admin staff must be checked — even when ``pg_admin_username`` is
+    A shop's staff have no panel role (every shop delivers under the main
+    admin), so they are never checked here.
+
+    Any other non-admin staff must be checked — even when ``pg_admin_username`` is
     missing (that case fails closed in ``_load_admin_and_role``). Missing/
     unset ``pg_is_owner`` (legacy/unenriched staff dict, or a genuine
     non-Hybrid single-owner deployment) still defaults to sudo, preserving
     prior behavior for the common case.
     """
+    from app.services.shop_scope import shop_owner_id
+
+    if shop_owner_id(staff) is not None:
+        return False
     if staff.get("role") != "admin":
         return True
     return staff.get("pg_is_owner") is False
@@ -798,102 +756,3 @@ async def assert_can_mutate_owned_users(
         return
     admin, role = await _load_admin_and_role(staff, session=session, client=client)
     assert_admin_can_write(admin, role)
-
-
-async def assert_reseller_can_deliver(
-    *,
-    pg_admin_username: str | None,
-    pg_role_id: int | None = None,
-    data_limit: int | None = None,
-    expire_ts: int | None = None,
-    hwid_limit: int | None = None,
-    from_template: bool = False,
-    quantity: int = 1,
-    session: Any | None = None,
-    reseller_user_id: int | None = None,
-    client: Any | None = None,
-) -> None:
-    """Quota check for shop delivery assigned to a reseller PG admin.
-
-    Fail closed when the shop has no PG admin link — otherwise create-as-owner
-    would bypass every role quota. Uses the shop's own PG client, never Owner.
-    """
-    uname = str(pg_admin_username or "").strip()
-    if not uname:
-        raise PgQuotaError(
-            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تحویل ممکن نیست"
-        )
-    staff = {
-        "role": "reseller",
-        "pg_admin_username": uname,
-        "pg_role_id": pg_role_id,
-    }
-    if reseller_user_id:
-        staff["bot_user_id"] = int(reseller_user_id)
-    own_client = client
-    if own_client is None and (session is not None or reseller_user_id):
-        own_client = await _client_for_named_pg_admin(
-            session=session,
-            username=uname,
-            reseller_user_id=reseller_user_id,
-        )
-    await assert_can_create_user(
-        staff,
-        data_limit=data_limit,
-        expire_ts=expire_ts,
-        hwid_limit=hwid_limit,
-        from_template=from_template,
-        quantity=quantity,
-        session=session,
-        client=own_client,
-    )
-
-
-async def assert_reseller_can_renew(
-    *,
-    pg_admin_username: str | None,
-    pg_role_id: int | None = None,
-    data_limit: int | None = None,
-    expire_ts: int | None = None,
-    hwid_limit: int | None = None,
-    from_template: bool = False,
-    to_on_hold: bool = False,
-    session: Any | None = None,
-    reseller_user_id: int | None = None,
-    client: Any | None = None,
-) -> None:
-    """Quota check for shop renewal modifying a reseller-owned user."""
-    uname = str(pg_admin_username or "").strip()
-    if not uname:
-        raise PgQuotaError(
-            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تمدید ممکن نیست"
-        )
-    staff = {
-        "role": "reseller",
-        "pg_admin_username": uname,
-        "pg_role_id": pg_role_id,
-    }
-    if reseller_user_id:
-        staff["bot_user_id"] = int(reseller_user_id)
-    own_client = client
-    if own_client is None and (session is not None or reseller_user_id):
-        own_client = await _client_for_named_pg_admin(
-            session=session,
-            username=uname,
-            reseller_user_id=reseller_user_id,
-        )
-    if from_template:
-        await assert_can_mutate_owned_users(staff, session=session, client=own_client)
-        return
-    await assert_can_modify_user(
-        staff,
-        data_limit=data_limit,
-        expire_ts=expire_ts,
-        hwid_limit=hwid_limit,
-        data_limit_changed=data_limit is not None,
-        expire_changed=expire_ts is not None,
-        hwid_changed=hwid_limit is not None,
-        to_on_hold=to_on_hold,
-        session=session,
-        client=own_client,
-    )

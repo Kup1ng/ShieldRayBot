@@ -1,17 +1,20 @@
 "use client";
 
-import { Button, Input, Label, TextField } from "@heroui/react";
+import { Button, Input, Label } from "@heroui/react";
 import { useRef, useState } from "react";
 
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { IconTile } from "@/components/ui/IconTile";
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
 import { FALLBACK_ERROR, api, isUnknownOutcome } from "../../core/api";
-import { copyText, formatDate, money, num, parseAmount } from "../../core/format";
+import { formatDate, money, num } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { ActionButton } from "../../ui/ActionButton";
 import { BankCard } from "../../ui/flow/BankCard";
 import { InvoiceCard } from "../../ui/flow/InvoiceCard";
@@ -20,17 +23,14 @@ import { ProcessingView } from "../../ui/flow/ProcessingView";
 import { ReceiptDrop } from "../../ui/flow/ReceiptDrop";
 import { StepFooter } from "../../ui/flow/StepFooter";
 import { SuccessTicket } from "../../ui/flow/SuccessTicket";
-import { EmptyState, ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { EmptyState, ErrorState, LoadingState } from "../../ui/ScreenState";
+import { methodIcon } from "../shop/orderPay";
 import { RECEIPT_UNKNOWN_OUTCOME, prepareReceipt } from "./receipt";
 import { topupAmount } from "./topup";
 import type { TopupMethod, TopupOptions, TopupStart } from "./types";
 
-const METHOD_ICON: Record<string, string> = {
-  card: "solar:card-bold",
-  gateway: "solar:global-bold",
-  psp: "solar:card-2-bold",
-  crypto: "solar:wallet-bold",
-};
+const AMOUNT_REQUIRED = "مبلغ را وارد کنید";
+const AMOUNT_REQUIRED_RULE = "این فیلد الزامی است";
 
 type Step =
   | { kind: "amount" }
@@ -43,7 +43,10 @@ function methodLabel(options: TopupOptions, key: string): string {
   return options.methods.find((m) => m.key === key)?.label ?? key;
 }
 
-/** Figma "Add balance": the amount pill with its presets, the invoice and the payment methods. */
+/**
+ * Figma "Add balance": the amount field with the shop's limits, the invoice and the payment methods,
+ * spread down the screen with «پرداخت» at the bottom. The buyer types the amount; no amounts are suggested.
+ */
 function AmountStep({
   options,
   onStarted,
@@ -55,8 +58,9 @@ function AmountStep({
 }) {
   const { run, busy, notify } = useMini();
   const methods = options.methods ?? [];
-  const presets = options.presets ?? [];
   const [text, setText] = useState("");
+  // After a refused «پرداخت» the field's own border stays red until the amount is valid.
+  const [tried, setTried] = useState(false);
   const [methodKey, setMethodKey] = useState<string>(methods[0]?.key ?? "");
   const [dests, setDests] = useState<Record<string, string>>(() =>
     Object.fromEntries(methods.filter((m) => m.choices?.length).map((m) => [m.key, m.choices[0].id])),
@@ -73,20 +77,20 @@ function AmountStep({
 
   const method: TopupMethod = methods.find((m) => m.key === methodKey) ?? methods[0];
   const dest = method.choices?.length ? dests[method.key] : undefined;
-  const parsed = parseAmount(text);
   const valid = topupAmount("custom", text, options);
 
   const methodOptions: PayMethodOption[] = methods.map((m) => ({
     id: m.key,
     label: m.label,
-    icon: METHOD_ICON[m.key] ?? "solar:card-bold",
-    hint: m.needs_receipt ? "پس از واریز، تصویر رسید را بفرستید" : "پرداخت آنلاین و تأیید خودکار",
+    // The checkout's own icons: a method looks the same wherever it is offered (crypto is not the wallet).
+    icon: methodIcon(m.key),
   }));
 
   const pay = () =>
     run("topup-start", async () => {
       if (!valid) {
-        notify(`مبلغ را بین ${money(options.min_amount)} و ${money(options.max_amount)} وارد کنید`, "err");
+        setTried(true);
+        notify(text.trim() ? `مبلغ را بین ${money(options.min_amount)} و ${money(options.max_amount)} وارد کنید` : AMOUNT_REQUIRED, "err");
         return;
       }
       const key = `${valid}|${method.key}|${dest ?? ""}`;
@@ -110,72 +114,58 @@ function AmountStep({
 
   return (
     <form
-      className="flex flex-1 flex-col gap-6"
+      className="flex flex-1 flex-col justify-between gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         void pay();
       }}
     >
       <div className="flex flex-col gap-3">
-        <TextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary">
+        <NumericTextField value={text} onChange={setText} maxLength={16} fullWidth variant="secondary" isInvalid={tried && !valid}>
           <Label className="sr-only">مبلغ</Label>
+          {/* The money mark sits bare at the start, as in the design; digits read left to right. */}
           <div className="relative">
-            <Input dir="ltr" inputMode="numeric" autoComplete="off" placeholder="مبلغ" className="num !h-12 !rounded-lg !pr-14 !pl-4 text-end" />
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
-              <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--tile-gray)] text-white">
-                <Icon name="solar:dollar-bold" size={20} />
-              </span>
+            <Input dir="ltr" autoComplete="off" placeholder="مبلغ" className="field--error-border num !h-14 !rounded-lg !pr-12 !pl-4 text-end text-base" />
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-foreground">
+              <Icon name="solar:dollar-bold" size={22} />
             </span>
           </div>
-        </TextField>
-        {presets.length ? (
-          <div role="group" aria-label="مبلغ‌های پیشنهادی" className="flex flex-wrap gap-2">
-            {presets.map((n) => (
-              <Button
-                key={n}
-                size="sm"
-                variant={parsed === n ? "primary" : "secondary"}
-                aria-pressed={parsed === n}
-                className="!rounded-lg"
-                onPress={() => setText(String(n))}
-              >
-                <span className="num">
-                  <bdi>{money(n)}</bdi>
-                </span>
-              </Button>
-            ))}
-          </div>
-        ) : null}
-        <p className="text-xs text-muted">
-          از <bdi className="num">{money(options.min_amount)}</bdi> تا <bdi className="num">{money(options.max_amount)}</bdi>
-        </p>
+        </NumericTextField>
+        <ul className="flex list-disc flex-col ps-5 text-xs leading-5 text-muted marker:text-muted">
+          <li>{AMOUNT_REQUIRED_RULE}</li>
+          <li>فقط عدد مجاز است</li>
+          <li>
+            {/* One «تومان» for both bounds keeps the rule on one line on the narrowest phone. */}
+            حداقل <bdi className="num">{num(options.min_amount)}</bdi> و حداکثر <bdi className="num">{money(options.max_amount)}</bdi>
+          </li>
+        </ul>
       </div>
 
       <InvoiceCard subtitle="افزایش موجودی" amount={valid ?? 0} />
 
-      <PayMethods options={methodOptions} value={method.key} onChange={setMethodKey} />
-      {method.choices && method.choices.length > 1 ? (
-        <PayMethods
-          title="مقصد پرداخت"
-          options={method.choices.map((c) => ({ id: c.id, label: c.label, icon: "solar:card-2-bold" }))}
-          value={dest ?? null}
-          onChange={(id) => setDests((prev) => ({ ...prev, [method.key]: id }))}
-        />
-      ) : null}
-      {options.bot_only ? <p className="text-xs text-muted">روش «بزن به کارت» فقط از داخل ربات در دسترس است.</p> : null}
-
-      <div className="mt-auto">
-        <StepFooter primaryLabel="پرداخت" onPrimary={() => void pay()} primaryPending={busy("topup-start")} />
+      <div className="flex flex-col gap-3">
+        <PayMethods options={methodOptions} value={method.key} onChange={setMethodKey} />
+        {method.choices && method.choices.length > 1 ? (
+          <PayMethods
+            title="مقصد پرداخت"
+            options={method.choices.map((c) => ({ id: c.id, label: c.label, icon: "solar:card-2-bold" }))}
+            value={dest ?? null}
+            onChange={(id) => setDests((prev) => ({ ...prev, [method.key]: id }))}
+          />
+        ) : null}
+        {options.bot_only ? <p className="text-xs text-muted">روش «بزن به کارت» فقط از داخل ربات در دسترس است.</p> : null}
       </div>
+
+      <StepFooter primaryLabel="پرداخت" onPrimary={() => void pay()} primaryPending={busy("topup-start")} />
     </form>
   );
 }
 
 function CopyLine({ label, value }: { label: string; value: string }) {
   const { notify } = useMini();
-  const copy = async () => {
-    const ok = await copyText(value);
-    notify(ok ? "کپی شد" : "کپی انجام نشد", ok ? "ok" : "err");
+  const { copied, copy } = useCopyFeedback();
+  const onCopy = async () => {
+    if (!(await copy(value))) notify("کپی انجام نشد", "err");
   };
   return (
     <div className="flex flex-col gap-1.5">
@@ -184,8 +174,8 @@ function CopyLine({ label, value }: { label: string; value: string }) {
         <strong dir="ltr" className="min-w-0 flex-1 text-start text-sm break-all text-foreground">
           {value}
         </strong>
-        <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={20} />
+        <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void onCopy()}>
+          <CopyGlyph copied={copied} size={20} />
         </Button>
       </div>
     </div>
@@ -277,9 +267,9 @@ function PayStep({
   } else primary = { label: "داشبورد", onPress: () => go(homeView) };
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col justify-between gap-6">
       <div className="flex items-center justify-between gap-3">
-        <SectionBadge icon="solar:card-bold" title="پرداخت" />
+        <ScreenTitle title="پرداخت" />
         <span className="truncate text-xs text-muted">{label}</span>
       </div>
 
@@ -355,8 +345,8 @@ function PayStep({
 function UnknownOutcome() {
   const { go, homeView } = useMini();
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <SectionBadge icon="solar:card-bold" title="پرداخت" />
+    <div className="flex flex-1 flex-col justify-between gap-6">
+      <ScreenTitle title="پرداخت" />
       <div role="alert" className="inset-tile flex flex-col items-center gap-4 rounded-lg p-6 text-center">
         <IconTile icon="solar:info-circle-bold" tone="yellow" size="lg" />
         <p className="text-sm leading-6 text-foreground">{RECEIPT_UNKNOWN_OUTCOME}</p>
@@ -381,6 +371,7 @@ export function TopupFlow() {
   const { go, homeView } = useMini();
   const options = useResource<TopupOptions>("topup");
   const [step, setStep] = useState<Step>({ kind: "amount" });
+  useStepScroll(step.kind);
   const [file, setFile] = useState<File | null>(null);
   const started = useRef<{ key: string; topup: TopupStart } | null>(null);
   // A top-up in progress changes the list the server sends (recent top-ups): keep the first answer on screen.
@@ -394,7 +385,7 @@ export function TopupFlow() {
     if (options.status === "error") {
       return <ErrorState message={options.error || "دریافت روش‌های افزایش موجودی ناموفق بود"} onRetry={() => invalidateResource("topup")} />;
     }
-    return <LoadingRows rows={3} />;
+    return <LoadingState />;
   }
   if (step.kind === "done") {
     return (
@@ -414,8 +405,8 @@ export function TopupFlow() {
   return (
     <>
       {/* The amount step stays mounted behind the payment step so «قبلی» finds what was typed. */}
-      <div hidden={step.kind !== "amount"} className="flex flex-1 flex-col gap-6">
-        <SectionBadge icon="solar:wallet-bold" title="افزایش موجودی" />
+      <div hidden={step.kind !== "amount"} className="flex flex-1 flex-col justify-between gap-6">
+        <ScreenTitle title="افزایش موجودی" />
         <AmountStep
           options={data}
           startedFor={(key) => (started.current?.key === key ? started.current.topup : null)}

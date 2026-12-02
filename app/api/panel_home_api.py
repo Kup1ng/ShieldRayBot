@@ -19,7 +19,8 @@ from app.api.home_pages import degraded_home_context, home_dashboard_context, ho
 from app.services import bot_overview as overview
 from app.services.db_safe import rollback_quiet
 from app.services.host_gauges import empty_host_gauges, gauges_json
-from app.services.identity_chrome import resolve_staff_home
+from app.services.identity_chrome import HOME_OWNER, resolve_staff_home
+from app.services.job_metrics import job_metrics
 from app.services.panel_home_payload import (
     connection_notice,
     home_shell_payload,
@@ -28,7 +29,9 @@ from app.services.panel_home_payload import (
     overview_payload,
     staff_actions_payload,
 )
+from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services.platform_identity import identity_help_fa
+from app.services.resource_cost import job_usage_rows
 from app.services.staff_audit import (
     PAGE_SIZE,
     list_staff_actions,
@@ -67,7 +70,9 @@ async def _overview_response(staff: dict, session: AsyncSession, period: str) ->
         return overview_payload(**common, bot_setup_needed=True, figures=None, host=None)
     figures = await shop_figures(session, viewer, period) if viewer.has_shop else None
     host = await _server_gauges() if viewer.has_shop and viewer.shop_id is None else None
-    return overview_payload(**common, bot_setup_needed=False, figures=figures, host=host)
+    # Background jobs of this process: the server owner sees them next to the server meters.
+    jobs = job_usage_rows(job_metrics.snapshot()) if host is not None else None
+    return overview_payload(**common, bot_setup_needed=False, figures=figures, host=host, jobs=jobs)
 
 
 def register_panel_home_api(
@@ -76,11 +81,10 @@ def register_panel_home_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
-    del require_admin, require_pg_perm
+    del require_admin
 
     @app.get("/api/panel/home")
     async def panel_home(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)):
@@ -96,8 +100,8 @@ def register_panel_home_api(
             result = degraded_home_context(staff)
         if isinstance(result, str):
             return _json({"redirect": result})
-        template, ctx = result
-        return _json(home_shell_payload(staff, template, ctx, kpi_links(staff)))
+        variant, ctx = result
+        return _json(home_shell_payload(staff, variant, ctx, kpi_links(staff)))
 
     @app.get("/api/panel/home/widgets")
     async def panel_home_widgets(
@@ -115,10 +119,10 @@ def register_panel_home_api(
             result = degraded_home_context(staff)
         if isinstance(result, str):
             return _json({"redirect": result})
-        template, ctx = result
-        update = _owner_update(request) if template == "home.html" else None
+        variant, ctx = result
+        update = _owner_update(request) if variant == HOME_OWNER else None
         payload = home_widgets_payload(
-            staff, template, ctx, kpi_links(staff), update=update, notice=connection_notice(request.state)
+            staff, variant, ctx, kpi_links(staff), update=update, notice=connection_notice(request.state)
         )
         return _json(payload)
 
@@ -137,7 +141,10 @@ def register_panel_home_api(
     ):
         from app.services.panel_inbox import build_inbox_context
 
-        return _json(inbox_payload(await build_inbox_context(session, request, staff)))
+        payload = inbox_payload(await build_inbox_context(session, request, staff))
+        # The page refreshes the session next: its badge then counts the rows this list shows.
+        invalidate_sidebar_counts(sidebar_cache_key(staff))
+        return _json(payload)
 
     @app.get("/api/panel/security")
     async def panel_security(staff: dict = Depends(require_staff)):

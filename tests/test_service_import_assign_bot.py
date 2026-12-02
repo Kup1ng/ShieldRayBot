@@ -59,13 +59,13 @@ class BotFlowCase(AssignCase):
         self.screens: list[tuple[str, Any]] = []
         self.deleted: list[Any] = []
 
-        async def bridge(_session, _user, *, is_reseller_bot):
-            return SimpleNamespace(staff=self.staff) if self.staff else None
+        async def owner_staff(_user, *, is_reseller_bot=False):
+            return self.staff
 
         async def shop_actor(_session, _user, *, is_reseller_bot, reseller_owner_id):
             return (5, self.shop_profile) if self.staff else (None, None)
 
-        async def shop_staff(_session, *, profile, db_user):
+        def shop_staff(_profile):
             return self.staff
 
         async def edit(_message, text, reply_markup=None, **_kw):
@@ -83,9 +83,9 @@ class BotFlowCase(AssignCase):
 
         self.ask_reason = AsyncMock()
         for target, value in (
-            ("resolve_bot_principal_bridge", bridge),
+            ("owner_enriched_staff", owner_staff),
             ("load_reseller_actor", shop_actor),
-            ("shop_bot_panel_staff", shop_staff),
+            ("shop_panel_staff", shop_staff),
             ("safe_edit_text", edit),
             ("finish_text_step", finish),
             ("ask_text", asked),
@@ -179,16 +179,6 @@ class ShopBotTests(BotFlowCase):
         await super().asyncSetUp()
         self.staff = SHOP
 
-    async def test_a_shop_operator_attaches_its_own_admins_service_to_its_customer(self):
-        await self.preview(6, SHOP_LINK, shop=True)
-        await self.confirm(6, notify="1", shop=True)
-        (row,) = await self.rows()
-        self.assertEqual((row.bot_user_id, row.shop_id), (6, 5))
-        (log,) = await self.log_rows()
-        self.assertEqual(log.shop_id, 5)
-        (notice,) = await self.rows(CustomerNotice)
-        self.assertEqual(notice.shop_id, 5)
-
     async def test_a_shop_cannot_reach_a_platform_or_foreign_customer(self):
         for user_id in (1, 10):
             with self.subTest(user_id=user_id):
@@ -196,13 +186,15 @@ class ShopBotTests(BotFlowCase):
                 await self.confirm(user_id, shop=True)
         self.assertEqual(await self.rows(), [])
 
-    async def test_without_the_permission_the_shop_bot_refuses(self):
-        self.staff = {**SHOP, "permissions": ["customer_services"]}
-        for handler, data in ((bot.sia_open, "sia:o:6"), (bot.sia_pick_kind, "sia:k:6:l"), (bot.sia_confirm, "sia:y:6:0")):
-            event = callback(data)
-            await self.call(handler, event, shop=True)
-            event.answer.assert_awaited_with(feedback.NO_ACCESS, show_alert=True)
+    async def test_a_shop_operator_is_refused_every_step_even_holding_the_old_permission_key(self):
+        for perms in (["customer_services", "service_import_assign"], ["customer_services"]):
+            self.staff = {**SHOP, "permissions": perms}
+            for handler, data in ((bot.sia_open, "sia:o:6"), (bot.sia_pick_kind, "sia:k:6:l"), (bot.sia_confirm, "sia:y:6:0")):
+                event = callback(data)
+                await self.call(handler, event, shop=True)
+                event.answer.assert_awaited_with(feedback.NO_ACCESS, show_alert=True)
         self.assertEqual(await self.rows(), [])
+        self.assertEqual(await self.rows(CustomerNotice), [])
 
 
 class ButtonTests(AssignCase):
@@ -210,13 +202,9 @@ class ButtonTests(AssignCase):
         markup = kb.admin_user_services_keyboard(1, [3])
         self.assertIn("sia:o:1", [b.callback_data for row in markup.inline_keyboard for b in row])
 
-    def test_the_shop_services_screen_offers_it_only_with_the_permission(self):
-        def callbacks(can_import: bool) -> list[str]:
-            markup = shop_services._services_keyboard(6, [3], can_import=can_import)
-            return [b.callback_data for row in markup.inline_keyboard for b in row]
-
-        self.assertIn("sia:o:6", callbacks(True))
-        self.assertNotIn("sia:o:6", callbacks(False))
+    def test_the_shop_services_screen_never_offers_it(self):
+        markup = shop_services._services_keyboard(6, [3])
+        self.assertNotIn("sia:o:6", [b.callback_data for row in markup.inline_keyboard for b in row])
 
     def test_callback_data_fits_telegram(self):
         for data in ("sia:o:", "sia:k::l", "sia:y::1"):

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
-import { api, isUnknownOutcome } from "../../core/api";
-import { formatDate } from "../../core/format";
+import { api, ApiError, isUnknownOutcome } from "../../core/api";
+import { faId, formatDate } from "../../core/format";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { ActionButton } from "../../ui/ActionButton";
 import { BankCard } from "../../ui/flow/BankCard";
 import { ProcessingView } from "../../ui/flow/ProcessingView";
@@ -147,7 +148,7 @@ function Tracker({
       message={message ?? "رسید شما ثبت شد و در انتظار تأیید است. نتیجه در ربات و بخش «سرویس‌ها» اعلام می‌شود؛ می‌توانید از اینجا بروید."}
     >
       <p className="num text-xs text-muted">
-        پیگیری: سفارش <bdi>{orderId}</bdi>
+        پیگیری: سفارش <bdi>{faId(orderId)}</bdi>
       </p>
       <ActionButton tone="ink" trailingIcon="solar:arrow-left-linear" fullWidth onPress={onLeave}>
         مشاهده سرویس‌ها
@@ -174,6 +175,7 @@ function Checking({ onDelivered, ...tracker }: Omit<ComponentProps<typeof Tracke
 export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisabled, onRestart, onOpenService, onLeave, onDelivered }: PaymentStagesProps) {
   const { run, busy, notify } = useMini();
   const [stage, setStage] = useState<Stage>("transfer");
+  useStepScroll(stage);
   const [file, setFile] = useState<File | null>(null);
   const key = `order-receipt:${payment.id}`;
 
@@ -201,7 +203,8 @@ export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisab
       } catch (err) {
         notify(failureText(err, ORDER_RECEIPT_UNKNOWN), "err");
         // The photo may have arrived: only read the payment's state, never send it twice.
-        if (isUnknownOutcome(err)) setStage("track");
+        // Closed (409) or already deleted (404) meanwhile: the tracker shows it expired and offers a new start.
+        if (isUnknownOutcome(err) || (err instanceof ApiError && (err.status === 409 || err.status === 404))) setStage("track");
       }
     });
 
@@ -222,7 +225,7 @@ export function PaymentStages({ payment, orderId, methodLabel, onBack, backDisab
 
   return (
     <>
-      <SectionBadge icon="solar:wallet-money-bold" title="پرداخت" />
+      <ScreenTitle title="پرداخت" />
       {payment.card_number ? (
         <BankCard number={payment.card_number} holder={payment.holder} bank={payment.bank} amount={payment.amount} />
       ) : (

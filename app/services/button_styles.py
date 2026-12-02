@@ -26,14 +26,12 @@ STYLE_ALIASES: dict[str, str] = {
     "adm_plans_kind_users_fixed": "shop_kind_fixed",
     "adm_plans_kind_users_custom": "shop_kind_custom",
     "adm_plans_kind_users_wholesale": "shop_kind_wholesale",
-    "adm_plans_kind_res_fixed": "plan_res_fixed",
-    "adm_plans_kind_res_payg": "plan_res_payg",
-    "adm_plans_kind_res_addon_vol": "plan_res_addon_vol",
-    "adm_plans_kind_res_addon_users": "plan_res_addon_users",
     "adm_plans_kind_users_trial": "shop_kind_trial",
     "adm_plan_add": "adm_plans_add",
     "adm_plan_custom": "shop_kind_custom",
     "adm_plan_trial": "shop_kind_trial",
+    # «دریافت تست» on the main keyboard takes the trial plan colour, like the home offer button.
+    "trial": "shop_kind_trial",
     # Legacy settings hub key (pre-8.2.1 «سرویس و دسترسی») → دسترسی
     "adm_st_service": "adm_st_access",
 }
@@ -86,16 +84,25 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "support_new", "label": "تیکت جدید", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_renew", "label": "تمدید سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_link", "label": "لینک و QR", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_qr_delete", "label": "پاک کردن پیام QR", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_addon", "label": "حجم / زمان سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_refresh", "label": "رفرش وضعیت سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_wireguard", "label": "فایل WireGuard سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_auto", "label": "تنظیمات خودکار سرویس", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_link_reset", "label": "تغییر لینک اشتراک", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_freeze", "label": "توقف موقت / ادامهٔ سرویس", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_transfer", "label": "انتقال سرویس / لغو لینک انتقال", "group": "زیرمنوها", "default": ""},
     {"id": "svc_more", "label": "بیشتر (کارت سرویس)", "group": "زیرمنوها", "default": ""},
     {"id": "svc_cancel", "label": "درخواست لغو سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_delete", "label": "حذف سرویس", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_add_existing", "label": "افزودن سرویس قبلی", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_list_inactive", "label": "سرویس تمام‌شده یا غیرفعال در لیست", "group": "زیرمنوها", "default": "danger"},
+    {"id": "svc_list_expiring", "label": "سرویس نزدیک به انقضا در لیست", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_renew_inactive", "label": "تمدید سرویس تمام‌شده", "group": "زیرمنوها", "default": "success"},
     {"id": "wallet_tx", "label": "تراکنش‌های کیف پول", "group": "زیرمنوها", "default": ""},
     {"id": "support_list", "label": "تیکت‌های من", "group": "زیرمنوها", "default": ""},
+    {"id": "faq", "label": "سوالات متداول (پشتیبانی)", "group": "زیرمنوها", "default": ""},
+    {"id": "faq_item", "label": "هر سوال متداول (پیش‌فرض)", "group": "زیرمنوها", "default": "primary"},
     # Shop flow (inline) — submenu plan rows inherit the matching kind color
     {
         "id": "shop_kind_fixed",
@@ -124,36 +131,11 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "buy_continue", "label": "ادامه خرید / تأیید پلن", "group": "فروشگاه", "default": "primary"},
     {"id": "force_join_check", "label": "عضو شدم (کانال اجباری)", "group": "فروشگاه", "default": "primary"},
     {"id": "guides", "label": "آموزش اتصال (فهرست)", "group": "فروشگاه", "default": "primary"},
-    {"id": "one_tap_renew", "label": "تمدید یک‌ضربی (هشدار انقضا)", "group": "فروشگاه", "default": "primary"},
+    {"id": "one_tap_renew", "label": "تمدید سرویس (هشدارها)", "group": "فروشگاه", "default": "primary"},
     # Terms/rules accept buttons — own group (also editable on تنظیمات ← قوانین)
     {"id": "terms_entry", "label": "موافقم (قوانین ورود)", "group": "قوانین", "default": "primary"},
     {"id": "terms_buy_user", "label": "موافقم (قوانین خرید کاربر)", "group": "قوانین", "default": "primary"},
     {"id": "terms_buy_reseller", "label": "موافقم (قوانین خرید نماینده)", "group": "قوانین", "default": "primary"},
-    # Reseller audience plans (admin configures kinds; submenu rows inherit these colors)
-    {
-        "id": "plan_res_fixed",
-        "label": "پلن نماینده ثابت — پیش‌فرض",
-        "group": "پلن نمایندگی",
-        "default": "primary",
-    },
-    {
-        "id": "plan_res_payg",
-        "label": "پلن PAYG نماینده — پیش‌فرض",
-        "group": "پلن نمایندگی",
-        "default": "primary",
-    },
-    {
-        "id": "plan_res_addon_vol",
-        "label": "بسته حجم نماینده — پیش‌فرض",
-        "group": "پلن نمایندگی",
-        "default": "primary",
-    },
-    {
-        "id": "plan_res_addon_users",
-        "label": "بسته کاربر نماینده — پیش‌فرض",
-        "group": "پلن نمایندگی",
-        "default": "primary",
-    },
     # Payment
     {"id": "pay_wallet", "label": "پرداخت با کیف پول", "group": "پرداخت", "default": "success"},
     {"id": "pay_card", "label": "کارت به کارت", "group": "پرداخت", "default": "primary"},
@@ -186,7 +168,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_orders", "label": "سفارش‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_payments", "label": "رسیدها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_tickets", "label": "تیکت‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
-    {"id": "adm_payg_review", "label": "بازبینی هزینه‌های PAYG", "group": "منوی ادمین", "default": "danger"},
     {"id": "adm_plans", "label": "پلن‌ها (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_users", "label": "کاربران (ادمین)", "group": "منوی ادمین", "default": "success"},
     {"id": "adm_resellers", "label": "نمایندگان (ادمین)", "group": "منوی ادمین", "default": "success"},
@@ -200,7 +181,10 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_trial_users", "label": "کاربران تست (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_broadcast_history", "label": "تاریخچهٔ ارسال‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_staff_audit", "label": "گزارش کارکنان (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_command_center", "label": "مرکز فرمان (ادمین)", "group": "منوی ادمین", "default": "primary"},
+    {"id": "adm_search", "label": "جستجو (ادمین)", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_service_shop_review", "label": "تعیین فروشگاه سرویس", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_charge_review", "label": "هزینه‌های منتظر تصمیم", "group": "منوی ادمین", "default": ""},
     {"id": "adm_discounts", "label": "تخفیف‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_funnel", "label": "رفتار کاربر (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_backup", "label": "بکاپ / ریستور (ادمین)", "group": "منوی ادمین", "default": ""},
@@ -214,7 +198,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_res_apps", "label": "درخواست‌های نمایندگی", "group": "منوی ادمین", "default": ""},
     {"id": "adm_res_add", "label": "افزودن نماینده", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_plans_aud_users", "label": "پلن‌های کاربران", "group": "منوی ادمین", "default": "primary"},
-    {"id": "adm_plans_aud_resellers", "label": "پلن‌های نمایندگان", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_plans_add", "label": "افزودن پلن", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_plans_view", "label": "مشاهده پلن‌ها", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_plans_categories", "label": "برچسب دسته (ادمین)", "group": "منوی ادمین", "default": ""},
@@ -257,6 +240,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "backup_create_noenv", "label": "بکاپ بدون .env (قدیمی)", "group": "بکاپ", "default": "primary"},
     {"id": "backup_upload", "label": "آپلود فایل بکاپ", "group": "بکاپ", "default": ""},
     {"id": "backup_refresh", "label": "تازه‌سازی لیست بکاپ", "group": "بکاپ", "default": ""},
+    {"id": "backup_settings", "label": "تنظیمات بکاپ", "group": "بکاپ", "default": ""},
     # Broadcast audience
     {"id": "bc_aud_all", "label": "همگانی: همه", "group": "پیام همگانی", "default": ""},
     {"id": "bc_aud_users", "label": "همگانی: کاربران", "group": "پیام همگانی", "default": ""},
@@ -269,26 +253,18 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_grp_account", "label": "گروه حساب من", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_dash", "label": "خانه نماینده", "group": "منوی نماینده", "default": "success"},
     {"id": "res_users", "label": "مشتریان نماینده", "group": "منوی نماینده", "default": "success"},
-    {"id": "res_add_rep", "label": "افزودن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_billing", "label": "کیف پول PAYG", "group": "منوی نماینده", "default": "success"},
     {"id": "res_reports", "label": "گزارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_stats", "label": "آمار", "group": "منوی نماینده", "default": "success"},
     {"id": "res_orders", "label": "سفارش‌ها (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_payments", "label": "رسیدها (نماینده)", "group": "منوی نماینده", "default": "success"},
-    {"id": "res_plans", "label": "پلن‌های فروش", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_plan_add", "label": "افزودن پلن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_plan_categories", "label": "برچسب دسته (نماینده)", "group": "منوی نماینده", "default": ""},
-    {"id": "res_plan_addons", "label": "بسته حجم/زمان (نماینده)", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_renew", "label": "تمدید ظرفیت نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_buy_gb", "label": "خرید حجم نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_buy_users", "label": "خرید کاربر نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_addon_packs", "label": "بسته‌های حجم/کاربر", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_tickets", "label": "تیکت‌های مشتریان", "group": "منوی نماینده", "default": "success"},
     {"id": "res_loyalty", "label": "باشگاه مشتریان (نماینده)", "group": "منوی نماینده", "default": "success"},
     {"id": "res_cashback", "label": "کش‌بک (نماینده)", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_child_pricing", "label": "قیمت زیرمجموعه", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_trial_users", "label": "کاربران تست (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_staff_audit", "label": "گزارش کارکنان (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_my_prices", "label": "قیمت‌های من (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_command_center", "label": "مرکز فرمان (نماینده)", "group": "منوی نماینده", "default": "primary"},
+    {"id": "res_search", "label": "جستجو (نماینده)", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_gift_codes", "label": "کد هدیه (نماینده)", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_campaigns", "label": "کمپین‌ها (نماینده)", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_discounts", "label": "تخفیف‌ها (نماینده)", "group": "منوی نماینده", "default": "primary"},
@@ -309,6 +285,12 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_panel", "label": "تنظیمات نماینده: وب‌پنل", "group": "تنظیمات نماینده", "default": "primary"},
+    # Channels (owner and shops): one block, so the colours page keeps it as one group.
+    {"id": "adm_channels", "label": "کانال‌ها (ادمین)", "group": "کانال‌ها", "default": ""},
+    {"id": "res_channels", "label": "کانال‌ها (نماینده)", "group": "کانال‌ها", "default": ""},
+    {"id": "channel_add", "label": "افزودن کانال", "group": "کانال‌ها", "default": "success"},
+    {"id": "channel_pick", "label": "انتخاب کانال (کیبورد)", "group": "کانال‌ها", "default": "success"},
+    {"id": "channel_cancel", "label": "انصراف از انتخاب کانال", "group": "کانال‌ها", "default": "danger"},
 ]
 
 CATALOG_BY_ID: dict[str, dict[str, str]] = {item["id"]: item for item in BUTTON_STYLE_CATALOG}
@@ -579,25 +561,12 @@ PLAN_KIND_STYLE_IDS: dict[str, str] = {
     "custom": "shop_kind_custom",
     "trial": "shop_kind_trial",
     "wholesale": "shop_kind_wholesale",
-    "res_fixed": "plan_res_fixed",
-    "payg": "plan_res_payg",
-    "addon_volume": "plan_res_addon_vol",
-    "addon_users": "plan_res_addon_users",
 }
 
 
 def plan_kind_style_id(kind: str | None) -> str | None:
     """Resolve a plan-kind key to the catalog button id whose color submenus inherit."""
-    k = (kind or "").strip().lower()
-    if k in {"resellers:fixed", "reseller_fixed", "fixed_res"}:
-        k = "res_fixed"
-    if k in {"resellers:payg", "reseller_payg"}:
-        k = "payg"
-    if k in {"resellers:addon_volume", "reseller_addon_volume"}:
-        k = "addon_volume"
-    if k in {"resellers:addon_users", "reseller_addon_users"}:
-        k = "addon_users"
-    return PLAN_KIND_STYLE_IDS.get(k)
+    return PLAN_KIND_STYLE_IDS.get((kind or "").strip().lower())
 
 
 def infer_user_plan_kind(plan: object | None) -> str:
@@ -606,26 +575,11 @@ def infer_user_plan_kind(plan: object | None) -> str:
     return "fixed"
 
 
-def infer_reseller_plan_kind(plan: object | None) -> str:
-    if plan is None:
-        return "res_fixed"
-    pk = (getattr(plan, "plan_kind", "") or "subscription").strip().lower()
-    if pk == "addon_volume":
-        return "addon_volume"
-    if pk == "addon_users":
-        return "addon_users"
-    bm = (getattr(plan, "billing_mode", "") or "fixed").strip().lower()
-    if bm == "payg":
-        return "payg"
-    return "res_fixed"
-
-
 def resolve_plan_button_style(
     ui: dict | None,
     plan: object | None,
     *,
     kind: str | None = None,
-    audience: str = "users",
     category: object | None = None,
 ) -> str | None:
     """Telegram inline style for one plan row.
@@ -644,14 +598,8 @@ def resolve_plan_button_style(
     if cat is not None:
         return resolve_category_button_style(ui, cat)
     if kind is None:
-        kind = (
-            infer_user_plan_kind(plan)
-            if (audience or "users") == "users"
-            else infer_reseller_plan_kind(plan)
-        )
-    sid = plan_kind_style_id(kind) or (
-        "shop_kind_fixed" if audience == "users" else "plan_res_fixed"
-    )
+        kind = infer_user_plan_kind(plan)
+    sid = plan_kind_style_id(kind) or "shop_kind_fixed"
     return style_or_none(ui, sid, fallback="primary")
 
 
@@ -693,10 +641,6 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
         "admin",
         "reseller_apply",
         "reseller_creds",
-        "plan_res_fixed",
-        "plan_res_payg",
-        "plan_res_addon_vol",
-        "plan_res_addon_users",
     }:
         return False
     return True
@@ -819,8 +763,9 @@ COLORS_PAGE_TABS: list[tuple[str, str, list[str]]] = [
         "تنظیمات ادمین",
         "بکاپ",
         "پیام همگانی",
+        "کانال‌ها",
     ]),
-    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده"]),
+    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده", "کانال‌ها"]),
 ]
 
 

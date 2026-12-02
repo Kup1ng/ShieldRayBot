@@ -44,19 +44,6 @@ class UpdateCsrfJsonTests(unittest.IsolatedAsyncioTestCase):
 
 
 class UpdateUiTemplateTests(unittest.TestCase):
-    def test_update_logic_lives_in_panel_js(self):
-        html = (ROOT / "app/web/templates/_settings_update.html").read_text(
-            encoding="utf-8"
-        )
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertNotIn("<script", html.lower())
-        self.assertIn("function csrfToken()", js)
-        self.assertIn("X-CSRF-Token", js)
-        self.assertIn("csrf_token", js)
-        self.assertIn("readUpdateResponse", js)
-        self.assertIn("/update/start", js)
-        self.assertIn("نشست امنیتی منقضی شده", js)
-
     def test_app_returns_json_csrf_error_for_update(self):
         src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
         self.assertIn('path_now.startswith("/update/")', src)

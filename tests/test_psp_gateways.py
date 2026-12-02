@@ -116,16 +116,6 @@ class ParseAndFormTests(unittest.TestCase):
         single = {"psp_gateways": gateways_json(gateway("a"), gateway("b", enabled=False))}
         self.assertEqual(gateway_choices(single), [])
 
-    def test_settings_page_field_does_not_render_a_saved_credential(self) -> None:
-        from app.api.app import templates
-
-        values = {"psp_gateways": gateways_json(gateway("a", "secret-merchant-a"))}
-        html = templates.env.get_template("_settings_field.html").render(
-            field=("psp_gateways", "درگاه‌ها", "psp_gateways", ""), values=values
-        )
-        self.assertIn('data-pay-dest="psp"', html)
-        self.assertNotIn("secret-merchant-a", html)
-        self.assertIn("has_secret", html)
 
     def test_picker_buttons_fit_telegram_callback_limit_and_parse_back(self) -> None:
         gateways = parse_psp_gateways(gateways_json(gateway("x" * 32), gateway("b")))

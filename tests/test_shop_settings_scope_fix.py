@@ -69,7 +69,6 @@ class ShopSettingsPrincipalScopeTests(unittest.TestCase):
         app = FastAPI()
         register_shop_settings(
             app,
-            render=lambda *args, **kwargs: None,
             require_staff=lambda: {},
             get_db=lambda: None,
         )
@@ -95,29 +94,13 @@ class ShopSettingsPrincipalScopeTests(unittest.TestCase):
 
 
 class ShopOwnerIdPrincipalTests(unittest.TestCase):
-    def test_principal_with_profile_resolves_shop_id(self):
-        from app.services.shop_scope import shop_owner_id
-
-        self.assertEqual(
-            shop_owner_id(
-                {
-                    "role": "principal",
-                    "reseller_profile_id": 9,
-                    "bot_user_id": 55,
-                }
-            ),
-            55,
-        )
-
-    def test_principal_missing_scope_is_none(self):
+    def test_removed_principal_role_has_no_shop_id(self):
         from app.services.shop_scope import shop_owner_id
 
         self.assertIsNone(
-            shop_owner_id({"role": "principal", "reseller_profile_id": 0, "bot_user_id": 55})
+            shop_owner_id({"role": "principal", "reseller_profile_id": 9, "bot_user_id": 55})
         )
-        self.assertIsNone(
-            shop_owner_id({"role": "principal", "reseller_profile_id": 9, "bot_user_id": 0})
-        )
+        self.assertIsNone(shop_owner_id({"role": "pg_staff", "bot_user_id": 55}))
 
     def test_sibling_ids_differ(self):
         from app.services.shop_scope import shop_owner_id
@@ -125,9 +108,7 @@ class ShopOwnerIdPrincipalTests(unittest.TestCase):
         a = shop_owner_id(
             {"role": "reseller", "bot_user_id": 10}
         )
-        b = shop_owner_id(
-            {"role": "principal", "reseller_profile_id": 2, "bot_user_id": 20}
-        )
+        b = shop_owner_id({"role": "reseller", "bot_user_id": 20})
         self.assertEqual(a, 10)
         self.assertEqual(b, 20)
         self.assertNotEqual(a, b)
@@ -170,7 +151,7 @@ class SupportsScopeTests(_ScopeCase):
 
         shop = {"role": "reseller", "bot_user_id": 5, "permissions": ["shop_settings"]}
         no_shop = {"role": "reseller", "bot_user_id": None, "permissions": ["shop_settings"]}
-        owner = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+        owner = {"role": "admin", "web_owner": True}
         self.assertEqual([c["title"] for c in (await supports_payload(self.session, shop))["contacts"]], ["Shop5"])
         self.assertEqual([c["title"] for c in (await supports_payload(self.session, owner))["contacts"]], ["Platform"])
         empty = await supports_payload(self.session, no_shop)

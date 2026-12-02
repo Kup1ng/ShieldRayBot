@@ -31,7 +31,7 @@ async def update_monitor_target(session: AsyncSession, access: MonitorAccess, *,
     """Apply a complete web form once, resolving its host from the authorized record."""
     if type(target_id) is not int or not 1 <= target_id <= 2147483647:
         raise ValueError(PREFERENCES_UNAVAILABLE)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     target = await session.scalar(select(ConnectionMonitorTarget.subscription_key).where(
         ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
         ConnectionMonitorTarget.test_enabled.is_(True),
@@ -51,7 +51,7 @@ async def select_monitor_config(session: AsyncSession, access: MonitorAccess, *,
         preferences = MonitorPreferences(config_key=config_key)
     except ValidationError:
         raise ValueError(PREFERENCES_UNAVAILABLE) from None
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     target = await session.scalar(select(ConnectionMonitorTarget).where(
         ConnectionMonitorTarget.reseller_id.is_(None), ConnectionMonitorTarget.subscription_key == config_key,
     ).limit(1))
@@ -68,7 +68,7 @@ async def edit_monitor_target(session: AsyncSession, access: MonitorAccess, *, t
         raise ValueError(PREFERENCES_UNAVAILABLE)
     if field not in ("public_name", "display_order", "is_public"):
         raise ValueError(INVALID_PREFERENCES)
-    await require_monitor_owner(session, access)
+    require_monitor_owner(access)
     target = await session.scalar(select(ConnectionMonitorTarget).where(
         ConnectionMonitorTarget.id == target_id, ConnectionMonitorTarget.reseller_id.is_(None),
         ConnectionMonitorTarget.test_enabled.is_(True),

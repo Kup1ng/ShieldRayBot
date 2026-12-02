@@ -23,9 +23,7 @@ ALLOWED_ALERT_KEYS = frozenset(
         "update",
         "ticket_alert",
         "shop_maintenance",
-        "capacity_warn",
-        "payg_suspended",
-        "payg_low",
+        "customer_alerts_off",
         "ac:pending",
         "ac:delivery",
         "ac:tickets",
@@ -34,19 +32,14 @@ ALLOWED_ALERT_KEYS = frozenset(
     }
 )
 
+# Alerts that are a single on/off notice in the inbox context; hiding one sets it to False.
+_FLAG_ALERT_KEYS = ("shop_maintenance", "customer_alerts_off")
+
 
 def staff_dismiss_key(staff: dict) -> str:
     """Stable per-staff key for persisted inbox dismissals."""
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        pid = 0
-    if pid > 0:
-        return f"op:{pid}"[:128]
     role = str(staff.get("role") or "")
-    if staff.get("pg_staff_id"):
-        uid = f"pgs{staff.get('pg_staff_id')}"
-    elif staff.get("bot_user_id"):
+    if staff.get("bot_user_id"):
         uid = f"b{staff.get('bot_user_id')}"
     elif staff.get("username"):
         uid = str(staff.get("username"))
@@ -66,27 +59,13 @@ def staff_dismiss_key_candidates(staff: dict) -> list[str]:
 
     add(staff_dismiss_key(staff))
     role = str(staff.get("role") or "")
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        pid = 0
     username = str(staff.get("username") or "").strip()
-    if pid > 0:
-        add(f"op:{pid}")
-        add(f"{role}:p{pid}")
-        add(f"{role}:{pid}")
     if username:
         add(f"{role}:{username}")
-    for uid in (
-        staff.get("bot_user_id"),
-        staff.get("pg_staff_id"),
-        staff.get("id"),
-    ):
+    for uid in (staff.get("bot_user_id"), staff.get("id")):
         if uid is None or uid == "":
             continue
         add(f"{role}:{uid}")
-        if staff.get("pg_staff_id") and uid == staff.get("pg_staff_id"):
-            add(f"{role}:pgs{uid}")
         if staff.get("bot_user_id") and uid == staff.get("bot_user_id"):
             add(f"{role}:b{uid}")
     return keys
@@ -230,13 +209,10 @@ def _action_center_active_keys(ac: dict[str, Any]) -> dict[str, bool]:
 
 def _alert_active_map(ctx: dict[str, Any]) -> dict[str, bool]:
     """Which alert keys are currently active in a built inbox context."""
-    pr = ctx.get("payg_risk") or {}
     active: dict[str, bool] = {
         "update": bool((ctx.get("update") or {}).get("update_available")),
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
-        "capacity_warn": bool(ctx.get("capacity_warn")),
-        "payg_suspended": bool(pr.get("suspended")),
-        "payg_low": bool(pr.get("low")),
+        "customer_alerts_off": bool(ctx.get("customer_alerts_off")),
     }
     ta = ctx.get("ticket_alert")
     if ta:
@@ -257,14 +233,11 @@ _AC_COUNT_FIELDS = {
 
 def alert_counts(ctx: dict[str, Any]) -> dict[str, int]:
     """How many underlying items each alert key currently represents."""
-    pr = ctx.get("payg_risk") or {}
     counts: dict[str, int] = {
         "update": 1 if (ctx.get("update") or {}).get("update_available") else 0,
         "ticket_alert": 1 if ctx.get("ticket_alert") else 0,
         "shop_maintenance": 1 if ctx.get("shop_maintenance") else 0,
-        "capacity_warn": 1 if ctx.get("capacity_warn") else 0,
-        "payg_suspended": len(pr.get("suspended") or []),
-        "payg_low": len(pr.get("low") or []),
+        "customer_alerts_off": 1 if ctx.get("customer_alerts_off") else 0,
     }
     ac = ctx.get("action_center") or {}
     for alert_key, field in _AC_COUNT_FIELDS.items():
@@ -310,7 +283,7 @@ async def cleanup_resolved_dismissals(
             stale_ids.append(int(row.id))
             continue
         # When action-center build failed, do not guess AC keys are gone —
-        # still clean non-AC forever rows (update/capacity/payg/…).
+        # still clean non-AC forever rows (update/capacity/…).
         if not ac_ok and str(row.alert_key or "").startswith("ac:"):
             continue
         if row.alert_key == "ticket_alert":
@@ -405,19 +378,9 @@ def filter_inbox_context(
         if hidden("ticket_alert", True, eid):
             out["ticket_alert"] = None
 
-    if out.get("shop_maintenance") and hidden("shop_maintenance", True):
-        out["shop_maintenance"] = False
-
-    if out.get("capacity_warn") and hidden("capacity_warn", True):
-        out["capacity_warn"] = False
-
-    pr = dict(out.get("payg_risk") or {})
-    if pr.get("suspended") and hidden("payg_suspended", True):
-        pr["suspended"] = []
-    if pr.get("low") and hidden("payg_low", True):
-        pr["low"] = []
-    pr["has_items"] = bool(pr.get("suspended") or pr.get("low"))
-    out["payg_risk"] = pr
+    for flag_key in _FLAG_ALERT_KEYS:
+        if out.get(flag_key) and hidden(flag_key, True):
+            out[flag_key] = False
 
     ac = dict(out.get("action_center") or {})
     entries = []

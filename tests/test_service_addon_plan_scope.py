@@ -288,10 +288,7 @@ class ReplacePlanScopedPacksFormTests(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.staff = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
             "pg_is_owner": True,
         }
 
@@ -337,10 +334,8 @@ class ReplacePlanScopedPacksFormTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(plan_duration_months_for_form(durs[1]), 3)
             self.assertTrue(all(p.plan_id == 7 and not p.is_general for p in packs))
 
-    async def test_form_replace_clears_when_switch_off_and_rejects_other_shop(self) -> None:
+    async def test_form_replace_clears_when_switch_off(self) -> None:
         async with self.Session() as session:
-            session.add(BotUser(id=99, telegram_id=199, referral_code="shop99", role="reseller"))
-            await session.flush()
             session.add_all(
                 [
                     Plan(
@@ -349,15 +344,6 @@ class ReplacePlanScopedPacksFormTests(unittest.IsolatedAsyncioTestCase):
                         price=1000,
                         duration_days=30,
                         allow_buy_extra=False,
-                    ),
-                    Plan(
-                        id=2,
-                        name="Other",
-                        price=1000,
-                        duration_days=30,
-                        owner_reseller_id=99,
-                        allow_buy_extra=True,
-                        extra_gb_price=100,
                     ),
                     ServiceAddonPack(
                         id=1,
@@ -382,13 +368,6 @@ class ReplacePlanScopedPacksFormTests(unittest.IsolatedAsyncioTestCase):
                 session, plan_id=1, reseller_id=None, active_only=False
             )
             self.assertEqual(left, [])
-            with self.assertRaises(ValueError):
-                await replace_plan_scoped_packs_from_form(
-                    session,
-                    self.staff,
-                    plan_id=2,
-                    form={"plan_vol_amount": ["1"], "plan_vol_style": ["inherit"]},
-                )
 
     def test_apply_plan_extra_rates_from_form(self) -> None:
         plan = Plan(name="P", price=1, duration_days=30)

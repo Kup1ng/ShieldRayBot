@@ -17,6 +17,7 @@ import { DEFAULT_WEBHOOK_PATH, webhookPreview } from "./logic";
 import { answerError, postForm } from "../../settings-ui/rawPost";
 import { RESTART_HINT, STAY_WARNING, waitForRestart } from "../system/restart";
 import type { BotExtra } from "./types";
+import { WebhookHealthCard } from "./WebhookHealthCard";
 
 const PATH = "/settings?tab=bot";
 const RESTART_TIMEOUT_MS = 180_000;
@@ -177,6 +178,7 @@ export function BotTab({ data, reload }: TabProps<BotExtra>) {
   return (
     <form onSubmit={submit} className="flex min-w-0 flex-col gap-6">
       <Overview extra={extra} webhook={webhook} previewUrl={previewUrl} />
+      <WebhookHealthCard health={extra.webhook_health} checkMinutes={extra.webhook_check_minutes} reload={reload} />
       {error ? (
         <Notice tone="danger" title="ذخیره انجام نشد">
           {error}
@@ -196,7 +198,7 @@ export function BotTab({ data, reload }: TabProps<BotExtra>) {
             />
           </div>
           <TextInput label="نام کاربری (بدون @)" value={username} onChange={setUsername} ltr required />
-          <ListField label="آیدی ادمین‌ها" help="آیدی هر ادمین را جداگانه اضافه کنید." value={adminIds} onChange={setAdminIds} kind="telegram" placeholder="123456789" />
+          <ListField label="آیدی ادمین‌ها" help="آیدی هر ادمین را جداگانه اضافه کنید." value={adminIds} onChange={setAdminIds} kind="telegram" placeholder="۱۲۳۴۵۶۷۸۹" />
         </div>
       </GlassSection>
       <GlassSection title="دریافت پیام تلگرام" description="پیش‌فرض Long Polling است. Webhook برای بار بالاتر مناسب‌تر است و به HTTPS عمومی نیاز دارد.">

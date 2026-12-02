@@ -77,9 +77,9 @@ class BotAuthHelperTests(unittest.TestCase):
     def test_can_shop_feature_reseller(self):
         from app.bot.auth import can_shop_feature
 
-        profile = SimpleNamespace(is_active=True, web_permissions="plans")
+        profile = SimpleNamespace(is_active=True, web_permissions="my_prices")
         user = SimpleNamespace(role="reseller", telegram_id=99)
-        self.assertTrue(can_shop_feature("plans", profile=profile, db_user=user))
+        self.assertTrue(can_shop_feature("my_prices", profile=profile, db_user=user))
         self.assertFalse(can_shop_feature("stats", profile=profile, db_user=user))
 
 

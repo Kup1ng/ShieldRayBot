@@ -138,6 +138,11 @@ async def period_kpis(
 _bot_status_cache: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
 
+def clear_bot_status_cache() -> None:
+    """Forget every cached bot probe (the «پاک کردن کش‌ها» tool); the next page asks Telegram again."""
+    _bot_status_cache.clear()
+
+
 def _cache_key(token: str) -> str:
     # The token itself never becomes a dict key that could end up in a dump or log.
     return hashlib.sha256(token.encode()).hexdigest()
@@ -184,7 +189,7 @@ class Viewer:
 def viewer_of(staff: dict) -> Viewer:
     """Platform owner: the platform shop with every link. Shop staff: their shop, by permission.
 
-    Anyone else (a bare admin session without the owner principal) gets no shop: fail closed.
+    Anyone else (a bare admin session without the owner marker) gets no shop: fail closed.
     """
     if is_platform_admin(staff):
         return Viewer(
@@ -215,7 +220,7 @@ async def shop_totals(session: AsyncSession, viewer: Viewer) -> dict[str, int]:
             return await reseller_shop_summary(session, viewer.shop_id)
         summary = await bot_panel_summary(session)
         plans = await session.scalar(
-            select(func.count()).select_from(Plan).where(Plan.is_active.is_(True), Plan.owner_reseller_id.is_(None))
+            select(func.count()).select_from(Plan).where(Plan.is_active.is_(True))
         )
     except Exception:
         # Decorative figures: a failed aggregate shows zeros, never a broken page.

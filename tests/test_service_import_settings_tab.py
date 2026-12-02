@@ -1,4 +1,4 @@
-"""The «افزودن سرویس قبلی» settings tab: who sees what, what a save may store, the status and link-test endpoints."""
+"""The «افزودن سرویس قبلی» settings tab: only the platform Owner reaches it; a shop never does."""
 
 from __future__ import annotations
 
@@ -7,10 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
-from app.db.models import BotUser, ResellerProfile, ServiceImportAttempt
-from app.services import pg_staff_access
+from app.db.models import BotUser, ServiceImportAttempt
 from app.services import service_import as si
 from app.services import service_import_config as cfg
 from app.services import service_import_admin
@@ -35,7 +34,6 @@ class TabHarness(RoutesHarness):
                 BotUser(id=1, telegram_id=101, referral_code="u1", role="user", full_name="مشتری یک"),
                 BotUser(id=6, telegram_id=106, referral_code="u6", role="user", reseller_id=5, full_name="مشتری شاپ"),
             ])
-            await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(pg_admin_username=SHOP_ADMIN))
             session.add_all([
                 ServiceImportAttempt(bot_user_id=1, token_hash="h1", outcome="refused", reason="not_found"),
                 ServiceImportAttempt(bot_user_id=6, token_hash="h6", outcome="refused", reason="admin_not_allowed"),
@@ -47,19 +45,11 @@ class TabHarness(RoutesHarness):
             "tok-shop-0000001": _panel_user(21, "shop-one", SHOP_ADMIN),
         }
         self.platform_panel = FakePanel(self.users, signed_in_as=PLATFORM_ADMIN)
-        self.shop_panel = FakePanel(self.users, visible_admin=SHOP_ADMIN, signed_in_as=SHOP_ADMIN)
         self.panel_settings = SimpleNamespace(pg_username=PLATFORM_ADMIN, pg_subscription_path="/sub")
 
-        async def for_reseller(_session, _shop_id):
-            return self.shop_panel
-
-        async def gate_ok(_username):
-            return "ok", {"username": SHOP_ADMIN, "status": "active"}
-
         for module, target, value in (
-            (pg_staff_access, "fetch_pg_admin_gate", gate_ok),
             (si, "get_pg", lambda: self.platform_panel),
-            (si, "get_pg_for_reseller", for_reseller),
+            (service_import_admin, "get_pg", lambda: self.platform_panel),
             (si, "get_settings", lambda: self.panel_settings),
             (cfg, "get_settings", lambda: self.panel_settings),
         ):
@@ -92,26 +82,24 @@ class TabPageTests(TabHarness):
             self.assertIn(key, keys)
         self.assertEqual((await self.call(OWNER_SESSION, "GET", "/service-import/status")).status_code, 200)
 
-    async def test_a_shop_owner_sees_the_shared_settings_but_never_the_panel_wide_ones(self):
+    async def test_a_shop_owner_never_sees_the_tab_or_any_import_setting(self):
         response = await self.call(SHOP_SESSION, "GET", "/api/panel/shop-settings?tab=service_import")
         self.assertEqual(response.status_code, 200)
-        keys = {field["key"] for section in response.json()["sections"] for field in section["fields"]}
-        for key in ("service_import_enabled", "service_import_max_per_user"):
-            self.assertIn(key, keys)
-        for key in ("service_import_paths", "service_import_admins"):
-            self.assertNotIn(key, keys)
+        body = response.json()
+        keys = {field["key"] for section in body["sections"] for field in section["fields"]}
+        self.assertEqual({key for key in keys if key.startswith("service_import_")}, set())
+        self.assertNotIn("service_import", {tab["key"] for group in body["nav"] for tab in group["tabs"]})
 
-    async def test_the_tab_lives_in_the_service_and_sales_group_for_both(self):
+    async def test_the_tab_lives_in_the_service_and_sales_group_for_the_owner_only(self):
         owner = (await self.call(OWNER_SESSION, "GET", settings_url("service_import"))).json()
         active = next(group for group in owner["nav"]["groups"] if group["is_active"])
         self.assertEqual(active["key"], "service")
         self.assertTrue({"service_import", "naming"} <= {tab["key"] for tab in active["tabs"]})
-        shop = (await self.call(SHOP_SESSION, "GET", "/api/panel/shop-settings?tab=service_import")).json()
+        shop = (await self.call(SHOP_SESSION, "GET", "/api/panel/shop-settings?tab=naming")).json()
         active = next(group for group in shop["nav"] if group["active"])
         self.assertEqual(active["key"], "service")
-        hrefs = {tab["key"]: tab["href"] for tab in active["tabs"]}
-        self.assertEqual(hrefs["service_import"], "/shop-settings?tab=service_import")
-        self.assertEqual(hrefs["naming"], "/shop-settings?tab=naming")
+        self.assertEqual({tab["key"] for tab in active["tabs"]} & {"service_import"}, set())
+        self.assertIn("naming", {tab["key"] for tab in active["tabs"]})
 
 
 class SavePlumbingTests(TabHarness):
@@ -127,22 +115,22 @@ class SavePlumbingTests(TabHarness):
         self.assertEqual(values["service_import_paths"], "/sub\n/hamid")
         self.assertEqual(values["service_import_admins"], "admin1\nbad")
 
-    async def test_a_shop_cannot_store_the_panel_wide_lists_even_by_posting_them(self):
-        response = await self.form(SHOP_SESSION, "/shop-settings?tab=service_import", {
+    async def test_a_shop_cannot_store_any_import_setting_even_by_posting_them(self):
+        before = await self.stored(5)
+        await self.form(SHOP_SESSION, "/shop-settings?tab=service_import", {
             "s_service_import_enabled": "1", "s_service_import_max_per_user": "3",
             "s_service_import_paths": "/evil", "s_service_import_admins": "platformadmin",
         })
-        self.assertEqual(response.status_code, 303)
+        await self.form(SHOP_SESSION, "/shop-settings?tab=limits", {
+            "s_service_import_enabled": "1", "s_service_import_max_per_user": "3",
+            "s_service_import_paths": "/evil", "s_service_import_admins": "platformadmin",
+        })
         shop = await self.stored(5)
-        self.assertEqual((shop["service_import_enabled"], shop["service_import_max_per_user"]), ("1", "3"))
-        self.assertEqual((shop["service_import_paths"], shop["service_import_admins"]), ("", ""))
+        for key in ("service_import_enabled", "service_import_max_per_user", "service_import_paths", "service_import_admins"):
+            self.assertEqual(shop[key], before[key], key)
         platform = await self.stored(None)
-        self.assertEqual(platform["service_import_enabled"], "1")
         self.assertEqual((platform["service_import_paths"], platform["service_import_admins"]), ("", ""))
-
-    async def test_a_shops_own_values_never_change_the_platforms(self):
-        await self.form(SHOP_SESSION, "/shop-settings?tab=service_import", {"s_service_import_max_per_user": "2"})
-        self.assertEqual((await self.stored(None))["service_import_max_per_user"], "5")
+        self.assertEqual(platform["service_import_max_per_user"], "5")
 
 
 class StatusEndpointTests(TabHarness):
@@ -163,18 +151,16 @@ class StatusEndpointTests(TabHarness):
         body = (await self.call(OWNER_SESSION, "GET", "/service-import/status")).json()
         self.assertEqual(body["login"], "api_key")
 
-    async def test_a_shop_owner_sees_only_its_own_admin_never_the_platforms(self):
-        body = (await self.call(SHOP_SESSION, "GET", "/service-import/status")).json()
-        self.assertEqual(body["admins"], [SHOP_ADMIN])
-        self.assertNotIn("signed_in_as", body)
-        self.assertNotIn(PLATFORM_ADMIN, str(body))
+    async def test_a_shop_owner_is_denied_the_status_and_the_panel_is_never_asked(self):
+        response = await self.call(SHOP_SESSION, "GET", "/service-import/status")
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(PLATFORM_ADMIN, response.text)
+        self.assertEqual(self.platform_panel.info_calls, [])
 
-    async def test_recent_tries_are_scoped_to_the_viewers_shop_and_carry_no_token(self):
+    async def test_recent_tries_are_the_platform_customers_and_carry_no_token(self):
         owner = (await self.call(OWNER_SESSION, "GET", "/service-import/status")).json()["attempts"]
-        shop = (await self.call(SHOP_SESSION, "GET", "/service-import/status")).json()["attempts"]
         self.assertEqual([a["customer"] for a in owner], [101])
-        self.assertEqual([a["customer"] for a in shop], [106])
-        self.assertNotIn("h1", str(shop) + str(owner))
+        self.assertNotIn("h1", str(owner))
         self.assertNotIn("token", str(owner).lower())
 
     async def test_a_panel_that_cannot_be_reached_is_reported_without_details(self):
@@ -185,15 +171,15 @@ class StatusEndpointTests(TabHarness):
     async def test_nobody_else_reaches_it(self):
         response = await self.client.get("/service-import/status")
         self.assertIn(response.status_code, {303, 401, 403})
-        for payload in ({"role": "principal", "org_principal_id": 2, "org_depth": 1}, {"role": "pg_staff", "username": "x"}):
+        for payload in ({"role": "principal"}, {"role": "pg_staff", "username": "x"}):
             response = await self.call(payload, "GET", "/service-import/status")
             self.assertEqual(response.status_code, 303, payload["role"])
 
     def test_scope_rules(self):
         self.assertIsNone(import_scope(OWNER_SESSION))
-        self.assertEqual(import_scope({"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": 5}), 5)
         for staff in (
             {"role": "reseller", "permissions": ["orders"], "bot_user_id": 5},
+            {"role": "reseller", "permissions": ["shop_settings", "service_import"], "bot_user_id": 5},
             {"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": None},
             {"role": "admin", "permissions": []},
             {"role": "pg_staff", "permissions": ["shop_settings"]},
@@ -223,14 +209,11 @@ class LinkTestEndpointTests(TabHarness):
         invalid = (await self.form(OWNER_SESSION, "/service-import/test", {"link": "not a link"})).json()
         self.assertEqual((path["reason"], missing["reason"], invalid["reason"]), ("path_not_allowed", "not_found", "invalid_link"))
 
-    async def test_a_shop_owner_tests_only_its_own_services_and_never_learns_other_admins(self):
-        own = (await self.form(SHOP_SESSION, "/service-import/test", {"link": "tok-shop-0000001"})).json()
-        self.assertTrue(own["ok"])
-        self.assertNotIn("panel_username", own)
-        foreign = (await self.form(SHOP_SESSION, "/service-import/test", {"link": "tok-other-000001"})).json()
-        self.assertFalse(foreign["ok"])
-        self.assertNotIn("owner_admin", foreign)
-        self.assertNotIn("other-admin", str(foreign))
+    async def test_a_shop_owner_cannot_test_a_link_and_the_panel_is_never_asked(self):
+        for link in ("tok-shop-0000001", "tok-plat-0000001"):
+            response = await self.form(SHOP_SESSION, "/service-import/test", {"link": link})
+            self.assertEqual(response.status_code, 403, link)
+        self.assertEqual(self.platform_panel.info_calls, [])
 
     async def test_the_link_is_never_echoed_or_logged(self):
         secret = "tok-plat-0000001"
@@ -247,7 +230,7 @@ class LinkTestEndpointTests(TabHarness):
         self.assertEqual(statuses[20:], ["rate_limited"] * 3)
 
     async def test_nobody_without_access_can_test(self):
-        response = await self.form({"role": "principal", "org_principal_id": 2, "org_depth": 1}, "/service-import/test", {"link": "x"})
+        response = await self.form({"role": "principal"}, "/service-import/test", {"link": "x"})
         self.assertEqual(response.status_code, 303)
 
 

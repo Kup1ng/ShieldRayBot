@@ -2,12 +2,14 @@
 
 import { Chip, Radio, RadioGroup } from "@heroui/react";
 
+import { Icon } from "@/icons/Icon";
+
 import { money } from "../../core/format";
 import { haptic } from "../../core/telegram";
 import { StepFooter } from "../../ui/flow/StepFooter";
-import { priceView } from "./catalogPrice";
+import { hasOffer, priceView } from "./catalogPrice";
 import { PriceText } from "./PriceText";
-import { Description, InkSegment, InsetBlock } from "./parts";
+import { Description, hasText, InkSegment, InsetBlock } from "./parts";
 import { durationKey, durationOptions, planMetaText, paidPlans, trialPlan, volumeOptions, type PlanKind } from "./planGroups";
 import type { Plan } from "./types";
 
@@ -21,6 +23,29 @@ type PlanPickerProps = {
 const KIND_LABELS: Record<PlanKind, string> = { paid: "سرویس اصلی", trial: "سرویس تست" };
 
 /** Figma "New service" step 1: type → duration → volume, then the price pill and «بعدی». */
+type GridOption = { value: string; label: string; offer?: boolean };
+
+/** The volumes as radio choices, two per row; each label («۳۰ گیگ») stays on one line on the narrowest phone. */
+function VolumeGrid({ options, value, onChange }: { options: GridOption[]; value: string; onChange: (value: string) => void }) {
+  return (
+    <RadioGroup aria-labelledby="shop-volume" value={value} onChange={onChange} className="grid grid-cols-2 gap-x-4 gap-y-3">
+      {options.map((option) => (
+        <Radio key={option.value} value={option.value} className="min-w-0">
+          <Radio.Content className="flex items-start gap-1.5">
+            <Radio.Control className="mt-0.5 shrink-0">
+              <Radio.Indicator />
+            </Radio.Control>
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="text-sm whitespace-nowrap text-foreground">{option.label}</span>
+              {option.offer ? <Icon name="solar:sale-bold" size={16} label="تخفیف‌دار" className="shrink-0 text-success" /> : null}
+            </span>
+          </Radio.Content>
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
 export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
   const paid = paidPlans(plans);
   const trial = trialPlan(plans);
@@ -85,30 +110,14 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
           ) : null}
 
           <InsetBlock title="انتخاب حجم سرویس" labelId="shop-volume">
-            <RadioGroup
-              aria-labelledby="shop-volume"
+            <VolumeGrid
+              options={volumes.map(({ plan: option, label }) => ({ value: String(option.id), label, offer: hasOffer(option) }))}
               value={plan && !plan.is_trial ? String(plan.id) : ""}
               onChange={chooseVolume}
-              className="grid grid-cols-2 gap-x-4 gap-y-3"
-            >
-              {volumes.map(({ plan: option, label }) => (
-                <Radio key={option.id} value={String(option.id)} className="min-w-0">
-                  <Radio.Content className="flex items-start gap-2">
-                    <Radio.Control className="mt-0.5 shrink-0">
-                      <Radio.Indicator />
-                    </Radio.Control>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="text-sm text-foreground">{label}</span>
-                      {option.original_price != null && Number(option.original_price) > Number(option.price) ? (
-                        <span className="text-[11px] font-medium text-success">تخفیف‌دار</span>
-                      ) : null}
-                    </span>
-                  </Radio.Content>
-                </Radio>
-              ))}
-            </RadioGroup>
+            />
           </InsetBlock>
-          {plan?.description?.trim() ? (
+          {/* A plan without a description (or one of spaces and invisible marks only) has no box at all. */}
+          {plan && hasText(plan.description) ? (
             <InsetBlock title="توضیحات پلن" labelId="shop-description">
               <Description text={plan.description} />
             </InsetBlock>
@@ -116,21 +125,13 @@ export function PlanPicker({ plans, plan, onSelect, onNext }: PlanPickerProps) {
         </>
       )}
 
-      {offer?.deadline ? <p className="text-center text-xs text-muted">تخفیف تا {offer.deadline}</p> : null}
       <StepFooter
         price={
           plan ? (
-            <span className="inline-flex items-baseline gap-1.5">
-              <span>قیمت:</span>
-              {offer && offer.previous !== null ? (
-                <>
-                  <s className="num text-xs opacity-70">
-                    <span className="sr-only">قیمت پیشین: </span>
-                    <bdi>{money(offer.previous)}</bdi>
-                  </s>
-                  <span aria-hidden>←</span>
-                </>
-              ) : null}
+            // Only the price to pay: a discounted plan is marked in the volume list, never with a struck price here.
+            // The pill's money icon says «price», so the word is read aloud only and the amount keeps its «تومان».
+            <span className="inline-flex items-baseline">
+              <span className="sr-only">قیمت: </span>
               <b className="num font-semibold">
                 <bdi>{money(offer?.price)}</bdi>
               </b>

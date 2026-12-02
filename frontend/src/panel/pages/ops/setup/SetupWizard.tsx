@@ -9,10 +9,13 @@ import { AppToastProvider } from "@/components/feedback/AppToast";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CrystalBackdrop } from "@/components/shell/CrystalBackdrop";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { CopyTextButton } from "@/components/ui/CopyFeedback";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 import { Icon } from "@/icons/Icon";
 
 import { panelAction } from "../../../core/api";
-import { useJson, useQuery } from "../../../core/data";
+import { useJson, useQuery, useUrlFlash } from "../../../core/data";
+import { fa, faId } from "../../../core/format";
 import { Ltr, StatusChip } from "../../../ui/Data";
 import { SubmitButton, TextInput } from "../../../ui/Fields";
 import { Notice, ErrorBlock, LoadingBlock } from "../../../ui/States";
@@ -86,8 +89,8 @@ function IdListInput({ label, ids, onChange, help }: { label: string; ids: strin
           {ids.map((id) => (
             <li key={id}>
               <StatusChip color="default">
-                <Ltr>{id}</Ltr>
-                <button type="button" aria-label={`حذف ${id}`} className="ms-1 align-middle" onClick={() => onChange(ids.filter((x) => x !== id))}>
+                <Ltr>{faId(id)}</Ltr>
+                <button type="button" aria-label={`حذف ${faId(id)}`} className="ms-1 align-middle" onClick={() => onChange(ids.filter((x) => x !== id))}>
                   <Icon name="solar:close-circle-linear" size={14} />
                 </button>
               </StatusChip>
@@ -96,7 +99,7 @@ function IdListInput({ label, ids, onChange, help }: { label: string; ids: strin
         </ul>
       ) : null}
       <div className="flex items-end gap-2">
-        <TextInput label="افزودن آیدی" value={draft} onChange={setDraft} ltr placeholder="123456789" className="flex-1" />
+        <TextInput label="افزودن آیدی" type="number" min={0} value={draft} onChange={setDraft} placeholder="۱۲۳۴۵۶۷۸۹" className="flex-1" />
         <Button variant="outline" className="!h-10" onPress={add}>
           افزودن
         </Button>
@@ -270,7 +273,7 @@ function OtherStep({ data, go, reload, error, setError }: StepProps) {
           <Checkbox isSelected={clearKey} onChange={setClearKey}>
             <Checkbox.Content>
               <Checkbox.Control>
-                <Checkbox.Indicator />
+                <CheckboxMark />
               </Checkbox.Control>
               <Label>حذف کلید API (بازگشت به احراز هویت با رمز)</Label>
             </Checkbox.Content>
@@ -320,7 +323,6 @@ function AuditCard({ audit }: { audit: SetupAudit }) {
         </dl>
       ) : null}
       <ul className="flex flex-col gap-1 text-sm">
-        <li className={audit.can_manage_representatives ? "text-success" : "text-muted"}>{audit.can_manage_representatives ? "ساخت نماینده / ادمین مجاز است" : "ساخت نماینده و ادمین دیگر مجاز نیست"}</li>
         <li className="text-success">فروشگاه این نصب کامل است (پلن، سفارش، تنظیمات)</li>
       </ul>
     </div>
@@ -328,14 +330,6 @@ function AuditCard({ audit }: { audit: SetupAudit }) {
 }
 
 function CopyBlock({ label, value, buttonLabel }: { label: string; value: string; buttonLabel: string }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success("کپی شد.");
-    } catch {
-      toast.danger("کپی انجام نشد — متن را دستی انتخاب کنید.");
-    }
-  };
   return (
     <div className="inset-tile flex flex-col gap-1.5 rounded-lg p-3">
       <small className="text-xs text-muted">{label}</small>
@@ -343,10 +337,9 @@ function CopyBlock({ label, value, buttonLabel }: { label: string; value: string
         {value}
       </code>
       <div>
-        <Button size="sm" variant="outline" onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={16} />
+        <CopyTextButton value={value} onFail={() => toast.danger("کپی انجام نشد — متن را دستی انتخاب کنید.")}>
           {buttonLabel}
-        </Button>
+        </CopyTextButton>
       </div>
     </div>
   );
@@ -418,6 +411,8 @@ function Steps({ data, step, go, reload }: { data: SetupData; step: number; go: 
 function Wizard() {
   // The address carries the step (?step=2); the export renders without a location, the browser supplies it.
   const query = useQuery();
+  // A plain browser post that was refused comes back here with ?err=; the step stays in the address.
+  useUrlFlash();
   const step = clampStep(query.get("step"));
   const state = useJson<SetupData>(`/setup/data?step=${step >= LAST_STEP ? LAST_STEP : 0}`, { keepPrevious: true });
   const go = (next: number) => query.set({ step: String(next) }, { replace: true });
@@ -433,7 +428,7 @@ function Wizard() {
         <h1 className="text-2xl font-bold text-foreground">راه‌اندازی اولیه</h1>
         <p className="text-sm text-muted">{CAPTIONS[step]}</p>
         {step < LAST_STEP ? (
-          <div className="flex items-center gap-1.5" aria-label={`مرحله ${step + 1} از ${STEP_COUNT}`} role="img">
+          <div className="flex items-center gap-1.5" aria-label={`مرحله ${fa(step + 1)} از ${fa(STEP_COUNT)}`} role="img">
             {Array.from({ length: STEP_COUNT }, (_, index) => (
               <span key={index} className={`h-1.5 w-6 rounded-full ${index < step ? "bg-success" : index === step ? "bg-accent" : "bg-surface-secondary"}`} />
             ))}

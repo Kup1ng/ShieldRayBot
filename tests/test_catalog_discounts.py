@@ -24,7 +24,7 @@ from app.api.catalog_discounts import register_catalog_discounts
 from app.api.miniapp_feeds import catalog_plans_payload
 from app.db.models import (
     Base, BotUser, CampaignRecipient, CatalogDiscount, DiscountCode, MarketingPreference,
-    Order, Plan, PlanCategory, ServiceAddonPack, TargetedCampaign, UserService,
+    Order, Plan, PlanCategory, ResellerProfile, ServiceAddonPack, TargetedCampaign, UserService,
 )
 from app.services.campaigns import campaign_send_delay, process_campaign
 from app.services.catalog_discounts import DiscountInput, create_discount, pause_expired_announcements, stop_discount
@@ -41,7 +41,7 @@ from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 2, "permissions": ["catalog_discounts"]}
 OTHER_SHOP = {**SHOP, "bot_user_id": 3}
 
@@ -68,7 +68,6 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
             BotUser(id=5, telegram_id=105, referral_code="buyer3", reseller_id=3),
             BotUser(id=6, telegram_id=106, referral_code="optout", reseller_id=2),
             PlanCategory(id=1, name="VIP", audience="users"),
-            PlanCategory(id=2, name="Shop VIP", owner_reseller_id=2, audience="users"),
         ])
         await self.session.flush()
         self.plan = Plan(id=1, name="Fixed", price=100, duration_days=30, data_limit_gb=10, category_id=1)
@@ -76,8 +75,6 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([
             self.plan, self.pack,
             Plan(id=2, name="Second", price=100, duration_days=30, data_limit_gb=10),
-            Plan(id=3, name="Other shop", price=100, owner_reseller_id=2, category_id=2),
-            Plan(id=4, name="Third shop", price=100, owner_reseller_id=3),
             Plan(id=5, name="Trial", price=0, is_trial=True),
             MarketingPreference(user_id=6, shop_key=2, enabled=False),
         ])
@@ -142,19 +139,22 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(quote_price(PriceTarget(5), rules).price, 0)
 
     async def test_shop_quotes_targets_and_stop_are_isolated(self) -> None:
-        row = await self.create(SHOP, scope="plan", plan_id=3)
+        # Shop 2 sells all Owner plans; shop 3 only the ones the Owner selected (none).
+        self.session.add_all([ResellerProfile(user_id=2), ResellerProfile(user_id=3, plan_scope="selected")])
+        await self.session.commit()
+        row = await self.create(SHOP, scope="plan", plan_id=1)
         self.assertEqual(await active_discounts(self.session, shop_id=3), [])
         self.assertEqual(await active_discounts(self.session, shop_id=None), [])
         with self.assertRaises(ValueError):
-            await self.create(OTHER_SHOP, scope="plan", plan_id=3)
-        with self.assertRaises(ValueError):
-            await self.create(OTHER_SHOP, scope="category", category_id=2)
+            await self.create(OTHER_SHOP, scope="plan", plan_id=1)
         with self.assertRaises(ValueError):
             await stop_discount(self.session, OTHER_SHOP, row.id)
         await self.session.refresh(row)
         self.assertTrue(row.is_active)
+        # The shop's campaign lowers its own customer price, not what the shop pays the Owner.
+        self.assertEqual((await quote_product(self.session, self.plan, shop_id=2)).price, 80)
         with self.assertRaises(ValueError):
-            await quote_product(self.session, self.plan, shop_id=2)
+            await quote_product(self.session, self.plan, shop_id=3)
 
     async def test_missing_permission_and_missing_scope_are_denied(self) -> None:
         for staff in [{}, {"role": "reseller", "bot_user_id": 2, "permissions": ["plans"]}]:
@@ -178,7 +178,7 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeated_creation_and_worker_do_not_send_twice(self) -> None:
         data = self.data(title="<img src=x onerror=alert(1)>")
         self.session.add_all([
-            Order(user_id=5, reseller_id=2, plan_id=3, amount=100, status="delivered"),
+            Order(user_id=5, reseller_id=2, plan_id=2, amount=100, status="delivered"),
             BotUser(id=8, telegram_id=108, referral_code="unrelated", reseller_id=3),
         ])
         await self.session.commit()
@@ -289,9 +289,9 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
         def render(request: Request, name: str, context: dict) -> HTMLResponse:
             raise AssertionError("the discounts page is the React shell now")
-        register_catalog_discounts(app, render=render, require_staff=auth, get_db=db)
+        register_catalog_discounts(app, require_staff=auth, get_db=db)
         register_panel_catalog_api(
-            app, require_staff=auth, require_admin=auth, require_perm=lambda _p: auth, require_pg_perm=lambda _p: auth, get_db=db,
+            app, require_staff=auth, require_admin=auth, require_perm=lambda _p: auth, get_db=db,
         )
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/api/panel/catalog-discounts")
@@ -362,8 +362,8 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(await active_discounts(self.session, shop_id=None)), 100)
 
     async def test_deleted_plan_rule_does_not_match_an_unspecified_product(self) -> None:
-        row = await self.create(SHOP, scope="plan", plan_id=3, notify=False)
-        plan = await self.session.get(Plan, 3)
+        row = await self.create(scope="plan", plan_id=2, notify=False)
+        plan = await self.session.get(Plan, 2)
         await self.session.delete(plan)
         await self.session.commit()
         await self.session.refresh(row)

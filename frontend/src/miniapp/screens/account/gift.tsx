@@ -1,7 +1,9 @@
 "use client";
 
-import { Input, Label, TextField } from "@heroui/react";
+import { Input, Label } from "@heroui/react";
 import { useState } from "react";
+
+import { LatinTextField } from "@/components/ui/DigitFields";
 
 import { api, isUnknownOutcome } from "../../core/api";
 import { money } from "../../core/format";
@@ -45,10 +47,10 @@ function GiftForm({ close }: { close: () => void }) {
         redeemGift();
       }}
     >
-      <TextField value={code} onChange={setCode} maxLength={CODE_MAX} autoFocus>
+      <LatinTextField value={code} onChange={setCode} maxLength={CODE_MAX} autoFocus>
         <Label>کد هدیه</Label>
         <Input dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} className="ltr" />
-      </TextField>
+      </LatinTextField>
       <ActionButton type="submit" tone="ink" icon="solar:ticket-sale-bold" fullWidth isPending={busy("gift")}>
         ثبت کد و شارژ کیف پول
       </ActionButton>

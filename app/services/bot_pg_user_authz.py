@@ -1,14 +1,12 @@
 """Bot PG-user authorization (shared with Web Authz).
 
-Telegram identity → OrgPrincipal → AuthzContext → live PG capability
-→ resource scope → local safety → action.
+Telegram identity (the Owner on the main bot) → AuthzContext → live PG capability
+of the main admin → resource scope → action.
 
-Callback/message data may carry a PG user id only. Hierarchy / PG identity
-fields are ignored and treated as tamper → DENY.
+Callback/message data may carry a PG user id only. Identity fields are
+ignored and treated as tamper → DENY.
 
 Shop bots are isolated from this platform-admin family.
-Owner and L1 keep existing gates. Bound L2 uses the same formula with
-self-only scope and ``get_pg_for_principal(L2.id)``.
 """
 
 from __future__ import annotations
@@ -17,24 +15,18 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal, Mapping
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerProfile
-from app.services.authz import AuthDecision
-from app.services.bot_principal_identity import (
-    BotPrincipalResolution,
-    bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
+from app.db.models import BotUser, UserService
+from app.services.authz import AuthDecision, authorize_pg_user_action
+from app.services.bot_pg_identity import (
+    BotPgIdentity,
+    bot_pg_client_for_identity,
+    callback_carries_identity_tamper,
     resolve_bot_pg_family_identity,
 )
-from app.services.pg_user_scope import filter_pg_users_for_staff, is_full_pg_owner, pg_user_in_staff_scope, pg_user_owner_username
-from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
-    authorize_pg_user_action,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
-)
+from app.services.pg_user_scope import filter_pg_users_for_staff, is_full_pg_owner, pg_user_in_staff_scope
 from app.services import bot_feedback_texts as feedback
 
 BotPgUserAction = Literal[
@@ -96,45 +88,26 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "delete": (_DELASK_RE, _DEL_RE),
 }
 
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-)
-
 _CLIENT_OWNER_KEYS = (
     "admin",
     "owner",
     "owner_username",
     "admin_username",
-    "org_principal_id",
     "parent_id",
-    "org_parent_id",
-    "org_depth",
     "web_owner",
-    "org_scope",
 )
 
 _USER_MESSAGES = {
     "unauthenticated": feedback.NOT_ADMIN,
     "shop_bot_isolated": feedback.NOT_ADMIN,
     "identity_tamper": feedback.ACTION_NOT_ALLOWED,
-    "inactive_or_missing_principal": feedback.NOT_ADMIN,
-    "missing_principal": feedback.NOT_ADMIN,
+    "not_owner": feedback.NOT_ADMIN,
     "pg_permission_denied": feedback.ACTION_NOT_ALLOWED,
-    "pg_capabilities_unavailable": "به کاربران پاسارگارد دسترسی ندارید",
     "resource_out_of_scope": feedback.ACTION_NOT_ALLOWED,
     "resource_not_found": feedback.ACTION_NOT_ALLOWED,
     "pg_outage": "به کاربران پاسارگارد دسترسی ندارید",
     "local_safety_denied": feedback.ACTION_NOT_ALLOWED,
     "invalid_resource": feedback.ACTION_NOT_ALLOWED,
-    "missing_scope": feedback.ACTION_NOT_ALLOWED,
 }
 
 
@@ -143,32 +116,23 @@ class BotPgUserGate:
     allowed: bool
     reason: str
     user_message: str
-    resolution: BotPrincipalResolution | None = None
+    resolution: BotPgIdentity | None = None
     staff: dict[str, Any] | None = None
     pg_user: dict[str, Any] | None = None
     pg_client: Any = None
-    # Panel admins that belong to shops. A shop's customers are managed in the web panel only,
-    # never from the platform Owner's personal bot.
-    shop_pg_admins: frozenset[str] = frozenset()
+    # A shop's customers are managed by the shop, never from the platform Owner's personal bot:
+    # the full Owner's lists hide panel users that a shop's service row holds.
+    hide_shop_services: bool = False
+    session: AsyncSession | None = None
 
 
-def _deny(reason: str, *, resolution: BotPrincipalResolution | None = None) -> BotPgUserGate:
+def _deny(reason: str, *, resolution: BotPgIdentity | None = None) -> BotPgUserGate:
     return BotPgUserGate(
         allowed=False,
         reason=reason,
         user_message=_USER_MESSAGES.get(reason, feedback.ACTION_NOT_ALLOWED),
         resolution=resolution,
     )
-
-
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    """True when callback tries to inject principal / PG identity fields."""
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
 
 
 def parse_pg_user_callback_id(
@@ -192,7 +156,7 @@ def parse_pg_user_callback_id(
 
 
 def sanitize_pg_user_write_payload(payload: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Drop client-supplied owner/scope fields — Principal identity is server-side."""
+    """Drop client-supplied owner/scope fields — identity is server-side."""
     if not isinstance(payload, dict):
         return {}
     out = dict(payload)
@@ -201,28 +165,32 @@ def sanitize_pg_user_write_payload(payload: Mapping[str, Any] | None) -> dict[st
     return out
 
 
-async def shop_pg_admin_usernames(session: AsyncSession) -> frozenset[str]:
-    """Panel admins of shops that run their own bot; admins without one are platform sub-admins."""
+async def shop_service_panel_ids(session: AsyncSession, panel_ids: list[int]) -> frozenset[int]:
+    """Which of these panel user ids a shop's service row holds (bounded by the ids asked)."""
+    wanted = sorted({int(i) for i in panel_ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})
+    if not wanted:
+        return frozenset()
     rows = await session.scalars(
-        select(func.lower(ResellerProfile.pg_admin_username)).where(
-            ResellerProfile.pg_admin_username.is_not(None), ResellerProfile.pg_admin_username != "",
-            ResellerProfile.bot_token.is_not(None), ResellerProfile.bot_token != ""
+        select(UserService.pg_user_id).where(
+            UserService.pg_user_id.in_(wanted), UserService.shop_id.is_not(None)
         )
     )
-    return frozenset(name for name in rows if name)
+    return frozenset(int(i) for i in rows if i is not None)
 
 
-def _is_shop_owned(user: dict[str, Any], shop_admins: frozenset[str]) -> bool:
-    return pg_user_owner_username(user) in shop_admins
+def _panel_id(user: dict[str, Any]) -> int:
+    value = user.get("id")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
+async def _drop_shop_services(gate: "BotPgUserGate", users: list[dict]) -> list[dict]:
+    """Remove a shop's services from the Owner's view; with no session, show none (fail closed)."""
+    if not gate.hide_shop_services:
+        return users
+    if gate.session is None:
+        return []
+    shop_ids = await shop_service_panel_ids(gate.session, [_panel_id(u) for u in users])
+    return [u for u in users if _panel_id(u) not in shop_ids]
 
 
 def _capability_decision(staff: dict[str, Any], action: BotPgUserAction) -> AuthDecision:
@@ -240,18 +208,13 @@ async def _resolve_identity(
     *,
     db_user: BotUser | None,
     is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
     callback_data: str | None,
-) -> BotPgUserGate | BotPrincipalResolution:
+) -> BotPgUserGate | BotPgIdentity:
     if session is None or db_user is None:
         return _deny("unauthenticated")
     got = await resolve_bot_pg_family_identity(
-        session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         identity_tamper=callback_carries_identity_tamper(callback_data),
     )
     if isinstance(got, str):
@@ -267,25 +230,19 @@ async def authorize_bot_pg_user_op(
     callback_data: str | None = None,
     pg_user_id: int | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ) -> BotPgUserGate:
     """Authorize a PG-user Bot operation (list/search/create or ID-based)."""
     ident = await _resolve_identity(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
     if isinstance(ident, BotPgUserGate):
         return ident
     resolution = ident
 
-    staff = _prepare_staff(resolution)
-    if staff is None:
-        return _deny("pg_capabilities_unavailable", resolution=resolution)
+    staff = dict(resolution.staff)
 
     cap = _capability_decision(staff, action)
     if not cap.allowed:
@@ -300,12 +257,12 @@ async def authorize_bot_pg_user_op(
         )
 
     try:
-        pg_client, _as_owner = await bot_pg_client_for_resolution(session, resolution)
+        pg_client, _as_owner = bot_pg_client_for_identity(resolution)
     except Exception:
         return _deny("pg_outage", resolution=resolution)
 
     # Only the global Owner needs the filter; scoped principals already see just their own users.
-    shop_admins = await shop_pg_admin_usernames(session) if is_full_pg_owner(staff) else frozenset()
+    hide_shop = is_full_pg_owner(staff)
     if action in _COLLECTION_ACTIONS:
         return BotPgUserGate(
             allowed=True,
@@ -314,7 +271,8 @@ async def authorize_bot_pg_user_op(
             resolution=resolution,
             staff=staff,
             pg_client=pg_client,
-            shop_pg_admins=shop_admins,
+            hide_shop_services=hide_shop,
+            session=session,
         )
 
     uid = pg_user_id
@@ -334,7 +292,9 @@ async def authorize_bot_pg_user_op(
 
     if not isinstance(raw, dict):
         return _deny("resource_not_found", resolution=resolution)
-    if not pg_user_in_staff_scope(raw, staff) or _is_shop_owned(raw, shop_admins):
+    if not pg_user_in_staff_scope(raw, staff) or (
+        hide_shop and uid_i in await shop_service_panel_ids(session, [uid_i])
+    ):
         return _deny("resource_out_of_scope", resolution=resolution)
 
     if action in _MUTATE_ID_ACTIONS:
@@ -355,7 +315,8 @@ async def authorize_bot_pg_user_op(
         staff=staff,
         pg_user=raw,
         pg_client=pg_client,
-        shop_pg_admins=shop_admins,
+        hide_shop_services=hide_shop,
+        session=session,
     )
 
 
@@ -366,7 +327,7 @@ async def list_scoped_pg_users(
     username: str | None = None,
     page_size: int = 10,
 ) -> tuple[list[dict], int | None]:
-    """Fetch a page then clamp to Principal PG scope (unknown ownership dropped)."""
+    """Fetch a page then clamp to the admin's PG scope (unknown ownership dropped)."""
     if not gate.allowed or gate.pg_client is None or gate.staff is None:
         return [], None
     page = max(0, int(page))
@@ -391,7 +352,7 @@ async def list_scoped_pg_users(
                         break
                     except (TypeError, ValueError):
                         pass
-    scoped = [u for u in filter_pg_users_for_staff(users, gate.staff) if not _is_shop_owned(u, gate.shop_pg_admins)]
+    scoped = await _drop_shop_services(gate, filter_pg_users_for_staff(users, gate.staff))
     if total is not None and len(scoped) != len(users):
         total = None
     return scoped, total
@@ -411,6 +372,6 @@ async def lookup_scoped_pg_user_by_username(
         return None
     if not isinstance(raw, dict):
         return None
-    if not pg_user_in_staff_scope(raw, gate.staff) or _is_shop_owned(raw, gate.shop_pg_admins):
+    if not pg_user_in_staff_scope(raw, gate.staff) or not await _drop_shop_services(gate, [raw]):
         return None
     return raw

@@ -439,10 +439,7 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         staff = {
             "role": "admin",
             "id": 1,
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
         async def get_db():
@@ -452,7 +449,6 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_ux20_pages(
             app,
-            render=lambda *a, **k: None,
             require_staff=lambda: staff,
             require_admin=lambda: staff,
             get_db=get_db,
@@ -514,15 +510,14 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         from fastapi import FastAPI
         from app.api.ux20_pages import register_ux20_pages
 
-        staff = {"role": "admin", "id": 1, "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
-                 "org_status": "active"}
+        staff = {"role": "admin", "id": 1, "web_owner": True}
 
         async def get_db():
             async with self.Session() as session:
                 yield session
 
         app = FastAPI()
-        register_ux20_pages(app, render=lambda *a, **k: None, require_staff=lambda: staff,
+        register_ux20_pages(app, require_staff=lambda: staff,
                             require_admin=lambda: staff, get_db=get_db)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             before = datetime.now(timezone.utc)
@@ -616,8 +611,9 @@ class GiftCodeValidationTests(unittest.TestCase):
         schema = ensure_schema(new_schema())
         url = sync_url(schema)
         engine = pg_sync_engine(schema=schema)
-        Base.metadata.create_all(engine)
         cfg = alembic_config(url)
+        # The baseline adds the retired reseller package tables that revisions before 0118 still touch.
+        command.upgrade(cfg, "0001_baseline")
         command.stamp(cfg, "0037_gift_code_rules")
         command.downgrade(cfg, "0036_limits_guides_receipts")
         with engine.begin() as conn:

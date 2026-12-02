@@ -1,6 +1,5 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { AppToastProvider } from "@/components/feedback/AppToast";
@@ -19,6 +18,7 @@ import { ScreenRouter } from "./screens/ScreenRouter";
 import { MiniProvider, routeFromHash } from "./state/store";
 import type { MePayload, Route } from "./types";
 import { ActionButton } from "./ui/ActionButton";
+import { LoadingRing } from "./ui/RingLoader";
 import { ErrorState } from "./ui/ScreenState";
 
 /** Reasons a retry with the same Telegram sign-in cannot fix: only reopening the app can. */
@@ -149,7 +149,7 @@ export function MiniApp() {
 
   return (
     <>
-      <AppToastProvider />
+      <AppToastProvider fitBar />
       {boot.phase === "ready" ? (
         <MiniProvider initialMe={boot.me} initialRoute={boot.route}>
           <MiniShell>
@@ -191,10 +191,7 @@ function BootScreen({ boot, onRetry }: { boot: Boot; onRetry: () => void }) {
               )}
             </>
           ) : (
-            <div className="flex flex-col items-center gap-3 py-10" role="status">
-              <Spinner size="lg" />
-              <p className="text-sm text-muted">در حال بارگذاری…</p>
-            </div>
+            <LoadingRing />
           )}
         </main>
       </div>

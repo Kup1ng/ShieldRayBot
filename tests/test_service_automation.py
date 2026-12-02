@@ -16,6 +16,8 @@ from app.db.models import (
     BotUser,
     Order,
     Plan,
+    PlanCategory,
+    ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
     UserService,
@@ -77,11 +79,6 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         self.patches = [
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.orders.get_pg", return_value=self.pg),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=self.pg),
-            ),
-            patch("app.services.orders.assert_provision_renew", new=AsyncMock()),
             patch(
                 "app.services.loyalty.consume_loyalty_discount_for_order",
                 new=AsyncMock(),
@@ -360,15 +357,10 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.assertEqual((await self.snapshot())[0].wallet_balance, 800)
 
-    async def test_other_user_and_foreign_catalog_rejected(self):
+    async def test_another_users_service_is_rejected(self):
         async with self.Session() as session:
             other = BotUser(telegram_id=200, referral_code="OTHER200")
             session.add(other)
-            await session.flush()
-            foreign = Plan(
-                name="foreign", price=20, duration_days=30, owner_reseller_id=other.id
-            )
-            session.add(foreign)
             await session.commit()
             with self.assertRaises(ValueError):
                 await configure_automation(
@@ -378,15 +370,6 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
                     "renew",
                     enabled=True,
                     choice_id=self.plan_id,
-                )
-            with self.assertRaises(ValueError):
-                await configure_automation(
-                    session,
-                    await session.get(BotUser, self.user_id),
-                    self.service_id,
-                    "renew",
-                    enabled=True,
-                    choice_id=foreign.id,
                 )
 
     async def test_only_available_pack_kinds_are_shown(self):
@@ -482,7 +465,7 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             return await session.get(BotUser, self.user_id)
 
         app = FastAPI()
-        register_miniapp_pages(app, render=AsyncMock(), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         with (
             patch("app.api.miniapp_pages.load_mini_user", new=load_user),
             patch("app.api.miniapp_pages._require_commerce_ready", new=AsyncMock()),
@@ -549,7 +532,7 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             return await session.get(BotUser, self.user_id)
 
         app = FastAPI()
-        register_miniapp_pages(app, render=AsyncMock(), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         with (
             patch("app.api.miniapp_pages.load_mini_user", new=load_user),
             patch("app.api.miniapp_pages._fetch_pg_info", new=AsyncMock(return_value={})),
@@ -558,6 +541,76 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
                 response = await client.get(f"/api/mini/service/{self.service_id}")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["service"]["auto_renew"], {"enabled": True, "blocked": False})
+
+    async def same_type_setup(self):
+        """The service's plan and a second plan share category 1; a third plan is in category 2."""
+        async with self.Session() as session:
+            session.add_all(
+                [
+                    PlanCategory(id=1, name="economy", audience="users"),
+                    PlanCategory(id=2, name="premium", audience="users"),
+                ]
+            )
+            await session.flush()
+            (await session.get(Plan, self.plan_id)).category_id = 1
+            same = Plan(name="same type", price=150, duration_days=30, data_limit_gb=5, category_id=1)
+            other = Plan(name="other type", price=120, duration_days=30, data_limit_gb=5, category_id=2)
+            session.add_all([same, other])
+            await session.commit()
+            return same.id, other.id
+
+    async def test_only_plans_of_the_services_type_are_offered_for_automatic_renewal(self):
+        same_id, other_id = await self.same_type_setup()
+        async with self.Session() as session:
+            data = await automation_settings(
+                session, await session.get(BotUser, self.user_id), self.service_id
+            )
+        renew = next(a for a in data["actions"] if a["action"] == "renew")
+        self.assertEqual([c["id"] for c in renew["choices"]], [self.plan_id, same_id])
+        self.assertNotIn(other_id, [c["id"] for c in renew["choices"]])
+
+    async def test_a_plan_of_another_type_cannot_be_saved_as_the_renewal_choice(self):
+        _, other_id = await self.same_type_setup()
+        with self.assertRaisesRegex(ValueError, "در دسترس"):
+            await self.enable("renew", other_id)
+        _, row, _, _ = await self.snapshot()
+        self.assertFalse(row is not None and (row.renew_enabled or row.renew_plan_id))
+
+    async def test_a_saved_choice_that_became_another_type_is_not_bought_and_asks_for_a_new_one(self):
+        same_id, other_id = await self.same_type_setup()
+        await self.enable("renew", same_id)
+        async with self.Session() as session:
+            (await session.get(Plan, same_id)).category_id = 2
+            await session.commit()
+        await self.tick()
+        await self.tick()
+        user, row, orders, ledger = await self.snapshot()
+        self.assertEqual((user.wallet_balance, orders, ledger, self.pg.writes), (1000, [], [], []))
+        self.assertEqual(self.bot.send_message.await_count, 1)
+        self.assertIn("جدید انتخاب", self.bot.send_message.call_args.args[1])
+        self.assertTrue(row.renew_enabled)
+        self.assertEqual(row.renew_plan_id, same_id)
+        self.assertIsNone(row.pending_order_id)
+        self.assertFalse(row.needs_review)
+        async with self.Session() as session:
+            data = await automation_settings(
+                session, await session.get(BotUser, self.user_id), self.service_id
+            )
+        renew = next(a for a in data["actions"] if a["action"] == "renew")
+        self.assertTrue(renew["unavailable"])
+        self.assertEqual([c["id"] for c in renew["choices"]], [self.plan_id])
+        await self.enable("renew", self.plan_id)
+        await self.tick()
+        self.assertEqual((await self.snapshot())[0].wallet_balance, 800)
+
+    async def test_a_service_without_a_known_plan_keeps_every_renewal_choice(self):
+        _, other_id = await self.same_type_setup()
+        async with self.Session() as session:
+            (await session.get(UserService, self.service_id)).plan_id = None
+            await session.commit()
+        await self.enable("renew", other_id)
+        await self.tick()
+        self.assertEqual((await self.snapshot())[0].wallet_balance, 880)
 
     async def test_lease_can_only_be_claimed_once(self):
         await self.enable()
@@ -623,13 +676,13 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         from app.services.wallet import credit_wallet, get_wallet_balance
 
         async with self.Session() as session:
-            owner = BotUser(telegram_id=300, referral_code="SHOP300")
+            # The shop sells the Owner's plan and pays the Owner's price from its own wallet.
+            owner = BotUser(telegram_id=300, referral_code="SHOP300", wallet_balance=100_000)
             session.add(owner)
             await session.flush()
+            session.add(ResellerProfile(user_id=owner.id))
             user = await session.get(BotUser, self.user_id)
             user.reseller_id = owner.id
-            plan = await session.get(Plan, self.plan_id)
-            plan.owner_reseller_id = owner.id
             (await session.get(UserService, self.service_id)).shop_id = owner.id
             await session.commit()
             owner_id = owner.id
@@ -649,6 +702,140 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
                 await get_wallet_balance(session, self.user_id, shop_id=owner_id), 50
             )
         self.assertEqual((await self.snapshot())[0].wallet_balance, 1000)
+
+    def timing_settings(self, **values):
+        ui = {"pay_wallet_enabled": "1", **{key: str(value) for key, value in values.items()}}
+        return patch("app.services.service_automation.get_all_settings", new=AsyncMock(return_value=ui))
+
+    def expire_in(self, hours: float) -> int:
+        return int(datetime.now(timezone.utc).timestamp() + hours * 3600)
+
+    async def set_wallet(self, amount: int) -> None:
+        async with self.Session() as session:
+            (await session.get(BotUser, self.user_id)).wallet_balance = amount
+            await session.commit()
+
+    def sent_buttons(self) -> list[str]:
+        markup = self.bot.send_message.await_args.kwargs["reply_markup"]
+        return [button.callback_data for row in markup.inline_keyboard for button in row]
+
+    async def test_renews_ahead_of_expiry_without_losing_remaining_time(self):
+        await self.enable()
+        old_expire = self.expire_in(3)
+        self.pg.info.update(expire=old_expire, used_traffic=2 * GB)
+        with self.timing_settings(auto_renew_ahead_hours=6):
+            await self.tick()
+        user, row, orders, _ = await self.snapshot()
+        self.assertEqual([order.status for order in orders], ["delivered"])
+        self.assertEqual(user.wallet_balance, 800)
+        self.assertAlmostEqual(self.pg.info["expire"], old_expire + 30 * 86400, delta=120)
+        self.assertEqual(self.pg.info["data_limit"], 2 * GB + 8 * GB + 10 * GB)
+
+    async def test_renew_ahead_is_off_by_default_and_outside_the_window(self):
+        await self.enable()
+        self.pg.info.update(expire=self.expire_in(3), used_traffic=0)
+        await self.tick()
+        with self.timing_settings(auto_renew_ahead_hours=2):
+            await self.tick()
+        self.assertEqual((await self.snapshot())[2], [])
+
+    async def test_plan_that_drops_remaining_time_waits_for_the_expiry(self):
+        async with self.Session() as session:
+            (await session.get(Plan, self.plan_id)).carry_remaining_time = False
+            await session.commit()
+        await self.enable()
+        self.pg.info.update(expire=self.expire_in(3), used_traffic=0)
+        with self.timing_settings(auto_renew_ahead_hours=6):
+            await self.tick()
+        self.assertEqual((await self.snapshot())[2], [])
+
+    async def test_duration_pack_runs_ahead_and_extends_the_current_expiry(self):
+        await self.enable("duration")
+        old_expire = self.expire_in(2)
+        self.pg.info.update(expire=old_expire, used_traffic=0)
+        with self.timing_settings(auto_renew_ahead_hours=6):
+            await self.tick()
+        user, _, orders, _ = await self.snapshot()
+        self.assertEqual([order.status for order in orders], ["delivered"])
+        self.assertEqual(user.wallet_balance, 950)
+        self.assertAlmostEqual(self.pg.info["expire"], old_expire + 7 * 86400, delta=120)
+
+    async def test_short_wallet_is_reminded_once_per_stage_with_the_exact_top_up(self):
+        await self.enable()
+        await self.set_wallet(100)
+        self.pg.info.update(expire=self.expire_in(20), used_traffic=0)
+        with self.timing_settings():
+            await self.tick()
+            await self.tick()
+            self.assertEqual(self.bot.send_message.await_count, 1)
+            self.assertIn("nv:w:amt:1000", self.sent_buttons())
+            self.pg.info.update(expire=self.pg.info["expire"] - 15 * 3600)
+            await self.tick()
+            await self.tick()
+        self.assertEqual(self.bot.send_message.await_count, 2)
+        self.assertEqual((await self.snapshot())[2], [])
+
+    async def test_enough_wallet_or_reminders_off_sends_nothing(self):
+        await self.enable()
+        self.pg.info.update(expire=self.expire_in(5), used_traffic=0)
+        with self.timing_settings():
+            await self.tick()
+        await self.set_wallet(100)
+        with self.timing_settings(auto_renew_reminder_first_hours=0, auto_renew_reminder_last_hours=0):
+            await self.tick()
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_reminder_is_sent_again_in_the_next_period(self):
+        await self.enable()
+        await self.set_wallet(100)
+        self.pg.info.update(expire=self.expire_in(5), used_traffic=0)
+        with self.timing_settings():
+            await self.tick()
+            self.pg.info.update(expire=self.pg.info["expire"] + 30 * 86400)
+            await self.tick()
+            # The renewed period is near its own end: a different expiry, so a new reminder.
+            self.pg.info.update(expire=self.expire_in(4))
+            await self.tick()
+        self.assertEqual(self.bot.send_message.await_count, 2)
+
+    async def test_short_wallet_notice_returns_after_a_manual_renewal(self):
+        await self.enable()
+        await self.set_wallet(100)
+        await self.tick()
+        self.assertEqual(self.bot.send_message.await_count, 1)
+        self.pg.info.update(expire=self.expire_in(30 * 24), used_traffic=0)
+        await self.tick()
+        self.pg.info.update(expire=self.expire_in(-0.1), used_traffic=10 * GB)
+        await self.tick()
+        self.assertEqual(self.bot.send_message.await_count, 2)
+        self.assertIn("nv:w:amt:1000", self.sent_buttons())
+
+    async def test_shop_wallet_reminder_counts_only_that_shop(self):
+        from app.services.wallet import credit_wallet
+
+        async with self.Session() as session:
+            owner = BotUser(telegram_id=301, referral_code="SHOP301", wallet_balance=100_000)
+            session.add(owner)
+            await session.flush()
+            session.add(ResellerProfile(user_id=owner.id))
+            user = await session.get(BotUser, self.user_id)
+            user.reseller_id = owner.id
+            (await session.get(UserService, self.service_id)).shop_id = owner.id
+            await session.commit()
+            owner_id = owner.id
+        token = set_shop_reseller_id(owner_id)
+        try:
+            await self.enable()
+        finally:
+            reset_shop_reseller_id(token)
+        async with self.Session() as session:
+            await credit_wallet(session, await session.get(BotUser, self.user_id), 50, "seed", shop_id=owner_id)
+        self.pg.info.update(expire=self.expire_in(5), used_traffic=0)
+        with self.timing_settings():
+            await self.tick()
+        # The platform wallet holds 1000, but only the shop's 50 can pay this renewal.
+        self.assertEqual(self.bot.send_message.await_count, 1)
+        self.assertIn("nv:w:amt:1000", self.sent_buttons())
 
 
 class ExhaustionTests(unittest.TestCase):

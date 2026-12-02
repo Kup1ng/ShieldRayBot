@@ -9,7 +9,6 @@ import unittest
 from types import SimpleNamespace
 
 from app.services.authz import (
-    AuthzContext,
     PrincipalKind,
     authz_from_shop_perm_list,
     authz_from_staff,
@@ -25,7 +24,6 @@ from app.services.pg_access import (
     map_pg_role_actions,
     role_user_actions,
     staff_pg_action,
-    staff_pg_writes,
     staff_user_actions,
 )
 from app.services.resellers import has_bot_perm, has_perm
@@ -35,7 +33,8 @@ class PrincipalKindTests(unittest.TestCase):
     def test_roles(self):
         self.assertEqual(principal_kind_from_role("admin"), PrincipalKind.PLATFORM_ADMIN)
         self.assertEqual(principal_kind_from_role("reseller"), PrincipalKind.RESELLER)
-        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.PG_STAFF)
+        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.UNKNOWN)
+        self.assertEqual(principal_kind_from_role("principal"), PrincipalKind.UNKNOWN)
         self.assertEqual(principal_kind_from_role(""), PrincipalKind.UNKNOWN)
 
 
@@ -89,18 +88,20 @@ class AuthzFromStaffTests(unittest.TestCase):
         # Missing matrix entry → fail closed
         self.assertFalse(can_pg_action(ctx, "hosts", "create"))
 
-    def test_pg_staff_empty_shop(self):
-        ctx = authz_from_staff(
-            {
-                "role": "pg_staff",
-                "permissions": [],
-                "pg_permissions": ["pg_templates"],
-                "pg_actions": {"templates": {"create": True}},
-            }
-        )
-        self.assertFalse(can_shop(ctx, "dashboard"))
-        self.assertTrue(can_pg_page(ctx, "pg_templates"))
-        self.assertTrue(can_pg_action(ctx, "templates", "create"))
+    def test_removed_roles_get_no_permission(self):
+        for role in ("pg_staff", "principal"):
+            ctx = authz_from_staff(
+                {
+                    "role": role,
+                    "permissions": ["dashboard"],
+                    "pg_permissions": ["pg_templates"],
+                    "pg_actions": {"templates": {"create": True}},
+                }
+            )
+            self.assertIs(ctx.kind, PrincipalKind.UNKNOWN)
+            self.assertFalse(can_shop(ctx, "dashboard"))
+            self.assertFalse(can_pg_page(ctx, "pg_templates"))
+            self.assertFalse(can_pg_action(ctx, "templates", "create"))
 
 
 class LegacyParityStaffPgActionTests(unittest.TestCase):
@@ -115,7 +116,7 @@ class LegacyParityStaffPgActionTests(unittest.TestCase):
             },
         }
         actions = map_pg_role_actions(role)
-        staff = {"role": "pg_staff", "pg_actions": actions, "pg_writes": {"templates": True}}
+        staff = {"role": "reseller", "pg_actions": actions, "pg_writes": {"templates": True}}
         ctx = authz_from_staff(staff)
         for res, acts in actions.items():
             for act, allowed in acts.items():
@@ -139,8 +140,7 @@ class LegacyParityStaffPgActionTests(unittest.TestCase):
         ctx = authz_from_staff(staff)
         self.assertTrue(staff_pg_action(staff, "nodes", "reconnect"))
         self.assertTrue(can_pg_action(ctx, "nodes", "reconnect"))
-        writes = staff_pg_writes(staff)
-        self.assertTrue(all(writes.values()))
+        self.assertTrue(all(staff["pg_writes"].values()))
 
     def test_user_actions_disable_follows_update(self):
         staff = {
@@ -222,8 +222,8 @@ class RequirePermLogicParityTests(unittest.TestCase):
                 "permissions": ["orders", "payments"],
                 "pg_permissions": ["pg_users"],
             },
-            {"role": "pg_staff", "permissions": [], "pg_permissions": ["pg_hosts", "pg_nodes"]},
-            {"role": "pg_staff", "permissions": [], "pg_permissions": []},
+            {"role": "reseller", "permissions": [], "pg_permissions": ["pg_hosts", "pg_nodes"]},
+            {"role": "reseller", "permissions": [], "pg_permissions": []},
         ]
         shop_keys = ["dashboard", "orders", "payments", "stats"]
         pg_keys = ["pg_overview", "pg_users", "pg_hosts", "pg_nodes"]

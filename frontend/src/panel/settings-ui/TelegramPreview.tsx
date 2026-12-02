@@ -124,7 +124,7 @@ export function ProfilePreviewCard({ model }: { model: ProfilePreview }) {
             <Avatar letter={name.slice(0, 1)} src={model.photo} />
             <strong className="text-sm">{name}</strong>
             <small dir="ltr" className="text-xs text-muted">{`@${model.username || "bot"}`}</small>
-            <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-xs">ربات</span>
+            <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-xs whitespace-nowrap">ربات</span>
           </div>
           <div className="border-b border-border p-3">
             <div className="text-xs text-muted">درباره</div>

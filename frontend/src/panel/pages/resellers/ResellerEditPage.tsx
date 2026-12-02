@@ -8,9 +8,11 @@ import { useLocation } from "@/lib/location";
 
 import { followLocation, run, stashFlash, takeFlash, usePending } from "../../core/actions";
 import type { ActionResult } from "../../core/api";
-import { pathId, useJson, useUrlFlash } from "../../core/data";
+import { pathId, useJson, useQuery, useUrlFlash } from "../../core/data";
 import { toman } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
+import { AccountHoldSection } from "../accountHold/AccountHoldSection";
 import { RiskTagChip } from "../users/RiskTagChip";
 import type { UserIdentityData } from "../users/types";
 import { UserIdentity } from "../users/UserIdentity";
@@ -19,18 +21,18 @@ import { SelectInput, SubmitButton } from "../../ui/Fields";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable, LoadingBlock } from "../../ui/States";
 import { ColorTagPanel } from "./ColorTagDialog";
-import { CapacitySection, PgLimitsSection } from "./EditCapacity";
-import { CreditSection } from "./EditCredit";
 import { nextStep } from "./editFields";
 import { EditProfileForm } from "./EditProfileForm";
-import { RotationRetry } from "./EditRotation";
-import { FixedWalletSection, PaygSection } from "./EditWallet";
+import { ResellerWalletSection } from "./EditWallet";
 import { roleLabel } from "./labels";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
+import { ShopTermsDetail, ShopTermsEntry } from "./ShopTerms";
 import type { ResellerEdit } from "./types";
 
 const EDIT_PATH = /^\/resellers\/(\d+)\/edit$/;
 const LIST = "/resellers";
+const SECTION_PARAM = "section";
+const TERMS_SECTION = "terms";
 
 const ROLE_OPTIONS = [
   { id: "user", label: "کاربر" },
@@ -61,10 +63,10 @@ function RoleSection({ data, onSettled }: { data: ResellerEdit; onSettled: (resu
 
 function deleteShop(data: ResellerEdit, onSettled: (result: ActionResult | null) => void): ReasonRequest {
   return {
-    title: "حذف نمایندگی (+ ادمین پاسارگارد)",
-    text: "نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود.",
+    title: "حذف نمایندگی",
+    text: "نمایندگی حذف شود؟ علت برای کاربر ارسال می‌شود.",
     reasonLabel: "علت حذف نمایندگی",
-    confirmLabel: "حذف نمایندگی و ادمین",
+    confirmLabel: "حذف نمایندگی",
     onConfirm: async (reason) => onSettled(await run(`/resellers/${data.user.id}/delete`, { reason })),
   };
 }
@@ -73,8 +75,8 @@ function deleteUser(data: ResellerEdit, onSettled: (result: ActionResult | null)
   const wallet = data.user.wallet_balance;
   const warning = wallet > 0 ? `هشدار: موجودی کیف پول ${toman(wallet)} از بین می‌رود. ` : "";
   return {
-    title: "حذف کامل (+ ادمین پاسارگارد)",
-    text: `${warning}کاربر کامل به‌همراه نمایندگی، ادمین پاسارگارد، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
+    title: "حذف کامل",
+    text: `${warning}کاربر کامل به‌همراه نمایندگی، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
     reasonLabel: "علت حذف کامل کاربر",
     confirmLabel: "حذف کامل",
     onConfirm: async (reason) => onSettled(await run(`/resellers/${data.user.id}/delete-user`, { reason })),
@@ -86,14 +88,14 @@ function DangerSections({ data, onSettled }: { data: ResellerEdit; onSettled: (r
   const wallet = data.user.wallet_balance;
   return (
     <>
-      <GlassSection title="حذف نمایندگی" description="پروفایل نماینده و ادمین پاسارگارد او حذف می‌شود و نقشش به «کاربر» برمی‌گردد. علت برای او در تلگرام فرستاده می‌شود.">
+      <GlassSection title="حذف نمایندگی" description="پروفایل نماینده حذف می‌شود و نقشش به «کاربر» برمی‌گردد. علت برای او در تلگرام فرستاده می‌شود.">
         <div>
           <Button variant="danger-soft" className="!h-12 !rounded-lg" onPress={() => setReason(deleteShop(data, onSettled))}>
             حذف نمایندگی
           </Button>
         </div>
       </GlassSection>
-      <GlassSection title="حذف کامل کاربر" description="حساب، نمایندگی، ادمین پاسارگارد و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.">
+      <GlassSection title="حذف کامل کاربر" description="حساب، نمایندگی و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.">
         {wallet > 0 ? (
           <p className="text-sm text-warning">
             موجودی کیف پول: {toman(wallet)} — با حذف کامل از بین می‌رود.
@@ -111,7 +113,7 @@ function DangerSections({ data, onSettled }: { data: ResellerEdit; onSettled: (r
 }
 
 /** The same header as the user card and the user edit screen: whose account this is, before any setting. */
-export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "color_tags"> }) {
+export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "color_tags" | "account_hold"> }) {
   const { user } = data;
   // The handle and the blocked state come from the users API; the header shows at once from what this screen has.
   const identity = useJson<UserIdentityData>(`/api/panel/users/${user.id}/identity`).data;
@@ -121,6 +123,7 @@ export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "
       <StatusChip color={user.role === "reseller" ? "success" : "default"}>{roleLabel(user.role)}</StatusChip>
       {identity ? <StatusChip color={identity.is_blocked ? "danger" : "success"}>{identity.is_blocked ? "مسدود" : "فعال"}</StatusChip> : null}
       <RiskTagChip tag={{ key: user.color_tag as "green", title: data.color_tags.find((t) => t.key === user.color_tag)?.title ?? "" }} />
+      {data.account_hold?.hold ? <AccountHoldChip hold={data.account_hold.hold} /> : null}
     </>
   );
   return (
@@ -135,7 +138,7 @@ export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "
   );
 }
 
-function EditBody({ id }: { id: number }) {
+function EditBody({ id, onOpenTerms }: { id: number; onOpenTerms: () => void }) {
   const state = useJson<ResellerEdit>(`/api/panel/resellers/${id}/edit`);
   const { reload } = state;
   useUrlFlash();
@@ -160,7 +163,7 @@ function EditBody({ id }: { id: number }) {
         icon="solar:pen-bold"
         tone="blue"
         title="ویرایش نماینده"
-        description="سقف، دسترسی و اتصال پاسارگارد"
+        description="نقش، دسترسی‌ها و کیف پول نماینده"
         actions={
           <Button variant="outline" className="!h-12 !rounded-lg" onPress={() => window.location.assign(LIST)}>
             <Icon name="solar:arrow-right-linear" size={20} />
@@ -172,20 +175,14 @@ function EditBody({ id }: { id: number }) {
         {(data) => (
           <div className="flex flex-col gap-6">
             <ResellerIdentity data={data} />
+            {data.account_hold ? <AccountHoldSection kind="shop" id={data.user.id} name={data.user.name} panel={data.account_hold} onDone={reload} /> : null}
+            <ShopTermsEntry onOpen={onOpenTerms} />
             <GlassSection title="تگ ریسک" description="چهار سطح ثابت برای نماینده — دیفالت «مطمئن». فقط کارکنان می‌بینند.">
               <ColorTagPanel userId={data.user.id} current={data.user.color_tag} tags={data.color_tags} onDone={reload} />
             </GlassSection>
             <RoleSection key={data.user.role} data={data} onSettled={settled} />
             <EditProfileForm key={JSON.stringify(data.profile) + data.selected_perms.join()} data={data} onSettled={settled} />
-            <RotationRetry shopId={data.user.id} pending={data.profile.pg_password_rotation_pending} onSettled={settled} />
-            {data.pg_limits ? <PgLimitsSection limits={data.pg_limits} /> : null}
-            {data.pg_subscription ? <CapacitySection key={data.topup_nonce} shopId={data.user.id} sub={data.pg_subscription} onSettled={settled} /> : null}
-            {data.is_payg && data.payg ? (
-              <PaygSection key={data.topup_nonce} shopId={data.user.id} payg={data.payg} suspended={data.profile.billing_suspended} watermark={data.profile.watermark_text} nonce={data.topup_nonce} onSettled={settled} />
-            ) : (
-              <FixedWalletSection key={data.topup_nonce} shopId={data.user.id} balance={data.user.wallet_balance} nonce={data.topup_nonce} onSettled={settled} />
-            )}
-            {data.is_payg && data.credit ? <CreditSection shopId={data.user.id} credit={data.credit} onSettled={settled} /> : null}
+            <ResellerWalletSection key={data.topup_nonce} shopId={data.user.id} balance={data.user.wallet_balance} nonce={data.topup_nonce} onSettled={settled} />
             <DangerSections data={data} onSettled={settled} />
           </div>
         )}
@@ -194,8 +191,15 @@ function EditBody({ id }: { id: number }) {
   );
 }
 
+/** The edit page, or the detail of one of its settings rows (``?section=terms``). */
+function EditRoute({ id }: { id: number }) {
+  const query = useQuery();
+  if (query.get(SECTION_PARAM) === TERMS_SECTION) return <ShopTermsDetail shopId={id} onBack={() => query.set({ [SECTION_PARAM]: null })} />;
+  return <EditBody id={id} onOpenTerms={() => query.set({ [SECTION_PARAM]: TERMS_SECTION })} />;
+}
+
 export function ResellerEditPage() {
   const { path } = useLocation();
   const id = pathId(path, EDIT_PATH);
-  return <PanelShell title="ویرایش نماینده">{id === null ? <LoadingBlock rows={4} /> : <EditBody id={id} />}</PanelShell>;
+  return <PanelShell title="ویرایش نماینده">{id === null ? <LoadingBlock rows={4} /> : <EditRoute id={id} />}</PanelShell>;
 }

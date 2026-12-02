@@ -25,7 +25,7 @@ from app.services.users import get_setting, set_setting
 CASHBACK_PERMISSION = "cashback"
 RULE_LIMIT = 50
 MAX_MONEY = 2_000_000_000
-EVENTS = ("new", "renew", "addon")
+EVENTS = ("new", "renew", "addon", "topup")
 COMBINE_MODES = ("best", "sum")
 REQUEST_KEY_PATTERN = re.compile(r"[0-9a-f]{32}")
 STALE_FORM_TEXT = "فرم منقضی شده است؛ صفحه را تازه کنید و دوباره بفرستید"

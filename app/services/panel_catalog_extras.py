@@ -30,9 +30,10 @@ from app.services.message_variables import catalog_groups
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_tab_groups import (
+    BOT_AREA,
     MESSAGE_VARIABLES_TAB_KEY,
     group_settings_tabs,
-    tabs_with_message_variables,
+    tabs_with_page_tabs,
 )
 from app.services.settings_form_payload import listed_tabs
 from app.services.users import SETTINGS_TABS
@@ -130,7 +131,7 @@ def message_variables_payload(staff: dict) -> dict[str, Any]:
     is_owner = is_explicit_owner_staff(staff) or bool(staff.get("web_owner"))
     settings_base = "/settings" if is_owner or staff.get("role") == "admin" else "/shop-settings"
     tabs = SETTINGS_TABS if settings_base == "/settings" else RESELLER_SETTINGS_TABS
-    groups = group_settings_tabs(tabs_with_message_variables(tabs, staff), MESSAGE_VARIABLES_TAB_KEY)
+    groups = group_settings_tabs(tabs_with_page_tabs(tabs, staff), MESSAGE_VARIABLES_TAB_KEY, area=BOT_AREA)
     return {
         "title": "تنظیمات ربات" if settings_base == "/settings" else "تنظیمات فروشگاه",
         "settings_base": settings_base,

@@ -95,7 +95,9 @@ class PerfHardeningSourceTests(unittest.TestCase):
 
     def test_scheduler_concurrency_and_coalesce(self):
         src = Path("app/jobs/scheduler.py").read_text(encoding="utf-8")
-        self.assertIn("Semaphore", src)
+        # The expiry scan's panel reads are bounded where they run now: the batched panel read.
+        batch = Path("app/services/panel_user_batch.py").read_text(encoding="utf-8")
+        self.assertIn("Semaphore", batch)
         self.assertIn("max_instances=1", src)
         self.assertIn("coalesce=True", src)
 

@@ -2,8 +2,8 @@
 
 __version__ = "0.6.2"
 
-# GitHub repo used for update checks
-GITHUB_REPO = "Mrclocks/PGClockBot"
+# ShieldRay's own repository: the update check, the update archive and the install scripts read it.
+GITHUB_REPO = "Kup1ng/ShieldRayBot"
 # Defaults point at main (stable). Channel-aware callers use
 # ``app.services.update_channel.github_version_url`` / ``github_release_notes_url``.
 GITHUB_VERSION_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/VERSION"

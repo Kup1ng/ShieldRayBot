@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
-from app.db.models import BotUser, Order, Payment, Role
+from app.db.models import BotUser, Order, Payment, ResellerProfile, ResellerSetting, Role, Setting
 from app.services import crypto_rates as cr
 from app.services import url_safety
 from app.services.crypto_rates import (
@@ -277,6 +277,47 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(current_rate(config, 2))
 
 
+class ApiRateScopeTests(unittest.IsolatedAsyncioTestCase):
+    """The rate job only loads the settings of scopes that saved the API mode."""
+
+    async def asyncSetUp(self) -> None:
+        self.engine = pg_engine()
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+
+    async def asyncTearDown(self) -> None:
+        await self.engine.dispose()
+
+    async def _shop(self, session, n: int, *, active: bool = True, mode: str | None = None) -> int:
+        owner = BotUser(telegram_id=1000 + n, username=f"s{n}", full_name="Shop", role=Role.RESELLER.value,
+                        referral_code=f"S{n}")
+        session.add(owner)
+        await session.flush()
+        session.add(ResellerProfile(user_id=owner.id, is_active=active))
+        if mode is not None:
+            session.add(ResellerSetting(reseller_user_id=owner.id, key="crypto_rate_mode", value=mode))
+        await session.flush()
+        return owner.id
+
+    async def test_only_active_api_mode_shops_and_platform_are_listed(self) -> None:
+        async with self.Session() as session:
+            api_shop = await self._shop(session, 1, mode=" API ")
+            await self._shop(session, 2, mode="manual")
+            await self._shop(session, 3)
+            await self._shop(session, 4, active=False, mode="api")
+            session.add(Setting(key="crypto_rate_mode", value="api"))
+            await session.commit()
+            self.assertEqual(await cr.api_rate_scopes(session), [None, api_shop])
+
+    async def test_nothing_is_listed_when_no_scope_uses_the_api(self) -> None:
+        async with self.Session() as session:
+            await self._shop(session, 1, mode="off")
+            session.add(Setting(key="crypto_rate_mode", value="manual"))
+            await session.commit()
+            self.assertEqual(await cr.api_rate_scopes(session), [])
+
+
 class PaymentQuoteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
@@ -399,50 +440,6 @@ class CryptoPayHandlerTests(unittest.IsolatedAsyncioTestCase):
         start.assert_awaited_once()
         attach.assert_not_awaited()
         self.assertNotIn("USDT (معادل", shown.await_args.kwargs["body"])
-
-
-class VisibilityTests(unittest.TestCase):
-    """The settings form shows only the fields the chosen conversion mode uses, and keeps the rest's values."""
-
-    def _hidden_fields(self, mode: str) -> dict[str, bool]:
-        import re
-
-        from app.api.app import templates
-
-        values = {**DEFAULT_SETTINGS, "pay_crypto_enabled": "1", "crypto_rate_mode": mode, "crypto_rate_manual": "98500"}
-        html = templates.get_template("_domain_settings_form.html").render(
-            settings_form_action="/x", tab_groups=["رمزارز"], groups={"رمزارز": SETTING_GROUPS["رمزارز"]}, values=values,
-            app_version="t", csrf_token="t",
-        )
-        found = re.findall(r'<div class="setting-item[^>]*data-setting="([a-z_]+)"[^>]*?(\shidden)?>', html)
-        self.html = html
-        return {key: bool(hidden) for key, hidden in found}
-
-    def test_each_mode_shows_only_its_own_fields(self) -> None:
-        always = {"crypto_rate_asset", "crypto_rate_manual", "crypto_rate_margin_percent", "crypto_quote_minutes"}
-        api_only = {"crypto_rate_api_url", "crypto_rate_api_path", "crypto_rate_api_divisor"}
-        off = self._hidden_fields("off")
-        self.assertEqual({key for key, hidden in off.items() if not hidden}, set())
-        manual = self._hidden_fields("manual")
-        self.assertEqual({key for key, hidden in manual.items() if not hidden}, always)
-        api = self._hidden_fields("api")
-        self.assertEqual({key for key, hidden in api.items() if not hidden}, always | api_only)
-
-    def test_the_mode_select_itself_is_never_hidden_and_hidden_values_are_still_submitted(self) -> None:
-        self._hidden_fields("off")
-        self.assertNotIn('data-setting="crypto_rate_mode"', self.html)
-        self.assertIn('name="s_crypto_rate_manual"', self.html)
-        self.assertIn('value="98500"', self.html)
-        self.assertNotIn("disabled", self.html.split('name="s_crypto_rate_manual"', 1)[1][:120])
-
-    def test_a_field_without_a_rule_is_untouched(self) -> None:
-        from app.api.app import templates
-
-        html = templates.get_template("_settings_field.html").render(
-            field=("referral_bonus", "پاداش دعوت", "number", ""), values={"referral_bonus": "5"},
-        )
-        self.assertNotIn("data-show-when", html)
-        self.assertNotIn("hidden", html)
 
 
 class MigrationTests(unittest.TestCase):

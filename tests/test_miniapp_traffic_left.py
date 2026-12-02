@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from app.api.miniapp_pages import _serialize_service, _unavailable_service_row
-from app.services.formatting import UNLIMITED_TRAFFIC_LABEL, format_bytes_left
+from app.services.formatting import UNLIMITED_TRAFFIC_LABEL, USED_UP_TRAFFIC_LABEL, format_bytes_left
 
 GB = 1024**3
 
@@ -14,8 +14,13 @@ GB = 1024**3
 class TrafficLeftTests(unittest.TestCase):
     def test_left_is_limit_minus_used_and_never_negative(self) -> None:
         self.assertEqual(format_bytes_left(13.6 * GB, 20 * GB), "6.4 گیگ")
-        self.assertEqual(format_bytes_left(25 * GB, 20 * GB), "0 بایت")
         self.assertEqual(format_bytes_left(None, 20 * GB), "20 گیگ")
+
+    def test_used_up_volume_says_so_instead_of_zero_bytes(self) -> None:
+        for used in (20 * GB, 25 * GB):
+            with self.subTest(used=used):
+                self.assertEqual(format_bytes_left(used, 20 * GB), USED_UP_TRAFFIC_LABEL)
+        self.assertEqual(format_bytes_left(20 * GB - 512, 20 * GB), "512 بایت")
 
     def test_no_limit_reads_as_unlimited(self) -> None:
         for limit in (None, 0, -1):

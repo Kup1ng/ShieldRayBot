@@ -1,29 +1,45 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import func, select
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
-from app.bot.auth import (
-    platform_can_manage_representatives,
-    require_bot_owner_handler,
-    require_platform_rep_mgmt,
-)
+from app.bot.broadcast_media_input import TEXT_PROMPT
+from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
+from app.bot.message_button_picker import ask_for_buttons, register_flow
+from app.bot.auth import require_bot_owner, require_bot_owner_handler
 from app.config import get_settings
-from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Plan, Role, Ticket, UserService
+from app.db.models import (
+    BotUser,
+    Order,
+    OrderStatus,
+    Payment,
+    PaymentStatus,
+    Plan,
+    ResellerApplicationStatus,
+    Role,
+    Ticket,
+    UserService,
+)
+from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
+from app.services.renewal_carry import CARRY_CODES, carry_button_text, carry_status_text, toggle_plan_carry
 from app.services.home_overview import bot_dashboard_summary
+from app.services.ssl_certs import public_panel_base_url
+from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
+    format_user_label,
     format_number,
     format_system_stats,
     format_toman,
@@ -34,7 +50,7 @@ from app.services.staff_cards import (
     SERVICE_BUTTON_LIMIT,
     format_services_list,
     format_services_list_header,
-    format_staff_customer_card,
+    StaffCustomerFacts,
 )
 from app.services.orders import (
     approve_payment,
@@ -45,16 +61,15 @@ from app.services.automation_review import count_review_queue
 from app.services.payment_voids import offers_void
 from app.services.chat_records import keep_sent
 from app.services.db_safe import rollback_quiet
+from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.plans_catalog import plan_groups_denial, plan_template_denial, role_requires_template
 from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
-from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings, get_setting, on, set_setting
-from app.services.billing import is_payg
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
@@ -63,7 +78,6 @@ from app.services.bot_user_admin import (
     snapshot_telegram_lines,
 )
 from app.services.support_button import support_markup
-from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.services.action_reasons import bot_actor
 from app.services.customer_action_notices import NoticeTarget, log_and_notify
@@ -71,7 +85,10 @@ from app.bot.handlers.automation_review import review_button
 from app.bot.handlers.cancellation_review import show_card as show_cancellation_card
 from app.bot.handlers import stuck_orders
 from app.bot.handlers.payment_voids import void_button
-from app.bot.handlers.make_reseller_plan import ask_reseller_plan
+from app.bot.handlers.start_watch import watch_offer_markup
+from app.bot.menu_nav import build_main_reply_keyboard
+from app.bot.user_picker import PICK_HINT, picker_keyboard, shared_user_id
+from app.services.telegram_target import TargetNotFound, find_target_user, parse_telegram_target
 from app.bot.handlers.subscription_lookup import (
     RESELLER_SEARCH_PROMPT,
     SEARCH_PROMPT,
@@ -91,7 +108,7 @@ from app.bot.service_adjust import (
     take_staged,
 )
 from app.bot.nav_input import finish_text_step, form_origin
-from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text, send_with_flood_wait
+from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text, send_with_flood_wait
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -322,14 +339,13 @@ async def _plan_detail_text(p: Plan, *, category_name: str | None = None) -> str
     else:
         link = "⚠️ هنوز به تمپلیت/گروه وصل نشده — خرید تحویل نمی‌شود"
     cat = html.escape(category_name) if category_name else "—"
-    carry = bool(getattr(p, "carry_remaining_quota", True))
     return (
         f"💎 <b>پلن #{p.id}</b> — {html.escape(p.name)}\n\n"
         f"قیمت: {format_toman(p.price, get_settings().currency)}\n"
         f"مدت: {format_plan_duration_days(p.duration_days)}\n"
         f"حجم: {gb}\n"
         f"برچسب دسته: {cat}\n"
-        f"مانده در تمدید: {'منتقل می‌شود' if carry else 'منتقل نمی‌شود'}\n"
+        f"مانده در تمدید: {carry_status_text(p)}\n"
         f"وضعیت: {'فعال' if p.is_active else 'خاموش'}\n"
         f"اتصال پاسارگارد: {link}"
     )
@@ -380,13 +396,9 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
                 style=st,
             )
         ],
-        [
-            kb._ikb(
-                ("✅ " if getattr(p, "carry_remaining_quota", True) else "⬜️ ")
-                + "انتقال مانده در تمدید",
-                callback_data=f"adm:plan:flag:carry:{p.id}",
-                style=st,
-            )
+        *[
+            [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}", style=st)]
+            for code, kind in CARRY_CODES.items()
         ],
         [
             kb._ikb(
@@ -496,6 +508,9 @@ async def _pending_user_plan_finish(
 
 # The reseller applications list the review screens back up to.
 RESELLER_APPS_LIST = "adm:resapp:list"
+RESELLER_APPS_LIST_LIMIT = 20
+MAKE_RESELLER_BASIC_PERMS = "dashboard,orders,tickets,stats"
+MAKE_RESELLER_APPROVER_PERMS = "dashboard,orders,payments,tickets,stats"
 
 router = Router(name="admin")
 
@@ -522,8 +537,6 @@ class AdminStates(StatesGroup):
     broadcast_audience = State()
     svc_adjust_days_input = State()
     svc_adjust_gb_input = State()
-    reseller_cap_days_input = State()
-    reseller_cap_gb_input = State()
 
 @router.callback_query(F.data == "adm:home")
 @require_bot_owner_handler
@@ -578,7 +591,12 @@ async def adm_dash(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         markup = (
             with_inline_back(None, ui, "nv:adm:ops")
         )
-        await callback.message.edit_text(text, reply_markup=markup)
+        await safe_edit_text(
+            callback.message,
+            text,
+            reply_markup=markup,
+            rich_message=admin_dashboard_rich(summary, version=local_version()),
+        )
 
 def _order_actions(
     order: Order, payment: Payment | None, ui: dict | None = None
@@ -653,6 +671,9 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             callback.message,
             text,
             reply_markup=markup,
+            rich_message=finance_report_rich(
+                report, currency=get_settings().currency, panel_url=await asyncio.to_thread(public_panel_base_url)
+            ),
         )
 
 @router.callback_query(F.data == "adm:orders")
@@ -1673,15 +1694,11 @@ def _plan_link_markup(staff: dict | None) -> InlineKeyboardMarkup:
 async def _platform_catalog_staff(
     session: AsyncSession, db_user: BotUser
 ) -> dict | None:
-    from app.bot.auth import resolve_bot_principal_bridge
+    from app.bot.auth import owner_enriched_staff
     from app.services.shop_scope import is_platform_admin as staff_is_platform_admin
 
-    bridge = await resolve_bot_principal_bridge(
-        session, db_user, is_reseller_bot=False
-    )
-    if not bridge or not bridge.staff or not staff_is_platform_admin(bridge.staff):
-        return None
-    return bridge.staff
+    staff = await owner_enriched_staff(db_user)
+    return staff if staff is not None and staff_is_platform_admin(staff) else None
 
 async def _show_plan_category_picker(
     target: CallbackQuery,
@@ -1865,7 +1882,7 @@ async def adm_plan_cat_pick(
         return
     pid = int(callback.data.rsplit(":", 1)[-1])
     plan = await session.get(Plan, pid)
-    if not plan or plan.owner_reseller_id is not None:
+    if not plan:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
@@ -1897,7 +1914,7 @@ async def adm_plan_set_cat(
     pid = int(parts[3])
     raw = parts[4]
     plan = await session.get(Plan, pid)
-    if not plan or plan.owner_reseller_id is not None:
+    if not plan:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     from app.services.plan_categories import resolve_category_for_plan_write
@@ -2018,17 +2035,18 @@ async def plan_toggle(callback: CallbackQuery, session: AsyncSession, db_user: B
     await _render_plans_list(callback, session)
 
 
-@router.callback_query(F.data.regexp(r"^adm:plan:flag:carry:\d+$"))
+@router.callback_query(F.data.regexp(r"^adm:plan:flag:carry:[vt]:\d+$"))
 @require_bot_owner_handler
 async def plan_carry_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    plan = await session.get(Plan, int(callback.data.rsplit(":", 1)[-1]))
+    _, _, _, _, code, plan_id = callback.data.split(":")
+    plan = await session.get(Plan, int(plan_id))
     if not plan or plan.is_trial:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    plan.carry_remaining_quota = not bool(getattr(plan, "carry_remaining_quota", True))
+    toggle_plan_carry(plan, CARRY_CODES[code])
     await session.commit()
     await callback.answer(feedback.UPDATED)
     if callback.message:
@@ -2302,10 +2320,19 @@ USERS_PAGE_SIZE = 10
 MAX_SEARCH_LENGTH = 64
 
 STEP_EXPIRED_TEXT = "زمان این مرحله تمام شد. دوباره از کارت کاربر اقدام کنید."
+DELETE_WARNING_PLAIN = (
+    "⚠️ حذف کامل برگشت‌ناپذیر است (سفارش‌ها، سرویس‌ها، تیکت‌ها).\n"
+    "بعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
+DELETE_WARNING_HTML = (
+    "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
+    "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
 STAFF_DM_UNDELIVERED = "⚠️ پیام به کاربر نرسید؛ احتمالاً ربات را مسدود کرده یا هنوز آن را شروع نکرده است."
 
 # Which card the staff DM prompt returns to (also the callback-data namespace).
 MSG_CARD_USER = "users"
+ADMIN_DM_FLOW = "admin_dm"
 MSG_CARD_RESELLER = "resellers"
 
 def _deny_if_outside_platform_shop(user: BotUser | None) -> str | None:
@@ -2495,20 +2522,50 @@ async def _render_user_card(
     confirm_delete: bool = False,
     edit: bool = False,
 ) -> None:
-    text, markup = await _user_card(session, user, confirm_delete=confirm_delete)
-    if edit:
-        try:
-            await message.edit_text(text, reply_markup=markup)
-            return
-        except TelegramAPIError:
-            # Too old or already gone: show the card as a new message instead.
-            logger.debug("user card edit failed; sending it anew", exc_info=True)
-    await message.answer(text, reply_markup=markup)
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    text = _user_card_text(facts, confirm_delete=confirm_delete)
+    rich = facts.rich(note=DELETE_WARNING_PLAIN if confirm_delete else "")
+    if edit and await _edit_user_card(message, text, rich, markup):
+        return
+    # Not asked to edit, or the card is too old or already gone: show it as a new message.
+    await answer_rich_or_text(message, text, rich_message=rich, reply_markup=markup)
+
+
+async def _edit_user_card(
+    message: Message, text: str, rich: InputRichMessage, markup: InlineKeyboardMarkup
+) -> bool:
+    """Edit into the rich card, else into the text card; False when the message cannot be edited."""
+    try:
+        await message.edit_text(rich_message=rich, reply_markup=markup, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if "message is not modified" in str(exc).lower():
+            return True
+        logger.debug("rich user card refused; editing the text card", exc_info=True)
+    except TelegramAPIError:
+        logger.debug("rich user card edit failed; editing the text card", exc_info=True)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+        return True
+    except TelegramAPIError:
+        logger.debug("user card edit failed; sending it anew", exc_info=True)
+        return False
 
 async def _user_card(
     session: AsyncSession, user: BotUser, *, confirm_delete: bool = False
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """The platform customer card from stored data only (no panel call) and its actions."""
+    """The platform customer card as Telegram HTML, from stored data only (no panel call), and its actions."""
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    return _user_card_text(facts, confirm_delete=confirm_delete), markup
+
+
+def _user_card_text(facts: StaffCustomerFacts, *, confirm_delete: bool) -> str:
+    return facts.text() + (DELETE_WARNING_HTML if confirm_delete else "")
+
+
+async def _user_card_facts(session: AsyncSession, user: BotUser) -> StaffCustomerFacts:
     from app.services.users_ops import (
         bot_user_alert_flags,
         build_user_ops_row,
@@ -2529,9 +2586,8 @@ async def _user_card(
     from app.services.color_tags import bot_tag_button_label, effective_color_tag
     from app.services.loyalty import points_balance
 
-    tag_line = bot_tag_button_label(effective_color_tag(user))
     pts = await points_balance(session, user, None)
-    text = format_staff_customer_card(
+    return StaffCustomerFacts(
         flags=flags,
         display_name=user.full_name or user.username or "—",
         telegram_id=int(user.telegram_id),
@@ -2541,25 +2597,26 @@ async def _user_card(
         service_count=int(ops.service_count),
         is_blocked=bool(user.is_blocked),
         role=user.role,
-        risk_tag=tag_line,
+        risk_tag=bot_tag_button_label(effective_color_tag(user)),
         alert_line=alert_line.strip(),
     )
-    if confirm_delete:
-        text += (
-            "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
-            "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
-        )
+
+
+async def _user_card_markup(
+    session: AsyncSession, user: BotUser, facts: StaffCustomerFacts, *, confirm_delete: bool
+) -> InlineKeyboardMarkup:
+    from app.services.color_tags import effective_color_tag
+
     ui = await get_all_settings(session)
-    markup = kb.admin_user_actions(
+    return kb.admin_user_actions(
         user.id,
         is_blocked=user.is_blocked,
         role=user.role,
         confirm_delete=confirm_delete,
         ui=ui,
-        has_services=ops.service_count > 0,
+        has_services=facts.service_count > 0,
         color_tag=effective_color_tag(user),
     )
-    return text, markup
 
 async def _ask_staff_message(
     callback: CallbackQuery,
@@ -2588,8 +2645,6 @@ async def _staff_message_target(
     session: AsyncSession, user_id: int, card: str
 ) -> tuple[BotUser | None, str | None]:
     if card == MSG_CARD_RESELLER:
-        if not await platform_can_manage_representatives():
-            return None, feedback.REPRESENTATIVES_DISABLED
         user = await session.get(BotUser, int(user_id))
         if user is None or user.role != Role.RESELLER.value:
             return user, "نماینده یافت نشد"
@@ -2613,7 +2668,6 @@ async def adm_users_message_start(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:msg:\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_message_start(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -2654,7 +2708,26 @@ async def adm_users_message_send(
     uid = int(data.get("msg_user_id") or 0)
     card = str(data.get("msg_card") or MSG_CARD_USER)
     user, deny = await _staff_message_target(session, uid, card) if uid else (None, feedback.NOT_FOUND)
-    await state.set_state(None)
+    if deny or user is None:
+        await state.set_state(None)
+        await _outcome_back_to_users(message, state, session, deny or feedback.NOT_FOUND)
+        return
+    await state.update_data(msg_text=message.text or "")
+    await ask_for_buttons(message, state, flow=ADMIN_DM_FLOW, shop_id=None, renew=True)
+
+
+async def _send_admin_dm(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser, buttons: list, **_: object
+) -> None:
+    """After the buttons step: send the owner's message, then show the person's card with the outcome."""
+    message = callback.message
+    if not isinstance(message, Message) or not await require_bot_owner(session, db_user, notify=False):
+        await state.clear()
+        return
+    data = await state.get_data()
+    card = str(data.get("msg_card") or MSG_CARD_USER)
+    uid = int(data.get("msg_user_id") or 0)
+    user, deny = await _staff_message_target(session, uid, card) if uid else (None, feedback.NOT_FOUND)
     if deny or user is None:
         await _outcome_back_to_users(message, state, session, deny or feedback.NOT_FOUND)
         return
@@ -2664,10 +2737,11 @@ async def adm_users_message_send(
         await send_staff_dm(
             session,
             user,
-            message.text or "",
+            str(data.get("msg_text") or ""),
             shop_id=None,
             actor=bot_user_panel_label(db_user),
             sender_tg=int(db_user.telegram_id or 0),
+            buttons=buttons,
         )
         await session.commit()
         status = feedback.MESSAGE_SENT
@@ -2676,7 +2750,14 @@ async def adm_users_message_send(
     except TelegramAPIError:
         logger.warning("staff DM not delivered user=%s", user.id, exc_info=True)
         status = STAFF_DM_UNDELIVERED
-    await _outcome_on_card(message, state, session, user, status, card=card)
+    # The question sat in the card's panel: the card comes back there, with the outcome on top.
+    build = _reseller_card if card == MSG_CARD_RESELLER else _user_card
+    text, markup = await build(session, user)
+    await state.clear()
+    await safe_edit_text(message, f"{status}\n\n{text}", reply_markup=markup)
+
+
+register_flow(ADMIN_DM_FLOW, _send_admin_dm)
 
 @router.callback_query(F.data.startswith("adm:users:view:"))
 @require_bot_owner_handler
@@ -3425,6 +3506,9 @@ async def adm_users_block(
         return
 
     # Unblock immediately; ask reason only when blocking
+    if user.is_blocked and await customer_hold_open(session, int(user.id), None):
+        await callback.answer(UNBLOCK_REFUSAL, show_alert=True)
+        return
     if user.is_blocked:
         from app.services.notifications import notify_account_edit
 
@@ -3715,9 +3799,7 @@ async def adm_users_unreseller_reason(
     from app.services.resellers import notify_reseller_revoked, revoke_reseller
 
     try:
-        info = await revoke_reseller(
-            session, user_id, delete_pg_admin=True, reason=reason
-        )
+        info = await revoke_reseller(session, user_id, reason=reason)
     except ValueError as e:
         await _outcome_on_card(message, state, session, target, f"⚠️ {user_safe_error(e)}")
         return
@@ -3748,7 +3830,6 @@ async def adm_users_unreseller_reason(
 
 @router.callback_query(F.data == "adm:resellers")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -3775,7 +3856,6 @@ RESELLERS_PAGE_SIZE = 10
 
 @router.callback_query(F.data.startswith("adm:resellers:list:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -3829,7 +3909,6 @@ async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_
 
 @router.callback_query(F.data == "adm:resellers:search")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_search_start(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -3850,7 +3929,6 @@ async def adm_resellers_search_start(callback: CallbackQuery, state: FSMContext,
 
 @router.message(AdminStates.reseller_search)
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_search(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -3879,19 +3957,6 @@ async def adm_resellers_search(
     await _show_search_result(message, state, text, markup)
 
 
-RESELLER_SVCS_PAGE_SIZE = 10
-
-
-def _oversell_button_state(profile) -> bool | None:
-    return None if profile is None or is_payg(profile) else bool(profile.allow_volume_oversell)
-
-
-def _oversell_line(profile) -> str:
-    state = _oversell_button_state(profile)
-    if state is None:
-        return ""
-    return "فروش بیش از سقف حجم: " + ("روشن (بدون محدودیت)" if state else "خاموش (تا سقف اشتراک)") + "\n"
-
 async def _render_reseller_card(
     message: Message,
     session: AsyncSession,
@@ -3918,12 +3983,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
     shop_svc_count = await session.scalar(
         select(func.count()).select_from(UserService).where(UserService.bot_user_id == user.id)
     ) or 0
-    pg_uname = (profile.pg_admin_username if profile else None) or "—"
-    mode = (profile.billing_mode if profile else None) or "fixed"
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
-    suspended = ""
-    if profile and profile.billing_suspended_at:
-        suspended = "\nوضعیت PAYG: <b>مسدود</b>"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (
@@ -3932,25 +3992,19 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         f"یوزرنیم: @{html.escape(user.username or '—')}\n"
         f"تگ ریسک: {html.escape(tag_line)}\n"
         f"کیف پول: {format_toman(user.wallet_balance, get_settings().currency)}\n"
-        f"ادمین پاسارگارد: <code>{html.escape(str(pg_uname))}</code>\n"
-        f"حالت پرداخت: {html.escape(mode)}\n"
-        f"نمایندگی: {active}{suspended}\n"
+        f"نمایندگی: {active}\n"
         f"ربات اختصاصی: {html.escape(bot_uname)}\n"
-        f"سرویس‌های فروشگاه: {shop_svc_count}\n"
-        f"{_oversell_line(profile)}\n"
-        f"<i>سرویس‌های پاسارگارد = کاربران VPN زیر ادمین نماینده</i>"
+        f"سرویس‌های فروشگاه: {shop_svc_count}"
     )
     markup = kb.admin_reseller_actions(
         user.id,
         has_shop_services=int(shop_svc_count) > 0,
         color_tag=effective_color_tag(user),
-        oversell=_oversell_button_state(profile),
     )
     return text, markup
 
 @router.callback_query(F.data.startswith("adm:resellers:view:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_view(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -3968,7 +4022,6 @@ async def adm_resellers_view(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:tag:\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_tag_picker(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -4000,7 +4053,6 @@ async def adm_resellers_tag_picker(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:tagset:\d+:[a-z]+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_tag_set(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
@@ -4038,406 +4090,8 @@ async def adm_resellers_tag_set(
     if callback.message:
         await _render_reseller_card(callback.message, session, user, edit=True)
 
-@router.callback_query(F.data.regexp(r"^adm:resellers:osell:\d+$"))
-@require_bot_owner_handler
-@require_platform_rep_mgmt
-async def adm_resellers_oversell_toggle(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
-):
-    """Flip a reseller's volume-oversell switch from the reseller card."""
-    try:
-        uid = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
-    user = await session.get(BotUser, uid)
-    profile = await load_reseller_profile(session, uid) if user and user.role == Role.RESELLER.value else None
-    if profile is None:
-        await callback.answer("نماینده یافت نشد", show_alert=True)
-        return
-    try:
-        # The decorator already admitted only the Owner.
-        allow = await set_shop_oversell(
-            session, uid, allow=not bool(profile.allow_volume_oversell), actor_is_owner=True
-        )
-    except ValueError as e:
-        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-        return
-    await callback.answer("فروش بیش از سقف روشن شد" if allow else "فروش تا سقف اشتراک محدود شد")
-    if callback.message:
-        await _render_reseller_card(callback.message, session, user, edit=True)
-
-@router.callback_query(F.data.startswith("adm:resellers:capadj:"))
-@require_bot_owner_handler
-@require_platform_rep_mgmt
-async def adm_resellers_capacity_adjust(
-    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    parts = (callback.data or "").split(":")
-    # adm:resellers:capadj:{uid}[ :days|gb|confirm : +/-|input ]
-    if len(parts) < 4:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
-    try:
-        user_id = int(parts[3])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
-
-    from app.services.pg_admin_subscription import MAX_ADJUST_DAYS, MAX_ADJUST_GB
-    from app.services.resellers import get_reseller_profile
-
-    profile = await get_reseller_profile(session, user_id)
-    if not profile or not (profile.pg_admin_username or "").strip():
-        await callback.answer(feedback.PG_ADMIN_NOT_SET, show_alert=True)
-        return
-
-    data = await state.get_data()
-    adj_key = f"capadj:{user_id}"
-    stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-    days = int(stored.get("days") or 0)
-    gb = int(stored.get("gb") or 0)
-
-    action = parts[4] if len(parts) > 4 else ""
-    detail = parts[5] if len(parts) > 5 else ""
-
-    def _clamp_days(v: int) -> int:
-        return max(-MAX_ADJUST_DAYS, min(MAX_ADJUST_DAYS, int(v)))
-
-    def _clamp_gb(v: int) -> int:
-        return max(-MAX_ADJUST_GB, min(MAX_ADJUST_GB, int(v)))
-
-    if action == "days" and detail in {"+", "-"}:
-        days = _clamp_days(days + (1 if detail == "+" else -1))
-        await state.update_data(**{adj_key: {"days": days, "gb": gb}})
-        await callback.answer()
-    elif action == "gb" and detail in {"+", "-"}:
-        gb = _clamp_gb(gb + (1 if detail == "+" else -1))
-        await state.update_data(**{adj_key: {"days": days, "gb": gb}})
-        await callback.answer()
-    elif action == "days" and detail == "input":
-        await state.update_data(
-            **{adj_key: {"days": days, "gb": gb}, "capadj_uid": user_id}
-        )
-        await callback.answer()
-        if callback.message:
-            from app.bot.nav_input import ask_text
-
-            await ask_text(
-                callback,
-                state,
-                prompt=f"تعداد روز تغییر را وارد کنید (±{MAX_ADJUST_DAYS}، منفی = کاهش):",
-                cancel_code="adm_cap",
-                fsm_state=AdminStates.reseller_cap_days_input,
-                edit=False,
-            )
-        return
-    elif action == "gb" and detail == "input":
-        await state.update_data(
-            **{adj_key: {"days": days, "gb": gb}, "capadj_uid": user_id}
-        )
-        await callback.answer()
-        if callback.message:
-            from app.bot.nav_input import ask_text
-
-            await ask_text(
-                callback,
-                state,
-                prompt=f"مقدار گیگ تغییر را وارد کنید (±{MAX_ADJUST_GB}، منفی = کاهش):",
-                cancel_code="adm_cap",
-                fsm_state=AdminStates.reseller_cap_gb_input,
-                edit=False,
-            )
-        return
-    elif action == "confirm":
-        from app.services.reseller_capacity import admin_adjust_reseller_subscription
-
-        try:
-            result = await admin_adjust_reseller_subscription(
-                session, profile, extra_days=days, extra_gb=gb
-            )
-        except ValueError as e:
-            await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-            return
-        except Exception as e:
-            await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-            return
-        await state.update_data(**{adj_key: {"days": 0, "gb": 0}})
-        await callback.answer("ظرفیت به‌روز شد")
-        total = result.get("total_gb", 0)
-        exp = result.get("expires_at")
-        exp_txt = str(exp) if exp else "نامحدود"
-        shop_count = await session.scalar(
-            select(func.count()).select_from(UserService).where(UserService.bot_user_id == user_id)
-        ) or 0
-        from app.services.color_tags import effective_color_tag
-
-        reseller_user = await session.get(BotUser, user_id)
-        reseller_profile = await load_reseller_profile(session, user_id)
-        if callback.message:
-            await safe_edit_text(
-                callback.message,
-                f"✅ ظرفیت اشتراک به‌روز شد\n\nحجم کل: <b>{total}</b> گیگ\nانقضا: {html.escape(exp_txt)}",
-                reply_markup=kb.admin_reseller_actions(
-                    user_id,
-                    has_shop_services=int(shop_count) > 0,
-                    color_tag=effective_color_tag(reseller_user) if reseller_user else None,
-                    oversell=_oversell_button_state(reseller_profile),
-                ),
-            )
-        return
-    else:
-        await state.update_data(**{adj_key: {"days": days, "gb": gb}})
-        await callback.answer()
-
-    text = (
-        f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-        f"روز: <b>{days}</b> · گیگ: <b>{gb}</b>\n"
-        "مثبت = افزایش، منفی = کاهش. برای ورود دستی روی عدد بزنید."
-    )
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=kb.admin_reseller_capacity_adjust_keyboard(
-                user_id, days=days, gb=gb
-            ),
-        )
-
-@router.message(AdminStates.reseller_cap_days_input)
-@require_bot_owner_handler
-async def adm_reseller_cap_days_entered(
-    message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        return
-    if kb.is_cancel_text(message.text):
-        from app.bot.nav_input import try_legacy_cancel
-
-        if await try_legacy_cancel(message, state, session, db_user):
-            return
-        data = await state.get_data()
-        user_id = int(data.get("capadj_uid") or 0)
-        await state.set_state(None)
-        if not user_id:
-            await message.answer(feedback.CANCELLED)
-        if user_id and message:
-            # Resend capacity adjust panel at bottom.
-            adj_key = f"capadj:{user_id}"
-            stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-            await message.answer(
-                f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-                f"روز: <b>{int(stored.get('days') or 0)}</b> · "
-                f"گیگ: <b>{int(stored.get('gb') or 0)}</b>",
-                reply_markup=kb.admin_reseller_capacity_adjust_keyboard(
-                    user_id,
-                    days=int(stored.get("days") or 0),
-                    gb=int(stored.get("gb") or 0),
-                ),
-            )
-        return
-    from app.services.pg_admin_subscription import MAX_ADJUST_DAYS
-
-    try:
-        days = parse_bot_int(message.text)
-    except ValueError:
-        await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
-        return
-    if abs(days) > MAX_ADJUST_DAYS:
-        await message.answer(f"روز باید بین ±{MAX_ADJUST_DAYS} باشد")
-        return
-    data = await state.get_data()
-    user_id = int(data.get("capadj_uid") or 0)
-    if not user_id:
-        await state.set_state(None)
-        await message.answer("زمان این مرحله تمام شد. دوباره شروع کنید.")
-        return
-    adj_key = f"capadj:{user_id}"
-    stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-    gb = int(stored.get("gb") or 0)
-    await state.set_state(None)
-    await state.update_data(**{adj_key: {"days": days, "gb": gb}})
-    await message.answer(
-        f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-        f"روز: <b>{days}</b> · گیگ: <b>{gb}</b>",
-        reply_markup=kb.admin_reseller_capacity_adjust_keyboard(
-            user_id, days=days, gb=gb
-        ),
-    )
-
-@router.message(AdminStates.reseller_cap_gb_input)
-@require_bot_owner_handler
-async def adm_reseller_cap_gb_entered(
-    message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        return
-    if kb.is_cancel_text(message.text):
-        from app.bot.nav_input import try_legacy_cancel
-
-        if await try_legacy_cancel(message, state, session, db_user):
-            return
-        data = await state.get_data()
-        user_id = int(data.get("capadj_uid") or 0)
-        await state.set_state(None)
-        if not user_id:
-            await message.answer(feedback.CANCELLED)
-        if user_id and message:
-            adj_key = f"capadj:{user_id}"
-            stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-            await message.answer(
-                f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-                f"روز: <b>{int(stored.get('days') or 0)}</b> · "
-                f"گیگ: <b>{int(stored.get('gb') or 0)}</b>",
-                reply_markup=kb.admin_reseller_capacity_adjust_keyboard(
-                    user_id,
-                    days=int(stored.get("days") or 0),
-                    gb=int(stored.get("gb") or 0),
-                ),
-            )
-        return
-    from app.services.pg_admin_subscription import MAX_ADJUST_GB
-
-    try:
-        gb = parse_bot_int(message.text)
-    except ValueError:
-        await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
-        return
-    if abs(gb) > MAX_ADJUST_GB:
-        await message.answer(f"گیگ باید بین ±{MAX_ADJUST_GB} باشد")
-        return
-    data = await state.get_data()
-    user_id = int(data.get("capadj_uid") or 0)
-    if not user_id:
-        await state.set_state(None)
-        await message.answer("زمان این مرحله تمام شد. دوباره شروع کنید.")
-        return
-    adj_key = f"capadj:{user_id}"
-    stored = data.get(adj_key) if isinstance(data.get(adj_key), dict) else {}
-    days = int(stored.get("days") or 0)
-    await state.set_state(None)
-    await state.update_data(**{adj_key: {"days": days, "gb": gb}})
-    await message.answer(
-        f"⏱ <b>تغییر ظرفیت نماینده #{user_id}</b>\n\n"
-        f"روز: <b>{days}</b> · گیگ: <b>{gb}</b>",
-        reply_markup=kb.admin_reseller_capacity_adjust_keyboard(
-            user_id, days=days, gb=gb
-        ),
-    )
-
-@router.callback_query(F.data.startswith("adm:resellers:svcs:"))
-@require_bot_owner_handler
-@require_platform_rep_mgmt
-async def adm_resellers_services(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    parts = (callback.data or "").split(":")
-    # adm:resellers:svcs:{id} or adm:resellers:svcs:{id}:{page}
-    try:
-        user_id = int(parts[3])
-    except (IndexError, ValueError):
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
-    page = 0
-    if len(parts) >= 5:
-        try:
-            page = max(0, int(parts[4]))
-        except ValueError:
-            page = 0
-
-    from app.services.pasarguard import as_list
-    from app.services.resellers import get_reseller_profile
-
-    user = await session.get(BotUser, user_id)
-    profile = await get_reseller_profile(session, user_id)
-    if not user or not profile:
-        await callback.answer("نماینده یافت نشد", show_alert=True)
-        return
-    uname = (profile.pg_admin_username or "").strip()
-    await callback.answer()
-    back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                kb.back_button(None, f"adm:resellers:view:{user_id}")
-            ]
-        ]
-    )
-    if not uname:
-        if callback.message:
-            await safe_edit_text(
-                callback.message,
-                "حساب ادمین پاسارگارد برای این نماینده تنظیم نشده است.",
-                reply_markup=back_kb,
-            )
-        return
-    try:
-        data = await get_pg().get_users(
-            admin=uname,
-            limit=RESELLER_SVCS_PAGE_SIZE,
-            offset=page * RESELLER_SVCS_PAGE_SIZE,
-        )
-    except Exception as e:
-        if callback.message:
-            await safe_edit_text(
-                callback.message,
-                f"❌ خطا در دریافت سرویس‌ها:\n{html.escape(user_safe_error(e, limit=200))}",
-                reply_markup=back_kb,
-            )
-        return
-    if isinstance(data, list):
-        users = [u for u in data if isinstance(u, dict)]
-        total = None
-    else:
-        users = as_list(data, "users")
-        total = None
-        if isinstance(data, dict):
-            for key in ("total", "count", "total_count"):
-                if data.get(key) is not None:
-                    try:
-                        total = int(data[key])
-                        break
-                    except (TypeError, ValueError):
-                        pass
-    has_prev = page > 0
-    if total is not None:
-        has_next = (page + 1) * RESELLER_SVCS_PAGE_SIZE < total
-        page_label = f"{page + 1}/{(max(total - 1, 0) // RESELLER_SVCS_PAGE_SIZE) + 1}"
-        total_bit = f" · جمع: {total}"
-    else:
-        has_next = len(users) >= RESELLER_SVCS_PAGE_SIZE
-        page_label = f"{page + 1}"
-        total_bit = ""
-    text = (
-        f"📦 <b>سرویس‌های پاسارگارد نماینده</b>\n"
-        f"ادمین: <code>{html.escape(uname)}</code>\n"
-        f"صفحه {page_label}{total_bit}"
-    )
-    if not users:
-        text += "\n\nاین ادمین هنوز سرویسی ندارد."
-    else:
-        text += f"\n\n{len(users)} کاربر در این صفحه — برای جزئیات انتخاب کنید."
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=kb.admin_reseller_services_keyboard(
-                user_id,
-                page=page,
-                has_prev=has_prev,
-                has_next=has_next,
-                pg_users=users,
-            ),
-        )
-
 @router.callback_query(F.data == "adm:resellers:add")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_add(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4449,34 +4103,30 @@ async def adm_resellers_add(callback: CallbackQuery, state: FSMContext, db_user:
         callback,
         state,
         prompt=(
-            "آیدی عددی تلگرام کاربر را برای نماینده‌شدن بفرستید.\n\n"
+            "آیدی عددی یا یوزرنیم تلگرام کاربر را برای نماینده‌شدن بفرستید.\n\n"
             "مثال:\n"
-            "<code>123456789 1</code>\n\n"
-            "• عدد اول: آیدی تلگرام\n"
-            "• عدد دوم: ۱ = اجازه تأیید رسید، ۰ یا خالی = بدون تأیید"
+            "<code>123456789 1</code> یا <code>@username 1</code>\n\n"
+            "• اول: آیدی عددی یا یوزرنیم\n"
+            "• بعد: ۱ = اجازه تأیید رسید، ۰ یا خالی = بدون تأیید"
         ),
         cancel_code="adm_home",
         return_to="adm:resellers",
         fsm_state=AdminStates.make_reseller,
         edit=True,
     )
+    if callback.message:
+        await callback.message.answer(PICK_HINT, reply_markup=picker_keyboard())
 
 @router.callback_query(F.data == "adm:resapp:list")
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    from app.db.models import ResellerApplicationStatus
-    from app.services.resellers import list_open_applications, release_stale_pending_payment_apps
+    from app.services.resellers import list_open_applications
 
     await callback.answer()
-    # Heal orphan pending_payment rows (order already cancelled) so the list matches reality.
-    released = await release_stale_pending_payment_apps(session)
-    if released:
-        await session.commit()
-    apps = await list_open_applications(session, limit=20)
+    apps = await list_open_applications(session, limit=RESELLER_APPS_LIST_LIMIT)
     if not apps:
         if callback.message:
             await callback.message.edit_text(
@@ -4486,31 +4136,46 @@ async def adm_resapp_list(callback: CallbackQuery, session: AsyncSession, db_use
                 ),
             )
         return
-    status_fa = {
-        ResellerApplicationStatus.PENDING_PAYMENT.value: "💳 پرداخت",
-        ResellerApplicationStatus.AWAITING_APPROVAL.value: "✅ تأیید",
-    }
     rows = []
     for a in apps:
         u = a.user
-        plan = a.plan
-        st = status_fa.get(a.status, a.status)
-        label = (
-            f"#{a.id} [{st}] "
-            f"{(u.full_name or str(u.telegram_id)) if u else '?'} — "
-            f"{(plan.name if plan else '?')}"
+        who = (u.full_name or str(u.telegram_id)) if u else "?"
+        rows.append(
+            [InlineKeyboardButton(text=f"#{a.id} {who}"[:60], callback_data=f"adm:resapp:view:{a.id}")]
         )
-        rows.append([InlineKeyboardButton(text=label[:60], callback_data=f"adm:resapp:view:{a.id}")])
     rows.append([kb.back_button(None, "nv:adm:resellers")])
     if callback.message:
         await callback.message.edit_text(
-            "📋 درخواست‌های باز (پرداخت / تأیید):",
+            "📋 درخواست‌های نمایندگی در انتظار تأیید:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 
+
+_RESELLER_APP_STATUS_FA = {
+    ResellerApplicationStatus.AWAITING_APPROVAL.value: "در انتظار تأیید",
+    ResellerApplicationStatus.APPROVED.value: "تأیید شده",
+    ResellerApplicationStatus.REJECTED.value: "رد شده",
+    ResellerApplicationStatus.CANCELLED.value: "لغو شده",
+}
+
+
+def _reseller_application_text(app) -> str:
+    """Owner's view of one application: who applied and the note they left."""
+    u = app.user
+    who = html.escape(str(u.full_name or u.username or u.telegram_id)) if u else "—"
+    note = html.escape((app.note or "").strip()) or "—"
+    status = _RESELLER_APP_STATUS_FA.get(app.status, app.status)
+    return (
+        f"🤝 درخواست نمایندگی #{app.id}\n"
+        f"وضعیت: <b>{html.escape(str(status))}</b>\n"
+        f"کاربر: {who}\n"
+        f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n\n"
+        f"توضیح متقاضی:\n{note}"
+    )
+
+
 @router.callback_query(F.data.startswith("adm:resapp:view:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4522,45 +4187,16 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
-    u = app.user
-    plan = app.plan
-    from app.services.resellers import format_reseller_plan_apply_detail, reseller_billing_mode_label, reseller_plan_mode_of
-
-    mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan)) if plan else "—"
-    detail = (
-        format_reseller_plan_apply_detail(plan, currency=get_settings().currency)
-        if plan
-        else "—"
-    )
-    from app.db.models import ResellerApplicationStatus
-
-    status_fa = {
-        ResellerApplicationStatus.PENDING_PAYMENT.value: "در انتظار پرداخت",
-        ResellerApplicationStatus.AWAITING_APPROVAL.value: "در انتظار تأیید",
-        ResellerApplicationStatus.APPROVED.value: "تأیید شده",
-        ResellerApplicationStatus.REJECTED.value: "رد شده",
-        ResellerApplicationStatus.CANCELLED.value: "لغو شده",
-    }
-    text = (
-        f"🤝 درخواست #{app.id}\n"
-        f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
-        f"کاربر: {html.escape(str(u.full_name or u.username or u.telegram_id)) if u else '—'}\n"
-        f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
-        f"نوع: <b>{mode_label}</b>\n\n"
-        f"{detail}"
-    )
     if callback.message:
-        pending_pay = app.status == ResellerApplicationStatus.PENDING_PAYMENT.value
+        is_open = app.status == ResellerApplicationStatus.AWAITING_APPROVAL.value
+        review = kb.reseller_app_review(app.id) if is_open else None
         await callback.message.edit_text(
-            text,
-            reply_markup=with_inline_back(
-                kb.reseller_app_review(app.id, allow_approve=not pending_pay), None, RESELLER_APPS_LIST
-            ),
+            _reseller_application_text(app),
+            reply_markup=with_inline_back(review, None, RESELLER_APPS_LIST),
         )
 
 @router.callback_query(F.data.startswith("adm:resapp:ok:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4606,7 +4242,6 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
 
 @router.callback_query(F.data.startswith("adm:resapp:no:"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -4642,7 +4277,6 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
 
 @router.message(AdminStates.make_reseller)
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def make_res(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -4671,22 +4305,64 @@ async def make_res(
             reseller_owner_id=None,
         )
         return
+    picked = shared_user_id(message)
     parts = (message.text or "").split()
+    raw = str(picked) if picked is not None else (parts[0] if parts else "")
+    can_approve = picked is None and len(parts) > 1 and parts[1] in {"1", "approve=1", "yes", "بله"}
     try:
-        tg_id = int(parts[0])
-        can_approve = len(parts) > 1 and parts[1] in {"1", "approve=1", "yes", "بله"}
-    except ValueError:
-        await message.answer(
-            "پیام را به همین شکل بفرستید:\n<code>123456789 1</code>"
+        user = await find_target_user(session, raw, scope=true())
+    except TargetNotFound as exc:
+        target = parse_telegram_target(raw)
+        await message.answer(html.escape(str(exc)), reply_markup=watch_offer_markup(target))
+        return
+    except ValueError as exc:
+        await message.answer(html.escape(str(exc)))
+        return
+    # The picker keyboard is gone after one use; the admin's own menu comes back with the choice.
+    main_kb, _ui, _role = await build_main_reply_keyboard(session, db_user, is_reseller_bot=False, reseller_owner_id=None)
+    await message.answer(f"✅ {format_user_label(user)}", reply_markup=main_kb)
+    await _make_reseller_now(message, state, session, user=user, can_approve=can_approve)
+
+
+async def _make_reseller_now(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    *,
+    user: BotUser,
+    can_approve: bool,
+) -> None:
+    """Create the shop profile and web login, then send the login to the new reseller."""
+    from app.services.resellers import (
+        format_credentials_message,
+        get_reseller_panel_base_url,
+        provision_reseller,
+    )
+
+    perms = MAKE_RESELLER_APPROVER_PERMS if can_approve else MAKE_RESELLER_BASIC_PERMS
+    try:
+        creds = await provision_reseller(
+            session,
+            user=user,
+            can_approve_receipts=can_approve,
+            web_permissions=perms,
+            bot_permissions=perms,
+            panel_base_url=await get_reseller_panel_base_url(session),
         )
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await message.answer(f"خطا: {html.escape(user_safe_error(exc))}")
         return
-    result = await session.execute(select(BotUser).where(BotUser.telegram_id == tg_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        await message.answer("کاربر باید حداقل یک بار ربات را استارت کرده باشد.")
-        return
-    await ask_reseller_plan(
-        message, state, session, user_id=int(user.id), can_approve=can_approve
+    await state.clear()
+    try:
+        with keep_sent():  # a notice or review item, never a temporary panel
+            await message.bot.send_message(
+                user.telegram_id, format_credentials_message(creds), parse_mode="HTML"
+            )
+    except TelegramAPIError:
+        logger.warning("make reseller: credentials message not delivered", exc_info=True)
+    await message.answer(
+        f"کاربر <code>{int(user.telegram_id)}</code> نماینده شد ✅ — اطلاعات ورود ارسال شد"
     )
 
 @router.callback_query(F.data == "adm:tickets")
@@ -4917,27 +4593,24 @@ async def adm_broadcast_audience(callback: CallbackQuery, db_user: BotUser, stat
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     audience = callback.data.rsplit(":", 1)[-1]
-    if audience not in {"all", "users", "resellers", "admins"}:
+    try:
+        audience_fa = html.escape(describe_audience(make_audience(audience, shop_id=None)))
+    except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
     await state.update_data(broadcast_audience=audience)
-    audience_fa = {
-        "all": "همه",
-        "users": "کاربران عادی",
-        "resellers": "نمایندگان",
-        "admins": "ادمین‌ها",
-    }.get(audience, audience)
     if callback.message:
         await callback.message.edit_text(
-            f"📢 مخاطب: <b>{audience_fa}</b>\nمتن پیام را بفرستید (HTML ساده).\nبرای لغو: انصراف"
+            f"📢 مخاطب: <b>{audience_fa}</b>\nمتن پیام، یا یک عکس یا ویدیو با زیرنویس اختیاری را بفرستید؛ بولد، لینک و قالب‌بندی تلگرام حفظ می‌شود.\n"
+            "بعد از متن می‌پرسیم دکمه زیر پیام باشد یا نه، و پیش از ارسال پیش‌نمایش را می‌بینید.\nبرای لغو: انصراف"
         )
         from app.bot.nav_input import ask_text
 
         await ask_text(
             callback,
             state,
-            prompt="متن پیام:",
+            prompt=TEXT_PROMPT,
             cancel_code="adm_bc",
             fsm_state=AdminStates.broadcast_text,
             edit=False,
@@ -4972,24 +4645,7 @@ async def adm_broadcast_send(message: Message, state: FSMContext, session: Async
         return
     data = await state.get_data()
     audience = data.get("broadcast_audience") or "all"
-    await state.set_state(None)
-    from app.services.broadcast_queue import queue_broadcast
-
-    back = with_inline_back(None, await get_all_settings(session), "nv:adm:broadcast")
-    try:
-        log = await queue_broadcast(session, text=message.text or "", audience=audience, created_by=str(db_user.telegram_id))
-    except ValueError as e:
-        await _show_outcome(message, state, f"⚠️ {user_safe_error(e)}", back)
-        return
-    await _show_outcome(
-        message,
-        state,
-        f"✅ در صف ارسال قرار گرفت\nمخاطبان: {log.total}\nارسال به‌تدریج انجام می‌شود؛ پیشرفت را از «تاریخچهٔ ارسال‌ها» ببینید.",
-        InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="📜 وضعیت این ارسال", callback_data=f"bch:v:{log.id}")],
-            *back.inline_keyboard,
-        ]),
-    )
+    await preview_broadcast(message, state, session, audience=audience)
 
 @router.callback_query(F.data == "adm:pg:stats")
 @require_bot_owner_handler

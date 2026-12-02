@@ -10,6 +10,7 @@
   "admin.broadcast": {
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
+    "👥 مشتریان (بدون ادمین)": "bc_aud_users",
     "👥 کاربران عادی": "bc_aud_users",
     "📢 همه": "bc_aud_all",
     "🛠 ادمین‌ها": "bc_aud_admins",
@@ -22,6 +23,7 @@
     "👤 افراد": "adm_hub_people",
     "📡 تست و وضعیت اتصال": "connection_status_admin",
     "📡 وضعیت اتصال": "connection_status_admin",
+    "📢 پیام گروهی": "adm_broadcast",
     "📦 محصول و PG": "adm_hub_product",
     "📦 محصول و پاسارگارد": "adm_hub_product",
     "🗓 عملیات روزانه": "adm_hub_ops",
@@ -79,14 +81,6 @@
     "🔎 جستجوی یوزر": "pg_search",
     "🕸 نودها": "pg_nodes"
   },
-  "admin.plans_add_resellers": {
-    "اشتراک PAYG": "adm_plans_kind_res_payg",
-    "اشتراک ثابت": "adm_plans_kind_res_fixed",
-    "بسته حجم": "adm_plans_kind_res_addon_vol",
-    "بسته کاربر": "adm_plans_kind_res_addon_users",
-    "⬅️ بازگشت": "back",
-    "🏠 منوی اصلی": "home"
-  },
   "admin.plans_add_users": {
     "تست": "adm_plans_kind_users_trial",
     "ثابت": "adm_plans_kind_users_fixed",
@@ -101,16 +95,7 @@
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
     "🏷 برچسب دسته": "adm_plans_categories",
-    "📦 پلن‌های کاربران": "adm_plans_aud_users",
-    "🤝 پلن‌های نمایندگان": "adm_plans_aud_resellers"
-  },
-  "admin.plans_kind_resellers": {
-    "⏱ بسته حجم و زمان": "adm_plans_addons",
-    "⏱ بسته حجم/زمان": "adm_plans_addons",
-    "➕ افزودن پلن": "adm_plans_add",
-    "⬅️ بازگشت": "back",
-    "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "adm_plans_categories"
+    "📦 پلن‌های کاربران": "adm_plans_aud_users"
   },
   "admin.plans_kind_users": {
     "⏱ بسته حجم و زمان": "adm_plans_addons",
@@ -197,13 +182,6 @@
     "🟢🛒 خرید سرویس": "shop",
     "🟣🎧 پشتیبانی": "support",
     "🤝 پنل نماینده": "reseller"
-  },
-  "reseller.plans": {
-    "⏱ بسته حجم/زمان": "res_plan_addons",
-    "➕ پلن جدید": "res_plan_add",
-    "⬅️ بازگشت": "back",
-    "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "res_plan_categories"
   },
   "reseller.settings": {
     "آموزش اتصال": "res_st_guides",

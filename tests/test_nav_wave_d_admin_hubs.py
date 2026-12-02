@@ -21,12 +21,15 @@ class AdminHubKeyboardTests(unittest.TestCase):
         self.assertEqual(
             groups,
             [
+                "cmd:h",
+                "cmd:s",
                 "nv:adm:ops",
                 "nv:adm:people",
                 "nv:adm:product",
                 "nv:adm:marketing",
                 "nv:adm:system",
                 "cma:home:0",
+                "nv:adm:broadcast",
                 "ed:a:h",
                 "menu:home",
             ],
@@ -64,17 +67,15 @@ class AdminHubKeyboardTests(unittest.TestCase):
         self.assertIn("adm:pg:stats", data)
         self.assertIn("nv:adm:product", data)
 
-    def test_people_hides_resellers_when_disabled(self):
+    def test_people_hub_always_lists_resellers_for_the_owner(self):
         from app.bot.nav_inline import admin_people_hub_keyboard
 
         data = [
             b.callback_data
-            for row in admin_people_hub_keyboard(
-                {}, can_manage_representatives=False
-            ).inline_keyboard
+            for row in admin_people_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertNotIn("nv:adm:resellers", data)
+        self.assertIn("nv:adm:resellers", data)
         self.assertIn("nv:adm:users", data)
         self.assertNotIn("nv:adm:loy", data)
 
@@ -96,7 +97,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
         profile = MagicMock()
         with patch(
             "app.bot.reply_keyboards._reseller_submenu_entries",
-            return_value=[("res_dash", "خانه"), ("res_plans", "پلن")],
+            return_value=[("res_dash", "خانه"), ("res_loyalty", "باشگاه")],
         ):
             data = [
                 b.callback_data
@@ -105,7 +106,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
                 ).inline_keyboard
                 for b in row
             ]
-        self.assertEqual(data, ["nv:res:grp:daily", "nv:res:grp:shop", "menu:home"])
+        self.assertEqual(data, ["cmd:h", "cmd:s", "nv:res:grp:daily", "nv:res:grp:shop", "menu:home"])
 
 
 class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):

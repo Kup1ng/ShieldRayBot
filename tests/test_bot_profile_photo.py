@@ -205,7 +205,7 @@ class PanelUploadTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch("app.config.DATA_DIR", Path(tmp)), \
                 patch("app.services.bot_appearance.apply_appearance", AsyncMock(return_value=BotAppearance(ok=True))), \
-                patch("app.services.users.set_settings_bulk", fake_bulk):
+                patch("app.services.bot_appearance.set_settings_bulk", fake_bulk):
             ok, _msg = await save_appearance_from_form(
                 None, {"bot_tg_name": "n", "bot_tg_photo": upload}, token="1:tok", reseller_id=SHOP,
             )

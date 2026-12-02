@@ -7,8 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from sqlalchemy import select
-
 
 class AdminCreateBotUserTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_invalid_telegram_id(self):
@@ -68,7 +66,6 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
             id=5,
             is_active=True,
             is_trial=False,
-            owner_reseller_id=None,
             data_limit_gb=10.0,
             duration_days=30,
             pg_template_id=None,
@@ -93,20 +90,9 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
         from app.services.bot_user_admin import admin_provision_service
 
         user = self._user(reseller_id=7)
-        plan = self._plan(owner_reseller_id=None)
+        plan = self._plan()
         with self.assertRaisesRegex(ValueError, "فروشگاه"):
             await admin_provision_service(AsyncMock(), user, plan, shop_id=7)
-
-    async def test_rejects_staff_plan_access(self):
-        from app.services.bot_user_admin import admin_provision_service
-
-        staff = {"role": "admin", "principal_id": 1}
-        user = self._user()
-        plan = self._plan(owner_reseller_id=99)
-        with self.assertRaisesRegex(ValueError, "فروشگاه"):
-            await admin_provision_service(
-                AsyncMock(), user, plan, shop_id=None, staff=staff
-            )
 
     async def test_provisions_platform_user(self):
         from app.services.bot_user_admin import admin_provision_service
@@ -126,12 +112,9 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
         session.add = MagicMock()
         session.rollback = AsyncMock()
 
-        with patch("app.services.pasarguard.get_pg", return_value=pg), patch(
+        with patch("app.services.bot_user_admin.get_pg", return_value=pg), patch(
             "app.services.orders.generate_pg_username",
             AsyncMock(return_value="clk_abcd"),
-        ), patch(
-            "app.services.orders._reseller_pg_link",
-            AsyncMock(return_value=(None, None)),
         ):
             svc = await admin_provision_service(
                 session, user, plan, shop_id=None, staff=None, actor="owner"
@@ -143,22 +126,6 @@ class AdminProvisionServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ManualUserProvisionUiTests(unittest.TestCase):
-    def test_routes_and_templates(self):
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("/users/create", pages)
-        self.assertIn("/users/{user_id}/services", pages)
-        # The edit screen's plan list moved into the view the JSON endpoint serves.
-        edit_view = Path("app/services/user_edit_view.py").read_text(encoding="utf-8")
-        self.assertIn("list_catalog_plans", edit_view)
-        self.assertIn("get_owned_plan", pages)
-
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("modal-user-create", users)
-        self.assertIn("/users/create", users)
-
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("اختصاص پلن جدید", edit)
-        self.assertIn("/users/{{ user.id }}/services", edit)
 
     def test_create_route_uses_scope(self):
         src = Path("app/api/user_pages.py").read_text(encoding="utf-8")
@@ -181,21 +148,6 @@ class ManualUserProvisionUiTests(unittest.TestCase):
         self.assertIn("Depends(require_ops)", fn)
         self.assertNotIn("Depends(require_admin)", fn)
 
-    def test_reseller_ui_provision_without_owner_manage(self):
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("can_provision_users", users)
-        self.assertIn("{% if provision %}", users)
-        # Create/edit for provision; block/delete remain manage (Owner)
-        create_btn = users.split('modal-user-create', 1)[0]
-        self.assertIn("provision", create_btn[-200:])
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("can_manage_users", edit)
-        self.assertIn("اختصاص پلن جدید", edit)
-        # Plan assign must stay outside Owner-only gate
-        gated = edit.split("{% if manage_user %}", 1)[1].split("{% endif %}", 1)[0]
-        self.assertNotIn("اختصاص پلن جدید", gated)
-        after = edit.split("{% endif %}", 1)[1]
-        self.assertIn("اختصاص پلن جدید", after)
 
     def test_create_forces_staff_shop_scope(self):
         src = Path("app/services/bot_user_admin.py").read_text(encoding="utf-8")
@@ -269,33 +221,38 @@ class AdminCreateStaffScopeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
+    """Platform staff follow their panel role; a shop has no panel role of its own."""
+
+    PLATFORM_STAFF = {"role": "pg_staff", "bot_user_id": 9}
+    NO_ACTIONS = {"create": False, "update": False, "delete": False, "disable": False}
+
     async def test_provision_denied_without_pg_create(self):
         from app.services.bot_user_admin import admin_provision_service
 
-        user = SimpleNamespace(id=10, reseller_id=7)
+        user = SimpleNamespace(id=10, reseller_id=None)
         plan = SimpleNamespace(
             id=5,
             is_active=True,
             is_trial=False,
-            owner_reseller_id=7,
             data_limit_gb=10.0,
             duration_days=30,
             pg_template_id=None,
             pg_group_ids="1",
             name="P",
         )
-        staff = {"role": "reseller", "bot_user_id": 7, "pg_user_actions": {"create": False}}
+        pg = AsyncMock()
         with patch(
-            "app.services.pg_access.staff_user_actions",
-            return_value={"create": False, "update": False, "delete": False},
+            "app.services.bot_user_admin.staff_user_actions",
+            return_value=dict(self.NO_ACTIONS),
         ), patch(
             "app.services.plans_catalog.plan_belongs_to_staff",
             return_value=True,
-        ):
+        ), patch("app.services.bot_user_admin.get_pg", return_value=pg):
             with self.assertRaisesRegex(ValueError, "پاسارگارد"):
                 await admin_provision_service(
-                    AsyncMock(), user, plan, shop_id=7, staff=staff, actor="r"
+                    AsyncMock(), user, plan, shop_id=None, staff=self.PLATFORM_STAFF, actor="r"
                 )
+        pg.create_user.assert_not_called()
 
     async def test_delete_denied_without_pg_delete(self):
         from app.services.bot_user_admin import admin_delete_service
@@ -303,37 +260,29 @@ class ShopPgAclGateTests(unittest.IsolatedAsyncioTestCase):
         svc = SimpleNamespace(
             id=3, bot_user_id=10, pg_user_id=99, pg_username="u"
         )
-        staff = {"role": "reseller", "bot_user_id": 7}
         session = AsyncMock()
+        pg = AsyncMock()
         with patch(
-            "app.services.pg_access.staff_user_actions",
-            return_value={"create": True, "update": True, "delete": False, "disable": False},
-        ):
+            "app.services.bot_user_admin.staff_user_actions",
+            return_value={**self.NO_ACTIONS, "create": True, "update": True},
+        ), patch("app.services.bot_user_admin.get_pg", return_value=pg):
             with self.assertRaisesRegex(ValueError, "حذف"):
-                await admin_delete_service(session, svc, delete_pg=True, staff=staff)
+                await admin_delete_service(session, svc, delete_pg=True, staff=self.PLATFORM_STAFF)
+        pg.delete_user_by_id.assert_not_called()
 
-    def test_ui_gates_follow_pg_actions(self):
-        edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        self.assertIn("can_pg_create", edit)
-        self.assertIn("can_pg_update", edit)
-        self.assertIn("can_pg_delete", edit)
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("staff_user_actions", pages)
-        self.assertIn("staff=staff", pages)
-        src = Path("app/services/bot_user_admin.py").read_text(encoding="utf-8")
-        self.assertIn("assert_staff_pg_user_action", src)
-        self.assertIn("_pg_client_for_bot_service", src)
-        self.assertNotIn("def _pg_client_for_service", src)
+    def test_shop_staff_manage_their_services_but_never_create_one_for_free(self):
+        from app.services.bot_user_admin import staff_service_actions
 
-    def test_quick_renew_threads_staff(self):
-        src = Path("app/services/users_quick.py").read_text(encoding="utf-8")
-        fn = src.split("async def quick_renew_user", 1)[1].split("\nasync def ", 1)[0]
-        self.assertIn("staff: dict | None = None", fn)
-        self.assertIn("staff=staff", fn)
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        qfn = pages.split("async def user_quick_renew", 1)[1].split("\n    @app.", 1)[0]
-        self.assertIn("staff_user_actions", qfn)
-        self.assertIn("staff=staff", qfn)
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("pg_update and row.service_count", users)
+        shop_staff = {"role": "reseller", "bot_user_id": 7}
+        with patch(
+            "app.services.bot_user_admin.staff_user_actions",
+            return_value=dict(self.NO_ACTIONS),
+        ):
+            actions = staff_service_actions(shop_staff)
+            platform = staff_service_actions(self.PLATFORM_STAFF)
+        self.assertFalse(actions["create"])
+        self.assertTrue(actions["delete"])
+        self.assertFalse(platform["create"])
+        self.assertFalse(platform["delete"])
+
 

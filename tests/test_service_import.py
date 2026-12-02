@@ -102,7 +102,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
                 BotUser(id=6, telegram_id=106, referral_code="u6", role="user", reseller_id=5),
                 BotUser(id=7, telegram_id=107, referral_code="u7", role="user", reseller_id=5),
                 BotUser(id=8, telegram_id=108, referral_code="u8", role="user", is_blocked=True),
-                ResellerProfile(user_id=5, pg_admin_username=SHOP_ADMIN),
+                ResellerProfile(user_id=5),
                 # The platform order behind the "order:1" services these tests create for user 1.
                 Order(id=1, user_id=1, reseller_id=None, amount=1000, status=OrderStatus.DELIVERED.value),
             ])
@@ -123,13 +123,6 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
             patcher = patch.object(module, target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-
-        async def for_reseller(_session, _shop_id):
-            return self.shop_panel
-
-        patcher = patch.object(si, "get_pg_for_reseller", for_reseller)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     async def asyncTearDown(self):
         await self.engine.dispose()
@@ -166,18 +159,13 @@ class ScopeTests(ImportCase):
         self.assertEqual(await self.refused(1, "tok-shop-0000001"), GENERIC_REFUSAL)
         self.assertEqual(await self.rows(), [])
 
-    async def test_a_platform_service_cannot_be_added_from_a_shop_bot(self):
-        self.assertEqual(await self.refused(6, "tok-plat-0000001", shop_id=5), GENERIC_REFUSAL)
+    async def test_a_shop_bot_refuses_every_import_before_the_panel_is_asked(self):
+        for token in ("tok-plat-0000001", "tok-shop-0000001"):
+            with self.subTest(token=token), self.assertRaises(ServiceImportError) as caught:
+                await self.run_import(6, token, shop_id=5)
+            self.assertEqual(caught.exception.reason, si.Reason.SHOP_CLOSED)
+        self.assertEqual(self.platform_panel.info_calls, [])
         self.assertEqual(await self.rows(), [])
-
-    async def test_a_shop_customer_adds_a_service_of_the_shop_admin(self):
-        result = await self.run_import(6, "tok-shop-0000001", shop_id=5)
-        self.assertEqual(result.service.bot_user_id, 6)
-
-    async def test_even_with_owner_credentials_the_admin_must_match(self):
-        # A shop whose scoped client could see the user is still refused when the owner differs.
-        self.shop_panel.visible_admin = None
-        self.assertEqual(await self.refused(6, "tok-plat-0000001", shop_id=5), GENERIC_REFUSAL)
 
     async def test_a_customer_of_another_shop_cannot_use_this_shop_context(self):
         self.assertEqual(await self.refused(1, "tok-shop-0000001", shop_id=5), GENERIC_REFUSAL)

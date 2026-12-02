@@ -1,5 +1,5 @@
 import { toast } from "@heroui/react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,12 +23,8 @@ vi.mock("../../core/confirm", () => ({ confirm: (message: string, options: unkno
 vi.mock("../../layout/PanelShell", () => ({ PanelShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 import { PanelError } from "../../core/api";
-import { MyChargesPage, chargeTitle } from "./MyChargesPage";
-import { MyCreditPage } from "./MyCreditPage";
-import { MySubscriptionPage, extrasKeepText, renewAsk } from "./MySubscriptionPage";
 import { MyWalletPage, amountError, receiptError } from "./MyWalletPage";
-import type { ChargesData, CreditData, WalletData } from "./myFinanceTypes";
-import type { PackageChoice, SubscriptionData } from "./types";
+import type { WalletData } from "./myFinanceTypes";
 
 const KEY = "a".repeat(32);
 const CARD = { key: "card", label: "کارت به کارت", needs_receipt: true, choices: [] };
@@ -36,8 +32,6 @@ const CARD = { key: "card", label: "کارت به کارت", needs_receipt: true
 function wallet(patch: Partial<WalletData> = {}): WalletData {
   return {
     balance: 150000,
-    is_payg: true,
-    credit: { status: "active", limit: 0, used: 0, available: 0 },
     options: { methods: [CARD], presets: [50000], min_amount: 1000, max_amount: 50000000, bot_only: false },
     recent: [{ id: 40, amount: 50000, method: "card", status: "pending", status_fa: "منتظر رسید", waiting_receipt: true, created_at: null }],
     request_key: KEY,
@@ -69,14 +63,12 @@ function mount(page: React.ReactNode) {
   );
 }
 
-describe("the tab strip", () => {
-  it("links the four pages of «اشتراک من» and marks the current one", async () => {
+describe("page header", () => {
+  it("names the page «کیف پول من» with no package tab strip", async () => {
     get.mockResolvedValue(wallet());
     mount(<MyWalletPage />);
-    const nav = await screen.findByRole("navigation", { name: "اشتراک من" });
-    const hrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/my-subscription", "/my-subscription/wallet", "/my-subscription/credit", "/my-subscription/charges"]);
-    expect(within(nav).getByRole("link", { name: "کیف پول" }).getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByRole("heading", { name: "کیف پول من" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "اشتراک من" })).toBeNull();
   });
 });
 
@@ -100,11 +92,10 @@ describe("validation helpers", () => {
 });
 
 describe("wallet page", () => {
-  it("shows the balance and the usable credit line", async () => {
-    get.mockResolvedValue(wallet({ credit: { status: "active", limit: 500000, used: 100000, available: 400000 } }));
+  it("shows the balance", async () => {
+    get.mockResolvedValue(wallet());
     mount(<MyWalletPage />);
     expect(await screen.findByText("موجودی کیف پول")).toBeTruthy();
-    expect(screen.getByText("اعتبار قابل استفاده")).toBeTruthy();
     expect(get).toHaveBeenCalledWith("/api/panel/my-subscription/wallet");
   });
 
@@ -213,127 +204,5 @@ describe("wallet page", () => {
     await user.click(screen.getByRole("button", { name: "ادامهٔ پرداخت" }));
     await screen.findByText("شارژ شمارهٔ ۹");
     expect(screen.queryByRole("link", { name: /پرداخت در/ })).toBeNull();
-  });
-});
-
-describe("credit page", () => {
-  const credit = (patch: Partial<CreditData> = {}): CreditData => ({
-    balance: -3000,
-    credit: { status: "active", limit: 100000, used: 3000, available: 97000 },
-    statements: [{ id: 1, period: "2026-10", charges_total: 4000, amount_due: 3000, due_at: "2026-11-08T00:00:00+00:00", status: "issued" }],
-    ...patch,
-  });
-
-  it("lists the statements with their state", async () => {
-    get.mockResolvedValue(credit());
-    mount(<MyCreditPage />);
-    expect(await screen.findByText("2026-10")).toBeTruthy();
-    expect(screen.getByText("پرداخت‌نشده")).toBeTruthy();
-    expect(screen.getByText("سقف اعتبار")).toBeTruthy();
-    expect(get).toHaveBeenCalledWith("/api/panel/my-subscription/credit");
-  });
-
-  it("warns about an overdue statement and a frozen line", async () => {
-    get.mockResolvedValue(credit({ credit: { status: "overdue", limit: 100000, used: 3000, available: 97000 } }));
-    const { unmount } = mount(<MyCreditPage />);
-    expect(await screen.findByText(/صورت‌حساب سررسیدگذشته دارید/)).toBeTruthy();
-    unmount();
-    get.mockResolvedValue(credit({ credit: { status: "frozen", limit: 100000, used: 0, available: 100000 } }));
-    mount(<MyCreditPage />);
-    expect(await screen.findByText(/اعتبار شما منجمد است/)).toBeTruthy();
-  });
-
-  it("says so when no credit line is defined and no statement was issued", async () => {
-    get.mockResolvedValue(credit({ credit: { status: "active", limit: 0, used: 0, available: 0 }, statements: [] }));
-    mount(<MyCreditPage />);
-    expect(await screen.findByText("اعتباری برای شما تعریف نشده است.")).toBeTruthy();
-    expect(await screen.findByText("هنوز صورت‌حسابی صادر نشده است")).toBeTruthy();
-  });
-});
-
-describe("charges page", () => {
-  const charges = (patch: Partial<ChargesData> = {}): ChargesData => ({
-    balance: 5000,
-    is_payg: true,
-    charges: [{ id: 9, event: "renew", quantity: 3, pg_username: "alice", created_at: null, amount: 3000, status: "settled" }],
-    next_before: null,
-    ...patch,
-  });
-
-  it("names the change and how many users it covered", () => {
-    expect(chargeTitle({ event: "renew", quantity: 3 })).toBe("تمدید × ۳");
-    expect(chargeTitle({ event: "create", quantity: 1 })).toBe("ساخت");
-    expect(chargeTitle({ event: "mystery", quantity: 1 })).toBe("mystery");
-  });
-
-  it("reads the page named in the address and offers older charges", async () => {
-    window.history.replaceState(null, "", "/my-subscription/charges?before=40");
-    get.mockResolvedValue(charges({ next_before: 9 }));
-    mount(<MyChargesPage />);
-    expect(await screen.findByText("alice")).toBeTruthy();
-    expect(get).toHaveBeenCalledWith("/api/panel/my-subscription/charges?before=40");
-    expect(screen.getByText("قطعی")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "قدیمی‌تر" })).toBeTruthy();
-  });
-
-  it("shows a hostile username as text", async () => {
-    get.mockResolvedValue(charges({ charges: [{ id: 1, event: "create", quantity: 1, pg_username: "<img src=x onerror=alert(1)>", created_at: null, amount: 1000, status: "pending" }] }));
-    const { container } = mount(<MyChargesPage />);
-    expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("says when nothing was charged", async () => {
-    get.mockResolvedValue(charges({ charges: [] }));
-    mount(<MyChargesPage />);
-    expect(await screen.findByText("هزینه‌ای ثبت نشده است")).toBeTruthy();
-  });
-});
-
-describe("subscription page", () => {
-  const choice = (patch: Partial<PackageChoice> = {}): PackageChoice => ({
-    plan_id: 2, name: "طلایی", users: 10, gb: 100, duration_days: 30, price: 200000, relation: "upgrade", label: "ارتقا", blocked: null, warnings: [], ...patch,
-  });
-  const subscription = (patch: Partial<SubscriptionData> = {}): SubscriptionData => ({
-    wallet: 500000,
-    bot_username: "",
-    unavailable: "",
-    overview: { current_name: "نقره‌ای", expires_at: null, users_total: 10, gb_total: 100, users_used: 1, traffic_used_text: "1 GB", generation: 4, choices: [choice()] },
-    extras: { gb_price: 1000, user_price: 0, gb_options: [10, 25], user_options: [], keep_on_renew: true },
-    ...patch,
-  });
-
-  it("adds what the renewal drops to the confirmation", () => {
-    const ask = renewAsk(choice({ warnings: ["توجه: حجم/کاربر اضافه پاک می‌شود."] }));
-    expect(ask.text).toContain("ظرفیت بستهٔ جدید همین حالا اعمال می‌شود");
-    expect(ask.text).toContain("توجه: حجم/کاربر اضافه پاک می‌شود.");
-  });
-
-  it("says whether bought capacity survives the next renewal", () => {
-    expect(extrasKeepText({ keep_on_renew: true })).toContain("در تمدید بعدی هم حساب می‌شود");
-    expect(extrasKeepText({ keep_on_renew: false })).toContain("آن را حفظ نمی‌کند");
-  });
-
-  it("buys extra volume from the plan's amounts, with the page's generation", async () => {
-    const user = userEvent.setup();
-    get.mockResolvedValue(subscription());
-    mount(<MySubscriptionPage />);
-    await user.click(await screen.findByRole("button", { name: "خرید حجم" }));
-    await waitFor(() => expect(action).toHaveBeenCalledWith("/my-subscription/extra", { kind: "gb", amount: "10", generation: 4 }));
-    expect(screen.queryByRole("button", { name: "خرید کاربر" })).toBeNull();
-  });
-
-  it("offers no extras when the plan has no amount to sell", async () => {
-    get.mockResolvedValue(subscription({ extras: { gb_price: 1000, user_price: 5000, gb_options: [], user_options: [], keep_on_renew: true } }));
-    mount(<MySubscriptionPage />);
-    await screen.findByText("تمدید یا تغییر بسته");
-    expect(screen.queryByText("خرید ظرفیت اضافه")).toBeNull();
-  });
-
-  it("shows the account tabs above the package", async () => {
-    get.mockResolvedValue(subscription());
-    mount(<MySubscriptionPage />);
-    const nav = await screen.findByRole("navigation", { name: "اشتراک من" });
-    expect(within(nav).getByRole("link", { name: "اشتراک" }).getAttribute("aria-current")).toBe("page");
   });
 });

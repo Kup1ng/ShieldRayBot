@@ -8,7 +8,7 @@ import { Icon } from "@/icons/Icon";
 import { confirm } from "../core/confirm";
 import type { ImageChanges } from "./logic";
 import type { SettingField } from "./types";
-import { useFilePreview } from "./useFilePreview";
+import { useFilePreview } from "@/lib/useFilePreview";
 
 const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 

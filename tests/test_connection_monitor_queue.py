@@ -48,7 +48,7 @@ class MonitorQueueTests(MonitorDatabaseCase):
             with self.assertRaises(ValueError):
                 await queue_manual_check(session, self.access, target_id=20, now=self.now)
             with self.assertRaises(ValueError):
-                await queue_manual_check(session, monitor_access(role="customer", org_principal_id=None), target_id=10, now=self.now)
+                await queue_manual_check(session, monitor_access(role="customer"), target_id=10, now=self.now)
         async with self.Session() as session:
             targets = (await session.scalars(select(ConnectionMonitorTarget))).all()
             self.assertTrue(all(not target.manual_pending for target in targets))

@@ -13,14 +13,11 @@ from typing import Any
 
 logger = logging.getLogger("pgclock.panel_timing")
 
-# Paths where we always record timing (exact or prefix).
+# Paths where we always record timing.
 _EXACT = frozenset(
     {
         "/home",
         "/home/body",
-        "/pg",
-        "/pg/body",
-        "/pg/users",
         "/plans",
         "/tickets",
         "/finance",
@@ -28,14 +25,8 @@ _EXACT = frozenset(
         "/inbox",
     }
 )
-_PREFIXES = ("/pg/",)
-
-
 def should_time(path: str) -> bool:
-    p = path or ""
-    if p in _EXACT:
-        return True
-    return any(p.startswith(pref) for pref in _PREFIXES)
+    return (path or "") in _EXACT
 
 
 def begin(request: Any) -> None:

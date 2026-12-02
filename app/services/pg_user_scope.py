@@ -3,7 +3,7 @@
 Ownership uses PasarGuard user owner fields + staff ``pg_admin_username`` /
 ``pg_is_owner`` — never session role names (admin/reseller/operator).
 
-Missing username for a non-owner principal → empty/deny (never global list).
+Missing username for a non-owner admin → empty/deny (never global list).
 Unknown ownership on a user object → deny.
 """
 
@@ -19,7 +19,7 @@ def staff_pg_username(staff: Mapping[str, Any] | None) -> str:
 
 
 def is_full_pg_owner(staff: Mapping[str, Any] | None) -> bool:
-    """Whether this principal has global PG user scope (not username-scoped).
+    """Whether this admin has global PG user scope (not username-scoped).
 
     Uses the PasarGuard owner capability flag — never PG/session role *names*
     for matching a user object to a principal.
@@ -27,12 +27,9 @@ def is_full_pg_owner(staff: Mapping[str, Any] | None) -> bool:
     - ``pg_is_owner is True`` → global (true Owner / sudo).
     - ``pg_is_owner is False`` → scoped (Hybrid limited); missing username → deny.
     - unset: preserve legacy unenriched platform Owner (``role=admin`` only);
-      reseller / pg_staff / Level-1 principal remain scoped.
+      any other session remains scoped.
     """
     if not staff:
-        return False
-    if staff.get("role") == "principal":
-        # Phase 2C: Level-1 never has global PG user scope.
         return False
     flag = staff.get("pg_is_owner")
     if flag is False:

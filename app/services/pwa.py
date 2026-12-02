@@ -293,7 +293,7 @@ def build_manifest(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def service_worker_js() -> str:
     return """/* ShieldRay panel service worker — static shell only */
-const CACHE = 'pgclock-shell-v54';
+const CACHE = 'pgclock-shell-v55';
 const PRECACHE = [
   '/static/logo.png',
   '/static/logo-64.png',
@@ -317,40 +317,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function isVersionedPanelAsset(url) {
-  return url.pathname === '/static/panel.css'
-    || url.pathname === '/static/panel.js'
-    || url.pathname === '/static/panel_widget_request.js'
-    || url.pathname === '/static/fonts.css'
-    || url.pathname.indexOf('/static/fonts/') === 0;
-}
-
-/* Exact-URL cache only — never serve an older ?v= panel.js/css after a version bump. */
-function matchExact(req) {
-  return caches.open(CACHE).then((cache) => cache.match(req));
-}
-/* /static files whose ?v= is the 16-hex content key (app/services/panel_assets.py): a changed file gets a new
-   URL, so the copy cached for one URL never goes stale and can be served without asking the network. */
-function isContentKeyed(url) {
-  return url.pathname.indexOf('/static/') === 0 && /^[0-9a-f]{16}$/.test(url.searchParams.get('v') || '');
-}
-/* Store a fresh copy and drop the copies cached for other versions of the same file. */
-function storeLatest(req, url, res) {
-  const copy = res.clone();
-  return caches.open(CACHE).then((c) =>
-    c.keys().then((keys) => {
-      const stale = keys.filter((k) => {
-        try {
-          return new URL(k.url).pathname === url.pathname && k.url !== req.url;
-        } catch (e) {
-          return false;
-        }
-      });
-      return Promise.all(stale.map((k) => c.delete(k))).then(() => c.put(req, copy));
-    })
-  );
-}
-
+/* The pages' files carry a content hash in their name, so a cached copy never goes stale. */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -358,51 +325,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith('/static/') && !url.pathname.startsWith('/pwa/')) return;
 
-  if (isContentKeyed(url)) {
-    event.respondWith(
-      matchExact(req).then((hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          // waitUntil keeps the worker alive until the copy is stored, after the page has its response.
-          if (res && res.ok) event.waitUntil(storeLatest(req, url, res));
-          return res;
-        })
-      )
-    );
-    return;
-  }
-  if (isVersionedPanelAsset(url)) {
-    event.respondWith(
-      fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => {
-            c.keys().then((keys) => {
-              keys.forEach((k) => {
-                try {
-                  if (new URL(k.url).pathname === url.pathname && k.url !== req.url) {
-                    c.delete(k);
-                  }
-                } catch (e) {}
-              });
-            });
-            c.put(req, copy);
-          });
-          return res;
-        }
-        return matchExact(req).then((hit) => hit || res);
-      }).catch(() => matchExact(req))
-    );
-    return;
-  }
-
   event.respondWith(
     caches.match(req).then((hit) =>
       hit ||
       fetch(req).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          // waitUntil keeps the worker alive until the copy is stored, after the page has its response.
+          event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));
         }
         return res;
       }).catch(() => hit)

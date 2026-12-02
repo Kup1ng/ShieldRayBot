@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -11,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MW = (ROOT / "app/bot/middlewares.py").read_text(encoding="utf-8")
 START = (ROOT / "app/bot/handlers/start.py").read_text(encoding="utf-8")
 USERS = (ROOT / "app/services/users.py").read_text(encoding="utf-8")
-JS = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
 
 
 class NormalizeResolveTests(unittest.TestCase):
@@ -138,7 +136,6 @@ class MessageKeyboardTests(unittest.TestCase):
         self.assertIn("resolve_force_join_chat_id", MW)
         self.assertIn("_ensure_bot_can_check", MW)
         self.assertIn("forcejoin:nolink", START)
-        self.assertIn("force-channel-title", JS)
         self.assertIn("is_force_join_invite_ref", USERS)
         self.assertIn("t.me/c/", USERS)
 

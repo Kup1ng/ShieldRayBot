@@ -41,10 +41,6 @@ class AdmResellersEditInPlaceTests(unittest.IsolatedAsyncioTestCase):
                 return_value=True,
             ),
             patch(
-                "app.bot.auth.platform_can_manage_representatives",
-                AsyncMock(return_value=True),
-            ),
-            patch(
                 "app.bot.handlers.reply_nav.open_admin_resellers_hub",
                 new_callable=AsyncMock,
             ) as open_hub,
@@ -81,8 +77,8 @@ class AdmResellersEditInPlaceTests(unittest.IsolatedAsyncioTestCase):
     def test_resapp_list_back_uses_nv_adm_resellers(self):
         text = ADMIN_PY.read_text(encoding="utf-8")
         # Applications list back button must reopen the inline hub, not adm:resellers.
-        start = text.index("status_fa = {")
-        end = text.index("📋 درخواست‌های باز")
+        start = text.index("async def adm_resapp_list")
+        end = text.index("_RESELLER_APP_STATUS_FA = {")
         window = text[start:end]
         self.assertIn('back_button(None, "nv:adm:resellers")', window)
         self.assertNotIn('callback_data="adm:resellers"', window)

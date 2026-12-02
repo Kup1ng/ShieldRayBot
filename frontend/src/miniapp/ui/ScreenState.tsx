@@ -1,20 +1,25 @@
 "use client";
 
-import { Skeleton } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { Icon } from "@/icons/Icon";
 
 import type { Resource } from "../types";
 import { ActionButton } from "./ActionButton";
+import { LoadingRing, RingLoader } from "./RingLoader";
 
-/** Placeholder rows shaped like the InfoRow list while a screen loads. */
-export function LoadingRows({ rows = 3 }: { rows?: number }) {
+const LOADING_TEXT = "در حال بارگذاری…";
+
+/**
+ * Something is still loading: the Figma ring with a short line under it, centred in the space it
+ * has. `compact` is the small ring alone, for a row inside a card or a sheet.
+ */
+export function LoadingState({ compact = false, label = LOADING_TEXT }: { compact?: boolean; label?: string }) {
+  if (!compact) return <LoadingRing label={label} />;
   return (
-    <div className="flex flex-col gap-3" role="status" aria-label="در حال بارگذاری">
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-14 w-full rounded-lg" />
-      ))}
+    <div role="status" className="flex justify-center py-4">
+      <RingLoader size={40} glow={false} />
+      <span className="sr-only">{label}</span>
     </div>
   );
 }
@@ -47,19 +52,19 @@ export function EmptyState({ icon = "solar:box-linear", title, action }: { icon?
   );
 }
 
-/** Render a resource: skeleton while loading, error with retry, else `children(data)`. */
+/** Render a resource: the loading ring while loading, error with retry, else `children(data)`. */
 export function Settled<T>({
   resource,
-  rows = 3,
+  compact = false,
   onRetry,
   children,
 }: {
   resource: Resource<T>;
-  rows?: number;
+  compact?: boolean;
   onRetry?: () => void;
   children: (data: T) => ReactNode;
 }) {
-  if (resource.status === "loading") return <LoadingRows rows={rows} />;
+  if (resource.status === "loading") return <LoadingState compact={compact} />;
   if (resource.status === "error") return <ErrorState message={resource.error} onRetry={onRetry} />;
   return <>{children(resource.data)}</>;
 }

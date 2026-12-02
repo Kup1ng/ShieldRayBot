@@ -192,19 +192,6 @@ class ReleaseNotesTests(unittest.TestCase):
         newest = next(iter(RELEASE_NOTES_FA))
         self.assertEqual(cl["blocks"][0]["version"], newest)
 
-    def test_update_template_simplified(self):
-        src = Path("app/web/templates/_settings_update.html").read_text(encoding="utf-8")
-        self.assertIn("update-changelog", src)
-        self.assertNotIn("rollback", src)
-        self.assertIn("settings-card", src)
-        self.assertIn("upd-start", src)
-        self.assertNotIn("update-details", src)
-        self.assertNotIn("جزئیات عملیات", src)
-        self.assertNotIn("upd-log", src)
-        self.assertNotIn("upd-steps", src)
-        self.assertNotIn("روش جایگزین", src)
-        self.assertNotIn("get.sh", src)
-
     def test_parse_includes_latest_notes(self):
         from app.services.release_notes import parse_release_notes_source
 
@@ -288,21 +275,13 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertTrue(any("کیف پول" in n or "امنیت" in n for n in parsed["0.1.2"]))
         self.assertTrue(any("راه‌اندازی" in n or "۰٫۱٫۱" in n for n in parsed["0.1.1"]))
 
-    def test_home_no_manual_refresh(self):
-        src = Path("app/web/templates/home.html").read_text(encoding="utf-8")
-        self.assertNotIn(">بروزرسانی</a>", src)
-
-    def test_pg_home_no_update_button(self):
-        src = Path("app/web/templates/pg_home.html").read_text(encoding="utf-8")
-        self.assertNotIn(">بروزرسانی</a>", src)
-        self.assertNotIn('href="/pg">بروزرسانی', src)
 
     def test_sidebar_web_panel_label(self):
         from tests.sidebar_view import sidebar
 
         from app.services.panel_nav import build_sidebar, viewer_from_context
 
-        owner = build_sidebar(viewer_from_context({"role": "admin"}, {}, is_owner=True), path="/home")
+        owner = build_sidebar(viewer_from_context({"role": "admin"}, is_owner=True), path="/home")
         self.assertEqual((owner[0].label, owner[0].tone), ("سیستم", "home"))
         self.assertIn("system", sidebar("reseller"))
 

@@ -25,8 +25,6 @@ from app.config import Settings
 from app.db import Base
 from app.services import pg_read_resilience as resilience
 from app.services.pasarguard import PasarGuardClient, PasarGuardError
-from app.services.pg_access import resolve_acl_from_client
-from app.services.pg_staff_access import enforce_pg_admin_web_gate
 from app.services.ux20 import check_pg_connection
 from tests.pgtest import pg_engine
 
@@ -75,39 +73,6 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
                 await client.request("GET", "/third")
         self.assertLess(time.monotonic() - started, 0.2)
         self.assertEqual(calls, ["/first", "/second"])
-
-    async def test_outage_stops_fallbacks_without_revoking_staff(self) -> None:
-        calls = []
-
-        def offline(request: httpx.Request) -> httpx.Response:
-            calls.append(request.url.path)
-            return httpx.Response(503, text="private provider detail")
-
-        client = await self.make_client(offline)
-        session = AsyncMock()
-        with (
-            patch("app.services.pasarguard.get_pg", return_value=client),
-            patch("app.services.pg_staff_access._PG_GATE_CACHE", {}),
-            patch("app.services.pg_staff_access.revoke_web_access", new=AsyncMock()) as revoke,
-            resilience.web_read_budget(),
-        ):
-            allowed, message = await enforce_pg_admin_web_gate(session, "shop_a")
-        self.assertFalse(allowed)
-        self.assertNotIn("private provider detail", message)
-        revoke.assert_not_awaited()
-        # One short retry of the gateway error, then no fallback lookups.
-        self.assertEqual(calls, ["/api/admin", "/api/admin"])
-
-    async def test_failed_acl_never_reuses_cookie_or_owner_permissions(self) -> None:
-        def offline(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError("offline", request=request)
-
-        client = await self.make_client(offline, username="shop_b")
-        with resilience.web_read_budget():
-            features, role, admin = await resolve_acl_from_client(client, username="shop_b")
-        self.assertEqual(features, [])
-        self.assertIsNone(role)
-        self.assertIsNone(admin)
 
     async def test_circuit_shares_health_but_never_shop_data(self) -> None:
         # Pause mechanics: confirm the outage on the first failure.
@@ -301,8 +266,11 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
         @app.get("/home")
         async def home(request: Request) -> HTMLResponse:
             request.state.pg_read_budget.deadline = time.monotonic() + 0.02
-            features, _role, _admin = await resolve_acl_from_client(pg, username="shop_a")
-            return HTMLResponse("local dashboard" if not features else "unexpected grant")
+            try:
+                admin = await pg.get_current_admin()
+            except httpx.HTTPError:
+                admin = None
+            return HTMLResponse("local dashboard" if not admin else "unexpected panel data")
 
         started = time.monotonic()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as browser:
@@ -362,24 +330,8 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await resilience.validate_panel_base("https://127.0.0.1/dashboard"), "https://127.0.0.1/dashboard")
             self.assertEqual(await resilience.validate_panel_base("https://127.0.0.1"), "https://127.0.0.1")
 
-    async def test_outage_gate_retries_after_cooldown_instead_of_caching_denial_for_45_seconds(self) -> None:
-        from app.services import pg_staff_access
-
-        now = [100.0]
-        gate = AsyncMock(side_effect=[("unreachable", None), ("ok", {"username": "shop_a"})])
-        with (
-            patch.object(pg_staff_access, "time", SimpleNamespace(monotonic=lambda: now[0])),
-            patch.object(pg_staff_access, "_PG_GATE_CACHE", {}),
-            patch.object(pg_staff_access, "fetch_pg_admin_gate", gate),
-        ):
-            self.assertFalse((await enforce_pg_admin_web_gate(AsyncMock(), "shop_a"))[0])
-            now[0] += resilience.READ_COOLDOWN_SEC + 0.1
-            self.assertTrue((await enforce_pg_admin_web_gate(AsyncMock(), "shop_a"))[0])
-        self.assertEqual(gate.await_count, 2)
-
-    async def test_authenticated_owner_can_use_local_home_during_outage_and_pg_body_stays_denied(self) -> None:
+    async def test_authenticated_owner_can_use_local_home_during_outage(self) -> None:
         from app.api import app as api
-        from app.services.org_principals import ensure_owner_principal
         from app.services.pg_access import clear_platform_pg_capability_cache
 
         calls = []
@@ -393,9 +345,6 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
-        async with sessions() as session:
-            await ensure_owner_principal(session)
-            await session.commit()
         clear_platform_pg_capability_cache()
         cookie = URLSafeTimedSerializer("test-web-secret", salt="pgclock-session").dumps(
             {"role": "admin", "username": "owner", "sv": "test-version", "pg_permissions": ["pg_overview"]}
@@ -422,10 +371,8 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(widgets["notice"], {"kind": "unavailable", "minutes": 0})
                     self.assertIn("pg", [tile["id"] for tile in widgets["tiles"]])
                     self.assertNotIn("panel.test", home.text)
-                    for denied_path in ("/pg", "/api/panel/pg/widgets"):
-                        denied = await browser.get(denied_path)
-                        self.assertEqual(denied.status_code, 303, denied_path)
-                        self.assertEqual(denied.headers["location"], "/home", denied_path)
+                    for removed_path in ("/pg", "/api/panel/pg/widgets"):
+                        self.assertEqual((await browser.get(removed_path)).status_code, 404, removed_path)
                     browser.cookies.clear()
                     self.assertEqual((await browser.get("/api/panel/home/widgets")).status_code, 303)
                     password_threads = []
@@ -465,26 +412,6 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
             clear_platform_pg_capability_cache()
             await engine.dispose()
 
-    async def test_principal_password_check_runs_off_the_loop_and_still_denies_disabled_identity(self) -> None:
-        from app.services import principal_web_identity as identities
-
-        password_threads = []
-
-        def verify(password: str, password_hash: str) -> bool:
-            password_threads.append(threading.current_thread())
-            return True
-
-        with (
-            patch.object(identities, "get_web_identity_by_username", new=AsyncMock(
-                return_value=SimpleNamespace(web_password_hash="fake-hash", is_active=False)
-            )),
-            patch.object(identities, "verify_password_hash", side_effect=verify),
-        ):
-            with self.assertRaises(identities.PrincipalWebIdentityError) as denied:
-                await identities.authenticate_level1_web(AsyncMock(), username="shop_a", password="fake-password")
-        self.assertEqual(denied.exception.code, "identity_disabled")
-        self.assertEqual(len(password_threads), 1)
-        self.assertIsNot(password_threads[0], threading.main_thread())
 
     async def test_api_base_discovery_recovers_after_initial_outage(self) -> None:
         self.settings.pg_base_url = "https://127.0.0.1/dashboard"

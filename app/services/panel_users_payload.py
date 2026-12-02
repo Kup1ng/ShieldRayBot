@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.db.models import Plan, ResellerPlan
+from app.db.models import Plan
+from app.services.account_hold_actions import HoldPanel
+from app.services.account_hold_payload import panel_hold_payload, row_hold_fields
+from app.services.bot_admins import is_bot_admin, shown_role
 from app.services.bot_user_admin import ServiceSnapshot
 from app.services.color_tags import ColorTag, color_tag_meta, color_tags_for_ui
 from app.services.formatting import format_gb
@@ -56,7 +59,8 @@ def _bulk_ops(row: UserOpsRow, view: UsersListView) -> list[str]:
     can = view.abilities
     user = row.user
     ops: list[str] = []
-    if can.manage:
+    # A block set by an account hold is lifted only by releasing the hold.
+    if can.manage and int(user.id) not in view.holds:
         ops.append("unblock" if user.is_blocked else "block")
     if can.pg_update and row.service_count > 0:
         ops.append("renew")
@@ -74,7 +78,9 @@ def _list_row_payload(row: UserOpsRow, view: UsersListView) -> dict[str, Any]:
         "name": display_name(user),
         "message_name": user.full_name or user.username or str(user.telegram_id),
         "username": user.username or "",
-        "role": user.role,
+        "role": shown_role(user),
+        # Only ADMIN_IDS makes a bot admin; the panel cannot change that person's role.
+        "bot_admin": is_bot_admin(user),
         "is_demo": bool(user.is_demo),
         "is_blocked": bool(user.is_blocked),
         "tag": tag_payload(color_tag_meta(marks.tag if marks else None)),
@@ -89,6 +95,9 @@ def _list_row_payload(row: UserOpsRow, view: UsersListView) -> dict[str, Any]:
         "can_message": not user.is_blocked,
         "can_renew": view.abilities.pg_update and row.service_count > 0,
         "bulk_ops": _bulk_ops(row, view),
+        **row_hold_fields(
+            view.holds.get(int(user.id)), may_hold=view.abilities.account_hold and user.role != "admin"
+        ),
     }
 
 
@@ -106,6 +115,7 @@ def users_list_payload(view: UsersListView) -> dict[str, Any]:
             "provision": can.provision,
             "edit_services": can.edit_services,
             "pg_update": can.pg_update,
+            "account_hold": can.account_hold,
         },
         "rows": [_list_row_payload(row, view) for row in view.rows],
     }
@@ -118,12 +128,16 @@ def identity_payload(user: Any) -> dict[str, Any]:
         "name": display_name(user),
         "username": user.username or "",
         "telegram_id": int(user.telegram_id),
-        "role": user.role,
+        "role": shown_role(user),
+        # Only ADMIN_IDS makes a bot admin; the panel cannot change that person's role.
+        "bot_admin": is_bot_admin(user),
         "is_blocked": bool(user.is_blocked),
     }
 
 
-def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: str) -> dict[str, Any]:
+def user_card_payload(
+    card: UserCard, actions: UserCardActions, *, opened_from: str, account_hold: HoldPanel | None = None
+) -> dict[str, Any]:
     user = card.user
     return {
         "user": {
@@ -142,12 +156,8 @@ def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: 
         "can_message": actions.can_message,
         # The known page the card was opened from; the message form returns there.
         "opened_from": opened_from,
+        "account_hold": panel_hold_payload(account_hold),
     }
-
-
-def reseller_plan_option(plan: ResellerPlan) -> dict[str, Any]:
-    mode = "PAYG" if (plan.billing_mode or "fixed") == "payg" else "ثابت"
-    return {"id": int(plan.id), "label": f"[{mode}] {plan.name}"}
 
 
 def plan_option(plan: Plan) -> dict[str, Any]:
@@ -192,7 +202,6 @@ def user_edit_payload(view: UserEditView) -> dict[str, Any]:
         },
         "services": [_edit_service_payload(s) for s in view.services],
         "plans": [plan_option(p) for p in view.plans],
-        "reseller_plans": [reseller_plan_option(p) for p in view.reseller_plans],
         "can": {
             "manage": view.can_manage_users,
             "demo": view.can_manage_demo_users,
@@ -229,11 +238,15 @@ def user_edit_payload(view: UserEditView) -> dict[str, Any]:
             else None
         ),
         "platform_points": {"nonce": view.platform_points_nonce} if view.platform_points_nonce else None,
+        "account_hold": panel_hold_payload(view.account_hold),
     }
 
 
-def _trial_row_payload(row: TrialUserRow, *, can_message: bool, can_block: bool) -> dict[str, Any]:
+def _trial_row_payload(row: TrialUserRow, *, can_message: bool, can_block: bool, can_retrial: bool = False) -> dict[str, Any]:
     ops: list[str] = []
+    # The same rule reset_trials applies; the server checks it again when the action runs.
+    if can_retrial and not row.is_blocked and not row.is_buyer and row.trial_state == "ended":
+        ops.append("retrial")
     if can_message and not row.is_blocked and not row.is_opted_out:
         ops.append("message")
     if can_block and row.can_manage:
@@ -266,6 +279,7 @@ def trial_users_payload(
     can_block: bool,
     settings_href: str | None,
     marketing_tabs: tuple[MarketingSection, ...],
+    can_retrial: bool = False,
 ) -> dict[str, Any]:
     return {
         "filter": trial_filter,
@@ -277,10 +291,14 @@ def trial_users_payload(
             "non_buyers": summary.trials - summary.buyers,
             "conversion_percent": summary.conversion_percent,
         },
-        "rows": [_trial_row_payload(r, can_message=can_message, can_block=can_block) for r in page.rows],
+        "rows": [
+            _trial_row_payload(r, can_message=can_message, can_block=can_block, can_retrial=can_retrial) for r in page.rows
+        ],
         "next_before": page.next_before,
         "can_message": can_message,
         "can_block": can_block,
+        # «تست دوباره»: customers who took this shop's trial, never bought and whose trial ended.
+        "can_retrial": can_retrial,
         "settings_href": settings_href,
         "marketing_tabs": [{"key": s.key, "label": s.label, "href": s.href} for s in marketing_tabs],
     }

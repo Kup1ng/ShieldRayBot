@@ -1,5 +1,7 @@
 /** Persian number, money and date formatting plus the URL guards the screens rely on. */
 
+import { faId, toLatinDigits, toPersianDigits } from "@/lib/digits";
+
 let currency = "تومان";
 
 export function setCurrency(value: string | null | undefined): void {
@@ -21,19 +23,16 @@ export function money(value: unknown): string {
 
 /** Persian/Arabic digits to ASCII, separators and spaces removed; null when not a whole number. */
 export function parseAmount(value: unknown): number | null {
-  const ascii = String(value ?? "")
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[,٬،\s]/g, "");
+  const ascii = toLatinDigits(value).replace(/[,٬،\s]/g, "");
   return /^\d{1,12}$/.test(ascii) ? Number(ascii) : null;
 }
 
 /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
 export function faDigits(value: unknown): string {
-  return String(value ?? "")
-    .replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])
-    .replace(/\./g, "٫");
+  return toPersianDigits(value);
 }
+
+export { faId };
 
 function validDate(iso: unknown): Date | null {
   if (!iso) return null;
@@ -69,14 +68,36 @@ const RELATIVE_STEPS: Array<[number, number, Intl.RelativeTimeFormatUnit]> = [
   [7 * 24 * 60 * MINUTE_MS, 24 * 60 * MINUTE_MS, "day"],
 ];
 
-/** A past moment as «۵ دقیقه پیش» / «دیروز»; a week or more back, the Persian date. */
+/** «۲۵ شهریور» in the reader's current Persian year, the full date («۲۵ شهریور ۱۴۰۴») before it. */
+function calendarDay(d: Date, now: number): string {
+  try {
+    const year = new Intl.DateTimeFormat("fa-IR", { year: "numeric" });
+    if (year.format(d) !== year.format(new Date(now))) return formatDate(d.toISOString());
+    return new Intl.DateTimeFormat("fa-IR", { day: "numeric", month: "long" }).format(d);
+  } catch {
+    return formatDate(d.toISOString());
+  }
+}
+
+/** A moment with its time in a list row: «۲ آذر، ۰:۲۷» in the reader's current Persian year, «۲ آذر ۱۴۰۴، ۰:۲۷» before it. */
+export function formatDayTime(iso: unknown, now: number = Date.now()): string {
+  const d = validDate(iso);
+  if (!d) return "";
+  try {
+    return `${calendarDay(d, now)}، ${new Intl.DateTimeFormat("fa-IR", { timeStyle: "short" }).format(d)}`;
+  } catch {
+    return formatDateTime(iso);
+  }
+}
+
+/** A past moment as «۵ دقیقه پیش» / «دیروز»; a week or more back, its day («۲۵ شهریور», with the year only for another year). */
 export function formatRelative(iso: unknown, now: number = Date.now()): string {
   const d = validDate(iso);
   if (!d) return "";
   const ago = now - d.getTime();
   if (ago < MINUTE_MS) return "همین حالا";
   const step = RELATIVE_STEPS.find(([limit]) => ago < limit);
-  if (!step) return formatDate(iso);
+  if (!step) return calendarDay(d, now);
   const amount = Math.floor(ago / step[1]);
   try {
     return new Intl.RelativeTimeFormat("fa", { numeric: "auto" }).format(-amount, step[2]);
@@ -98,38 +119,12 @@ export function safePanelPath(path: unknown): string {
   return p;
 }
 
-const LOGO_PATH = /^\/media\/uploads\/[A-Za-z0-9_-]{1,96}\.jpg$/;
+const LOGO_PATH = /^\/media\/uploads\/[A-Za-z0-9_-]{1,96}\.(?:jpg|png)$/;
 
-/** A shop's saved profile photo (the only kind of logo the server serves), else "". */
+/** A shop's saved profile photo (.jpg) or brand logo (.png), the only logos the server serves, else "". */
 export function safeLogoPath(value: unknown): string {
   const s = String(value || "");
   return LOGO_PATH.test(s) ? s : "";
 }
 
-/** Copy to the clipboard, falling back to a hidden textarea on older WebViews. */
-export async function copyText(text: unknown): Promise<boolean> {
-  const s = String(text || "");
-  if (!s) return false;
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(s);
-      return true;
-    }
-  } catch {
-    // Permission denied inside some WebViews; try the legacy path.
-  }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = s;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
+export { copyText } from "@/lib/clipboard";

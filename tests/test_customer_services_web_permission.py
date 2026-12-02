@@ -16,9 +16,6 @@ SHOP_ID = 5
 CUSTOMER_ID = 7
 SERVICE_ID = 12
 PLAN_ID = 3
-FULL_PG_ROLE = {
-    "pg_user_actions": {"create": True, "read": True, "update": True, "delete": True, "reset_usage": True}
-}
 
 
 class CustomerServicesWebPermissionTests(RoutesHarness):
@@ -28,7 +25,7 @@ class CustomerServicesWebPermissionTests(RoutesHarness):
             session.add(
                 BotUser(id=CUSTOMER_ID, telegram_id=107, referral_code="cust", role="user", reseller_id=SHOP_ID)
             )
-            session.add(Plan(id=PLAN_ID, name="Gold", price=1, duration_days=30, data_limit_gb=10, owner_reseller_id=SHOP_ID))
+            session.add(Plan(id=PLAN_ID, name="Gold", price=1, duration_days=30, data_limit_gb=10))
             await session.flush()
             session.add(
                 UserService(
@@ -66,9 +63,6 @@ class CustomerServicesWebPermissionTests(RoutesHarness):
             patcher = patch(f"app.services.bot_user_admin.{name}", mock)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = patch("app.services.pg_access.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"])
-        patcher.start()
-        self.addCleanup(patcher.stop)
         return mocks
 
     async def test_shop_without_customer_services_cannot_change_a_service_from_the_web(self) -> None:
@@ -139,20 +133,16 @@ class CustomerServiceActionsTests(RoutesHarness):
     def test_platform_owner_keeps_service_actions(self) -> None:
         self.assertTrue(may_manage_customer_services(OWNER_SESSION))
 
-    def test_shop_staff_without_the_key_keeps_only_plan_assignment(self) -> None:
-        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard"], **FULL_PG_ROLE}
+    def test_shop_staff_without_the_key_get_no_action(self) -> None:
+        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard"]}
         actions = customer_service_actions(staff)
         self.assertFalse(may_manage_customer_services(staff))
-        self.assertTrue(actions["create"])
-        self.assertFalse(any(allowed for action, allowed in actions.items() if action != "create"))
+        # A shop never assigns a plan for free (only a charged order), with or without the key.
+        self.assertFalse(any(actions.values()))
 
-    def test_shop_staff_with_the_key_keeps_its_panel_role_actions(self) -> None:
-        staff = {
-            "role": "reseller",
-            "bot_user_id": SHOP_ID,
-            "permissions": ["dashboard", "customer_services"],
-            "pg_user_actions": {"update": True, "delete": False},
-        }
+    def test_shop_staff_with_the_key_manage_but_never_add_volume_or_time(self) -> None:
+        # A shop has no panel role; the service row's shop is checked at the point of change.
+        staff = {"role": "reseller", "bot_user_id": SHOP_ID, "permissions": ["dashboard", "customer_services"]}
         actions = customer_service_actions(staff)
-        self.assertTrue(actions["update"])
-        self.assertFalse(actions["delete"])
+        self.assertTrue(all(actions[key] for key in ("read", "disable", "enable", "revoke_sub", "delete")))
+        self.assertFalse(any(actions[key] for key in ("create", "update", "reset_usage")))

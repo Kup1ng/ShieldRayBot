@@ -75,6 +75,7 @@ function ownerTab(): TabData {
   return {
     tab: "guides",
     nav: { kind: "bot", panel_tabs: [], security_href: "/security", groups: [] },
+      area: { key: "bot", title: "تنظیمات ربات", href: "/settings" },
     groups: [{ name: "گروه", caption: "توضیح گروه", notice: null, fields: ownerFields() }],
     extra: GUIDES_EXTRA,
   };
@@ -227,6 +228,7 @@ describe("daily report on both pages", () => {
     const data: TabData<DailyReportExtra> = {
       tab: "daily_report",
       nav: { kind: "bot", panel_tabs: [], security_href: "/security", groups: [] },
+      area: { key: "bot", title: "تنظیمات ربات", href: "/settings" },
       groups: [{ name: "گزارش", caption: "", notice: null, fields: REPORT_FIELDS.map((field) => ({ ...field, show_when: null, variables: null })) }],
       extra: METRICS,
     };
@@ -240,6 +242,7 @@ describe("daily report on both pages", () => {
     const data: ShopSettings = {
       tab: "daily_report",
       nav: [],
+      area: { key: "bot", title: "تنظیمات فروشگاه", href: "/shop-settings" },
       preview: true,
       shop_title: "فروشگاه",
       reset: { enabled: false, confirm: "" },

@@ -5,10 +5,10 @@ sees the brand of the shop they work for, falling back to the platform's and the
 product default, so one shop's brand never reaches another shop's staff. Settings are read
 for one explicit scope at a time (never through the bot's shop context).
 
-The colour is one of a fixed set of presets. The panel's stylesheet is generated from those
-presets (``BRAND_PRESET_CSS``), so a saved value can only ever select a known preset and no
-user text reaches CSS. The logo is re-encoded to a small PNG on upload and served from a file
-name that carries its owner's scope, which is checked again on every read.
+The colour is one of a fixed set of presets, so a saved value can only ever select a known preset
+and no user text reaches CSS. A scope keeps two logos, one for the light theme and one for the dark
+theme; each is re-encoded to a small PNG on upload and served from a file name that carries its
+owner's scope, which is checked again on every read.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
-from markupsafe import Markup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,8 +36,9 @@ logger = logging.getLogger(__name__)
 
 NAME_KEY = "panel_brand_name"
 LOGO_KEY = "panel_brand_logo"
+DARK_LOGO_KEY = "panel_brand_logo_dark"
 COLOR_KEY = "panel_brand_color"
-BRAND_KEYS = (NAME_KEY, LOGO_KEY, COLOR_KEY)
+BRAND_KEYS = (NAME_KEY, LOGO_KEY, DARK_LOGO_KEY, COLOR_KEY)
 
 DEFAULT_NAME = "ShieldRay"
 DEFAULT_LOGO_URL = "/static/logo-64.png"
@@ -85,49 +85,19 @@ DEFAULT_COLOR_HEX = "#f97316"
 PRESET_KEYS = frozenset(preset.key for preset in PRESETS)
 
 
-def _theme_block(preset: BrandPreset, *, light: bool) -> str:
-    """Variables a preset overrides for one theme.
-
-    ``--brand-base`` (washes, logo tile) keeps the lighter hue in both themes and ``--brand-deep`` the
-    darker one, as the orange default does. ``--accent*`` are re-declared because custom properties
-    computed on <html> do not follow a later override on the same or a nested element.
-    """
-    brand = preset.light_brand if light else preset.dark_brand
-    text = preset.light_text if light else preset.dark_text
-    soft = "var(--brand) 10%" if light else "var(--brand-base) 12%"
-    return (
-        f"--brand:{brand};--brand-fg:{text};--brand-base:{preset.dark_brand};--brand-deep:{preset.light_brand};"
-        f"--accent:var(--brand);--accent-fg:var(--brand-fg);"
-        f"--accent-soft:color-mix(in srgb,{soft},transparent);"
-    )
-
-
-def _preset_rules(preset: BrandPreset) -> str:
-    key = preset.key
-    return (
-        f'html[data-brand="{key}"],[data-brand="{key}"]{{{_theme_block(preset, light=False)}}}'
-        f'html[data-theme="light"][data-brand="{key}"],html[data-theme="light"] [data-brand="{key}"]'
-        f"{{{_theme_block(preset, light=True)}}}"
-    )
-
-
-def preset_css() -> str:
-    """Generated stylesheet text for every preset; built only from the constants above."""
-    return "".join(_preset_rules(preset) for preset in PRESETS)
-
-
-# Constant built from the table above (hex colours and fixed keys), never from user input.
-BRAND_PRESET_CSS = Markup(preset_css())
-
-
 @dataclass(frozen=True, slots=True)
 class PanelBrand:
-    """What the header shows. ``color`` is a preset key or "" for the default orange."""
+    """What the header shows. ``color`` is a preset key or "" for the default orange.
+
+    ``logo_url_dark`` is never blank: with no dark logo it is the light one.
+    """
 
     name: str = DEFAULT_NAME
     logo_url: str = DEFAULT_LOGO_URL
     color: str = ""
     has_custom_logo: bool = False
+    logo_url_dark: str = DEFAULT_LOGO_URL
+    has_custom_logo_dark: bool = False
 
 
 DEFAULT_BRAND = PanelBrand()
@@ -245,7 +215,7 @@ def invalidate_brand_cache(scope: int | None = None) -> None:
 
 
 async def _stored_values(session: AsyncSession, scope: int, *, fresh: bool = False) -> dict[str, str]:
-    """The three raw settings of one scope, read for that scope only (``fresh`` skips the cache)."""
+    """The raw brand settings of one scope, read for that scope only (``fresh`` skips the cache)."""
     now = time.monotonic()
     hit = _CACHE.get(scope)
     if hit and not fresh and now - hit[0] < _CACHE_TTL_SECONDS:
@@ -265,34 +235,63 @@ async def _stored_values(session: AsyncSession, scope: int, *, fresh: bool = Fal
     return values
 
 
+def _own_logo(raw: object, scope: int) -> str:
+    """A saved logo path, only when it has the shape this module writes and belongs to ``scope``."""
+    path = str(raw or "")
+    return path if logo_belongs_to(path, scope) else ""
+
+
+def _media_url(rel_path: str) -> str:
+    return f"{MEDIA_PREFIX}{rel_path}"
+
+
 def _brand_from(values: dict[str, str], scope: int) -> dict[str, str]:
     name = ""
     try:
         name = clean_brand_name(values.get(NAME_KEY))
     except ValueError:
         name = ""
-    logo = values.get(LOGO_KEY, "")
     return {
         "name": name,
-        "logo": logo if logo_belongs_to(logo, scope) else "",
+        "logo": _own_logo(values.get(LOGO_KEY), scope),
+        "logo_dark": _own_logo(values.get(DARK_LOGO_KEY), scope),
         "color": _stored_color(values.get(COLOR_KEY)),
     }
 
 
 async def load_brand(session: AsyncSession, shop_id: int | None) -> PanelBrand:
-    """The brand for one shop (None = platform): its own values, else the platform's, else the default."""
+    """The brand for one shop (None = platform): its own values, else the platform's, else the default.
+
+    The dark logo falls back scope by scope: the shop's dark, the shop's light, the platform's dark,
+    the platform's light, the default. A shop that only set a light logo therefore never shows the
+    platform's logo in dark mode.
+    """
     scope = PLATFORM_SCOPE if shop_id is None else int(shop_id)
     own = _brand_from(await _stored_values(session, scope), scope)
     platform = own if scope == PLATFORM_SCOPE else _brand_from(await _stored_values(session, PLATFORM_SCOPE), PLATFORM_SCOPE)
     # Name, logo and colour each fall back on their own: a shop that only set a colour keeps the platform's logo.
     name = own["name"] or platform["name"] or DEFAULT_NAME
     logo = own["logo"] or platform["logo"]
+    dark = own["logo_dark"] or own["logo"] or platform["logo_dark"] or logo
     color = own["color"] or platform["color"]
+    light_url = _media_url(logo) if logo else DEFAULT_LOGO_URL
     return PanelBrand(
         name=name,
-        logo_url=f"{MEDIA_PREFIX}{logo}" if logo else DEFAULT_LOGO_URL,
+        logo_url=light_url,
         color=color,
         has_custom_logo=bool(logo),
+        logo_url_dark=_media_url(dark) if dark else light_url,
+        has_custom_logo_dark=bool(dark),
+    )
+
+
+async def load_scope_logo_urls(session: AsyncSession, shop_id: int | None) -> tuple[str, str]:
+    """(light, dark) logo URLs this scope itself saved, "" for each it did not: no fallback, for the Mini App."""
+    scope = PLATFORM_SCOPE if shop_id is None else int(shop_id)
+    own = _brand_from(await _stored_values(session, scope), scope)
+    return (
+        _media_url(own["logo"]) if own["logo"] else "",
+        _media_url(own["logo_dark"]) if own["logo_dark"] else "",
     )
 
 
@@ -331,6 +330,31 @@ def editable_scope(staff: dict, *, shop_settings_allowed: bool) -> tuple[bool, i
         return False, None
 
 
+@dataclass(frozen=True, slots=True)
+class LogoChange:
+    """One logo of a scope (light or dark): a new upload, a removal, or neither."""
+
+    setting_key: str
+    stored_field: str
+    upload: bytes | None = None
+    clear: bool = False
+
+
+async def _stage_logo(
+    change: LogoChange, scope: int, payload: dict[str, str], previous: dict[str, str]
+) -> tuple[str | None, str | None]:
+    """Write an upload's file and note it in ``payload``; returns (new file, old file to remove after the save)."""
+    if change.upload:
+        png = await asyncio.to_thread(process_logo, change.upload)
+        written = await asyncio.to_thread(_write_logo, png, scope)
+        payload[change.setting_key] = written
+        return written, previous[change.stored_field] or None
+    if change.clear:
+        payload[change.setting_key] = ""
+        return None, previous[change.stored_field] or None
+    return None, None
+
+
 async def save_brand(
     session: AsyncSession,
     *,
@@ -339,28 +363,35 @@ async def save_brand(
     color: object,
     logo_bytes: bytes | None = None,
     clear_logo: bool = False,
+    dark_logo_bytes: bytes | None = None,
+    clear_dark_logo: bool = False,
 ) -> None:
-    """Validate and store one scope's brand; the new logo file exists before the settings point at it."""
+    """Validate and store one scope's brand; a new logo file exists before the settings point at it."""
     scope = PLATFORM_SCOPE if shop_id is None else int(shop_id)
     clean_name = clean_brand_name(name)
     clean_color = normalize_color(color)
-    previous = _brand_from(await _stored_values(session, scope, fresh=True), scope)["logo"]
-    new_logo: str | None = None
-    if logo_bytes:
-        png = await asyncio.to_thread(process_logo, logo_bytes)
-        new_logo = await asyncio.to_thread(_write_logo, png, scope)
+    previous = _brand_from(await _stored_values(session, scope, fresh=True), scope)
     payload = {NAME_KEY: clean_name, COLOR_KEY: clean_color}
-    if new_logo is not None:
-        payload[LOGO_KEY] = new_logo
-    elif clear_logo:
-        payload[LOGO_KEY] = ""
+    changes = (
+        LogoChange(LOGO_KEY, "logo", logo_bytes, clear_logo),
+        LogoChange(DARK_LOGO_KEY, "logo_dark", dark_logo_bytes, clear_dark_logo),
+    )
+    written: list[str] = []
+    replaced: list[str] = []
     try:
+        for change in changes:
+            new_file, old_file = await _stage_logo(change, scope, payload, previous)
+            if new_file:
+                written.append(new_file)
+            if old_file:
+                replaced.append(old_file)
         await set_settings_bulk(session, payload, reseller_id=shop_id)
     except Exception:
-        if new_logo is not None:
-            await asyncio.to_thread(_remove_logo, new_logo, scope)
+        # A refused second logo or a failed write must not leave the first file behind.
+        for rel_path in written:
+            await asyncio.to_thread(_remove_logo, rel_path, scope)
         raise
     invalidate_brand_cache(scope)
-    if previous and (new_logo is not None or clear_logo):
-        await asyncio.to_thread(_remove_logo, previous, scope)
-    logger.info("panel brand saved scope=%s logo_changed=%s", scope, new_logo is not None or clear_logo)
+    for rel_path in replaced:
+        await asyncio.to_thread(_remove_logo, rel_path, scope)
+    logger.info("panel brand saved scope=%s logos_changed=%s", scope, len({LOGO_KEY, DARK_LOGO_KEY} & payload.keys()))

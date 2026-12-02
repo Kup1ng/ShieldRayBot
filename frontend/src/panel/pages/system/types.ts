@@ -34,8 +34,10 @@ export type PwaPayload = {
     name: string;
     color: string;
     has_own_logo: boolean;
+    has_own_logo_dark: boolean;
     effective_name: string;
     effective_logo_url: string;
+    effective_logo_url_dark: string;
     has_custom_logo: boolean;
     fallback_name: string;
     name_max: number;
@@ -122,8 +124,11 @@ export type SslPayload = {
 
 export type Migration = { blocked: boolean; tone: string; label: string; message: string };
 
-export type ChangelogBlock = { version: string; notes: string[] };
-export type Changelog = { title: string; blocks: ChangelogBlock[]; has_notes: boolean };
+export type ChangelogTone = "fix" | "security" | "topic";
+/** One change of a release: its topic tag, the text and the pull request numbers it refers to («#1465»). */
+export type ChangelogItem = { topic: string; text: string; refs: string[]; tone: ChangelogTone };
+export type ChangelogBlock = { version: string; items: ChangelogItem[]; notes?: string[] };
+export type Changelog = { title: string; blocks: ChangelogBlock[]; has_notes: boolean; total: number };
 
 export type UpdatePayload = {
   local_version: string;

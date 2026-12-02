@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import tempfile
 import unittest
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import miniapp_loyalty
@@ -25,6 +26,7 @@ from app.db.models import (
     WalletTransaction,
 )
 from app.services.customer_loyalty import HISTORY_PAGE_SIZE, UNKNOWN_OUTCOME_MESSAGE
+from app.services.loyalty import REPEAT_TAP_SECONDS
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.pgtest import pg_engine
 
@@ -188,6 +190,34 @@ class ClubRedeemTests(MiniAppClubTestCase):
         self.assertEqual(await self.redemptions(), 1)
         user = await self.user()
         self.assertEqual((user.points_balance, user.wallet_balance), (400, 20_000))
+
+    async def test_repeat_tap_after_the_first_finished_spends_once(self) -> None:
+        first = await self.redeem(1)
+        again = await self.redeem(1)
+        self.assertEqual((first.status_code, again.status_code), (200, 200), again.text)
+        self.assertEqual(again.json(), first.json())
+        self.assertEqual(await self.redemptions(), 1)
+        user = await self.user()
+        self.assertEqual((user.points_balance, user.wallet_balance), (400, 20_000))
+
+    async def test_a_redemption_after_the_repeat_window_spends_again(self) -> None:
+        self.assertEqual((await self.redeem(1)).status_code, 200)
+        await self.session.execute(
+            update(RewardRedemption).values(
+                created_at=func.now() - timedelta(seconds=REPEAT_TAP_SECONDS + 1)
+            )
+        )
+        await self.session.commit()
+        self.assertEqual((await self.redeem(1)).status_code, 200)
+        self.assertEqual(await self.redemptions(), 2)
+        user = await self.user()
+        self.assertEqual((user.points_balance, user.wallet_balance), (300, 40_000))
+
+    async def test_the_same_reward_on_another_service_is_its_own_redemption(self) -> None:
+        self.assertEqual((await self.redeem(3, service_id=10)).status_code, 200)
+        self.assertEqual((await self.redeem(3, service_id=1)).status_code, 200)
+        self.assertEqual(await self.redemptions(), 2)
+        self.assertEqual((await self.user()).points_balance, 100)
 
     async def test_discount_reward_returns_a_code_the_club_then_lists(self) -> None:
         response = await self.redeem(2)

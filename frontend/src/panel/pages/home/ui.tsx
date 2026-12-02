@@ -26,7 +26,7 @@ export function LinkButton({
   return (
     <a
       href={href}
-      className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-focus ${look} ${className}`}
+      className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-focus ${look} ${className}`}
     >
       {children}
     </a>
@@ -100,8 +100,10 @@ export function MeterBar({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm text-muted">{label}</span>
-        <span className="num text-sm font-semibold text-foreground">{value}</span>
+        <span className="truncate text-sm text-muted" title={label}>
+          {label}
+        </span>
+        <span className="num shrink-0 text-sm font-semibold whitespace-nowrap text-foreground">{value}</span>
       </div>
       <div
         role="meter"

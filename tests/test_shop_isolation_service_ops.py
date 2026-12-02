@@ -100,24 +100,50 @@ class ServiceShopGuardTests(RoutesHarness):
         self.assertIn(response.status_code, {200, 404, 502})
         self.assertNotIn(SERVICE_OUTSIDE_SHOP_MESSAGE, response.text)
 
-    async def test_the_panel_client_is_chosen_by_the_services_shop_not_the_customers(self):
-        from unittest.mock import AsyncMock, patch
+    async def test_the_main_panel_client_is_handed_out_only_for_a_service_with_a_known_shop(self):
+        from unittest.mock import MagicMock, patch
 
         from app.services.bot_user_admin import _pg_client_for_bot_service
 
-        picked: list[int] = []
+        main_client = MagicMock()
+        with patch("app.services.bot_user_admin.get_pg", return_value=main_client) as get_pg:
+            async with AsyncSession(bind=self.engine) as session:
+                self.assertIs(
+                    await _pg_client_for_bot_service(session, await session.get(UserService, SHOP_SVC)),
+                    main_client,
+                )
+                self.assertIs(
+                    await _pg_client_for_bot_service(session, await session.get(UserService, PLATFORM_SVC)),
+                    main_client,
+                )
+                get_pg.reset_mock()
+                with self.assertRaises(ValueError):
+                    await _pg_client_for_bot_service(session, await session.get(UserService, BROKEN_SVC))
+        get_pg.assert_not_called()
 
-        async def fake_for_reseller(_session, rid):
-            picked.append(int(rid))
-            return object()
+    async def test_a_service_of_another_shop_is_refused_before_the_panel_client_is_called(self):
+        from unittest.mock import AsyncMock, MagicMock, patch
 
-        sentinel = object()
+        panel = MagicMock()
+        for name in ("get_user_by_id", "modify_user_by_id", "set_disabled_by_id", "reset_user_by_id", "remove_user_by_id"):
+            setattr(panel, name, AsyncMock(return_value={}))
         with (
-            patch("app.services.pasarguard.get_pg_for_reseller", new=AsyncMock(side_effect=fake_for_reseller)),
-            patch("app.services.bot_user_admin.get_pg", return_value=sentinel),
+            patch("app.services.bot_user_admin.get_pg", return_value=panel) as bot_get_pg,
+            patch("app.services.pasarguard.get_pg", return_value=panel) as module_get_pg,
         ):
             async with AsyncSession(bind=self.engine) as session:
-                platform_client = await _pg_client_for_bot_service(session, await session.get(UserService, PLATFORM_SVC))
-                await _pg_client_for_bot_service(session, await session.get(UserService, SHOP_SVC))
-        self.assertIs(platform_client, sentinel)
-        self.assertEqual(picked, [SHOP_ID])
+                customer = await session.get(BotUser, CUSTOMER_ID)
+                # The platform's service, a sibling shop and the platform acting on a shop service.
+                with self.assertRaises(ValueError):
+                    await quick_renew_user(session, customer, service_id=PLATFORM_SVC, shop_id=SHOP_ID)
+                with self.assertRaises(ValueError):
+                    await quick_renew_user(session, customer, service_id=SHOP_SVC, shop_id=99)
+                with self.assertRaises(ValueError):
+                    await quick_renew_user(session, customer, service_id=SHOP_SVC, shop_id=None)
+                with self.assertRaisesRegex(ValueError, SERVICE_OUTSIDE_SHOP_MESSAGE):
+                    await get_owned_service(
+                        session, bot_user_id=CUSTOMER_ID, service_id=SHOP_SVC, shop_id=99
+                    )
+        bot_get_pg.assert_not_called()
+        module_get_pg.assert_not_called()
+        self.assertEqual(panel.mock_calls, [])

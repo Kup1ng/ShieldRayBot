@@ -280,7 +280,8 @@ class AdmPgCallbackInlineTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch(
                 "app.bot.auth.bot_may_open_pg_hub",
-                AsyncMock(return_value=True),
+                autospec=True,
+                return_value=True,
             ),
             patch(
                 "app.services.users.get_all_settings",
@@ -296,8 +297,6 @@ class AdmPgCallbackInlineTests(unittest.IsolatedAsyncioTestCase):
                 db_user,
                 session,
                 is_reseller_bot=False,
-                reseller_profile_id=None,
-                reseller_owner_id=None,
             )
 
         open_home.assert_awaited()

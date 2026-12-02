@@ -35,6 +35,12 @@ describe("home offer to add a previous service", () => {
     expect(screen.getByRole("button", { name: "نمایش نده" })).toBeTruthy();
   });
 
+  it("leaves «نمایش نده» out when the admin turned its switch off", async () => {
+    home({ [`GET ${OFFER_PATH}`]: offering({ ...IMPORT_ONLY, hide_allowed: false }) });
+    expect(await screen.findByRole("button", { name: "اتصال اشتراک" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "نمایش نده" })).toBeNull();
+  });
+
   it("shows nothing when the server does not offer it, or cannot answer", async () => {
     for (const reply of [{ json: { show: false, import_enabled: false, trial_available: false } }, { status: 500, json: { detail: "خطا" } }, "network-error" as const]) {
       const { api, view } = home({ [`GET ${OFFER_PATH}`]: () => reply });
@@ -46,7 +52,7 @@ describe("home offer to add a previous service", () => {
 
   it("does not ask when the customer already has a service", async () => {
     const me = customerMe();
-    me.customer.home = { service_count: 2, attention: [], recent: [] };
+    me.customer.home = { service_count: 2 };
     const { api } = home({ [`GET ${OFFER_PATH}`]: OFFER }, me);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.callsTo("GET", OFFER_PATH)).toHaveLength(0);

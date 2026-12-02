@@ -28,7 +28,7 @@ class CreatePacksTests(AddonCase):
         self.assertEqual([p.name for p in packs], ["۵ گیگ", "۱۰ گیگ", "۲.۵ گیگ"])
         self.assertEqual([p.price for p in packs], [50_000, 90_000, 30_000])
         self.assertEqual([p.button_style for p in packs], [None, "success", None])
-        self.assertTrue(all(p.is_general and p.owner_reseller_id is None for p in packs))
+        self.assertTrue(all(p.is_general for p in packs))
 
     async def test_one_bad_row_saves_nothing(self) -> None:
         before = await self.count()
@@ -60,19 +60,14 @@ class CreatePacksTests(AddonCase):
         self.assertEqual({(p.category_id, p.is_general) for p in tied}, {(1, False)})
         self.assertEqual({(p.plan_id, p.category_id) for p in planned}, {(3, None)})
 
-    async def test_a_shop_cannot_tie_packs_to_a_platform_plan_or_category(self) -> None:
+    async def test_a_shop_cannot_create_packs_at_all(self) -> None:
+        # Shops sell the Owner's packs; only the Owner manages them.
         before = await self.count()
         async with self.Session() as session:
-            with self.assertRaises(ValueError):
-                await create_packs(session, SHOP, kind="volume", rows=[PackRow(1, 1), PackRow(2, 1)], plan_id=1)
-            with self.assertRaises((ShopScopeError, ValueError)):
-                await create_packs(session, SHOP, kind="volume", rows=[PackRow(1, 1)], category_id="1")
+            for kwargs in ({}, {"plan_id": 1}, {"category_id": "1"}):
+                with self.subTest(kwargs=kwargs), self.assertRaises(ShopScopeError):
+                    await create_packs(session, SHOP, kind="volume", rows=[PackRow(1, 1)], **kwargs)
         self.assertEqual(await self.count(), before)
-
-    async def test_shop_packs_belong_to_that_shop(self) -> None:
-        async with self.Session() as session:
-            packs = await create_packs(session, SHOP, kind="volume", rows=[PackRow(1, 1), PackRow(2, 1)])
-        self.assertEqual({p.owner_reseller_id for p in packs}, {5})
 
 
 class FormRowTests(unittest.TestCase):

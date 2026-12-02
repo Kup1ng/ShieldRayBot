@@ -12,8 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import CatalogDiscount, Plan, ServiceAddonPack
 from app.services.formatting import format_toman
 from app.services.gift_codes import expiry_input, utc
+from app.services.reseller_catalog import in_scope_plan_ids, shop_sale_prices
 
 MAX_PRICE = 2_000_000_000
+PRODUCT_NOT_IN_SHOP = "محصول این فروشگاه نیست"
 MAX_ACTIVE_DISCOUNTS = 100
 ProductKind = Literal["fixed", "custom", "addon"]
 
@@ -81,9 +83,10 @@ def quote_price(target: PriceTarget, rules: list[CatalogDiscount], *, now: datet
     return PriceQuote(price, base if price < base else None, utc(rule.ends_at) if price < base and rule.ends_at else None)
 
 
-def product_target(product: Plan | ServiceAddonPack) -> PriceTarget:
+def product_target(product: Plan | ServiceAddonPack, *, amount: int | None = None) -> PriceTarget:
+    """``amount`` is the price before campaigns: a shop's own sale price, else the stored price."""
     return PriceTarget(
-        amount=product.price,
+        amount=product.price if amount is None else amount,
         kind="addon" if isinstance(product, ServiceAddonPack) else "fixed",
         plan_id=product.id if isinstance(product, Plan) else None,
         category_id=product.category_id,
@@ -91,20 +94,44 @@ def product_target(product: Plan | ServiceAddonPack) -> PriceTarget:
     )
 
 
+async def _list_prices(
+    session: AsyncSession, products: list[Plan | ServiceAddonPack], *, shop_id: int | None
+) -> dict[int, int]:
+    """``id(product) -> price before campaigns``; refuses anything this context does not sell.
+
+    The platform sells its own products at their price. A shop sells the Owner's plans in its
+    scope at its own sale price and the Owner's packs at the Owner's price.
+    """
+    if shop_id is None:
+        return {id(product): int(product.price) for product in products}
+    plans = [product for product in products if isinstance(product, Plan)]
+    bound = {int(p.plan_id) for p in products if isinstance(p, ServiceAddonPack) and p.plan_id is not None}
+    in_scope = await in_scope_plan_ids(session, int(shop_id), {int(plan.id) for plan in plans} | bound)
+    for product in products:
+        plan_id = product.id if isinstance(product, Plan) else product.plan_id
+        if plan_id is not None and int(plan_id) not in in_scope:
+            raise ValueError(PRODUCT_NOT_IN_SHOP)
+    sale = await shop_sale_prices(session, int(shop_id), plans)
+    return {
+        id(product): sale[int(product.id)] if isinstance(product, Plan) else int(product.price)
+        for product in products
+    }
+
+
 async def quote_product(session: AsyncSession, product: Plan | ServiceAddonPack, *, shop_id: int | None) -> PriceQuote:
-    if product.owner_reseller_id != shop_id:
-        raise ValueError("محصول این فروشگاه نیست")
-    quote = quote_price(product_target(product), await active_discounts(session, shop_id=shop_id))
+    amount = (await _list_prices(session, [product], shop_id=shop_id))[id(product)]
+    quote = quote_price(product_target(product, amount=amount), await active_discounts(session, shop_id=shop_id))
     product.__dict__["catalog_quote"] = quote
     return quote
 
 
 async def annotate_prices(session: AsyncSession, products: list[Plan | ServiceAddonPack], *, shop_id: int | None) -> None:
+    if not products:
+        return
+    amounts = await _list_prices(session, products, shop_id=shop_id)
     rules = await active_discounts(session, shop_id=shop_id)
     for product in products:
-        if product.owner_reseller_id != shop_id:
-            raise ValueError("محصول این فروشگاه نیست")
-        product.__dict__["catalog_quote"] = quote_price(product_target(product), rules)
+        product.__dict__["catalog_quote"] = quote_price(product_target(product, amount=amounts[id(product)]), rules)
 
 
 def displayed_quote(product: Plan | ServiceAddonPack) -> PriceQuote:

@@ -7,11 +7,16 @@ customer-facing service view re-checks this where the service is read or changed
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import UserService
+from app.services.panel_removed_services import hidden_from_customer_clause
 
 SERVICE_OUTSIDE_SHOP_MESSAGE = "این سرویس متعلق به فروشگاه دیگری است و از اینجا قابل مدیریت نیست"
 _OWNER_UNKNOWN_MESSAGE = "مالکیت فروشگاه سرویس مشخص نیست"
@@ -56,15 +61,31 @@ def shop_services_clause(shop_id: int | None) -> ColumnElement[bool]:
     return sold & UserService.shop_needs_review.is_(False)
 
 
+def listed_for_customer_clause() -> ColumnElement[bool]:
+    """Services «سرویس‌های من» shows: all but leftovers the panel removed after they ran out."""
+    return ~hidden_from_customer_clause(datetime.now(timezone.utc))
+
+
 async def list_customer_services(
-    session: AsyncSession, user_id: int, shop_id: int | None, *, limit: int | None = None
+    session: AsyncSession,
+    user_id: int,
+    shop_id: int | None,
+    *,
+    limit: int | None = None,
+    listed_only: bool = False,
 ) -> list[UserService]:
-    """The customer's services sold by ``shop_id``, newest first."""
+    """The customer's services sold by ``shop_id``, newest first.
+
+    ``listed_only`` keeps what the services list shows; ownership checks such as trial
+    eligibility leave it off, so a removed leftover still counts as a service the customer had.
+    """
     query = (
         select(UserService)
         .where(UserService.bot_user_id == int(user_id), shop_services_clause(shop_id))
         .order_by(UserService.id.desc())
     )
+    if listed_only:
+        query = query.where(listed_for_customer_clause())
     if limit:
         query = query.limit(limit)
     return list(await session.scalars(query))
@@ -84,12 +105,13 @@ def _service_name_clause(text: str) -> ColumnElement[bool]:
 async def search_customer_services(
     session: AsyncSession, user_id: int, shop_id: int | None, text: str, *, limit: int
 ) -> list[UserService]:
-    """The customer's services in ``shop_id`` whose name contains ``text`` (any letter case)."""
+    """The listed services of the customer in ``shop_id`` whose name contains ``text`` (any letter case)."""
     query = (
         select(UserService)
         .where(
             UserService.bot_user_id == int(user_id),
             shop_services_clause(shop_id),
+            listed_for_customer_clause(),
             _service_name_clause(text),
         )
         .order_by(UserService.id.desc())
@@ -107,12 +129,12 @@ async def page_customer_services(
     before_id: int | None = None,
     text: str | None = None,
 ) -> tuple[list[UserService], bool]:
-    """One newest-first keyset page of the customer's services in ``shop_id``.
+    """One newest-first keyset page of the customer's listed services in ``shop_id``.
 
     Returns the page and whether older services remain. ``text`` narrows by name.
     """
     query = select(UserService).where(
-        UserService.bot_user_id == int(user_id), shop_services_clause(shop_id)
+        UserService.bot_user_id == int(user_id), shop_services_clause(shop_id), listed_for_customer_clause()
     )
     if before_id is not None:
         query = query.where(UserService.id < int(before_id))
@@ -120,3 +142,69 @@ async def page_customer_services(
         query = query.where(_service_name_clause(text))
     rows = list(await session.scalars(query.order_by(UserService.id.desc()).limit(limit + 1)))
     return rows[:limit], len(rows) > limit
+
+
+SECONDS_PER_DAY = 86400
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceBrief:
+    """A service as the Mini App's list shows it: its name and its status as last cached, no panel read."""
+
+    id: int
+    username: str
+    status: str
+    expire_at: datetime | None
+    is_cancelled: bool
+    cancellation_pending: bool
+
+    def payload(self, now: datetime) -> dict[str, object]:
+        expire = self.expire_at
+        if expire is not None and expire.tzinfo is None:
+            expire = expire.replace(tzinfo=timezone.utc)
+        # Whole days left, rounded up: an expiry later today is 1, one that passed is 0 or less.
+        days = None if expire is None else math.ceil((expire - now).total_seconds() / SECONDS_PER_DAY)
+        return {
+            "id": self.id,
+            "username": self.username,
+            "status": self.status,
+            "expire_days": days,
+            "is_cancelled": self.is_cancelled,
+            "cancellation_pending": self.cancellation_pending,
+        }
+
+
+async def customer_service_briefs(
+    session: AsyncSession, user_id: int, shop_id: int | None, *, limit: int
+) -> tuple[list[ServiceBrief], bool]:
+    """All of the customer's services in ``shop_id``, newest first, up to ``limit``; True when more exist.
+
+    Only cached columns are read, so the whole list costs one small query and no panel call.
+    """
+    rows = (
+        await session.execute(
+            select(
+                UserService.id,
+                UserService.pg_username,
+                UserService.quota_status,
+                UserService.quota_expire_at,
+                UserService.is_cancelled,
+                UserService.cancellation_pending,
+            )
+            .where(UserService.bot_user_id == int(user_id), shop_services_clause(shop_id))
+            .order_by(UserService.id.desc())
+            .limit(limit + 1)
+        )
+    ).all()
+    briefs = [
+        ServiceBrief(
+            id=int(row.id),
+            username=row.pg_username or "",
+            status=(row.quota_status or "").lower(),
+            expire_at=row.quota_expire_at,
+            is_cancelled=bool(row.is_cancelled),
+            cancellation_pending=bool(row.cancellation_pending),
+        )
+        for row in rows[:limit]
+    ]
+    return briefs, len(rows) > limit

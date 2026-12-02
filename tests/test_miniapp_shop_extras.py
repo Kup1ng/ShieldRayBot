@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -30,6 +31,8 @@ from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_SHOP, SHOP, Sh
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
 
 SHOP_PLAN, PLATFORM_PLAN = 61, 62
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 PLATFORM_TICKET, OTHER_SHOP_TICKET = 71, 72
 
 
@@ -39,8 +42,8 @@ class ShopExtrasFixture(ShopFixture):
         discount_checkout._failures.clear()
         async with self.Session() as session:
             session.add_all([
-                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
+                # An Owner plan the shop sells (its scope is "all"); the shop pays its price from its wallet.
+                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10, is_active=True),
                 Plan(id=PLATFORM_PLAN, name="platform plan", price=5_000, duration_days=30, data_limit_gb=10,
                      is_active=True),
                 ChargeCode(code="SHOPOFF", kind="discount", percent=20, reseller_id=SHOP),
@@ -58,6 +61,7 @@ class ShopExtrasFixture(ShopFixture):
                 points_entry(92, 10, 900),
             ])
             (await session.get(BotUser, 10)).points_balance = 900
+            (await session.get(BotUser, SHOP)).wallet_balance = 100_000
             await session.commit()
             await set_setting(session, "pay_wallet_enabled", "1", reseller_id=SHOP)
         clear_settings_cache()
@@ -68,7 +72,6 @@ class ShopExtrasFixture(ShopFixture):
             patch("app.services.customer_support.notify_new_ticket", self.new_ticket),
             patch("app.services.customer_support.notify_ticket_message", AsyncMock()),
             patch("app.services.orders.fulfill_paid_order", AsyncMock(side_effect=lambda _s, order, *a, **k: order)),
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
         ):
             p.start()
             self.patches.append(p)
@@ -85,7 +88,10 @@ class ShopExtrasFixture(ShopFixture):
         return headers
 
     async def post(self, path: str, body: dict | None = None, **kwargs):
-        return await self.client.post(path, json=body or {}, headers=self.headers(**kwargs))
+        body = dict(body or {})
+        if path in ("/api/mini/buy", "/api/mini/order/pay") or (path.startswith("/api/mini/checkout/") and path.endswith("/pay")):
+            body.setdefault("service_name", f"buyer{next(SERVICE_NAMES)}")
+        return await self.client.post(path, json=body, headers=self.headers(**kwargs))
 
     async def purses(self) -> tuple[int, int]:
         async with self.Session() as session:

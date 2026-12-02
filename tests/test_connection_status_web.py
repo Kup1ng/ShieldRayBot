@@ -15,12 +15,14 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.connection_monitor_timing import monitor_timing
+from app.services.resource_cost import CONNECTION_MONITOR_COST
 from connection_monitor_support import MonitorDatabaseCase, OWNER_STAFF, subscription_fixture_key
 
-from app.api.app import create_api_app, render
+from app.api.app import create_api_app
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.panel_ops_api import register_panel_ops_api
-from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal, UserService
+from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, UserService
 from app.services.connection_monitor_settings import set_monitor_account
 from app.services.connection_monitor_preferences import pause_monitor_target, save_monitor_preferences
 from app.services.connection_monitor_access import MonitorAccess
@@ -116,10 +118,10 @@ class MonitorWebTests(MonitorDatabaseCase):
                 yield session
 
         self.app = FastAPI()
-        register_connection_status_pages(self.app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_connection_status_pages(self.app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_ops_api(
             self.app, require_staff=lambda: self.staff, require_admin=lambda: self.staff,
-            require_perm=lambda _perm: (lambda: self.staff), require_pg_perm=lambda _perm: (lambda: self.staff), get_db=get_db,
+            require_perm=lambda _perm: (lambda: self.staff), get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
         clear_settings_cache()
@@ -177,7 +179,10 @@ class MonitorWebTests(MonitorDatabaseCase):
     async def test_empty_page_data_has_no_targets_and_makes_no_panel_calls_or_secrets(self) -> None:
         response = await self.client.get("/api/panel/connection-status")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json(), {
+        body = response.json()
+        self.assertEqual(body.pop("heavy_note"), CONNECTION_MONITOR_COST)
+        self.assertEqual(body.pop("interval")["seconds"], 60)
+        self.assertEqual(body, {
             "settings": {"has_account": False, "username": "", "enabled": False},
             "binary_configured": True, "targets": [], "next_id": None,
         })
@@ -263,14 +268,15 @@ class MonitorWebTests(MonitorDatabaseCase):
             target = await session.get(ConnectionMonitorTarget, target_id)
             self.assertEqual((target.test_enabled, target.is_public, target.public_name), (False, False, ""))
 
-    async def test_reseller_customer_legacy_admin_and_disabled_owner_cannot_read_or_mutate(self) -> None:
+    async def test_reseller_customer_legacy_admin_and_removed_roles_cannot_read_or_mutate(self) -> None:
         for staff in ({"role": "reseller", "bot_user_id": 2, "permissions": ["connection_status_manage"]},
                       {"role": "user", "bot_user_id": 4}, {"role": "admin"},
-                      {**OWNER_STAFF, "org_status": "disabled"}):
+                      {"role": "principal", "web_owner": True}, {"role": "pg_staff", "web_owner": True}):
             self.staff.clear()
             self.staff.update(staff)
             for path, data in (("/connection-status/account", {"username": "monitor-only"}),
                                ("/connection-status/runtime", {"enabled": "1"}), (f"/connection-status/configs/{subscription_fixture_key()}", {}),
+                               ("/connection-status/interval", {"seconds": "900"}),
                                ("/connection-status/targets/1/check", {}), ("/connection-status/targets/1/pause", {}),
                                ("/connection-status/targets/1/delete", {}),
                                ("/connection-status/targets/1", {"public_name": "x", "display_order": "0", "is_public": "0"})):
@@ -281,6 +287,17 @@ class MonitorWebTests(MonitorDatabaseCase):
                     self.assertEqual((await self.client.get(path)).status_code, 403)
         self.panel.get_hosts.assert_not_called()
         self.panel.get_user_by_username.assert_not_called()
+
+    async def test_owner_changes_the_check_interval_and_odd_values_are_refused(self) -> None:
+        response = await self.client.post("/connection-status/interval", data={"seconds": "300"})
+        self.assertEqual(response.headers["location"], "/connection-status?saved=1")
+        interval = (await self.client.get("/api/panel/connection-status")).json()["interval"]
+        self.assertEqual(interval["seconds"], 300)
+        self.assertIn({"value": "300", "label": "هر ۵ دقیقه"}, interval["choices"])
+        response = await self.client.post("/connection-status/interval", data={"seconds": "45"})
+        self.assertIn("error=", response.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual((await monitor_timing(session)).interval_seconds, 300)
 
     async def test_other_shop_target_cannot_be_edited_or_checked_by_id(self) -> None:
         await self.attach()
@@ -353,19 +370,6 @@ class MonitorWebTests(MonitorDatabaseCase):
             self.assertIsNone(await session.get(ConnectionMonitorTarget, target_id))
             self.assertEqual(len((await session.scalars(select(ConnectionMonitorSnapshot))).all()), 0)
         self.assertEqual((await self.status())["targets"], [])
-
-    async def test_web_rechecks_owner_after_the_panel_request(self) -> None:
-        async def revoke(_username: str) -> dict[str, object]:
-            async with self.Session() as session:
-                owner = await session.get(OrgPrincipal, 1)
-                owner.status = "disabled"
-                await session.commit()
-            return self.panel.get_user_by_id.return_value
-        self.panel.get_user_by_username.side_effect = revoke
-        response = await self.client.post("/connection-status/account", data={"username": "monitor-only"})
-        self.assertIn("error=", response.headers["location"])
-        async with self.Session() as session:
-            self.assertIsNone((await session.scalar(select(ConnectionMonitorState))).pg_user_id)
 
     async def test_customer_test_user_is_rejected_with_an_actionable_error(self) -> None:
         async with self.Session() as session:

@@ -2,17 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { api } from "../../core/api";
-import { copyText, safeUrl } from "../../core/format";
+import { safeUrl } from "../../core/format";
 import { openExternal } from "../../core/telegram";
 import { useMini } from "../../state/store";
-import { ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { useStepScroll } from "../../state/useStepScroll";
+import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { AutoRenewSwitch } from "./AutoRenew";
 import { CancellationSheet } from "./CancellationSheet";
 import { openGuides, rememberSubscriptionUrl } from "./guides";
-import { ManageRow } from "./ManageRow";
+import { LinkResetSheet } from "./LinkResetSheet";
+import { ManageTile } from "./ManageTile";
 import { QrSheet } from "./QrSheet";
 import { RenewFlow } from "./RenewFlow";
 import { ServiceHeader, ServiceHero, ServiceInfoNotice, ServiceInfoRows, SubscriptionLinkRow } from "./ServiceView";
@@ -53,6 +55,7 @@ export function ServiceScreen() {
   const [renewing, setRenewing] = useState(false);
   const [autoDone, setAutoDone] = useState(false);
   const showRenew = renewing || (route.then === "renew" && !autoDone && open);
+  useStepScroll(showRenew ? "renew" : "service");
   const openRenew = useCallback(() => setRenewing(true), []);
   const exitRenew = useCallback(() => {
     setRenewing(false);
@@ -71,9 +74,9 @@ export function ServiceScreen() {
       }
     });
 
-  const copyLink = async () => {
-    const ok = service ? await copyText(safeUrl(service.subscription_url)) : false;
-    notify(ok ? "لینک کپی شد" : "کپی نشد", ok ? "ok" : "err");
+  const copyLink = async (copy: (text: unknown) => Promise<boolean>) => {
+    const ok = service ? await copy(safeUrl(service.subscription_url)) : false;
+    if (!ok) notify("کپی نشد", "err");
   };
 
   const openLink = () => {
@@ -81,17 +84,17 @@ export function ServiceScreen() {
   };
 
   if (showRenew) return <RenewFlow serviceId={id} onExit={exitRenew} />;
-  if (state.status === "loading") return <LoadingRows rows={4} />;
+  if (state.status === "loading") return <LoadingState />;
   if (state.status === "error" || !service) {
     return (
       <>
-        <SectionBadge icon="solar:shield-check-bold" tone="blue" title="سرویس" />
+        <ScreenTitle title="سرویس" />
         <ErrorState message={state.status === "error" ? state.error : "دریافت اطلاعات سرویس ناموفق بود."} onRetry={() => reload()} />
       </>
     );
   }
 
-  const cancelLabel = service.is_cancelled || service.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس";
+  const cancelLabel = service.is_cancelled || service.cancellation_pending ? "وضعیت لغو" : "لغو سرویس";
   const autoRenew =
     open && features.manage ? (
       <AutoRenewSwitch serviceId={id} state={service.auto_renew} onChanged={(next) => update((s) => ({ ...s, auto_renew: next }))} />
@@ -100,27 +103,32 @@ export function ServiceScreen() {
   return (
     <>
       <ServiceHeader service={service} onBack={back} />
-      <ServiceHero service={service} onRenew={open ? openRenew : undefined} autoRenew={autoRenew} />
+      <ServiceHero
+        service={service}
+        onRenew={open ? openRenew : undefined}
+        autoRenew={autoRenew}
+        attached={
+          <SubscriptionLinkRow
+            service={service}
+            showQr={features.qr}
+            onCopy={(copy) => void copyLink(copy)}
+            onOpen={openLink}
+            onQr={() => openSheet({ title: "QR کد اشتراک", render: () => <QrSheet serviceId={id} /> })}
+          />
+        }
+      />
 
       <section aria-label="جزئیات سرویس" className="flex flex-col gap-3">
-        <SubscriptionLinkRow
-          service={service}
-          showQr={features.qr}
-          onCopy={() => void copyLink()}
-          onOpen={openLink}
-          onQr={() => openSheet({ title: "QR کد اشتراک", render: () => <QrSheet serviceId={id} /> })}
-        />
         <ServiceInfoRows service={service} />
         <ServiceInfoNotice service={service} onRetry={refresh} retrying={busy(`refresh:${id}`)} />
       </section>
 
       <UsageChart serviceId={id} />
 
-      <section aria-label="مدیریت سرویس" className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">مدیریت سرویس</h2>
-        {can("guides") ? <ManageRow icon="solar:book-2-bold" tone="teal" label="راهنمای اتصال" onPress={() => openGuides(mini, id)} /> : null}
+      <section aria-label="مدیریت سرویس" className="flex gap-3">
+        {can("guides") ? <ManageTile icon="solar:book-2-bold" tone="teal" label="راهنمای اتصال" onPress={() => openGuides(mini, id)} /> : null}
         {features.manage ? (
-          <ManageRow
+          <ManageTile
             icon="solar:close-circle-bold"
             tone="red"
             label={cancelLabel}
@@ -134,6 +142,22 @@ export function ServiceScreen() {
           />
         ) : null}
       </section>
+
+      {open && service.link_reset_allowed ? (
+        <section aria-label="لینک اشتراک سرویس" className="flex gap-3">
+          <ManageTile
+            icon="solar:link-round-bold"
+            tone="blue"
+            label="تغییر لینک اشتراک"
+            onPress={() =>
+              openSheet({
+                title: "تغییر لینک اشتراک",
+                render: () => <LinkResetSheet serviceId={id} onChanged={() => reload(true)} />,
+              })
+            }
+          />
+        </section>
+      ) : null}
     </>
   );
 }

@@ -69,7 +69,7 @@ const TARGET: MonitorTarget = {
 };
 
 function status(overrides: Partial<ConnectionStatus> = {}): ConnectionStatus {
-  return { settings: { has_account: true, username: "monitor", enabled: false }, binary_configured: true, targets: [TARGET], next_id: null, ...overrides };
+  return { settings: { has_account: true, username: "monitor", enabled: false }, binary_configured: true, heavy_note: "هر دقیقه هستهٔ xray اجرا می‌شود.", interval: { seconds: 60, choices: [{ value: "60", label: "هر ۱ دقیقه" }, { value: "300", label: "هر ۵ دقیقه" }] }, targets: [TARGET], next_id: null, ...overrides };
 }
 
 describe("connection status page", () => {
@@ -81,6 +81,26 @@ describe("connection status page", () => {
     await screen.findByText("<script>alert(1)</script>");
     expect(document.querySelector("script")).toBeNull();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("saves the check interval the owner picked and names it in the card", async () => {
+    get.mockResolvedValue(status());
+    const ui = userEvent.setup();
+    mount(<ConnectionStatusPage />);
+    expect(await screen.findByText(/بررسی هر ۱ دقیقه انجام می‌شود/)).toBeTruthy();
+    const save = screen.getByRole("button", { name: "ذخیرهٔ فاصله" });
+    expect(save.hasAttribute("disabled") || save.getAttribute("data-disabled") === "true").toBe(true);
+    await ui.click(screen.getByRole("button", { name: /فاصلهٔ بررسی/ }));
+    await ui.click(await screen.findByRole("option", { name: "هر ۵ دقیقه" }));
+    await ui.click(screen.getByRole("button", { name: "ذخیرهٔ فاصله" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/connection-status/interval", { seconds: "300" }));
+  });
+
+  it("tags the automatic test «پر مصرف» and says what it runs", async () => {
+    get.mockResolvedValue(status());
+    mount(<ConnectionStatusPage />);
+    expect(await screen.findByText("هر دقیقه هستهٔ xray اجرا می‌شود.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /تست خودکار/ }).textContent).toContain("پر مصرف");
   });
 
   it("asks before deleting a config, says what happens, and posts the existing handler", async () => {

@@ -25,11 +25,11 @@ class ShopScopeError(Exception):
 def shop_owner_id(staff: dict | None) -> int | None:
     """Return positive reseller bot_user_id, or None when there is no shop tenant id.
 
-    - Explicit Owner Principal → None (platform shop catalog)
-    - Bare ``role=admin`` without Owner → None meaning *no shop access*
+    - The Owner → None (platform shop catalog)
+    - Bare ``role=admin`` without the Owner marker → None meaning *no shop access*
       (never treat as platform; pair with ``is_platform_admin``)
     - ``reseller`` with valid bot_user_id → that id
-    - anything else (pg_staff, broken session) → None meaning *no shop access*
+    - anything else (an unknown or removed role, broken session) → None meaning *no shop access*
       (callers must treat non-Owner + None as empty/deny, never as platform)
     """
     if not staff:
@@ -40,21 +40,9 @@ def shop_owner_id(staff: dict | None) -> int | None:
         return None
     role = staff.get("role")
     if role == "admin":
-        # Phase 1G: sticky/legacy role alone is not platform catalog scope.
+        # A bare admin role is not platform catalog scope.
         return None
     if role == "reseller":
-        try:
-            rid = int(staff.get("bot_user_id") or 0)
-        except (TypeError, ValueError):
-            return None
-        return rid if rid > 0 else None
-    if role == "principal":
-        try:
-            rpid = int(staff.get("reseller_profile_id") or 0)
-        except (TypeError, ValueError):
-            rpid = 0
-        if rpid <= 0:
-            return None
         try:
             rid = int(staff.get("bot_user_id") or 0)
         except (TypeError, ValueError):
@@ -64,9 +52,9 @@ def shop_owner_id(staff: dict | None) -> int | None:
 
 
 def is_platform_admin(staff: dict | None) -> bool:
-    """Platform shop/tenant privileges — explicit Owner Principal only (Phase 1G).
+    """Platform shop/tenant privileges — the explicit Owner only.
 
-    Bare ``role=admin`` is a legacy session label (see ``is_web_platform_admin``)
+    Bare ``role=admin`` is a session label (see ``is_web_platform_admin``)
     and must not grant cross-tenant or platform-catalog authority by itself.
     """
     from app.services.platform_identity import is_explicit_owner_staff
@@ -211,7 +199,7 @@ def bot_user_in_scope(staff: dict, user: Any) -> bool:
 def resolve_shop_scope_id(staff: dict) -> int | None:
     """Platform admin → None (platform shop). Reseller → bot_user_id.
 
-    Scopeless non-admin (pg_staff, broken reseller) → ShopScopeError (never
+    Scopeless non-admin (unknown role, broken reseller) → ShopScopeError (never
     fall through to platform).
     """
     if is_platform_admin(staff):

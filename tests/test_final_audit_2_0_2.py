@@ -9,42 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
-class InactiveResellerGrantGuardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_inactive_reseller_without_web_still_blocks_grant(self):
-        from app.services.pg_staff_access import conflict_message_for_new_grant
-
-        reseller = SimpleNamespace(
-            id=1,
-            user_id=10,
-            web_username=None,
-            web_password_hash=None,
-            is_active=False,
-            setup_completed_at=None,
-            pg_admin_username="pg_inactive",
-        )
-        with (
-            patch(
-                "app.services.pg_staff_access.access_by_pg_username",
-                new=AsyncMock(return_value=None),
-            ),
-            patch(
-                "app.services.pg_staff_access.reseller_by_pg_username",
-                new=AsyncMock(return_value=reseller),
-            ),
-            patch(
-                "app.services.pg_staff_access.load_web_admin",
-                return_value={"username": "owner"},
-            ),
-            patch(
-                "app.services.resellers.setup_is_complete",
-                return_value=False,
-            ),
-        ):
-            msg = await conflict_message_for_new_grant(AsyncMock(), "pg_inactive")
-        self.assertIsNotNone(msg)
-        self.assertIn("نماینده", msg)
-
-
 class NotAdminRedirectTests(unittest.TestCase):
     def test_not_admin_accepts_live_redirect(self):
         from app.api.app import NotAdmin
@@ -52,26 +16,9 @@ class NotAdminRedirectTests(unittest.TestCase):
         exc = NotAdmin(redirect="/pg/users")
         self.assertEqual(exc.redirect, "/pg/users")
 
-    def test_require_pg_perm_raises_with_redirect(self):
+    def test_not_admin_handler_reads_the_live_redirect(self):
         src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("raise NotAdmin(redirect=_live_pg_home(features))", src)
         self.assertIn("live = getattr(exc, \"redirect\", None)", src)
-
-
-class ResetRevokePermissionTests(unittest.TestCase):
-    def test_reset_revoke_not_widened_by_update(self):
-        """A staff member who may only update users is offered neither reset nor revoke."""
-        from app.services.pg_users_panel import capabilities, serialize_user
-        from app.services.pg_access import staff_user_actions
-
-        staff = {"role": "reseller", "bot_user_id": 2, "pg_admin_username": "shop", "pg_user_actions": {"update": True}}
-        can = capabilities(staff, has_groups=True, has_templates=True)
-        self.assertFalse(can["reset"])
-        self.assertFalse(can["revoke"])
-        self.assertTrue(can["modify"])
-        row = serialize_user({"id": 1, "username": "a", "status": "active"}, actions=staff_user_actions(staff), show_owner=False)
-        self.assertNotIn("reset", row["ops"])
-        self.assertNotIn("revoke", row["ops"])
 
 
 class RenewFallthroughTests(unittest.TestCase):
@@ -165,41 +112,9 @@ class SchedulerPanelOnlyTests(unittest.TestCase):
         self.assertGreater(idx_sched, idx_me)
 
 
-class OwnerSetFailureTests(unittest.TestCase):
-    def test_create_does_not_use_owner_token_transfer(self):
-        """Staff/reseller create must rely on `_staff_pg` credentials, not get_pg()+set_owner."""
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        create_fn = src.split('async def pg_users_create', 1)[1].split(
-            "async def pg_users_link", 1
-        )[0]
-        self.assertIn("await _staff_pg(", create_fn)
-        self.assertNotIn("get_pg().set_owner_by_id", create_fn)
-        self.assertNotIn("await get_pg().set_owner_by_id", create_fn)
-        self.assertNotIn("await get_pg().delete_user_by_id", create_fn)
-        self.assertNotIn("مالکیت ست نشد", create_fn)
-
-
-class GroupEditAllowlistTests(unittest.IsolatedAsyncioTestCase):
-    async def test_edit_group_checks_allowlist(self):
-        """Asking for a group outside the allow-list never reads that group from the panel."""
-        from app.services.pg_resources_panel import GROUP_OUT_OF_SCOPE, groups_page
-
-        pg = MagicMock()
-        pg.get_groups = AsyncMock(return_value=[{"id": 1, "name": "ok"}])
-        pg.get_inbounds = AsyncMock(return_value=[])
-        pg.get_group = AsyncMock(return_value={"id": 99, "name": "other"})
-        staff = {"role": "reseller", "bot_user_id": 2, "pg_admin_username": "shop", "pg_access": {"allowed_group_ids": [1]}}
-        with patch("app.services.pg_resources_panel.staff_pg_read_client", AsyncMock(return_value=pg)):
-            body = await groups_page(None, staff, edit="99")
-        self.assertEqual(body["error"], GROUP_OUT_OF_SCOPE)
-        self.assertIsNone(body["edit_group"])
-        pg.get_group.assert_not_awaited()
-
-
 class RsetupRemovedTests(unittest.TestCase):
     def test_rsetup_module_removed(self):
         self.assertFalse(Path("app/api/reseller_setup.py").exists())
-        self.assertFalse(Path("app/web/templates/reseller_setup.html").exists())
         app_src = Path("app/api/app.py").read_text(encoding="utf-8")
         self.assertNotIn("register_reseller_setup", app_src)
         self.assertNotIn("/rsetup/", app_src)

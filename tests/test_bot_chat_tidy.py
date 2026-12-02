@@ -23,13 +23,15 @@ from app.db.models import Setting
 from app.services.replaceable_notices import (
     DAILY_REPORT_KEY,
     REPORT_REPLACED_TEXT,
-    SUBORDINATE_REPORT_KEY,
     send_replacing_report,
 )
 from tests.test_replaceable_notices import NoticeCase, fake_bot
 
 BUTTONS = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ بازگشت", callback_data="adm:users")]])
 
+
+# A report of another kind than the daily one, kept apart by its key.
+OTHER_REPORT_KEY = "report:other"
 
 class TapContextTests(unittest.IsolatedAsyncioTestCase):
     def _callback(self, chat_type: str) -> SimpleNamespace:
@@ -85,7 +87,7 @@ class ReportTests(NoticeCase):
 
     async def test_a_report_of_another_kind_or_another_shop_bot_is_left_alone(self) -> None:
         platform, shop = self.report_bot(1), self.report_bot(2)
-        await self.send(platform, [501], key=SUBORDINATE_REPORT_KEY)
+        await self.send(platform, [501], key=OTHER_REPORT_KEY)
         await self.send(shop, [501])
         await self.send(platform, [501])
         platform.delete_message.assert_not_awaited()
@@ -124,10 +126,11 @@ class DailyReportJobTests(NoticeCase):
         from app.jobs import scheduler
         from app.services.users import clear_settings_cache
 
-        hour = str(datetime.now(timezone.utc).hour)
+        from zoneinfo import ZoneInfo
+
+        hour = str(datetime.now(ZoneInfo("Asia/Tehran")).hour)
         async with self.Session() as session:
-            session.add_all([Setting(key="admin_daily_report_hour", value=hour),
-                             Setting(key="subordinate_report_enabled", value="0")])
+            session.add(Setting(key="admin_daily_report_hour", value=hour))
             await session.commit()
         bot = fake_bot()
         ids = iter([10, 11])
@@ -135,8 +138,8 @@ class DailyReportJobTests(NoticeCase):
         clear_settings_cache()
         self.addCleanup(clear_settings_cache)
         with patch.object(scheduler, "SessionLocal", self.Session), \
-                patch("app.config.get_settings", return_value=SimpleNamespace(admin_ids=[501])), \
-                patch("app.services.daily_report.build_daily_report_outbound", AsyncMock(return_value=("📊", {}))):
+                patch("app.services.daily_report_delivery.get_settings", return_value=SimpleNamespace(admin_ids=[501])), \
+                patch("app.services.daily_report_delivery.build_daily_report_outbound", AsyncMock(return_value=("📊", {}))):
             await scheduler.run_admin_daily_report(bot)
             async with self.Session() as session:
                 await session.execute(Setting.__table__.delete().where(Setting.key == "admin_daily_report_last"))

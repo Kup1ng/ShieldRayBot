@@ -19,7 +19,7 @@ from app.services.user_card import build_user_card
 from app.services.users_ops import expire_tone
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B = 10, 20
 HOSTILE_NAME = '<script>alert("x")</script>'
 
@@ -84,7 +84,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
 
         register_panel_users_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
 

@@ -1,4 +1,4 @@
-"""Subordinate digests + staff risk-color tags — security and formatting guards."""
+"""Staff risk-color tags and Mini App link guards."""
 
 from __future__ import annotations
 
@@ -16,12 +16,6 @@ from app.services.color_tags import (
     effective_color_tag,
     normalize_color_filter,
     normalize_color_tag,
-)
-from app.services.subordinate_report import (
-    SubordinateShop,
-    SubordinateStats,
-    format_subordinate_report,
-    list_direct_subordinate_shops,
 )
 from app.services.users_ops import users_list_href
 
@@ -127,55 +121,6 @@ class BotRiskTagKeyboardTests(unittest.TestCase):
                 for b in row
             )
         )
-
-
-class SubordinateReportFormatTests(unittest.TestCase):
-    def test_format_escapes_names(self):
-        shop = SubordinateShop(
-            principal_id=1,
-            reseller_profile_id=2,
-            reseller_user_id=3,
-            display_name='<script>x</script>',
-            is_active=True,
-        )
-        rows = [
-            SubordinateStats(
-                shop=shop,
-                users_new=1,
-                users_total=10,
-                orders_new=2,
-                orders_delivered=1,
-                revenue_today=5000,
-                services_total=3,
-                traffic_text="1/10 GB",
-            )
-        ]
-        text = format_subordinate_report(rows)
-        self.assertIn("&lt;script&gt;", text)
-        self.assertNotIn("<script>", text)
-        self.assertIn("کاربران جدید: 1", text)
-        self.assertIn("حجم:", text)
-
-    def test_empty_children_message(self):
-        text = format_subordinate_report([])
-        self.assertIn("زیرمجموعه‌ای", text)
-
-
-class SubordinateScopeUnitTests(unittest.IsolatedAsyncioTestCase):
-    async def test_l2_parent_returns_empty(self):
-        from unittest.mock import AsyncMock, MagicMock
-
-        from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
-
-        parent = MagicMock()
-        parent.id = 9
-        parent.depth = DEPTH_TWO
-        parent.status = STATUS_ACTIVE
-        parent.parent_id = 1
-        session = AsyncMock()
-        out = await list_direct_subordinate_shops(session, parent=parent)
-        self.assertEqual(out, [])
-        session.execute.assert_not_called()
 
 
 if __name__ == "__main__":

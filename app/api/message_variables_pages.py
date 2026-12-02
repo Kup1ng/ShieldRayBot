@@ -11,7 +11,6 @@ from app.api.spa_pages import spa_response
 def register_message_variables_pages(
     app,
     *,
-    render,
     require_perm,
     require_admin,
     get_db,

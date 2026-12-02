@@ -14,13 +14,19 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "faq_text": ("❓ حجم تمام شد چه کنم؟\nاز بخش سرویس‌ها → تمدید.\n\n❓ لینک کار نمی‌کند؟\nQR یا لینک را دوباره از سرویس‌های من بگیرید.",),
     "payment_reject_text": ("پرداخت شما رد شد. اگر اشتباهی رخ داده با پشتیبانی در تماس باشید.",),
     "btn_adm_users_search": ("🔎 جستجو با آیدی تلگرام",),
+    # The audience always included resellers; «عادی» suggested it did not.
+    "btn_bc_aud_users": ("👥 کاربران عادی",),
     "btn_adm_hub_product": ("📦 محصول و PG",),
     "btn_adm_res_apps": ("📋 درخواست‌های منتظر",),
     "btn_adm_res_add": ("➕ افزودن دستی",),
     "btn_adm_plans_addons": ("⏱ بسته حجم/زمان",),
     "btn_adm_reports": ("📈 گزارشات",),
     "btn_res_reports": ("📈 گزارشات",),
-    "screen_caption_r_plans": ("ساخت و کاتالوگ از دکمه‌های زیر.\nبرچسب دسته و بسته حجم/زمان از کیبورد — مثل وب‌پنل.",),
+    "screen_caption_r_shop": (
+        "پلن‌های فروش، باشگاه مشتریان و تنظیمات فروشگاه.",
+        "پلن‌های فروش، باشگاه مشتریان، پیام گروهی و تنظیمات فروشگاه.",
+    ),
+    "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
     "screen_title_a_product": ("📦 محصول و PG",),
     "screen_title_a_users": ("👥 کاربران بات",),
     "screen_caption_a_home": ("یک گروه را از دکمه‌های زیر انتخاب کنید.",),
@@ -45,7 +51,6 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_caption_a_broadcast": ("مخاطب را از دکمه‌های زیر انتخاب کنید:",),
     "screen_caption_a_plans": ("مخاطب یا ابزار کاتالوگ را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_a_plans_users": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
-    "screen_caption_a_plans_resellers": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
     # Settings sections renamed when each section got one subject.
     "btn_adm_st_shop": ("فروشگاه",),
     "btn_adm_st_menu": ("ظاهر و دکمه‌ها",),

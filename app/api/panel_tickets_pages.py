@@ -1,4 +1,4 @@
-"""Internal panel ticketing pages: reseller / pg_staff ↔ platform admin."""
+"""Internal panel ticketing pages: reseller ↔ platform admin."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ async def _notify_bot_ticket_staff_reply(
             logger.debug("_notify_bot_ticket_staff_reply: ignored failure", exc_info=True)
 
 
-def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db) -> None:
+def register_panel_tickets_pages(app: FastAPI, *, require_staff, get_db) -> None:
     @app.get("/tickets", response_class=HTMLResponse)
     async def tickets_page(staff: dict = Depends(require_staff)):
         # The page is the React app; its data comes from /api/panel/tickets.
@@ -94,9 +94,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         priority: str = Form("normal"),
         attachment: UploadFile | None = File(None),
     ):
-        if staff.get("role") not in {"reseller", "pg_staff"}:
+        if staff.get("role") != "reseller":
             return RedirectResponse(
-                "/tickets?err=" + quote("فقط نماینده / ادمین فرعی می‌تواند تیکت بسازد"),
+                "/tickets?err=" + quote("فقط نماینده می‌تواند تیکت بسازد"),
                 status_code=303,
             )
         try:
@@ -238,7 +238,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             )
         except Exception:
             # Reply is persisted; Telegram delivery failure should not roll back UX.
-            pass
+            logger.warning("ticket reply saved but the bot notification failed ticket=%s", ticket.id, exc_info=True)
         return RedirectResponse(
             f"/tickets?ok=tg_replied&tg={ticket_id}", status_code=303
         )

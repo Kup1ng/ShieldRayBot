@@ -31,10 +31,7 @@ OWNER = {
     "role": "admin",
     "id": 1,
     "username": "root",
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 
 
@@ -169,7 +166,7 @@ class GiftCodeAuditTests(AuditDbHarness):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=lambda *a, **k: None, require_staff=lambda: self.staff,
+            app, require_staff=lambda: self.staff,
             require_admin=lambda: self.staff, get_db=get_db,
         )
         register_bulk_pages(
@@ -249,9 +246,9 @@ class StaffAuditPageTests(AuditDbHarness):
             return current_staff
 
         app = FastAPI()
-        register_staff_audit_pages(app, render=None, require_staff=current_staff, get_db=get_db)
+        register_staff_audit_pages(app, require_staff=current_staff, get_db=get_db)
         register_panel_home_api(
-            app, require_staff=current_staff, require_admin=current_staff, require_perm=other_guard, require_pg_perm=other_guard, get_db=get_db
+            app, require_staff=current_staff, require_admin=current_staff, require_perm=other_guard, get_db=get_db
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

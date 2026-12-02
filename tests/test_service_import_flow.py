@@ -319,10 +319,9 @@ class AdminDeleteChoiceTests(ImportCase):
             async with self.Session() as session:
                 yield session
 
-        owner = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0,
-                 "org_parent_id": None, "org_status": "active"}
+        owner = {"role": "admin", "permissions": [], "web_owner": True}
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: owner, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: owner, get_db=get_db)
         with patch("app.services.bot_user_admin.admin_delete_service", AsyncMock(return_value={})) as delete:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
                 response = await client.post(
@@ -345,27 +344,13 @@ class AdminDeleteChoiceTests(ImportCase):
                 delete, _ = await self._web_delete(service_id, delete_pg=junk)
                 self.assertFalse(delete.await_args.kwargs["delete_pg"], junk)
 
-    async def test_the_user_page_offers_two_separate_actions_for_external_services_only(self):
-        from app.api.app import render
-
-        async with self.Session() as session:
-            user = await session.get(BotUser, 1)
-            services = (await session.scalars(select(UserService))).all()
-            rows = [
-                SimpleNamespace(service=SimpleNamespace(id=s.id, pg_username=s.pg_username, remark=s.remark, plan=None), info=None, error=None)
-                for s in services
-            ]
-        html = _render_user_page(render, user, rows)
-        self.assertEqual(html.count('name="delete_pg" value="1"'), 2)
-        self.assertEqual(html.count("جدا کردن از مشتری"), 2)
-        self.assertEqual(html.count(">حذف سرویس<"), 1)
 
     async def _bot(self, callback_data: str, handler, *, reason: bool = True):
         from app.bot.handlers import admin
 
         callback = _callback(callback_data)
         user = BotUser(id=99, telegram_id=99, role="admin")
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)):
+        with patch("app.bot.auth.is_bot_owner", return_value=True):
             async with self.Session() as session:
                 with patch("app.services.bot_user_admin.admin_delete_service", AsyncMock(return_value={})) as delete:
                     extra = {"state": ReasonedState(callback_data if reason else None)} if handler == "adm_users_service_delete" else {}
@@ -402,13 +387,3 @@ class AdminDeleteChoiceTests(ImportCase):
             self.assertEqual(delete.await_args.kwargs["delete_pg"], expected, data)
 
 
-def _render_user_page(render, user, rows) -> str:
-    from starlette.requests import Request
-
-    request = Request({
-        "type": "http", "asgi": {"version": "3"}, "http_version": "1.1", "method": "GET", "scheme": "https",
-        "path": "/users/1", "raw_path": b"/users/1", "query_string": b"", "headers": [(b"host", b"x.test")],
-        "client": ("127.0.0.1", 1), "server": ("x.test", 443), "state": {},
-    })
-    template = render.__globals__["templates"].env.get_template("_user_edit_body.html")
-    return template.render(request=request, user=user, services=rows, can_pg_delete=True, can_view_services=True)

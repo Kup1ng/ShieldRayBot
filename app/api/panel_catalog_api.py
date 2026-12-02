@@ -16,9 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.id_params import DbId
 from app.services.staff_audit import parse_before_id
 from app.api.catalog_discounts import authorized_scope
-from app.db.models import ResellerPlan
 from app.services.panel_catalog_extras import discounts_payload, gift_codes_payload, message_variables_payload
-from app.services.panel_catalog_plans import plan_edit_data, plans_overview, reseller_plan_edit_data
+from app.services.panel_catalog_plans import plan_edit_data, plans_overview
 from app.services.plans_catalog import get_owned_plan
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -37,25 +36,16 @@ def register_panel_catalog_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
-    require_plans = require_perm("plans")
+    # Only the Owner manages the catalog; shops sell it at their own prices.
+    require_plans = require_admin
     require_shop_settings = require_perm("shop_settings")
 
     @app.get("/api/panel/plans")
     async def panel_plans(staff: dict = Depends(require_plans), session: AsyncSession = Depends(get_db)) -> JSONResponse:
         return _json(await plans_overview(session, staff))
-
-    @app.get("/api/panel/plans/reseller/{plan_id}")
-    async def panel_reseller_plan(
-        plan_id: DbId, staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
-    ) -> JSONResponse:
-        plan = await session.get(ResellerPlan, plan_id)
-        if not plan:
-            raise HTTPException(404, PLAN_NOT_FOUND)
-        return _json(await reseller_plan_edit_data(session, staff, plan))
 
     @app.get("/api/panel/plans/{plan_id}")
     async def panel_plan(

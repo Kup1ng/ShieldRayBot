@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { run } from "../../core/actions";
 import { useJson, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { StatusChip } from "../../ui/Data";
 import { FormModal } from "../../ui/Fields";
@@ -21,10 +21,10 @@ const BULK: BulkOp[] = [
 ];
 
 const COLUMNS: Column[] = [
-  { id: "code", label: "کد", rowHeader: true },
+  { id: "code", label: "کد", rowHeader: true, className: "min-w-56 whitespace-normal" },
   { id: "amount", label: "مبلغ" },
   { id: "uses", label: "مصرف" },
-  { id: "terms", label: "شرایط" },
+  { id: "terms", label: "شرایط", className: "min-w-56 whitespace-normal" },
   { id: "expiry", label: "انقضا" },
   { id: "status", label: "وضعیت" },
   { id: "actions", label: <span className="sr-only">عملیات</span> },
@@ -77,12 +77,12 @@ function GiftCodesBody({ data, reload }: { data: GiftCodesData; reload: () => vo
                 <span>هر کاربر: {c.max_uses_per_user !== null ? fa(c.max_uses_per_user) : "نامحدود"}</span>
                 {c.kind === "discount" ? (
                   <span className="text-xs text-muted">
-                    {c.first_purchase_only ? "فقط خرید اول" : c.purchase_label}
-                    {c.plan_ids.length ? <> · <bdi>{c.plans_label}</bdi></> : null}
+                    {c.first_purchase_only ? "فقط خرید اول" : faText(c.purchase_label)}
+                    {c.plan_ids.length ? <> · <bdi>{faText(c.plans_label)}</bdi></> : null}
                   </span>
                 ) : null}
               </span>,
-              <bdi key="e" dir="ltr" className="num">{c.expiry_label}</bdi>,
+              <bdi key="e" dir="ltr" className="num">{faText(c.expiry_label)}</bdi>,
               <StatusChip key="s" color={c.state === "فعال" ? "success" : "warning"}>{c.state}</StatusChip>,
               <RowActions
                 key="r"
@@ -95,6 +95,21 @@ function GiftCodesBody({ data, reload }: { data: GiftCodesData; reload: () => vo
                     icon: "solar:power-linear",
                     run: async () => {
                       await run(`/plans/gift-codes/${c.id}/toggle`);
+                      reload();
+                    },
+                  },
+                  {
+                    id: "delete",
+                    label: "حذف",
+                    icon: "solar:trash-bin-trash-linear",
+                    tone: "danger",
+                    confirmText: {
+                      message: `کد ${c.code} و سابقهٔ استفاده‌اش حذف شود؟`,
+                      description: "سفارش‌ها و شارژهایی که قبلاً با این کد انجام شده‌اند عوض نمی‌شوند. این کار برگشت ندارد.",
+                      confirmLabel: "حذف",
+                    },
+                    run: async () => {
+                      await run(`/plans/gift-codes/${c.id}/delete`);
                       reload();
                     },
                   },

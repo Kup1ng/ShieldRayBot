@@ -15,6 +15,7 @@ import { countText, runBulk, type BulkSpec } from "./bulkRun";
 import { faId, orderStatusLabel, paymentStatusLabel } from "./format";
 import { useRowSelection } from "./selection";
 import type { BulkOp, DeliveryPayload, DeliveryRow } from "./types";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const BULK_ORDER: BulkOp[] = ["retry", "dismiss"];
 const BULK: Record<string, BulkSpec> = {
@@ -186,7 +187,7 @@ function DeliveryTable({ data, refresh }: { data: DeliveryPayload; refresh: () =
                 <Checkbox aria-label="انتخاب همهٔ سفارش‌ها" slot="selection">
                   <Checkbox.Content>
                     <Checkbox.Control>
-                      <Checkbox.Indicator />
+                      <CheckboxMark />
                     </Checkbox.Control>
                   </Checkbox.Content>
                 </Checkbox>
@@ -207,7 +208,7 @@ function DeliveryTable({ data, refresh }: { data: DeliveryPayload; refresh: () =
                     <Checkbox aria-label={`انتخاب سفارش ${faId(row.order_id)}`} slot="selection" variant="secondary">
                       <Checkbox.Content>
                         <Checkbox.Control>
-                          <Checkbox.Indicator />
+                          <CheckboxMark />
                         </Checkbox.Control>
                       </Checkbox.Content>
                     </Checkbox>
@@ -220,9 +221,9 @@ function DeliveryTable({ data, refresh }: { data: DeliveryPayload; refresh: () =
                   </Table.Cell>
                   <Table.Cell>
                     <DiagnosisCell row={row} />
-                    <p className="mt-1 text-xs text-muted md:hidden">{row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}</p>
+                    <p className="mt-1 text-xs whitespace-normal text-muted md:hidden">{row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}</p>
                   </Table.Cell>
-                  <Table.Cell className="hidden text-muted md:table-cell">
+                  <Table.Cell className="hidden min-w-56 text-muted whitespace-normal md:table-cell">
                     {row.attempts === null ? (row.stuck_reason?.reason ?? "پرداخت شده ولی سرویسی ساخته نشد") : row.error || "—"}
                   </Table.Cell>
                   <Table.Cell>{row.attempts === null ? "—" : <Ltr>{fa(row.attempts)}</Ltr>}</Table.Cell>

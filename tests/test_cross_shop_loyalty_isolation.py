@@ -95,8 +95,7 @@ class CrossShopCase(unittest.IsolatedAsyncioTestCase):
 
     async def deliver(self, session, user_id: int, shop: int | None, *, amount: int = 50_000) -> Order:
         self.orders += 1
-        plan = Plan(name=f"p{self.orders}", price=amount, duration_days=30, data_limit_gb=10,
-                    is_active=True, owner_reseller_id=shop)
+        plan = Plan(name=f"p{self.orders}", price=amount, duration_days=30, data_limit_gb=10, is_active=True)
         session.add(plan)
         await session.flush()
         order = Order(user_id=user_id, plan_id=plan.id, amount=amount,

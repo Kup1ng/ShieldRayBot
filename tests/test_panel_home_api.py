@@ -16,6 +16,7 @@ from app.api.panel_home_api import register_panel_home_api
 from app.db import Base
 from app.db.models import BotUser, Order, Payment
 from app.services.host_gauges import build_host_gauges
+from app.services.job_metrics import JobMetrics
 from app.services.panel_home_payload import (
     action_center_payload,
     connection_notice,
@@ -27,8 +28,8 @@ from app.services.panel_home_payload import (
 from tests.pgtest import pg_engine
 
 OWNER = {
-    "role": "admin", "id": 1, "username": "root", "org_principal_id": 1, "org_depth": 0,
-    "org_parent_id": None, "org_status": "active", "permissions": [], "pg_permissions": ["pg_nodes"],
+    "role": "admin", "id": 1, "username": "root", "web_owner": True,
+    "permissions": [], "pg_permissions": ["pg_nodes"],
 }
 SHOP_A = 5
 SHOP_B = 6
@@ -74,7 +75,7 @@ class ApiHarness(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_panel_home_api(
             app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=lambda _perm: require_staff, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -108,16 +109,16 @@ class GuardTests(ApiHarness):
 
 class HomeShellTests(ApiHarness):
     async def test_staff_without_a_shop_are_sent_to_their_own_home(self) -> None:
-        self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": ["pg_overview"], "permissions": []}
-        for path in ("/api/panel/home", "/api/panel/home/widgets"):
-            self.assertEqual((await self.client.get(path)).json(), {"redirect": "/pg"})
-        self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": [], "permissions": []}
-        self.assertEqual((await self.client.get("/api/panel/home")).json(), {"redirect": "/security"})
+        # PasarGuard rights alone no longer lead anywhere: the PasarGuard pages are gone.
+        for pg_permissions in (["pg_overview"], []):
+            self.staff = {"role": "pg_staff", "username": "x", "pg_permissions": pg_permissions, "permissions": []}
+            for path in ("/api/panel/home", "/api/panel/home/widgets"):
+                self.assertEqual((await self.client.get(path)).json(), {"redirect": "/security"})
 
     async def test_owner_shell_lists_the_shortcuts_and_the_kpi_links(self) -> None:
         body = (await self.client.get("/api/panel/home")).json()
         self.assertEqual(body["variant"], "owner")
-        self.assertEqual(body["portals"], {"bot": True, "pg": True})
+        self.assertEqual(body["portals"], {"bot": True})
         self.assertTrue(body["show_pg_nodes"])
         self.assertEqual(body["kpi_links"], {"payments": True, "tickets": True})
 
@@ -167,7 +168,7 @@ def owner_context() -> dict:
 class HomeWidgetsTests(ApiHarness):
     async def test_owner_widgets_show_the_screen_fields_and_no_secrets(self) -> None:
         with (
-            patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("home.html", owner_context()))),
+            patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("owner", owner_context()))),
             patch("app.api.panel_home_api._owner_update", return_value={"update_available": True, "remote_version": "9.9.9"}),
         ):
             response = await self.client.get("/api/panel/home/widgets")
@@ -180,6 +181,7 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual(body["tiles"][0]["detail"], "@mybot")
         self.assertEqual(body["tiles"][1]["detail"], "نسخه 1.2.3")
         self.assertEqual(body["tiles"][2]["detail"], "1/2 متصل")
+        self.assertEqual([tile["href"] for tile in body["tiles"][1:]], ["/settings?tab=bot", "/settings?tab=bot"])
         self.assertEqual(body["update"], {"remote_version": "9.9.9"})
         self.assertEqual(body["kpi"]["sales_today"], 5000)
         self.assertEqual(body["kpi"]["pending"], 2)
@@ -190,7 +192,7 @@ class HomeWidgetsTests(ApiHarness):
 
     async def tile_states(self, **overrides) -> dict[str, dict]:
         context = {**owner_context(), **overrides}
-        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("home.html", context))):
+        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("owner", context))):
             body = (await self.client.get("/api/panel/home/widgets")).json()
         return {tile["id"]: tile for tile in body["tiles"]}
 
@@ -215,24 +217,23 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual({tile["state"] for tile in body["tiles"]}, {"neutral"})
         self.assertNotIn("boom", response.text)
 
-    async def test_shop_widgets_hide_owner_only_parts_and_keep_the_payg_wallet(self) -> None:
+    async def test_shop_widgets_hide_owner_only_parts(self) -> None:
         self.staff = shop(SHOP_A, ["dashboard", "payments"])
         context = {
             "staff": self.staff, "trend": None, "pg_limits": None, "bot_setup_needed": True,
             "bot": {"ok": False, "error": "توکن تنظیم نشده", "username": None, "name": None},
-            "billing_card": {"balance": 800, "balance_fa": "800", "mode": "payg", "suspended": True},
             "pg_health": {"unchecked": True, "ok": None, "error": None, "version": None},
             "periods": {}, "action_center": {"entries": [], "has_items": False}, "dashboard_degraded": False,
             "pg_link_health": {"circuit": {"paused": True}},
             "wallet_card": {"balance": 1, "user_id": 3},
         }
-        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("reseller_home.html", context))):
+        with patch("app.api.panel_home_api.home_dashboard_context", AsyncMock(return_value=("shop", context))):
             body = (await self.client.get("/api/panel/home/widgets")).json()
         self.assertEqual(body["variant"], "shop")
         self.assertIsNone(body["link_health"])
         self.assertIsNone(body["account"])
         self.assertIsNone(body["update"])
-        self.assertEqual(body["billing"], {"balance": 800, "suspended": True})
+        self.assertNotIn("billing", body)
         self.assertEqual(body["tiles"][0]["state"], "err")
         self.assertEqual(body["tiles"][0]["detail"], "توکن تنظیم نشده")
         self.assertEqual(body["tiles"][1]["state"], "neutral")
@@ -240,7 +241,8 @@ class HomeWidgetsTests(ApiHarness):
         self.assertEqual(body["kpi"]["sales_today"], 0)
         self.assertFalse(body["kpi"]["sales_compare"])
         self.assertEqual(body["kpi"]["links"], {"payments": True, "tickets": False})
-        self.assertEqual(body["portals"], {"bot": True, "pg": True})
+        self.assertEqual(body["portals"], {"bot": True})
+        self.assertIsNone(body["tiles"][1]["href"])
 
 
 async def seed_two_shops(session) -> None:
@@ -296,6 +298,7 @@ class DashboardEndpointTests(ApiHarness):
         self.assertEqual(figures["kpis"]["current"]["revenue"], 1111)
         self.assertEqual(figures["stats"]["revenue"], 1111)
         self.assertIsNone(body["host"])
+        self.assertIsNone(body["jobs"])
         self.assertFalse(body["viewer"]["is_platform"])
         self.assertEqual(body["viewer"]["settings_href"], "/shop-settings")
 
@@ -324,6 +327,19 @@ class DashboardEndpointTests(ApiHarness):
         self.assertEqual(body["figures"]["recent_orders"], [])
         self.assertEqual(body["viewer"]["settings_href"], "/settings?tab=bot")
 
+    async def test_the_owner_sees_the_busiest_background_jobs_beside_the_server_gauges(self) -> None:
+        metrics = JobMetrics()
+        for job_id, seconds in (("scheduled_backup", 0.25), ("expiry", 4.0)):
+            metrics.mark_started(job_id, now=0.0)
+            metrics.mark_finished(job_id, succeeded=job_id != "expiry", now=seconds)
+        with patch("app.api.panel_home_api.job_metrics", metrics):
+            body = (await self.client.get("/api/panel/dashboard")).json()
+        self.assertEqual([job["job_id"] for job in body["jobs"]], ["expiry", "scheduled_backup"])
+        heaviest = body["jobs"][0]
+        self.assertEqual((heaviest["label"], heaviest["average_ms"], heaviest["failures"]), ("هشدار کمبود حجم و زمان", 4000, 1))
+        self.assertTrue(heaviest["is_heavy"])
+        self.assertFalse(body["jobs"][1]["is_heavy"])
+
     async def test_a_shop_without_its_bot_gets_only_the_setup_notice(self) -> None:
         self.staff = shop(SHOP_A, ["dashboard", "payments"])
         with patch("app.services.bot_overview.shop_needs_bot", AsyncMock(return_value=True)):
@@ -344,8 +360,7 @@ class InboxEndpointTests(ApiHarness):
         context = {
             "inbox_has": True, "inbox_hidden_by_dismiss": 2, "update": {"update_available": True, "version": "1.0", "remote_version": "1.1", "url": PANEL_SECRET},
             "ticket_alert": {"title": "<b>t</b>", "detail": "d", "href": "/tickets", "ticket_id": 7},
-            "shop_maintenance": True, "capacity_warn": False,
-            "payg_risk": {"suspended": [{"label": "A", "balance": -5, "user_id": 3}], "low": [], "threshold": 100, "review": 3},
+            "shop_maintenance": True,
             "action_center": {"has_items": False, "entries": []}, "staff": {"password": "x"},
         }
         with patch("app.services.panel_inbox.build_inbox_context", AsyncMock(return_value=context)):
@@ -356,10 +371,9 @@ class InboxEndpointTests(ApiHarness):
         self.assertEqual(body["update"], {"version": "1.0", "remote_version": "1.1"})
         self.assertEqual(body["ticket_alert"]["entity_id"], "7")
         self.assertEqual(body["ticket_alert"]["title"], "<b>t</b>")
-        self.assertEqual(body["payg"]["suspended"], [{"label": "A", "balance": -5}])
-        self.assertEqual(body["payg"]["review"], 3)
+        self.assertNotIn("payg", body)
         self.assertTrue(body["shop_maintenance"])
-        self.assertFalse(body["capacity_warn"])
+        self.assertNotIn("capacity_warn", body)
 
     async def test_inbox_is_built_for_the_signed_in_staff_only(self) -> None:
         self.staff = shop(SHOP_A)
@@ -419,17 +433,17 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual(action_center_payload(None), {"has_items": False, "entries": [], "pending": 0, "tickets": 0})
 
     def test_shop_portals_follow_permissions(self) -> None:
-        self.assertEqual(home_portals({"role": "pg_staff", "permissions": ["dashboard"]}, owner=False), {"bot": True, "pg": False})
+        self.assertEqual(home_portals({"role": "reseller", "permissions": []}, owner=False), {"bot": True})
+        self.assertEqual(home_portals({"role": "staff", "permissions": ["dashboard"]}, owner=False), {"bot": True})
         self.assertEqual(
-            home_portals({"role": "pg_staff", "permissions": [], "pg_permissions": ["pg_overview"]}, owner=False),
-            {"bot": False, "pg": True},
+            home_portals({"role": "staff", "permissions": [], "pg_permissions": ["pg_overview"]}, owner=False),
+            {"bot": False},
         )
 
     def test_empty_inbox_context_is_safe(self) -> None:
         body = inbox_payload({})
         self.assertFalse(body["has_items"])
-        self.assertEqual(body["payg"]["suspended"], [])
-        self.assertEqual(body["payg"]["review"], 0)
+        self.assertEqual(body["action_center"]["entries"], [])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import { useLocation } from "@/lib/location";
 
 import { run, type Ask } from "../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { SectionTabs } from "../../ui/SectionTabs";
@@ -17,14 +17,16 @@ import { UserNameLink } from "../../ui/UserNameLink";
 import { money, selectedIds } from "./format";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { SelectionBar } from "./SelectionBar";
+import { TrialResetSection } from "./TrialResetSection";
 import type { TrialOp, TrialRow, TrialUsers } from "./types";
 import { useSelection } from "./useSelection";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const TRIAL_PARAMS = ["filter", "q", "before"] as const;
 const BULK_PATH = "/trial-users/bulk-action";
 const SEARCH_MAX = 64;
 const MESSAGE_MAX = 1000;
-const OP_ORDER: TrialOp[] = ["message", "block", "unblock"];
+const OP_ORDER: TrialOp[] = ["message", "retrial", "block", "unblock"];
 
 type OpMeta = { label: string; question: string; confirmLabel: string; tone: "accent" | "warning"; icon: string };
 
@@ -33,12 +35,14 @@ const OPS: Record<TrialOp, OpMeta> = {
   message: { label: "پیام", question: "پیام برای {n} کاربر ارسال شود؟ کاربرانی که پیام بازاریابی را قطع کرده‌اند حذف می‌شوند.", confirmLabel: "ارسال", tone: "accent", icon: "solar:chat-round-dots-linear" },
   block: { label: "مسدود", question: "{n} کاربر در کل سیستم مسدود شوند؟ پیام برای کاربر ارسال می‌شود.", confirmLabel: "مسدود کردن", tone: "warning", icon: "solar:lock-linear" },
   unblock: { label: "رفع مسدودی", question: "مسدودیت {n} کاربر برداشته شود؟", confirmLabel: "رفع مسدودی", tone: "accent", icon: "solar:lock-unlocked-linear" },
+  retrial: { label: "تست دوباره", question: "{n} کاربر بتوانند یک بار دیگر تست همین فروشگاه را بگیرند؟ سفارش و سرویس‌های قبلی‌شان تغییر نمی‌کند.", confirmLabel: "اجازهٔ تست دوباره", tone: "accent", icon: "solar:restart-linear" },
 };
 
 const ONE_QUESTION: Record<TrialOp, string> = {
   message: "پیام برای این کاربر ارسال شود؟",
   block: "این کاربر در کل سیستم مسدود شود؟ پیام برای کاربر ارسال می‌شود.",
   unblock: "مسدودیت این کاربر برداشته شود؟",
+  retrial: "این کاربر بتواند یک بار دیگر تست همین فروشگاه را بگیرد؟",
 };
 
 function dataPath(read: (key: string) => string): string {
@@ -83,7 +87,7 @@ function RowMenu({ row, onOp }: { row: TrialRow; onOp: (op: TrialOp) => void }) 
 const SELECT_BOX = (
   <Checkbox.Content>
     <Checkbox.Control>
-      <Checkbox.Indicator />
+      <CheckboxMark />
     </Checkbox.Control>
   </Checkbox.Content>
 );
@@ -135,7 +139,7 @@ function TrialTable({ data, selectable, selected, onSelect, onOp }: { data: Tria
                 ) : null}
                 <Table.Cell className="hidden md:table-cell">
                   <bdi dir="ltr" className="num text-muted">
-                    {row.trial_order_id}
+                    {faId(row.trial_order_id)}
                   </bdi>
                 </Table.Cell>
                 <Table.Cell>
@@ -143,7 +147,7 @@ function TrialTable({ data, selectable, selected, onSelect, onOp }: { data: Tria
                 </Table.Cell>
                 <Table.Cell className="hidden lg:table-cell">
                   <bdi dir="ltr" className="num text-muted">
-                    {row.telegram_id}
+                    {faId(row.telegram_id)}
                   </bdi>
                 </Table.Cell>
                 <Table.Cell>
@@ -250,7 +254,7 @@ export function TrialContent() {
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const returnTo = `/trial-users${search}`;
-  const selectable = Boolean(data && (data.can_message || data.can_block));
+  const selectable = Boolean(data && (data.can_message || data.can_block || data.can_retrial));
 
   const finish = () => {
     clearSelection();
@@ -337,6 +341,11 @@ export function TrialContent() {
               </nav>
             ) : null}
           </GlassSection>
+          {data.can_retrial ? (
+            <div className="mt-6">
+              <TrialResetSection onDone={reload} />
+            </div>
+          ) : null}
         </div>
       )}
       <SelectionBar

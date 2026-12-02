@@ -32,7 +32,13 @@ class ManualApproveCases:
         self.bot = SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))
 
     async def receipt_payment(self) -> SimpleNamespace:
-        order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
+        if self.shop_id:
+            # Shops sell only the Owner's plans: a catalog order (plan 2 has panel groups).
+            order = Order(user_id=1, plan_id=2, reseller_id=self.shop_id, amount=10, status="pending")
+            self.session.add(order)
+            await self.session.flush()
+        else:
+            order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
         payment = Payment(
             user_id=1, order_id=order.id, amount=order.amount, status="pending", method="card", receipt_file_id="f"
         )

@@ -11,6 +11,7 @@ import { SubmitButton } from "../ui/Fields";
 import { Notice } from "../ui/States";
 import { GroupFields, type FieldEnv } from "./FieldView";
 import type { SettingGroup } from "./types";
+import { AccordionChevron } from "@/components/ui/Glyphs";
 
 /** More groups than this fold into an accordion: the button-label tabs have eighteen. */
 const ACCORDION_FROM = 4;
@@ -53,7 +54,7 @@ export function GroupSections({ groups, env }: { groups: SettingGroup[]; env: Fi
               <Accordion.Heading>
                 <Accordion.Trigger>
                   {group.name}
-                  <Accordion.Indicator />
+                  <AccordionChevron />
                 </Accordion.Trigger>
               </Accordion.Heading>
               <Accordion.Panel>

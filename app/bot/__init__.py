@@ -45,8 +45,8 @@ class _BlockPlatformAdminOnResellerBot(BaseMiddleware):
 
 
 
-class _RequireBotOwnerPrincipal(BaseMiddleware):
-    """H4 — admin routers require explicit Owner Principal (not role alone).
+class _RequireBotOwner(BaseMiddleware):
+    """Admin routers require the explicit Owner (not role alone).
 
     Shop bots are already blocked by ``_BlockPlatformAdminOnResellerBot``.
     Callback/message tampering by non-Owner candidates is denied here.
@@ -60,13 +60,12 @@ class _RequireBotOwnerPrincipal(BaseMiddleware):
     ) -> Any:
         if data.get("is_reseller_bot"):
             return None
-        from app.bot.auth import bot_admin_settings_in_flow, is_bot_owner_principal
+        from app.bot.auth import bot_admin_settings_in_flow, is_bot_owner
 
         if await bot_admin_settings_in_flow(event, data):
             return await handler(event, data)
 
-        ok = await is_bot_owner_principal(
-            data.get("session"),
+        ok = is_bot_owner(
             data.get("db_user"),
             is_reseller_bot=bool(data.get("is_reseller_bot")),
         )
@@ -109,8 +108,8 @@ def bot_routers() -> list[Router]:
     from app.bot.handlers import (
         admin,
         admin_backup,
+        admin_broadcast_confirm,
         admin_plans,
-        admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
         admin_pg_nodes,
@@ -118,44 +117,51 @@ def bot_routers() -> list[Router]:
         admin_points_adjust,
         admin_settings,
         admin_wallet_adjust,
-        make_reseller_plan,
-        reseller_plan_extra_packs_admin,
         automation_review,
         button_colors,
         broadcast_history,
         cancellation_review,
+        bot_text_editor,
         catalog_row_editor,
         connection_status_admin,
         connection_status_admin_input,
         action_reason,
+        menu_rows_editor,
         connection_status,
         customer_orders,
+        checkout_cancel,
         custom_service_name,
+        service_freeze,
+        service_transfer,
+        service_link_reset,
         entry_approval,
         guide_editor,
+        faq_editor,
+        start_watch,
+        payment_destinations_editor,
         loyalty,
         nav_hubs,
         notice_panels,
         marketing_tools,
         cashback_tools,
-        child_pricing_bot,
-        shop_credit_bot,
+        command_center,
+        command_schedules,
+        command_switches,
         nav_marketing,
         shop_broadcast,
         payment_voids,
-        payg_charge_review,
         payments,
         plan_catalog_manage,
         psp_check,
         purchase_contact,
         reply_nav,
         reseller,
-        reseller_capacity_buy,
+        reseller_apply,
+        reseller_charge_review,
         reseller_hub,
-        reseller_package,
-        reseller_plans,
-        reseller_reps,
+        reseller_my_prices,
         reseller_customer_tools,
+        account_hold_bot,
         reseller_customer_services,
         reseller_settings,
         screen_editor,
@@ -171,11 +177,13 @@ def bot_routers() -> list[Router]:
         staff_audit_view,
         stuck_orders,
         subscription_lookup,
+        trial_menu,
         trial_users_view,
         stale_menu,
         start,
         terms,
         support,
+        faq,
         services,
         ticket_actions,
         wallet,
@@ -183,6 +191,8 @@ def bot_routers() -> list[Router]:
     from app.bot import nav_input as nav_input_mod
     from app.bot import staff_cancel as _staff_cancel  # noqa: F401 — cancel registry
     from app.bot.handlers import guides
+    from app.bot import broadcast_segments, message_button_picker
+    from app.bot.handlers import channel_compose, channel_events, channel_hub
 
     return [
         # The menu editor's text input comes first: a typed button name such as «👍 کاربران» or
@@ -192,13 +202,20 @@ def bot_routers() -> list[Router]:
         screen_editor.shop_router,
         # Its typed names come before navigation, like the menu editor's above.
         catalog_row_editor.owner_router,
-        catalog_row_editor.shop_router,
+        menu_rows_editor.owner_router,
+        menu_rows_editor.shop_router,
+        bot_text_editor.owner_router,
+        bot_text_editor.shop_router,
+        # Channel membership and channel posts: no customer and no reply, so their place does not matter.
+        channel_events.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
         entry_approval.router,
         connection_status.router,
         connection_status_admin.router,
+        # «دریافت تست» is a menu label too; before the FSM parsers that would read it as input.
+        trial_menu.router,
         # Reply-keyboard nav early so menu labels win over FSM amount parsers
         reply_nav.router,
         notice_panels.router,
@@ -208,19 +225,27 @@ def bot_routers() -> list[Router]:
         marketing_tools.router,
         cashback_tools.router,
         shop_marketing_bot.router,
-        child_pricing_bot.router,
-        shop_credit_bot.router,
         shop_broadcast.router,
+        channel_hub.router,
+        channel_compose.router,
         nav_input_mod.router,
+        # Its typed query is matched before other input steps; menu labels there are search words.
+        command_center.router,
+        command_switches.router,
+        command_schedules.router,
         connection_status_admin_input.router,
         purchase_contact.router,
         loyalty.router,
         custom_service_name.router,
+        service_freeze.router,
+        service_transfer.router,
+        service_link_reset.router,
         shop.router,
         staff_free_checkout.router,
         action_reason.router,
         wallet.router,
         customer_orders.router,
+        checkout_cancel.router,
         service_import.router,
         service_import_assign_bot.router,
         home_trial.router,
@@ -229,6 +254,7 @@ def bot_routers() -> list[Router]:
         services.router,
         guides.router,
         support.router,
+        faq.router,
         ticket_actions.router,
         payments.router,
         payment_voids.router,
@@ -237,18 +263,20 @@ def bot_routers() -> list[Router]:
         stuck_orders.router,
         trial_users_view.router,
         staff_audit_view.router,
+        admin_broadcast_confirm.router,
+        broadcast_segments.router,
+        message_button_picker.router,
         service_shop_review_view.router,
-        payg_charge_review.router,
         service_cleanup_bot.router,
         broadcast_history.router,
         psp_check.router,
         reseller.router,
-        reseller_capacity_buy.router,
-        reseller_package.router,
-        reseller_reps.router,
+        reseller_apply.router,
+        reseller_charge_review.router,
+        reseller_my_prices.router,
         reseller_customer_tools.router,
+        account_hold_bot.router,
         reseller_customer_services.router,
-        reseller_plans.router,
         plan_catalog_manage.router,
         reseller_settings.router,
         admin_settings.router,
@@ -256,18 +284,20 @@ def bot_routers() -> list[Router]:
         button_colors.shop_router,
         guide_editor.owner_router,
         guide_editor.shop_router,
+        faq_editor.owner_router,
+        faq_editor.shop_router,
+        start_watch.router,
+        payment_destinations_editor.owner_router,
+        payment_destinations_editor.shop_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
         admin_pg_hosts.router,
         admin_pg_inbounds.router,
         admin_plans.router,
-        admin_resplan_payg.router,
-        reseller_plan_extra_packs_admin.router,
         # Before admin.router so adjust callbacks and FSM win over the large admin module.
         admin_wallet_adjust.router,
         admin_points_adjust.router,
-        make_reseller_plan.router,
         admin.router,
         stale_menu.router,
     ]
@@ -296,7 +326,6 @@ def create_dispatcher() -> Dispatcher:
         admin,
         admin_backup,
         admin_plans,
-        admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
         admin_pg_nodes,
@@ -306,31 +335,36 @@ def create_dispatcher() -> Dispatcher:
         admin_wallet_adjust,
         button_colors,
         connection_status_admin,
-        make_reseller_plan,
         connection_status_admin_input,
         catalog_row_editor,
         guide_editor,
-        reseller_plan_extra_packs_admin,
+        faq_editor,
+        start_watch,
+        payment_destinations_editor,
         screen_editor,
+        menu_rows_editor,
+        bot_text_editor,
     )
 
 
     block = _BlockPlatformAdminOnResellerBot()
-    owner_gate = _RequireBotOwnerPrincipal()
+    owner_gate = _RequireBotOwner()
     for r in (
         admin.router,
-        make_reseller_plan.router,
         admin_points_adjust.router,
         admin_backup.router,
         admin_settings.router,
         admin_wallet_adjust.router,
         button_colors.owner_router,
         guide_editor.owner_router,
+        faq_editor.owner_router,
+        start_watch.router,
+        payment_destinations_editor.owner_router,
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
+        menu_rows_editor.owner_router,
+        bot_text_editor.owner_router,
         admin_plans.router,
-        admin_resplan_payg.router,
-        reseller_plan_extra_packs_admin.router,
         connection_status_admin.router,
         connection_status_admin_input.router,
     ):
@@ -338,7 +372,7 @@ def create_dispatcher() -> Dispatcher:
         r.callback_query.middleware(block)
         r.message.middleware(owner_gate)
         r.callback_query.middleware(owner_gate)
-    # Phase 4G — migrated PG families: shop-bot block only (Principal gate inside handlers).
+    # PasarGuard families: shop-bot block only (the Owner gate runs inside the handlers).
     for r in (
         admin_pg_users.router,
         admin_pg_nodes.router,

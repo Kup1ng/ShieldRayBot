@@ -12,7 +12,6 @@ MW = (ROOT / "app/bot/middlewares.py").read_text(encoding="utf-8")
 START = (ROOT / "app/bot/handlers/start.py").read_text(encoding="utf-8")
 KB = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
 USERS = (ROOT / "app/services/users.py").read_text(encoding="utf-8")
-JS = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
 
 
 class NormalizeAndUrlTests(unittest.TestCase):
@@ -141,7 +140,6 @@ class MessageAndKeyboardTests(unittest.TestCase):
         self.assertIn("btn_force_join", USERS)
         self.assertIn("_JOINED_STATUSES", MW)
         self.assertIn("is_member", MW)
-        self.assertIn("force-channel-link", JS)
         self.assertIn("force_join_inline_keyboard", KB)
 
 

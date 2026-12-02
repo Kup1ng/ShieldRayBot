@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.spa_pages import spa_response
 from app.db.session import SessionLocal
 from app.services.authz import authz_from_staff, can_shop
+from app.services.identity_chrome import HOME_OWNER, HOME_SHOP
 from app.services.dashboard_trend import empty_trend, own_account_summary, sales_trend
 from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
@@ -179,21 +180,16 @@ def pg_reachability_max_age() -> float | None:
     return None if circuit_status()["paused"] else PG_REACHABILITY_MAX_AGE_SEC
 
 
-async def _safe_pg_health(*, reseller_user_id: int | None = None, session: AsyncSession | None = None):
+async def _safe_pg_health():
     """Display-only PG reachability — never used for allow/deny (stats reuse: pg_reachability_max_age)."""
-    from app.services.db_safe import rollback_quiet
     from app.services.panel_display_timeout import display_await
     from app.services.ux20 import check_pg_connection
 
     async def _probe():
         try:
-            return await check_pg_connection(
-                reseller_user_id=reseller_user_id, session=session, stats_max_age=pg_reachability_max_age()
-            )
+            return await check_pg_connection(stats_max_age=pg_reachability_max_age())
         except Exception:
-            logger.exception("pg_health failed reseller_user_id=%s", reseller_user_id)
-            if session is not None:
-                await rollback_quiet(session)
+            logger.exception("pg_health failed")
             # Unchecked — never paint a false «قطع» for a probe failure.
             return dict(_UNCHECKED_CONN)
 
@@ -206,19 +202,10 @@ async def _safe_pg_health(*, reseller_user_id: int | None = None, session: Async
 
 async def _staff_wallet_card(session: AsyncSession, staff: dict) -> dict | None:
     """Shop wallet for the signed-in staff BotUser, if one is linked."""
-    from app.db.models import BotUser, OrgPrincipal
+    from app.db.models import BotUser
     from app.services.formatting import format_toman
 
     uid = staff.get("bot_user_id")
-    if not uid:
-        pid = staff.get("org_principal_id")
-        if pid:
-            try:
-                principal = await session.get(OrgPrincipal, int(pid))
-            except Exception:
-                principal = None
-            if principal is not None and principal.bot_user_id:
-                uid = principal.bot_user_id
     if not uid and is_platform_admin(staff):
         from app.config import get_settings
 
@@ -329,24 +316,6 @@ async def _pg_limits_in_own_session(staff: dict, *, label: str) -> dict | None:
         return await _safe_pg_limits(staff, own, label=label)
 
 
-async def _shop_pg_state(staff: dict, rid: int) -> tuple[dict | None, dict]:
-    """The shop's PasarGuard limits and reachability, read at the same time in their own sessions.
-
-    A shop without its own PasarGuard login shows the platform panel's reachability, as before.
-    """
-    if not staff.get("pg_admin_username"):
-        return None, await _safe_pg_health()
-
-    async def health() -> dict:
-        async with SessionLocal() as own:
-            return await _safe_pg_health(reseller_user_id=rid, session=own)
-
-    limits, pg_health = await asyncio.gather(
-        _pg_limits_in_own_session(staff, label="reseller_home_pg_overview"), health()
-    )
-    return limits, pg_health
-
-
 async def _owner_home_context(staff: dict, session: AsyncSession):
     """Platform admin: server and both panels."""
     from app.services.db_safe import recover_session, rollback_quiet
@@ -354,7 +323,8 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
     await recover_session(session)
     show_pg_nodes = "pg_nodes" in (staff.get("pg_permissions") or [])
     # Settings come from a short in-process cache; everything slow below runs at the same time.
-    funnel_enabled, expire_days = _ops_options(await _safe_settings(session, reseller_id=None))
+    ui = await _safe_settings(session, reseller_id=None)
+    funnel_enabled, expire_days = _ops_options(ui)
 
     async def overview_then_health() -> tuple[dict, dict]:
         # The health probe follows the overview so it reuses the system stats the overview just read.
@@ -381,7 +351,7 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
         logger.exception("owner home account card failed")
         await rollback_quiet(session)
     return (
-        "home.html",
+        HOME_OWNER,
         {
             "staff": staff,
             "overview": overview,
@@ -446,77 +416,33 @@ async def _shop_bot_probe(profile) -> dict:
     return await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
 
 
-async def _shop_billing_card(session: AsyncSession, profile, rid: int) -> dict | None:
-    """The PAYG wallet card of a shop that pays per use."""
-    from app.services.billing import is_billing_enabled, is_payg
-    from app.services.db_safe import rollback_quiet
-    from app.services.formatting import format_toman
-
-    if profile is None:
-        return None
-    try:
-        if not (is_payg(profile) and await is_billing_enabled(session)):
-            return None
-        from app.services.billing import ensure_payg_shop_wallet
-
-        _u, bal = await ensure_payg_shop_wallet(session, profile)
-        await session.commit()
-        return {
-            "balance": int(bal),
-            "balance_fa": format_toman(int(bal)),
-            "mode": "payg",
-            "suspended": profile.billing_suspended_at is not None,
-        }
-    except Exception:
-        logger.exception("reseller home billing card failed rid=%s", rid)
-        await rollback_quiet(session)
-        return None
-
-
-async def _warn_capacity(session: AsyncSession, profile, pg_limits: dict | None) -> None:
-    from app.services.db_safe import rollback_quiet
-
-    if not pg_limits:
-        return
-    try:
-        from app.services.ux20 import maybe_warn_reseller_capacity
-
-        await maybe_warn_reseller_capacity(session, profile, pg_limits)
-    except Exception:
-        logger.warning("reseller home capacity warning failed", exc_info=True)
-        await rollback_quiet(session)
-
-
 async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
-    """Shop owner or sub-admin: the shop's bot and PasarGuard summaries."""
+    """Shop owner or sub-admin: the shop's bot and the panel's reachability."""
     from app.services.db_safe import recover_session
     from app.services.resellers import bot_needs_setup
 
     await recover_session(session)
     profile = await _shop_profile(session, rid)
     bot_setup_needed = bot_needs_setup(profile)
-    funnel_enabled, expire_days = _ops_options(await _safe_settings(session, reseller_id=rid))
+    ui = await _safe_settings(session, reseller_id=rid)
+    funnel_enabled, expire_days = _ops_options(ui)
     # Only the shop stats use the request session; the bot probe needs none and the rest open their own.
-    stats, bot, (pg_limits, pg_health), (funnel, periods, action_center), trend = await asyncio.gather(
+    stats, bot, pg_health, (funnel, periods, action_center), trend = await asyncio.gather(
         _shop_stats(session, rid, bot_setup_needed=bot_setup_needed),
         _shop_bot_probe(profile),
-        _shop_pg_state(staff, rid),
+        _safe_pg_health(),
         _parallel_home_ops(reseller_id=rid, funnel_enabled=funnel_enabled, expire_days=expire_days),
         _safe_trend(reseller_id=rid),
     )
-    await _warn_capacity(session, profile, pg_limits)
-    billing_card = await _shop_billing_card(session, profile, rid)
     action_center = await _visible_action_center(session, staff, action_center)
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": stats,
             "trend": trend,
-            "pg_limits": pg_limits,
             "bot_setup_needed": bot_setup_needed,
             "bot": bot,
-            "billing_card": billing_card,
             "pg_health": pg_health,
             "funnel_enabled": funnel_enabled,
             "funnel": funnel,
@@ -538,9 +464,9 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
 
     periods = empty_period_stats()
     action = dict(_EMPTY_ACTION)
-    if dest_target == "home.html" or is_platform_admin(staff):
+    if dest_target == HOME_OWNER or is_platform_admin(staff):
         return (
-            "home.html",
+            HOME_OWNER,
             {
                 "staff": staff,
                 "overview": _unchecked_overview(),
@@ -555,11 +481,10 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
             },
         )
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": empty_shop_stats(),
-            "pg_limits": None,
             "bot_setup_needed": False,
             "bot": {
                 "ok": None,
@@ -568,7 +493,6 @@ def degraded_home_context(staff: dict) -> tuple[str, dict] | str:
                 "name": None,
                 "unchecked": True,
             },
-            "billing_card": None,
             "pg_health": dict(_UNCHECKED_CONN),
             "funnel_enabled": False,
             "funnel": dict(_EMPTY_FUNNEL),
@@ -590,10 +514,10 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
 
     periods = empty_period_stats()
     action = dict(_EMPTY_ACTION)
-    if dest_target == "home.html" or is_platform_admin(staff):
+    if dest_target == HOME_OWNER or is_platform_admin(staff):
         show_pg_nodes = "pg_nodes" in (staff.get("pg_permissions") or [])
         return (
-            "home.html",
+            HOME_OWNER,
             {
                 "staff": staff,
                 "overview": _unchecked_overview(),
@@ -611,8 +535,6 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
 
     rid = shop_owner_id(staff)
     if not rid:
-        if staff.get("pg_permissions"):
-            return "/pg"
         return "/security"
 
     from app.db.models import ResellerProfile
@@ -632,11 +554,10 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
         profile = None
 
     return (
-        "reseller_home.html",
+        HOME_SHOP,
         {
             "staff": staff,
             "stats": empty_shop_stats(),
-            "pg_limits": None,
             "bot_setup_needed": bot_needs_setup(profile),
             "bot": {
                 "ok": None,
@@ -645,7 +566,6 @@ async def home_shell_context(staff: dict, session: AsyncSession) -> tuple[str, d
                 "name": None,
                 "unchecked": True,
             },
-            "billing_card": None,
             "pg_health": dict(_UNCHECKED_CONN),
             "funnel_enabled": False,
             "funnel": dict(_EMPTY_FUNNEL),
@@ -662,14 +582,11 @@ async def home_dashboard_context(staff: dict, session: AsyncSession) -> tuple[st
         return await _owner_home_context(staff, session)
     rid = shop_owner_id(staff)
     if not rid:
-        return "/pg" if staff.get("pg_permissions") else "/security"
+        return "/security"
     return await _shop_home_context(staff, session, int(rid))
 
 
-def register_home_pages(app, *, render, require_admin, require_staff, get_db):
-    # ``render`` stays in the signature shared by every page registration; the React pages need none.
-    del render
-
+def register_home_pages(app, *, require_admin, require_staff, get_db):
     def _invalidate_inbox_caches(staff: dict) -> None:
         from app.services.panel_inbox import invalidate_inbox_sidebar_cache
         from app.services.panel_sidebar_cache import (

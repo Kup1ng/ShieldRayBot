@@ -48,11 +48,11 @@ def admin_line(admin: dict) -> str:
 
 async def _show(
     callback: CallbackQuery, session: AsyncSession | None, db_user: BotUser, *, page: str, owner_only: bool,
-    title: str, is_reseller_bot: bool, reseller_profile_id: int | None, reseller_owner_id: int | None,
+    title: str, is_reseller_bot: bool,
 ) -> None:
     gate = await authorize_bot_pg_page(
         session, db_user=db_user, page=page, owner_only=owner_only, callback_data=callback.data,
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
     if not gate.allowed or gate.pg_client is None:
         await callback.answer(gate.user_message, show_alert=True)
@@ -78,20 +78,20 @@ async def _show(
 @router.callback_query(F.data == PG_INBOUNDS_CALLBACK)
 async def show_inbounds(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     await _show(
         callback, session, db_user, page="pg_inbounds", owner_only=False, title="📡 اینباندها",
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )
 
 
 @router.callback_query(F.data == PG_ADMINS_CALLBACK)
 async def show_admins(
     callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
-    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+    is_reseller_bot: bool = False,
 ) -> None:
     await _show(
         callback, session, db_user, page="pg_admins", owner_only=True, title="🛡 ادمین‌های پنل",
-        is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
+        is_reseller_bot=is_reseller_bot,
     )

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fakeApi, renderMini } from "../../test/harness";
 import "../../test/telegram";
 import { daysTone } from "../../ui/status";
-import { RouteProbe, currentView } from "../shop/shopTestKit";
+import { RouteProbe, SheetOutlet, currentView } from "../shop/shopTestKit";
 import { ServicesScreen } from "./ServicesScreen";
 
 const row = (id: number, extra: Record<string, unknown> = {}) => ({
@@ -22,37 +22,58 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
 
 const rowOf = (name: string) => screen.getByRole("button", { name: `سرویس ${name}` });
 
+describe("adding a previous service from the services screen", () => {
+  it("shows «اتصال اشتراک قبلی» under the list where the admin placed it, and opens the link sheet", async () => {
+    fakeApi({ "GET /api/mini/services?all=1": () => ({ json: { items: [row(1)], truncated: false, import_enabled: true } }) });
+    renderMini(
+      <>
+        <ServicesScreen />
+        <SheetOutlet />
+      </>,
+    );
+    const add = await screen.findByRole("button", { name: "اتصال اشتراک قبلی" });
+    const box = screen.getByRole("region", { name: "سرویس‌های من" });
+    expect(box.contains(add)).toBe(false);
+    await userEvent.setup().click(add);
+    expect(await screen.findByRole("textbox", { name: "لینک اشتراک" })).toBeTruthy();
+  });
+
+  it("has no such button when the admin placed it only on the welcome, or the server says nothing", async () => {
+    for (const json of [{ items: [], truncated: false, import_enabled: false }, { items: [], truncated: false }]) {
+      fakeApi({ "GET /api/mini/services?all=1": () => ({ json }) });
+      const view = renderMini(<ServicesScreen />);
+      await screen.findByText("هنوز سرویسی ندارید.");
+      expect(screen.queryByRole("button", { name: "اتصال اشتراک قبلی" })).toBeNull();
+      view.unmount();
+    }
+  });
+});
+
 describe("services list", () => {
-  it("pages with before_id, and stops asking once the last page is in", async () => {
-    const api = fakeApi({
-      "GET /api/mini/services": () => ({ json: { items: [row(9), row(8)], next_before_id: 8 } }),
-      "GET /api/mini/services?before_id=8": () => ({ json: { items: [row(3)], next_before_id: null } }),
-    });
+  it("loads the whole list once (names and status only) and never asks for more pages", async () => {
+    const api = fakeApi({ "GET /api/mini/services?all=1": () => ({ json: { items: [row(9), row(8), row(3)], truncated: false } }) });
     renderMini(<ServicesScreen />);
     await screen.findByRole("button", { name: "سرویس svc9" });
-    await userEvent.setup().click(screen.getByRole("button", { name: "سرویس‌های بیشتر" }));
-    await screen.findByRole("button", { name: "سرویس svc3" });
     expect(screen.getAllByRole("listitem").length).toBe(3);
-    expect(api.calls.filter((c) => c.path.startsWith("/api/mini/services")).map((c) => c.path)).toEqual(["/api/mini/services", "/api/mini/services?before_id=8"]);
-    expect(screen.queryByRole("button", { name: "سرویس‌های بیشتر" })).toBeNull();
-    expect(api.calls.length).toBe(2);
+    expect(screen.queryByRole("button", { name: /بیشتر/ })).toBeNull();
+    expect(api.calls.map((c) => c.path)).toEqual(["/api/mini/services?all=1"]);
   });
 
   it("searches by name and replaces the list with the matches", async () => {
     const api = fakeApi({
-      "GET /api/mini/services": () => ({ json: { items: [row(9), row(3)], next_before_id: null } }),
-      "GET /api/mini/services?q=svc3": () => ({ json: { items: [row(3)], next_before_id: null } }),
+      "GET /api/mini/services?all=1": () => ({ json: { items: [row(9), row(3)], truncated: false } }),
     });
     renderMini(<ServicesScreen />);
     await screen.findByRole("button", { name: "سرویس svc9" });
     await userEvent.setup().type(screen.getByRole("searchbox", { name: "جست‌وجوی نام سرویس" }), "svc3");
     await waitFor(() => expect(screen.queryByRole("button", { name: "سرویس svc9" })).toBeNull(), { timeout: 3000 });
     expect(screen.getByRole("button", { name: "سرویس svc3" })).toBeTruthy();
-    expect(api.callsTo("GET", "/api/mini/services?q=svc3").length).toBe(1);
+    // The search filters the list already here; it asks the server nothing more.
+    expect(api.calls.map((c) => c.path)).toEqual(["/api/mini/services?all=1"]);
   });
 
   it("says so when nothing matches, and invites a first purchase when there are no services", async () => {
-    fakeApi({ "GET /api/mini/services": () => ({ json: { items: [], next_before_id: null } }) });
+    fakeApi({ "GET /api/mini/services?all=1": () => ({ json: { items: [], truncated: false } }) });
     renderMini(<ServicesScreen />);
     expect(await screen.findByText("هنوز سرویسی ندارید.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /خرید سرویس/ })).toBeTruthy();
@@ -60,7 +81,7 @@ describe("services list", () => {
 
   it("shows a Persian error with a retry when the list cannot load", async () => {
     let fail = true;
-    fakeApi({ "GET /api/mini/services": () => (fail ? { status: 500, json: { detail: "Traceback: boom" } } : { json: { items: [row(1)], next_before_id: null } }) });
+    fakeApi({ "GET /api/mini/services?all=1": () => (fail ? { status: 500, json: { detail: "Traceback: boom" } } : { json: { items: [row(1)], truncated: false } }) });
     renderMini(<ServicesScreen />);
     expect(await screen.findByText(/دوباره تلاش کنید/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Traceback");
@@ -71,10 +92,10 @@ describe("services list", () => {
 
   it("lists plain rows: the name with a status dot, a scrollable list, and the panel's own search field", async () => {
     fakeApi({
-      "GET /api/mini/services": () => ({
+      "GET /api/mini/services?all=1": () => ({
         json: {
           items: [row(1, { username: "alpha" }), row(2, { username: "beta", status: "expired", status_fa: "منقضی" }), row(3, { username: "gamma", error: "timeout", error_message: "پنل پاسخ نداد." })],
-          next_before_id: null,
+          truncated: false,
         },
       }),
     });
@@ -86,12 +107,21 @@ describe("services list", () => {
     expect(rowOf("beta").querySelector("[class*='bg-danger']")).toBeTruthy();
     expect(within(rowOf("gamma")).getByText("پنل پاسخ نداد.")).toBeTruthy();
     const panel = screen.getByRole("region", { name: "سرویس‌های من" });
-    expect(within(panel).getByRole("searchbox", { name: "جست‌وجوی نام سرویس" })).toBeTruthy();
-    expect(within(panel).getByRole("list").parentElement?.className).toContain("overflow-y-auto");
+    // The search field sits above the box, not inside it; the box has no divider and fills the screen.
+    const search = screen.getByRole("searchbox", { name: "جست‌وجوی نام سرویس" });
+    expect(panel.contains(search)).toBe(false);
+    expect(search.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A service name: the phone keyboard neither capitalises it nor marks it as misspelt.
+    expect(search.getAttribute("autocapitalize")).toBe("none");
+    expect(search.getAttribute("spellcheck")).toBe("false");
+    expect(panel.querySelector("hr")).toBeNull();
+    expect(panel.className).toContain("flex-1");
+    // The list scrolls inside the box itself (ScrollBox), not the page.
+    expect(within(panel).getByRole("list").closest(".scroll-box")?.className).toContain("overflow-y-auto");
   });
 
   it("opens a service from its row", async () => {
-    fakeApi({ "GET /api/mini/services": () => ({ json: { items: [row(4, { username: "delta" })], next_before_id: null } }) });
+    fakeApi({ "GET /api/mini/services?all=1": () => ({ json: { items: [row(4, { username: "delta" })], truncated: false } }) });
     renderMini(
       <>
         <ServicesScreen />

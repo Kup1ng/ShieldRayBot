@@ -18,7 +18,6 @@ NEW_KEYS = {
     "service_import_mode": "select",
     "service_import_max_per_user": "number",
     "admin_daily_report_enabled": "toggle",
-    "subordinate_report_enabled": "toggle",
     "admin_daily_report_hour": "number",
     "miniapp_shops_enabled": "toggle",
     "miniapp_notice": "text",

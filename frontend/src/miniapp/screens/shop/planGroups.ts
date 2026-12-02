@@ -59,13 +59,19 @@ export function durationOptions(plans: Plan[]): DurationOption[] {
 
 export type VolumeOption = { plan: Plan; label: string };
 
-/** Paid plans of one duration in catalog order; same-volume plans are told apart by name. */
+/** A plan's volume for ordering: unlimited sorts after every limited size. */
+function volumeOrder(plan: Plan): number {
+  const gb = Number(plan.gb);
+  return plan.gb === null || plan.gb === undefined || !Number.isFinite(gb) ? Number.POSITIVE_INFINITY : gb;
+}
+
+/**
+ * Paid plans of one duration, each named by its volume only («۳۰ گیگ»); the duration is chosen above.
+ * Smallest first and unlimited last, since a list of sizes is read as a scale; equal sizes keep catalog order.
+ */
 export function volumeOptions(plans: Plan[], duration: string): VolumeOption[] {
-  const list = paidPlans(plans).filter((p) => durationKey(p) === duration);
-  const counts = new Map<string, number>();
-  for (const p of list) counts.set(volumeLabel(p.gb), (counts.get(volumeLabel(p.gb)) ?? 0) + 1);
-  return list.map((plan) => {
-    const label = volumeLabel(plan.gb);
-    return { plan, label: (counts.get(label) ?? 0) > 1 ? plan.name : label };
-  });
+  return paidPlans(plans)
+    .filter((p) => durationKey(p) === duration)
+    .sort((a, b) => Math.sign(volumeOrder(a) - volumeOrder(b)) || 0)
+    .map((plan) => ({ plan, label: volumeLabel(plan.gb) }));
 }

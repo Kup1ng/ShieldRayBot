@@ -28,6 +28,7 @@ function welcome(): TabData {
   return {
     tab: "welcome",
     nav: NAV,
+    area: { key: "bot", title: "تنظیمات ربات", href: "/settings" },
     can_reset: true,
     reset_confirm: "برگردانده شود؟",
     preview: "chat",
@@ -120,7 +121,7 @@ describe("colors tab", () => {
 
   it("posts every color under its s_ name and lists the colors edited elsewhere", async () => {
     const user = userEvent.setup();
-    render(<ColorsTab data={{ tab: "colors", nav: NAV, can_reset: true, reset_confirm: "؟", extra }} reload={() => undefined} />);
+    render(<ColorsTab data={{ tab: "colors", nav: NAV, area: { key: "bot", title: "تنظیمات ربات", href: "/settings" }, can_reset: true, reset_confirm: "؟", extra }} reload={() => undefined} />);
     expect(screen.getByRole("link", { name: /ویرایش در پشتیبان‌ها/ })).toHaveProperty("href", expect.stringContaining("/tickets?supports=1"));
     await user.click(screen.getByRole("button", { name: "ذخیره رنگبندی" }));
     await waitFor(() => expect(action).toHaveBeenCalledWith("/settings?tab=colors", { s_btn_style_home: "primary" }));
@@ -138,7 +139,7 @@ describe("menu tab", () => {
 
   it("posts the order after a button moves from the storage into the menu, with the switches that are on", async () => {
     const user = userEvent.setup();
-    render(<MenuTab data={{ tab: "menu", nav: NAV, can_reset: true, reset_confirm: "؟", preview: "chat", preview_values: {}, extra }} reload={() => undefined} />);
+    render(<MenuTab data={{ tab: "menu", nav: NAV, area: { key: "bot", title: "تنظیمات ربات", href: "/settings" }, can_reset: true, reset_confirm: "؟", preview: "chat", preview_values: {}, extra }} reload={() => undefined} />);
     await user.click(screen.getByRole("button", { name: "افزودن پشتیبانی به منو" }));
     await user.click(screen.getByRole("button", { name: "بالا بردن پشتیبانی" }));
     await user.click(screen.getByRole("button", { name: "ذخیره منو" }));
@@ -147,7 +148,7 @@ describe("menu tab", () => {
   });
 
   it("never offers to remove the shop button", () => {
-    render(<MenuTab data={{ tab: "menu", nav: NAV, preview: "chat", preview_values: {}, extra }} reload={() => undefined} />);
+    render(<MenuTab data={{ tab: "menu", nav: NAV, area: { key: "bot", title: "تنظیمات ربات", href: "/settings" }, preview: "chat", preview_values: {}, extra }} reload={() => undefined} />);
     expect(screen.queryByRole("button", { name: "حذف خرید سرویس از منو" })).toBeNull();
     expect(screen.getByRole("button", { name: "حذف کیف پول از منو" })).toBeTruthy();
   });
@@ -161,7 +162,7 @@ describe("notifications tab", () => {
         { key: "notify_panel_update", title: "نسخهٔ جدید پنل", help: "", on: false, system: true },
       ],
     };
-    render(<NotificationsTab data={{ tab: "notifications", nav: NAV, groups: [], extra }} reload={() => undefined} />);
+    render(<NotificationsTab data={{ tab: "notifications", nav: NAV, area: { key: "bot", title: "تنظیمات ربات", href: "/settings" }, groups: [], extra }} reload={() => undefined} />);
     expect(screen.getAllByText("سیستم")).toHaveLength(1);
     expect(screen.getByText("نسخهٔ جدید پنل").closest("label")?.textContent).toContain("سیستم");
     expect(screen.getByText("هشدارهای ادمین اصلی")).toBeTruthy();
@@ -173,6 +174,7 @@ describe("settings page frame", () => {
     window.history.replaceState(null, "", "/settings?tab=general");
     render(<SettingsPage />);
     expect(await screen.findByText("نمای عمومی")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "امنیت" })).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -189,7 +191,11 @@ describe("settings page frame", () => {
     render(<SettingsPage />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/panel/settings?tab=messages"));
     expect(await screen.findByRole("tab", { name: "ظاهر و متن‌ها" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "متن پیام‌ها" })).toBeTruthy();
+    const side = screen.getByRole("navigation", { name: "ظاهر و متن‌ها" });
+    expect(screen.queryByRole("tab", { name: "متن پیام‌ها" })).toBeNull();
+    const current = Array.from(side.querySelectorAll("a")).filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["متن پیام‌ها"]);
+    expect(side.querySelectorAll("a")).toHaveLength(2);
   });
 
   it("follows the server's redirect for a tab that moved to another page", async () => {

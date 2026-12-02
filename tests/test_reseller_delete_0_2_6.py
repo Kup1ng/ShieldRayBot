@@ -1,0 +1,132 @@
+"""Regression: reseller delete must not HTTP 500 / IntegrityError.
+
+Root cause (v0.2.6): notify_reseller_revoked after revoke ran outside
+try/except and could raise from notify_account_edit → unhandled 500 on
+/resellers/{id}/delete.
+"""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from tests.pgtest import pg_engine
+
+
+class NotifyResellerRevokedNeverRaises(unittest.IsolatedAsyncioTestCase):
+    async def test_session_path_swallows_notify_failure(self):
+        from app.db.models import BotUser, Role
+        from app.services.resellers import notify_reseller_revoked
+
+        user = BotUser(
+            id=1,
+            telegram_id=960001,
+            role=Role.USER.value,
+            referral_code="NR960001",
+        )
+        with patch(
+            "app.services.notifications.notify_account_edit",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("telegram down"),
+        ):
+            ok = await notify_reseller_revoked(
+                960001,
+                "تست حذف نمایندگی",
+                session=AsyncMock(),
+                user=user,
+                actor="admin",
+            )
+        self.assertFalse(ok)
+
+    async def test_legacy_path_swallows_send_failure(self):
+        from app.services.resellers import notify_reseller_revoked
+
+        bot = AsyncMock()
+        bot.send_message = AsyncMock(side_effect=RuntimeError("network"))
+        bot.session.close = AsyncMock()
+        with patch("app.bot.create_bot", return_value=bot):
+            ok = await notify_reseller_revoked(960002, "علت تستی")
+        self.assertFalse(ok)
+
+
+class ResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from app.db import Base
+        import app.db.models  # noqa: F401
+
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.engine = pg_engine()
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+
+    async def asyncTearDown(self):
+        await self.engine.dispose()
+        self._tmpdir.cleanup()
+
+    async def test_delete_reseller_with_its_profile(self):
+        from app.db.models import BotUser, ResellerProfile, Role
+        from app.services.users import delete_bot_user
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=960010,
+                username="shop_owner",
+                full_name="فروشگاه",
+                role=Role.RESELLER.value,
+                referral_code="PG960010",
+                wallet_balance=50_000,
+            )
+            session.add(user)
+            await session.flush()
+            session.add(
+                ResellerProfile(
+                    user_id=int(user.id),
+                    is_active=True,
+                )
+            )
+            await session.commit()
+            uid = int(user.id)
+
+            mock_pg = AsyncMock()
+            with patch("app.services.users.get_settings") as gs:
+                gs.return_value.admin_ids = []
+                with (
+                    patch("app.services.pasarguard.get_pg", return_value=mock_pg),
+                    patch("app.services.reseller_bots.get_reseller_bot_manager", return_value=None),
+                ):
+                    info = await delete_bot_user(session, uid)
+
+            self.assertEqual(info["user_id"], uid)
+            self.assertIsNone(await session.get(BotUser, uid))
+            self.assertEqual(mock_pg.mock_calls, [])  # a shop owns no panel account
+            profiles = (
+                await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == uid))
+            ).scalars().all()
+            self.assertEqual(profiles, [])
+
+
+class ResellerDeleteSourceGuards(unittest.TestCase):
+    def test_notify_reseller_revoked_is_best_effort(self):
+        src = Path("app/services/resellers.py").read_text(encoding="utf-8")
+        block = src.split("async def notify_reseller_revoked", 1)[1].split(
+            "\nasync def ", 1
+        )[0]
+        self.assertIn("Never raises", block)
+        self.assertIn("except Exception:", block)
+
+    def test_role_demote_catches_revoke_exception(self):
+        src = Path("app/api/reseller_pages.py").read_text(encoding="utf-8")
+        idx = src.find("async def reseller_set_role")
+        self.assertGreater(idx, 0)
+        block = src[idx : idx + 2500]
+        self.assertIn("except Exception as e:", block)
+        self.assertIn("friendly_user_delete_error", block)
+
+
+if __name__ == "__main__":
+    unittest.main()

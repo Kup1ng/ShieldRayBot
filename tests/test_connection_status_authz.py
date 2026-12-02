@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from connection_monitor_support import MonitorDatabaseCase, monitor_access
 
-from app.db.models import ConnectionMonitorState, OrgPrincipal
+from app.db.models import ConnectionMonitorState
 from app.services.authz import AuthzContext, PrincipalKind
 from app.services.connection_monitor_access import MonitorAccess
 from app.services.connection_monitor_settings import monitor_settings, set_monitor_account
@@ -27,10 +27,9 @@ class MonitorAuthorizationTests(MonitorDatabaseCase):
     async def test_legacy_admin_staff_reseller_and_customer_cannot_read_or_configure(self) -> None:
         forbidden = [
             MonitorAccess(AuthzContext(kind=PrincipalKind.PLATFORM_ADMIN, role="admin"), True),
-            monitor_access(org_principal_id=2, org_depth=1, org_parent_id=1, role="reseller", bot_user_id=2),
-            monitor_access(org_principal_id=None, org_depth=None, role="user", bot_user_id=4),
-            monitor_access(org_principal_id=None, org_depth=None, role="user", bot_user_id=5),
-            monitor_access(org_status="disabled"),
+            monitor_access(role="reseller", bot_user_id=2),
+            monitor_access(role="user", bot_user_id=4),
+            monitor_access(role="user", bot_user_id=5),
             replace(self.access, is_main_bot=False),
         ]
         panel = AsyncMock()
@@ -46,17 +45,9 @@ class MonitorAuthorizationTests(MonitorDatabaseCase):
         async with self.Session() as session:
             self.assertEqual(await session.scalar(select(func.count()).select_from(ConnectionMonitorState)), 0)
 
-    async def test_disabled_database_owner_is_rejected_despite_cached_active_context(self) -> None:
-        async with self.Session() as session:
-            await session.execute(update(OrgPrincipal).where(OrgPrincipal.id == 1).values(status="disabled"))
-            await session.commit()
-        async with self.Session() as session:
-            with self.assertRaises(ValueError):
-                await monitor_settings(session, self.access)
-
     async def test_shop_permissions_do_not_grant_owner_authority(self) -> None:
-        access = monitor_access(org_principal_id=2, org_depth=1, org_parent_id=1,
-                                role="reseller", permissions=["connection_status", "connection_status_manage"])
+        access = monitor_access(
+            role="reseller", permissions=["connection_status", "connection_status_manage"])
         async with self.Session() as session:
             with self.assertRaises(ValueError):
                 await monitor_settings(session, access)

@@ -323,13 +323,6 @@ class Phase1WiringStaticTests(unittest.TestCase):
         self.assertNotIn("payrev:ok:", body)
         self.assertNotIn("payrev:no:", body)
 
-    def test_finance_delivery_labels_split(self):
-        tpl = Path("app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn("action_label_fa", tpl)
-        self.assertIn("ارسال مجدد پیام", tpl)
-        self.assertIn("ادامه تحویل", tpl)
-        self.assertIn("preferred_action", tpl)
-
 
 if __name__ == "__main__":
     unittest.main()

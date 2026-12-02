@@ -132,15 +132,18 @@ export async function panelAction(path: string, fields: Record<string, FormValue
   };
 }
 
-/** POST JSON to a panel JSON endpoint (the few actions that are JSON-native). */
-export async function panelJson<T>(path: string, body: unknown): Promise<T> {
+type JsonMethod = "POST" | "PUT" | "DELETE";
+
+/** Send a JSON request to a panel JSON endpoint (POST, PUT or DELETE) with the CSRF header. */
+export async function panelSend<T>(method: JsonMethod, path: string, body?: unknown): Promise<T> {
   const token = currentCsrf();
+  const hasBody = body !== undefined;
   let res: Response;
   try {
     res = await fetch(path, {
-      method: "POST",
-      headers: { ...BASE_HEADERS, "Content-Type": "application/json", ...(token ? { "X-CSRF-Token": token } : {}) },
-      body: JSON.stringify(body),
+      method,
+      headers: { ...BASE_HEADERS, ...(hasBody ? { "Content-Type": "application/json" } : {}), ...(token ? { "X-CSRF-Token": token } : {}) },
+      body: hasBody ? JSON.stringify(body) : undefined,
       credentials: "same-origin",
       cache: "no-store",
     });
@@ -154,4 +157,9 @@ export async function panelJson<T>(path: string, body: unknown): Promise<T> {
   }
   if (!res.ok) throw new PanelError(safeMessage(messageOf(data)), res.status);
   return data as T;
+}
+
+/** POST JSON to a panel JSON endpoint (the few actions that are JSON-native). */
+export function panelJson<T>(path: string, body: unknown): Promise<T> {
+  return panelSend<T>("POST", path, body);
 }

@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 
 import { Icon } from "@/icons/Icon";
 
+import { RingLoader } from "./RingLoader";
+
 /**
  * Figma "button base": 48px tall, 16px corners. Tones map to the flows' buttons —
  * accent (primary), yellow (services), neutral (support / secondary), ink (Next / Submit).
@@ -12,7 +14,8 @@ import { Icon } from "@/icons/Icon";
 export type ActionTone = "accent" | "yellow" | "neutral" | "ink" | "danger" | "success";
 
 const TONE_CLASS: Record<ActionTone, string> = {
-  accent: "",
+  // Flat like the other tones: HeroUI's primary button carries a dark raised ring the yellow one has not.
+  accent: "!shadow-none",
   yellow: "!bg-[var(--tile-yellow)] !text-[var(--eclipse)] !border-transparent",
   neutral: "inset-tile raised !text-foreground/80",
   ink: "button--ink",
@@ -71,7 +74,8 @@ export function ActionButton({
       className={`${height} !rounded-lg px-5 text-sm font-medium ${TONE_CLASS[tone]} ${className}`}
       aria-label={rest["aria-label"]}
     >
-      {icon ? <Icon name={icon} size={22} className="!size-[22px]" /> : null}
+      {/* While pending, the small loading ring takes the leading icon's place. */}
+      {isPending ? <RingLoader size={20} glow={false} /> : icon ? <Icon name={icon} size={22} className="!size-[22px]" /> : null}
       {children}
       {trailingIcon ? <Icon name={trailingIcon} size={22} className="!size-[22px]" /> : null}
     </Button>

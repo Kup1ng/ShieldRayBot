@@ -507,8 +507,6 @@ async def nv_adm_pg(
     db_user: BotUser,
     state: FSMContext,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.bot.handlers.reply_nav import open_pg_home
 
@@ -522,8 +520,6 @@ async def nv_adm_pg(
         state,
         push=False,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
 
 @router.callback_query(F.data == "nv:adm:plans")
@@ -816,19 +812,6 @@ async def nv_res_ra(
             push=False,
         )
         return
-    if action == "res_child_pricing":
-        from app.bot.handlers.child_pricing_bot import open_child_pricing_panel
-
-        await open_child_pricing_panel(
-            callback.message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-            push=False,
-        )
-        return
     if action in {kb.REPLY_ACTION_RES_PREVIEW, "res_preview"}:
         if not is_reseller_bot:
             await callback.message.answer(
@@ -870,7 +853,7 @@ async def nv_adm_plans_aud(
     # nv:adm:plans:aud:<audience>[:p:<page>]
     parts = (callback.data or "").split(":")
     aud = parts[4] if len(parts) > 4 else ""
-    if aud not in {"users", "resellers"}:
+    if aud != "users":
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
@@ -900,14 +883,11 @@ async def nv_adm_plans_list(
     is_reseller_bot: bool = False,
 ):
     """«مشاهده پلن‌ها» on older audience hubs: the same one-screen plans view."""
-    from app.bot.handlers.admin_plans import (
-        send_resellers_plans_overview,
-        send_users_plans_overview,
-    )
+    from app.bot.handlers.admin_plans import send_users_plans_overview
     from app.bot.handlers.reply_nav import _deny_unless_owner
 
     aud = (callback.data or "").split(":")[-1]
-    if aud not in {"users", "resellers"}:
+    if aud != "users":
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
@@ -918,10 +898,7 @@ async def nv_adm_plans_list(
     ):
         return
     await state.update_data(_adm_plans_aud=aud, _adm_plans_kind=None)
-    if aud == "users":
-        await send_users_plans_overview(callback.message, session, state)
-    else:
-        await send_resellers_plans_overview(callback.message, session, state)
+    await send_users_plans_overview(callback.message, session, state)
 
 @router.callback_query(F.data.startswith("nv:adm:ra:"))
 async def nv_adm_ra(

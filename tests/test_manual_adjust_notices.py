@@ -88,8 +88,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         from app.db.models import BotUser
 
         staff = {
-            "role": "admin", "username": "root", "org_principal_id": 1,
-            "org_depth": 0, "org_parent_id": None, "org_status": "active",
+            "role": "admin", "username": "root", "web_owner": True,
         }
 
         async def get_db():
@@ -97,7 +96,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for note in ("", "  ", "ab"):
@@ -120,8 +119,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         from app.services.formatting import format_toman
 
         staff = {
-            "role": "admin", "username": "root", "org_principal_id": 1,
-            "org_depth": 0, "org_parent_id": None, "org_status": "active",
+            "role": "admin", "username": "root", "web_owner": True,
         }
 
         async def get_db():
@@ -129,7 +127,7 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        register_user_pages(app, require_admin=lambda: staff, get_db=get_db)
         internal = "جبران قطعی <b>شبکه</b> & outage"
         with patch("app.services.manual_adjust_notices.schedule_customer_notice") as schedule:
             transport = httpx.ASGITransport(app=app)
@@ -180,13 +178,6 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         adjust.assert_not_awaited()
         message.answer.assert_awaited()
         self.assertIn("علت", message.answer.await_args.args[0])
-
-    async def test_template_requires_reason_labeled_علت(self):
-        edit = (ROOT / "app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
-        platform = edit.split('id="user-wallet"', 1)[1].split("{% endif %}", 1)[0]
-        self.assertIn("note_required=true", platform)
-        self.assertIn("note_label='علت'", platform)
-        self.assertIn("برای مشتری ارسال نمی‌شود", platform)
 
 
 class ShopAdjustNoticeTests(unittest.IsolatedAsyncioTestCase):

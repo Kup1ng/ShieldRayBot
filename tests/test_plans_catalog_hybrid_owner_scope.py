@@ -120,10 +120,6 @@ class PlatformOwnerWithoutAllowListTests(unittest.TestCase):
         staff = {
             "role": "admin",
             "web_owner": True,
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
             "pg_is_owner": False,
             "pg_access": {
                 "require_template": False,
@@ -204,10 +200,6 @@ class RoleRequiresTemplateTests(unittest.IsolatedAsyncioTestCase):
         return {
             "role": role,
             "web_owner": role == "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
             "pg_is_owner": False,
             "pg_role": {"id": 3, "is_owner": False},
             "pg_access": {

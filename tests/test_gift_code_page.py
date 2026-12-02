@@ -20,10 +20,7 @@ from tests.pgtest import pg_engine
 OWNER = {
     "role": "admin",
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 
 
@@ -131,8 +128,6 @@ class GiftCodeHarness(unittest.IsolatedAsyncioTestCase):
         self._spa_patch.start()
         spa_pages._cache.clear()
 
-        from app.api.app import render
-
         self.staff: dict = {}
 
         async def get_db():
@@ -140,13 +135,12 @@ class GiftCodeHarness(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_gift_code_pages(app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_gift_code_pages(app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_catalog_api(
             app,
             require_staff=lambda: self.staff,
             require_admin=lambda: self.staff,
             require_perm=lambda permission: _deny_unless_allowed(self.staff, permission),
-            require_pg_perm=lambda permission: _deny_unless_allowed(self.staff, permission),
             get_db=get_db,
         )
         self.client = httpx.AsyncClient(
@@ -242,18 +236,25 @@ class GiftCodeFormDataTests(GiftCodeHarness):
         self.assertNotIn("expiry_input", rows["IN4DAYS"])
 
     async def test_a_shop_is_offered_only_its_own_sellable_plans_and_names_them_on_a_limited_code(self):
-        from app.db.models import ChargeCode, Plan
+        from app.db.models import ChargeCode, Plan, ResellerPlanTerm, ResellerProfile
 
         async with self.Session() as session:
+            # Shops sell the Owner's plans the Owner selected for them.
             session.add_all(
                 [
-                    Plan(id=71, name="پلن پنج", price=10, duration_days=30, owner_reseller_id=5),
-                    Plan(id=72, name="پلن پنج خاموش", price=10, duration_days=30, owner_reseller_id=5, is_active=False),
-                    Plan(id=73, name="تست پنج", price=0, duration_days=1, owner_reseller_id=5, is_trial=True),
-                    Plan(id=74, name="پلن شش", price=10, duration_days=30, owner_reseller_id=6),
+                    Plan(id=71, name="پلن پنج", price=10, duration_days=30),
+                    Plan(id=72, name="پلن پنج خاموش", price=10, duration_days=30, is_active=False),
+                    Plan(id=73, name="تست پنج", price=0, duration_days=1, is_trial=True),
+                    Plan(id=74, name="پلن شش", price=10, duration_days=30),
+                    ResellerProfile(user_id=5, plan_scope="selected"),
+                    ResellerProfile(user_id=6, plan_scope="selected"),
                 ]
             )
             await session.flush()
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=5, plan_id=plan_id, owner_selected=True) for plan_id in (71, 72, 73)]
+                + [ResellerPlanTerm(reseller_id=6, plan_id=74, owner_selected=True)]
+            )
             session.add(ChargeCode(code="LIMITED", kind="discount", percent=10, reseller_id=5, plan_ids="71,72", purchase_types="new"))
             await session.commit()
         body = (await self._get(_reseller(["gift_codes"], shop_id=5))).json()
@@ -277,7 +278,6 @@ class GiftCodeRedirectTests(GiftCodeHarness):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        from app.api.app import render
         from app.api.ux20_pages import register_ux20_pages
 
         async def get_db():
@@ -286,7 +286,7 @@ class GiftCodeRedirectTests(GiftCodeHarness):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=render, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
+            app, require_staff=lambda: self.staff, require_admin=lambda: self.staff, get_db=get_db
         )
         self.post_client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -300,7 +300,7 @@ class GiftCodeRedirectTests(GiftCodeHarness):
         from app.db.models import ChargeCode, Plan
 
         async with self.Session() as session:
-            session.add(Plan(id=81, name="پلن", price=10, duration_days=30, owner_reseller_id=None))
+            session.add(Plan(id=81, name="پلن", price=10, duration_days=30))
             await session.commit()
         self.staff.update(OWNER)
         created = await self.post_client.post(
@@ -344,11 +344,13 @@ class GiftCodeRedirectTests(GiftCodeHarness):
                 )
                 self.assertTrue(response.headers["location"].startswith("/gift-codes?err="), raw)
 
-    async def test_a_shop_cannot_limit_its_code_to_another_shops_plan(self):
-        from app.db.models import Plan
+    async def test_a_shop_cannot_limit_its_code_to_a_plan_outside_its_scope(self):
+        from app.db.models import Plan, ResellerProfile
 
         async with self.Session() as session:
-            session.add(Plan(id=82, name="پلن شش", price=10, duration_days=30, owner_reseller_id=6))
+            # The Owner selected no plan for shop 5.
+            session.add_all([Plan(id=82, name="پلن شش", price=10, duration_days=30),
+                             ResellerProfile(user_id=5, plan_scope="selected")])
             await session.commit()
         shop = _reseller(["gift_codes"], shop_id=5)
         self.staff.update(shop)

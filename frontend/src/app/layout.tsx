@@ -15,6 +15,16 @@ const yekan = localFont({
   preload: true,
 });
 
+// IBM Plex Mono (SIL OFL 1.1, fonts/IBMPlexMono-OFL.txt): the card number on the Mini App's bank card only.
+const cardMono = localFont({
+  src: "../fonts/IBMPlexMono-Regular-latin.woff2",
+  weight: "400",
+  style: "normal",
+  display: "swap",
+  variable: "--font-card-mono",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "ShieldRay",
   description: "پنل و مینی‌اپ ShieldRay",
@@ -34,7 +44,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       lang="fa"
       dir="rtl"
       data-theme="mouve-light"
-      className={`${yekan.variable} light`}
+      className={`${yekan.variable} ${cardMono.variable} light`}
       suppressHydrationWarning
     >
       <head>

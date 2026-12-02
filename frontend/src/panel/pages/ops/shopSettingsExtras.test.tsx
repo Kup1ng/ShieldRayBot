@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function settings(tab: string, extra: unknown): ShopSettings {
-  return { tab, nav: [], preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: extra as Record<string, unknown> };
+  return { tab, nav: [], area: { key: "bot", title: "تنظیمات فروشگاه", href: "/shop-settings" }, preview: false, shop_title: "فروشگاه", reset: { enabled: false, confirm: "" }, style_options: [], sections: [], extra: extra as Record<string, unknown> };
 }
 
 function mount() {
@@ -38,7 +38,7 @@ function mount() {
   );
 }
 
-const MINIAPP: MiniappExtra = { available: true, blocker: "", on: true, url: "https://panel.example/miniapp/s/key1/", accent: "", notice: "", presets: [], main_app: null };
+const MINIAPP: MiniappExtra = { support_mode: "ticket", support_url: "", support_url_max: 300, available: true, blocker: "", on: true, url: "https://panel.example/miniapp/s/key1/", accent: "", notice: "", presets: [], main_app: null };
 
 describe("shop Mini App tab", () => {
   it("shows the switch and the shop's address while the Mini App is on", async () => {

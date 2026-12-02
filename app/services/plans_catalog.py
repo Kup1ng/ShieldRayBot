@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +16,8 @@ from app.db.models import (
     FunnelEvent,
     Order,
     OrderStatus,
-    PgAdminSubscription,
     Plan,
     PointsRule,
-    ResellerApplication,
-    ResellerPlan,
-    ResellerProfile,
     UserService,
 )
 from app.services.catalog_pricing import MAX_PRICE
@@ -45,6 +41,9 @@ MAX_PLAN_GB = 100_000.0
 PLAN_PRICE_INVALID = f"قیمت باید عددی بین ۰ و {MAX_PRICE:,} باشد"
 PLAN_DAYS_INVALID = f"مدت باید بین ۱ و {MAX_PLAN_DAYS} روز باشد"
 PLAN_GB_INVALID = f"حجم باید عددی تا {int(MAX_PLAN_GB):,} گیگ باشد (۰ = نامحدود)"
+
+
+CATALOG_OWNER_ONLY = "مدیریت پلن‌ها فقط با مالک است؛ فروشگاه پلن‌های مالک را با قیمت خودش می‌فروشد"
 
 
 def parse_plan_price(text: str | None) -> int:
@@ -100,61 +99,28 @@ class PlanDeleteBlocked(Exception):
         super().__init__(message)
 
 
-def catalog_owner_id(staff: dict | None) -> int | None:
-    """Reseller bot_user_id for their catalog; None = platform (admin) catalog only.
-
-    Non-admin without a shop id returns None; callers must use
-    ``apply_catalog_owner_filter`` / ``require_catalog_owner_id`` which fail
-    closed for that case (never treat as platform).
-    """
-    if not staff:
-        return None
-    if is_platform_admin(staff):
-        return None
-    return shop_owner_id(staff)
+def is_catalog_manager(staff: dict | None) -> bool:
+    """Only the Owner manages plans, categories and add-on packs."""
+    return is_platform_admin(staff)
 
 
-def require_catalog_owner_id(staff: dict | None) -> int | None:
-    """Owner id for catalog writes: admin → None (platform); reseller → positive id.
-
-    Raises ShopScopeError for any non-admin without a shop scope so they cannot
-    create/edit platform plans or settings.
-    """
-    if is_platform_admin(staff):
-        return None
-    rid = shop_owner_id(staff)
-    if not rid:
-        raise ShopScopeError(
-            "حساب شما به فروشگاه متصل نیست — دسترسی به کاتالوگ ادمین اصلی مجاز نیست"
-        )
-    return rid
+def assert_catalog_manager(staff: dict | None) -> None:
+    """Guard for catalog writes: raises ``ShopScopeError`` for anyone but the Owner, shops included."""
+    if not is_catalog_manager(staff):
+        raise ShopScopeError(CATALOG_OWNER_ONLY)
 
 
 def apply_catalog_owner_filter(query, staff: dict | None):
-    """Filter plans to the staff shop. Non-admin without scope → empty result."""
-    if is_platform_admin(staff):
-        return query.where(Plan.owner_reseller_id.is_(None))
-    if not staff:
-        # Unauthenticated/internal callers: platform catalog only
-        return query.where(Plan.owner_reseller_id.is_(None))
-    rid = shop_owner_id(staff)
-    if not rid:
-        # Fail closed: never show platform catalog to secondary staff
-        return query.where(Plan.id < 0)
-    return query.where(Plan.owner_reseller_id == rid)
+    """Plans a staff member manages: the Owner's catalog for the Owner and internal callers, else none."""
+    if not staff or is_catalog_manager(staff):
+        return query
+    return query.where(Plan.id < 0)
 
 
 def plan_belongs_to_staff(plan: Plan | None, staff: dict | None) -> bool:
     if not plan:
         return False
-    if is_platform_admin(staff):
-        return plan.owner_reseller_id is None
-    if not staff:
-        return plan.owner_reseller_id is None
-    rid = shop_owner_id(staff)
-    if not rid:
-        return False
-    return int(plan.owner_reseller_id or 0) == rid
+    return not staff or is_catalog_manager(staff)
 
 
 def _admin_pg_unrestricted(staff: dict | None) -> bool:
@@ -285,11 +251,14 @@ def _missing_allow_list_permits(staff: dict) -> bool:
     every new role. For the platform admin that answer is only trusted once
     the role was actually read: the platform client signs in as that same
     PasarGuard account, so PasarGuard still enforces the role on the write.
-    An unread role stays denied. Resellers and credentialed staff are scoped
-    by their own client.
+    An unread role stays denied. A shop has no panel role: its plans use the
+    main admin's templates and groups. Credentialed staff are scoped by their
+    own client.
     """
     if is_platform_admin(staff):
         return _platform_role_was_read(staff)
+    if shop_owner_id(staff) is not None:
+        return True
     return bool(staff_pg_credentials_ready(staff))
 
 
@@ -447,13 +416,16 @@ async def load_pg_plan_options(
     """Templates + groups for plan forms, filtered to staff PG access.
 
     Uses tenant-safe read client (C1). Restricted staff without own credentials
-    get empty lists (no owner-token fetch).
+    get empty lists (no owner-token fetch). A shop has no panel admin of its own:
+    its plans are delivered under the main admin, so it picks from the main
+    admin's templates and groups.
     """
     templates: list[dict] = []
     groups: list[dict] = []
     pg_error = None
+    shop_catalog = shop_owner_id(staff) is not None
     try:
-        if staff and staff.get("role") != "admin":
+        if staff and staff.get("role") != "admin" and not shop_catalog:
             try:
                 pg = await staff_pg_read_client(session, staff)
             except PgReadDenied as e:
@@ -475,7 +447,7 @@ async def load_pg_plan_options(
         pg_error = PG_UNREACHABLE_MESSAGE
     templates = templates or []
     groups = groups or []
-    trust = trust_pg_list_scope(staff) if staff else True
+    trust = trust_pg_list_scope(staff) if staff and not shop_catalog else True
     templates = filter_templates_for_staff(templates, staff, trust_client_scope=trust)
     groups = filter_groups_for_staff(groups, staff, trust_client_scope=trust)
     return templates, groups, pg_error
@@ -643,95 +615,3 @@ async def delete_sales_plan(session: AsyncSession, plan: Plan) -> None:
 async def delete_shop_plan(session: AsyncSession, plan: Plan) -> None:
     """Compatibility wrapper — shop deletes use detach semantics via delete_sales_plan."""
     await delete_sales_plan(session, plan)
-
-
-async def _count_where(session: AsyncSession, model, column, plan_id: int) -> int:
-    return int(
-        await session.scalar(
-            select(func.count()).select_from(model).where(column == int(plan_id))
-        )
-        or 0
-    )
-
-
-async def reseller_plan_reference_counts(
-    session: AsyncSession, plan_id: int
-) -> dict[str, int]:
-    """How many dependent rows still point at this reseller package plan."""
-    pid = int(plan_id)
-    return {
-        "profiles": await _count_where(
-            session, ResellerProfile, ResellerProfile.plan_id, pid
-        ),
-        "subscriptions": await _count_where(
-            session, PgAdminSubscription, PgAdminSubscription.plan_id, pid
-        ),
-        "applications": await _count_where(
-            session, ResellerApplication, ResellerApplication.plan_id, pid
-        ),
-    }
-
-
-def format_reseller_plan_delete_blocked(
-    refs: dict[str, int], *, plan_name: str | None = None
-) -> str:
-    parts: list[str] = []
-    n_prof = int(refs.get("profiles") or 0)
-    n_sub = int(refs.get("subscriptions") or 0)
-    n_app = int(refs.get("applications") or 0)
-    if n_prof:
-        parts.append(f"{n_prof} نماینده")
-    if n_sub:
-        parts.append(f"{n_sub} اشتراک پاسارگارد")
-    if n_app:
-        parts.append(f"{n_app} درخواست نمایندگی")
-    label = f"پلن نمایندگی «{plan_name}»" if plan_name else "این پلن نمایندگی"
-    if not parts:
-        return (
-            f"{label} قابل حذف نیست چون هنوز به دادهٔ وابسته وصل است. "
-            "پلن‌هایی که نماینده دارند را نمی‌توان حذف کرد."
-        )
-    joined = "، ".join(parts)
-    return (
-        f"{label} قابل حذف نیست چون هنوز به دادهٔ وابسته وصل است ({joined}). "
-        "ابتدا نمایندگان/اشتراک‌های مرتبط را به پلن دیگری منتقل کنید، "
-        "بعد دوباره تلاش کنید."
-    )
-
-
-async def delete_reseller_plan(session: AsyncSession, plan: ResellerPlan) -> None:
-    """Delete a reseller package plan after FK pre-check + billing-rate cleanup.
-
-    Raises PlanDeleteBlocked. Does not commit — caller owns the transaction.
-    """
-    if bool(getattr(plan, "is_system", False)):
-        raise PlanDeleteBlocked("پلن سیستمی («ظرفیت فعلی») قابل حذف نیست")
-    refs = await reseller_plan_reference_counts(session, int(plan.id))
-    if any(int(v or 0) > 0 for v in refs.values()):
-        raise PlanDeleteBlocked(
-            format_reseller_plan_delete_blocked(
-                refs, plan_name=getattr(plan, "name", None)
-            )
-        )
-    from app.services.billing import delete_plan_billing_rate
-
-    await delete_plan_billing_rate(session, int(plan.id))
-    await session.delete(plan)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        log.warning(
-            "reseller plan delete blocked by FK after pre-check plan_id=%s: %s",
-            getattr(plan, "id", None),
-            exc,
-        )
-        raise PlanDeleteBlocked(
-            format_reseller_plan_delete_blocked(
-                refs, plan_name=getattr(plan, "name", None)
-            )
-            if any(int(v or 0) > 0 for v in refs.values())
-            else (
-                "این پلن نمایندگی قابل حذف نیست چون هنوز به دادهٔ وابسته وصل است. "
-                "پلن‌هایی که نماینده دارند را نمی‌توان حذف کرد."
-            )
-        ) from None

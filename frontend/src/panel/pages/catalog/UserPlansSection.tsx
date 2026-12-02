@@ -1,7 +1,7 @@
 "use client";
 
 import { followLocation, run, stashFlash } from "../../core/actions";
-import { fa } from "../../core/format";
+import { fa, faId } from "../../core/format";
 import { StatusChip } from "../../ui/Data";
 import { GlassSection } from "../../ui/Page";
 import { formatDays, formatGb, formatPackAmount } from "./format";
@@ -51,7 +51,7 @@ function SourceCell({ plan }: { plan: PlanRow }) {
   if (plan.pg_template_id) {
     return (
       <span className="flex flex-wrap items-center gap-1">
-        <bdi className="num">تمپلیت #{plan.pg_template_id}</bdi>
+        <bdi className="num">تمپلیت #{faId(plan.pg_template_id)}</bdi>
         {plan.template_missing ? <StatusChip color="warning">خالی</StatusChip> : null}
       </span>
     );
@@ -125,7 +125,7 @@ export function UserPlansSection({ data, reload, onSetting, onEditPack, onAddPla
         <SourceCell key="s" plan={p} />,
         <span key="st" className="flex flex-col items-start gap-1">
           <ActiveChip active={p.is_active} />
-          {p.limit_issue ? <span className="max-w-[18ch] text-xs text-muted">{p.limit_issue}</span> : null}
+          {p.limit_issue ? <span className="max-w-[18ch] text-xs whitespace-normal text-muted">{p.limit_issue}</span> : null}
         </span>,
         <RowActions key="a" label={`عملیات پلن ${p.name}`} actions={planActions(p)} />,
       ];
@@ -143,10 +143,10 @@ export function UserPlansSection({ data, reload, onSetting, onEditPack, onAddPla
         "رایگان",
         t.exists ? formatDays(t.duration_days) : <Dash key="d" />,
         t.exists ? formatGb(t.data_limit_gb) : <Dash key="v" />,
-        t.pg_template_id ? <bdi key="s" className="num">تمپلیت #{t.pg_template_id}</bdi> : t.pg_group_ids.length ? <bdi key="s" className="num">گروه {t.pg_group_ids.join(",")}</bdi> : <Dash key="s" />,
+        t.pg_template_id ? <bdi key="s" className="num">تمپلیت #{faId(t.pg_template_id)}</bdi> : t.pg_group_ids.length ? <bdi key="s" className="num">گروه {t.pg_group_ids.map(faId).join("،")}</bdi> : <Dash key="s" />,
         <span key="st" className="flex flex-col items-start gap-1">
           <ActiveChip active={t.enabled} />
-          {t.limit_issue ? <span className="max-w-[18ch] text-xs text-muted">{t.limit_issue}</span> : null}
+          {t.limit_issue ? <span className="max-w-[18ch] text-xs whitespace-normal text-muted">{t.limit_issue}</span> : null}
         </span>,
         <RowActions key="a" label="عملیات پلن تست" actions={settingAction("trial")} />,
       ];
@@ -164,7 +164,7 @@ export function UserPlansSection({ data, reload, onSetting, onEditPack, onAddPla
         c.template_id ? <bdi key="s" className="num">تمپلیت #{c.template_id}</bdi> : c.group_ids.length ? <bdi key="s" className="num">گروه {c.group_ids.join(",")}</bdi> : <Dash key="s" />,
         <span key="st" className="flex flex-col items-start gap-1">
           <ActiveChip active={c.enabled} />
-          {c.limit_issue ? <span className="max-w-[18ch] text-xs text-muted">{c.limit_issue}</span> : null}
+          {c.limit_issue ? <span className="max-w-[18ch] text-xs whitespace-normal text-muted">{c.limit_issue}</span> : null}
         </span>,
         <RowActions key="a" label="عملیات پلن دلخواه" actions={settingAction("custom")} />,
       ];

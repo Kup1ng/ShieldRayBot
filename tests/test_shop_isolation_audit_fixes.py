@@ -60,7 +60,7 @@ class AuditFixTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_deleting_a_shop_removes_its_wheel_state_and_releases_its_services(self):
         async with self.Session() as session:
-            await delete_bot_user(session, SHOP_ID, delete_pg_services=False, delete_pg_admin=False)
+            await delete_bot_user(session, SHOP_ID, delete_pg_services=False)
         async with self.Session() as session:
             states = [(s.user_id, s.reseller_id) for s in await session.scalars(select(LuckyWheelUserState))]
             services = {s.id: s.shop_id for s in await session.scalars(select(UserService))}

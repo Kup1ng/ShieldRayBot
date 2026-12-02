@@ -1,6 +1,6 @@
 """PasarGuard admin lookups must return the requested admin or nothing.
 
-Billing ticks, PAYG watermarks, dashboards and the pg_staff web gate all act
+Dashboards, subscription expiry and the pg_staff web gate all act
 on the record returned by ``get_admin_gate``. PasarGuard filters
 ``/api/admins?username=`` as a substring, so a similar name must never be
 accepted in place of the requested admin, and an unfinished directory scan

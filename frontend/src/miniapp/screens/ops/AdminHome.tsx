@@ -1,8 +1,8 @@
 "use client";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
-import { money, num } from "../../core/format";
+import { currencyLabel, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { Settled } from "../../ui/ScreenState";
@@ -15,13 +15,13 @@ export function AdminHome() {
   const ops = useResource<OpsData>("ops");
   return (
     <>
-      <SectionBadge icon="solar:widget-bold" title={brandName ? `داشبورد ${brandName}` : "داشبورد"} />
-      <Settled resource={ops} rows={4} onRetry={() => invalidateResource("ops")}>
+      <ScreenTitle title={brandName ? `داشبورد ${brandName}` : "داشبورد"} />
+      <Settled resource={ops} onRetry={() => invalidateResource("ops")}>
         {(data) => {
           const stats = data.stats ?? {};
           return (
             <>
-              <HeroCard label="درآمد پلتفرم" value={money(stats.revenue)}>
+              <HeroCard label="درآمد پلتفرم" unit={currencyLabel()} value={num(stats.revenue)}>
                 <span>
                   <span className="num">{num(stats.users)}</span> کاربر، <span className="num">{num(stats.resellers)}</span> نماینده
                 </span>

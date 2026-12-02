@@ -30,7 +30,9 @@ from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
-from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
+from app.services.reseller_catalog import sellable_plan_clause
+from app.services.service_import_offer import import_in_service_list
+from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, customer_service_briefs, page_customer_services
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
 
@@ -39,6 +41,8 @@ log = logging.getLogger(__name__)
 # Each listed service costs one panel read, so a page stays small.
 SERVICES_PAGE_DEFAULT = 6
 SERVICES_PAGE_MAX = 10
+# ``?all=1``: the whole list at once from cached columns (no panel read), bounded all the same.
+SERVICES_ALL_MAX = 500
 ACTIVITY_DEFAULT = 20
 ACTIVITY_MAX = 50
 _ID_MAX = 2**31 - 1
@@ -47,11 +51,10 @@ _ID_MAX = 2**31 - 1
 async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = None) -> dict:
     """Active plans of this Mini App's shop (its trial first) with their displayed quote.
 
-    ``shop_id`` None is the platform catalog; a shop sees only the plans it sells.
+    ``shop_id`` None is the platform catalog; a shop sees the Owner's plans in its scope.
     """
     ui = await get_all_settings(session, reseller_id=shop_id)
-    owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
-    platform = (Plan.is_active.is_(True), owner)
+    platform = (Plan.is_active.is_(True), await sellable_plan_clause(session, shop_id))
     trial = await session.scalar(
         select(Plan).where(*platform, Plan.is_trial.is_(True)).order_by(Plan.id).limit(1)
     )
@@ -98,10 +101,23 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
         before_id: int | None = Query(None, ge=1, le=_ID_MAX),
         limit: int = Query(SERVICES_PAGE_DEFAULT, ge=1, le=SERVICES_PAGE_MAX),
         q: str | None = Query(None, max_length=SERVICE_SEARCH_MAX_LENGTH),
+        whole_list: bool = Query(False, alias="all"),
         session: AsyncSession = Depends(get_db),
     ):
         user = await load_mini_user(session, request)
         _require_commerce(user)
+        if whole_list:
+            # The list screen: every name and cached status at once; a service's page reads the panel.
+            shop_id = mini_scope(request).shop_id
+            briefs, truncated = await customer_service_briefs(session, int(user.id), shop_id, limit=SERVICES_ALL_MAX)
+            now = datetime.now(timezone.utc)
+            # Only the platform imports previous services, so a shop's list never reads the settings for it.
+            add_existing = shop_id is None and import_in_service_list(await get_all_settings(session), None)
+            return _no_store({
+                "items": [brief.payload(now) for brief in briefs],
+                "truncated": truncated,
+                "import_enabled": add_existing,
+            })
         services, has_more = await page_customer_services(
             session, int(user.id), mini_scope(request).shop_id, limit=limit, before_id=before_id, text=q
         )

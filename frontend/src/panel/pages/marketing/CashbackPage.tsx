@@ -22,11 +22,13 @@ const PAGE = "/cashback";
 const MAX_NAME = 128;
 const MAX_PERCENT = 100;
 
-const EVENT_LABELS: Record<CashbackEvent, string> = { new: "تازه", renew: "تمدید", addon: "اضافه" };
+const EVENT_LABELS: Record<CashbackEvent, string> = { new: "تازه", renew: "تمدید", addon: "اضافه", topup: "شارژ کیف پول" };
 const EVENT_SWITCHES: Array<{ id: CashbackEvent; label: string }> = [
   { id: "new", label: "خرید تازه" },
   { id: "renew", label: "تمدید" },
   { id: "addon", label: "حجم یا زمان اضافه" },
+  // A top-up bonus is paid into the same shop wallet once the top-up is approved.
+  { id: "topup", label: "شارژ کیف پول" },
 ];
 const MODES = [
   { id: "percent", label: "درصدی" },
@@ -93,6 +95,7 @@ function RuleForm({ rule, requestKey, limits, onSaved, onCancel }: { rule: Cashb
         event_new: events.includes("new"),
         event_renew: events.includes("renew"),
         event_addon: events.includes("addon"),
+        event_topup: events.includes("topup"),
         first_purchase_only: firstOnly,
         allow_with_discount: withDiscount,
         ...(rule ? {} : { request_key: requestKey }),
@@ -111,7 +114,7 @@ function RuleForm({ rule, requestKey, limits, onSaved, onCancel }: { rule: Cashb
         <SelectInput label="نوع" value={mode} onChange={(value) => setMode(value === "fixed" ? "fixed" : "percent")} options={MODES} />
         <FormGrid>
           {mode === "percent" ? (
-            <TextInput label="درصد (٪)" type="number" min={0} max={MAX_PERCENT} step="any" value={percent} onChange={setPercent} placeholder="10" ltr />
+            <TextInput label="درصد (٪)" type="number" min={0} max={MAX_PERCENT} step="any" value={percent} onChange={setPercent} placeholder="۱۰" ltr />
           ) : (
             <MoneyInput label="مبلغ ثابت (تومان)" value={fixedAmount} onChange={setFixedAmount} />
           )}

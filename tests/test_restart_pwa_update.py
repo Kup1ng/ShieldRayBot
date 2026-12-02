@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import tempfile
 import unittest
-from app.services.numbers import to_fa_digits
 from pathlib import Path
 from unittest import mock
 
@@ -38,10 +37,10 @@ class PwaTests(unittest.TestCase):
         from app.services.pwa import service_worker_js
 
         sw = service_worker_js()
-        self.assertIn("pgclock-shell-v54", sw)
-        self.assertIn("isVersionedPanelAsset", sw)
-        self.assertIn("matchExact", sw)
-        self.assertIn("/static/fonts.css", sw)
+        self.assertIn("pgclock-shell-v55", sw)
+        # The files of the removed server-rendered pages are no longer special-cased.
+        self.assertNotIn("/static/panel.css", sw)
+        self.assertNotIn("/static/fonts.css", sw)
         self.assertNotIn("self.clients.claim()", sw)
         self.assertNotIn("matchIgnoreSearch", sw)
         self.assertNotIn("/pwa/icon/192", sw)
@@ -65,8 +64,6 @@ class UpdateWiringTests(unittest.TestCase):
         self.assertIn("start_update", src)
         self.assertNotIn("start_rollback", src)
         self.assertNotIn("آپدیت از داخل پنل حذف شده است", src)
-        from jinja2 import Environment, FileSystemLoader
-
         from app.api import app as app_module
 
         paths = {getattr(route, "path", "") for route in app_module.create_api_app().routes}
@@ -75,23 +72,12 @@ class UpdateWiringTests(unittest.TestCase):
         # Restart confirmation needs version/boot_id/pid — public /health is minimal
         self.assertIn("/health/detail", paths)
 
-        env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
-        env.filters["fa"] = to_fa_digits
-        html = env.get_template("_settings_update.html").render(
-            update_info={"update_available": True, "remote_version": "9.9.9", "checked": True, "label": ""},
-            status={"state": "idle"},
-            local_version="0.4.0",
-        )
-        self.assertIn('id="upd-start"', html)
-        self.assertNotIn("rollback", html)
-
     def test_pwa_tab_wired(self):
         from app.services.users import PANEL_SETTINGS_TABS, SETTINGS_TABS, TAB_SETTING_GROUPS
 
         self.assertNotIn(("pwa", "ظاهر و برند"), SETTINGS_TABS)
         self.assertIn(("pwa", "ظاهر و برند"), PANEL_SETTINGS_TABS)
         self.assertEqual(TAB_SETTING_GROUPS.get("pwa"), [])
-        self.assertTrue(Path("app/web/templates/_settings_pwa.html").is_file())
         self.assertTrue(Path("scripts/pgclockbot-ctl").is_file())
         sh = Path("pgclock.sh").read_text(encoding="utf-8")
         self.assertIn("install_restart_helper", sh)

@@ -97,7 +97,6 @@ class BlockTests(ActionTestCase):
 class ActionRouteTests(ActionTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        from app.api.app import render
 
         self.staff: dict = {}
 
@@ -106,7 +105,7 @@ class ActionRouteTests(ActionTestCase):
                 yield session
 
         app = FastAPI()
-        register_trial_users_pages(app, render=render, require_staff=lambda: self.staff, get_db=get_db)
+        register_trial_users_pages(app, require_staff=lambda: self.staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:

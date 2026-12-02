@@ -14,9 +14,7 @@ import time
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from app.services.pg_access import acl_from_admin_payload, enrich_staff_pg_from_role
 from app.services.pg_quota import PgQuotaError, assert_can_create_user, assert_can_modify_user
-from app.services.representative_unification import staff_can_manage_representatives
 
 GB = 1024**3
 DAY = 86400
@@ -146,25 +144,6 @@ class CreateLimitParityTests(unittest.TestCase):
         with patch("app.services.pg_quota._load_admin_and_role", new=AsyncMock(return_value=(admin, role))):
             with self.assertRaises(PgQuotaError):
                 asyncio.run(assert_can_create_user(STAFF, data_limit=None, expire_ts=None, hwid_limit=None))
-
-
-class RepresentativeCreationTests(unittest.TestCase):
-    def _level1(self, admins: dict, *, status: str = "active") -> dict:
-        admin = {"username": "l1", "status": status,
-                 "role": {"id": 7, "is_owner": False, "permissions": {"admins": admins, "users": {"read": True}}}}
-        features, role, _owner = acl_from_admin_payload(admin)
-        staff = {"role": "reseller", "org_principal_id": 11, "org_depth": 1, "org_parent_id": 1,
-                 "org_status": "active"}
-        return enrich_staff_pg_from_role(staff, features, role)
-
-    def test_level1_with_admins_create_may_add_representatives(self):
-        self.assertTrue(staff_can_manage_representatives(self._level1({"create": True})))
-
-    def test_level1_without_admins_create_may_not(self):
-        self.assertFalse(staff_can_manage_representatives(self._level1({"read": True})))
-
-    def test_limited_level1_may_not_add_representatives(self):
-        self.assertFalse(staff_can_manage_representatives(self._level1({"create": True}, status="limited")))
 
 
 if __name__ == "__main__":

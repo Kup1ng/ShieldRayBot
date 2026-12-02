@@ -10,6 +10,8 @@ export type RenewCategory = { id: number; name: string; /** The admin's text abo
 
 export type RenewalOptions = {
   wallet_pay_enabled: boolean;
+  /** Why the service cannot be renewed when nothing of its type is offered; "" otherwise. */
+  unavailable?: string;
   /** With shop categories: the current plan, the categories and «سایر»; otherwise one flat list. */
   grouped: boolean;
   current: RenewPlan | null;

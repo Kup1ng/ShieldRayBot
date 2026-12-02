@@ -45,7 +45,7 @@ class MiniAppCodesTestCase(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         self.shop_token = set_shop_reseller_id(None)
         discount_checkout._failures.clear()
-        self.settings = {"pay_wallet_enabled": "1"}
+        self.settings = {"pay_wallet_enabled": "1", "pay_discount_enabled": "1"}
 
         async def load_user(session, _request):
             return await session.scalar(select(BotUser).where(BotUser.id == self.caller_id))
@@ -81,6 +81,10 @@ class MiniAppCodesTestCase(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
         self.tmp.cleanup()
 
+    async def pay(self, order_id: int) -> httpx.Response:
+        # One name per order: a repeated or concurrent pay of the same order sends the same name.
+        return await self.client.post(f"/api/mini/checkout/{order_id}/pay", json={"service_name": f"order{order_id}"})
+
     async def checkout(self, code="OFF20", **extra):
         return await self.client.post("/api/mini/checkout", json={"plan_id": 1, "price": 100_000, "code": code, **extra})
 
@@ -101,10 +105,10 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
         self.assertEqual((checkout["amount"], checkout["original_amount"], checkout["discount"]), (80_000, 100_000, 20_000))
         self.assertEqual(await self.wallet(), 100_000, "nothing is paid before the customer confirms")
         order_id = checkout["order_id"]
-        pay = await self.client.post(f"/api/mini/checkout/{order_id}/pay")
+        pay = await self.pay(order_id)
         self.assertEqual(pay.status_code, 200, pay.text)
         self.assertEqual(await self.wallet(), 20_000)
-        again = await self.client.post(f"/api/mini/checkout/{order_id}/pay")
+        again = await self.pay(order_id)
         self.assertEqual(again.status_code, 200)
         self.assertEqual(await self.wallet(), 20_000, "a repeated pay never debits twice")
         debits = await self.session.scalar(select(func.count()).select_from(WalletTransaction).where(WalletTransaction.user_id == 1))
@@ -113,7 +117,7 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
 
     async def test_concurrent_pays_debit_once(self) -> None:
         order_id = (await self.checkout()).json()["checkout"]["order_id"]
-        results = await asyncio.gather(*(self.client.post(f"/api/mini/checkout/{order_id}/pay") for _ in range(3)))
+        results = await asyncio.gather(*(self.pay(order_id) for _ in range(3)))
         self.assertTrue(any(r.status_code == 200 for r in results))
         self.assertEqual(await self.wallet(), 20_000)
 
@@ -136,7 +140,7 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
     async def test_another_customer_cannot_pay_or_cancel_the_order(self) -> None:
         order_id = (await self.checkout()).json()["checkout"]["order_id"]
         self.caller_id = 2
-        self.assertEqual((await self.client.post(f"/api/mini/checkout/{order_id}/pay")).status_code, 400)
+        self.assertEqual((await self.pay(order_id)).status_code, 400)
         self.assertEqual((await self.client.post(f"/api/mini/checkout/{order_id}/cancel")).status_code, 400)
         self.assertEqual(await self.wallet(2), 100_000)
         self.assertEqual(await self.wallet(1), 100_000)
@@ -145,7 +149,7 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
     async def test_shop_orders_are_out_of_reach(self) -> None:
         self.session.add(Order(id=70, user_id=1, plan_id=1, amount=50_000, status="pending", reseller_id=3))
         await self.session.commit()
-        self.assertEqual((await self.client.post("/api/mini/checkout/70/pay")).status_code, 400)
+        self.assertEqual((await self.pay(70)).status_code, 400)
         self.assertEqual((await self.client.post("/api/mini/checkout/70/cancel")).status_code, 400)
         self.session.expire_all()
         self.assertEqual((await self.session.get(Order, 70)).status, "pending")
@@ -155,7 +159,7 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
         user = await self.session.get(BotUser, 1)
         user.wallet_balance = 79_999
         await self.session.commit()
-        self.assertEqual((await self.client.post(f"/api/mini/checkout/{order_id}/pay")).status_code, 400)
+        self.assertEqual((await self.pay(order_id)).status_code, 400)
         self.assertEqual(await self.wallet(), 79_999)
 
     async def test_bad_input_and_disabled_wallet_pay(self) -> None:
@@ -165,6 +169,13 @@ class DiscountCheckoutTests(MiniAppCodesTestCase):
         self.settings["pay_wallet_enabled"] = "0"
         self.assertEqual((await self.checkout()).status_code, 403)
         self.assertEqual(await self.wallet(), 100_000)
+
+    async def test_codes_off_refuses_the_code_and_reserves_nothing(self) -> None:
+        self.settings["pay_discount_enabled"] = "0"
+        response = await self.checkout()
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(await self.session.scalar(select(func.count()).select_from(Order)), 0)
+        self.assertEqual((await self.discount(1)).used_count, 0)
 
     async def test_open_discounted_orders_are_limited(self) -> None:
         for _ in range(OPEN_CHECKOUT_LIMIT):

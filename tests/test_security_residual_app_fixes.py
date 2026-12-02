@@ -5,7 +5,6 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
@@ -79,20 +78,6 @@ class SourceContractTests(unittest.TestCase):
             "async def bulk_payment_action", 1
         )[0]
         self.assertIn('"payments" not in perms', fn)
-
-    def test_select_scroll_allows_ported_menu_under_modal_guard(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("function portedOverlayScroller", js)
-        self.assertIn("portedOverlayScroller(e.target)", js)
-        self.assertIn("set('overflow-y', 'auto')", js)
-        place = js.split("function placeUiSelectMenu", 1)[1].split(
-            "function clearUiSelectMenuPos", 1
-        )[0]
-        self.assertIn("overflow-y", place)
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        menu = css.split(".ui-select-menu {", 1)[1].split("}", 1)[0]
-        self.assertIn("overflow-y: auto", menu)
-        self.assertIn("max-height:", menu)
 
     def test_alembic_0030_revision_chain(self):
         mig = (

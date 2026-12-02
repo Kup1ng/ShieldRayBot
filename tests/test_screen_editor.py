@@ -350,7 +350,8 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
         # The same menu's edit panel comes back with the new text and a way back to the menu.
         self.assertTrue(message.answer.await_args.args[0].startswith(ui_module.TEXT_LABEL_SAVED))
         markup = message.answer.await_args.kwargs["reply_markup"]
-        self.assertIn("💳 شارژ", [b.text.split(" ", 1)[1] for row in markup.inline_keyboard for b in row])
+        # Button rows read «<color> <text>»; the ⬆️/⬇️ beside them have no text part.
+        self.assertIn("💳 شارژ", [b.text.split(" ", 1)[1] for row in markup.inline_keyboard for b in row if " " in b.text])
         self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:w:home")
 
     async def test_owner_renames_the_admin_panel_button_from_the_admin_main_menu(self) -> None:
@@ -499,7 +500,7 @@ class EditorInputRoutingTests(unittest.IsolatedAsyncioTestCase):
                 return await handler(event, data)
 
         self.dp.update.outer_middleware(inject)
-        for gate in (bot_package._RequireBotOwnerPrincipal, bot_package._BlockPlatformAdminOnResellerBot):
+        for gate in (bot_package._RequireBotOwner, bot_package._BlockPlatformAdminOnResellerBot):
             patcher = patch.object(gate, "__call__", lambda _self, handler, event, data: handler(event, data))
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -619,7 +620,7 @@ class EntryPointTests(unittest.IsolatedAsyncioTestCase):
         message = MagicMock()
         message.answer = AsyncMock()
         with (
-            patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False)),
+            patch("app.bot.auth.is_bot_owner", return_value=False),
             patch("app.bot.nav_inline.present_nav_panel", AsyncMock()) as present,
         ):
             await reply_nav.open_admin_home(message, MagicMock(), MagicMock(id=5))

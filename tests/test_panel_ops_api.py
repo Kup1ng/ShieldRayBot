@@ -31,9 +31,10 @@ from app.db.models import (
 from app.services import tickets_panel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.settings_form_payload import field_payload, media_url
+from app.services.customer_notice_texts import CLEANUP_GROUP as NOTICE_CLEANUP_GROUP, STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active", "permissions": []}
+OWNER = {"role": "admin", "web_owner": True, "permissions": []}
 SHOP_A, SHOP_B = 10, 20
 BOT_TOKEN_SECRET = "123456:ABCDEFSECRETTOKENVALUE"
 SCRIPT = "<script>alert(1)</script>"
@@ -70,10 +71,10 @@ class OpsApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_ops_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
-        register_shop_settings(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db, require_shop_settings=require_perm("shop_settings"))
-        register_panel_tickets_pages(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db)
+        register_shop_settings(self.app, require_staff=require_staff, get_db=get_db, require_shop_settings=require_perm("shop_settings"))
+        register_panel_tickets_pages(self.app, require_staff=require_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://panel.test", follow_redirects=False)
 
     async def asyncTearDown(self) -> None:
@@ -231,7 +232,11 @@ class ShopSettingsDataTests(OpsApiCase):
         allowed = {item["key"] for item in none["extra"]["items"]}
         orders = (await self.get("/api/panel/shop-settings?tab=notifications", shop_staff(SHOP_A, ["shop_settings", "orders"]))).json()
         self.assertLessEqual(allowed, {item["key"] for item in orders["extra"]["items"]})
-        self.assertEqual([section["title"] for section in orders["sections"]], ["هشدار سرویس کاربر"])
+        # A shop's customers' alerts and its own notice texts; the Owner's operations groups never appear.
+        self.assertEqual(
+            [section["title"] for section in orders["sections"]],
+            ["هشدار سرویس کاربر", NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+        )
 
     async def test_guides_start_from_the_default_guides_with_a_media_map(self) -> None:
         body = (await self.get("/api/panel/shop-settings?tab=guides", shop_staff(SHOP_A))).json()

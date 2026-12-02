@@ -30,10 +30,15 @@ export function InsetBlock({
   );
 }
 
-/** The admin's text about a plan or category: plain text with its line breaks, never markup. */
+/** Whether an admin text has anything to read: spaces, line breaks and invisible marks (ZWNJ…) alone do not count. */
+export function hasText(text?: string | null): boolean {
+  return /[^\s\p{Cf}]/u.test(String(text ?? ""));
+}
+
+/** The admin's text about a plan or category: plain text with its line breaks, never markup; nothing when it is blank. */
 export function Description({ text, className = "" }: { text?: string | null; className?: string }) {
-  const value = String(text ?? "").trim();
-  if (!value) return null;
+  if (!hasText(text)) return null;
+  const value = String(text).trim();
   return <p className={`text-xs leading-6 whitespace-pre-line text-muted ${className}`}>{value}</p>;
 }
 

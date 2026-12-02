@@ -63,15 +63,6 @@ class AdminPlanKindFlowTests(unittest.TestCase):
         self.assertIn("adm:plans:kind:users:trial", block)
         self.assertIn("adm:plans:kind:users:wholesale", block)
 
-    def test_admin_kind_keyboard_reseller_kinds(self):
-        block = KEYBOARDS_SRC[
-            KEYBOARDS_SRC.find("def admin_plan_kind_keyboard")
-            : KEYBOARDS_SRC.find("def admin_plan_kind_keyboard") + 2000
-        ]
-        self.assertIn("adm:plans:kind:resellers:fixed", block)
-        self.assertIn("adm:plans:kind:resellers:payg", block)
-        self.assertNotIn("wholesale", block.split("resellers")[1][:400])
-
 
 class VersionTests(unittest.TestCase):
     def test_version(self):

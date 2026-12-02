@@ -21,23 +21,6 @@ class BroadcastAudienceContractTests(unittest.TestCase):
             block,
         )
 
-    def test_reward_delete_label_not_archive(self):
-        html = Path("app/web/templates/_loyalty_rewards_panel.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn(">حذف</button>", html)
-        self.assertIn('data-confirm-label="حذف"', html)
-        self.assertNotIn(">بایگانی</button>", html)
-
-    def test_payment_settings_stack_separates_pending_box(self):
-        form = Path("app/web/templates/_domain_settings_form.html").read_text(
-            encoding="utf-8"
-        )
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("settings-domain-stack", form)
-        self.assertIn(".settings-domain-stack", css)
-        self.assertIn("gap: var(--section-gap)", css)
-
 
 if __name__ == "__main__":
     unittest.main()

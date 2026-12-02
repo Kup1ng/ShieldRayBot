@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 
 class SettingsCacheTests(unittest.IsolatedAsyncioTestCase):
@@ -42,18 +42,6 @@ class ForceJoinCacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(a)
         self.assertTrue(b)
         self.assertEqual(bot.get_chat_member.await_count, 1)
-
-
-class FooterRestoreTests(unittest.TestCase):
-    def test_footer_has_star_and_visible_on_mobile(self):
-        html = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("site-footer", html)
-        self.assertIn("btn-star", html)
-        self.assertIn("footer-meta", html)
-        self.assertNotIn("site-footer desk-only", html)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".btn-star", css)
-        self.assertIn(".footer-meta", css)
 
 
 class PerfWiringTests(unittest.TestCase):

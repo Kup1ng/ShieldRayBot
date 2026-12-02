@@ -28,7 +28,6 @@ from app.services.orders import (
     is_addon_order_note,
     is_mutation_order_note,
 )
-from tests.template_source import template_with_includes
 
 
 def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
@@ -39,10 +38,7 @@ def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
         # Explicit Owner principal (is_platform_admin / is_explicit_owner_staff)
         s.update(
             {
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
                 "pg_is_owner": True,
             }
         )
@@ -51,34 +47,19 @@ def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
 
 class PlanCategoryScopeTests(unittest.TestCase):
     def test_platform_category_owner_only(self):
-        cat = PlanCategory(id=1, name="A", owner_reseller_id=None, is_active=True)
+        cat = PlanCategory(id=1, name="A", is_active=True)
         self.assertTrue(category_belongs_to_staff(cat, _staff(role="admin")))
         self.assertFalse(
             category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=9))
         )
-        self.assertTrue(category_matches_shop(cat, None))
-        self.assertFalse(category_matches_shop(cat, 9))
-
-    def test_reseller_category_isolated(self):
-        cat = PlanCategory(id=2, name="B", owner_reseller_id=42, is_active=True)
-        self.assertFalse(category_belongs_to_staff(cat, _staff(role="admin")))
-        self.assertTrue(
-            category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=42))
-        )
-        self.assertFalse(
-            category_belongs_to_staff(cat, _staff(role="reseller", bot_user_id=7))
-        )
-        self.assertTrue(category_matches_shop(cat, 42))
-        self.assertFalse(category_matches_shop(cat, None))
+        # Every shop groups the Owner's plans by the Owner's categories.
+        self.assertTrue(category_matches_shop(cat))
 
     def test_audience_normalize(self):
-        from app.services.plan_categories import (
-            AUDIENCE_RESELLERS,
-            AUDIENCE_USERS,
-            normalize_audience,
-        )
+        from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
 
-        self.assertEqual(normalize_audience("resellers"), AUDIENCE_RESELLERS)
+        # The reseller audience is gone: it falls back to the customer audience.
+        self.assertEqual(normalize_audience("resellers"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience("USERS"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience("nope"), AUDIENCE_USERS)
         self.assertEqual(normalize_audience(None), AUDIENCE_USERS)
@@ -92,25 +73,14 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             is_active=True,
         )
         self.assertTrue(pack_belongs_to_staff(pack, _staff(role="admin")))
         self.assertFalse(
             pack_belongs_to_staff(pack, _staff(role="reseller", bot_user_id=3))
         )
-        shop = ServiceAddonPack(
-            id=2,
-            name="7d",
-            kind=KIND_DURATION,
-            amount=7,
-            price=2000,
-            owner_reseller_id=5,
-            is_active=True,
-        )
-        self.assertTrue(pack_matches_shop(shop, 5))
-        self.assertFalse(pack_matches_shop(shop, None))
-        self.assertFalse(pack_matches_shop(shop, 9))
+        # Shops sell the Owner's packs.
+        self.assertTrue(pack_matches_shop(pack))
 
     def test_pack_category_match_is_general_or_exact(self):
         self.assertTrue(category_ids_equal(None, None))
@@ -124,7 +94,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=5000,
-            owner_reseller_id=None,
             category_id=7,
             is_active=True,
         )
@@ -134,7 +103,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             category_id=None,
             is_general=True,
             is_active=True,
@@ -145,7 +113,6 @@ class ServiceAddonScopeTests(unittest.TestCase):
             kind=KIND_VOLUME,
             amount=10,
             price=1000,
-            owner_reseller_id=None,
             category_id=None,
             is_general=False,
             is_active=True,
@@ -194,117 +161,19 @@ class ServiceAddonScopeTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_templates_and_routes(self):
-        from pathlib import Path
-
-        plans = template_with_includes("plans.html")
-        self.assertIn("modal-plan-categories", plans)
-        self.assertIn("modal-service-addons", plans)
-        self.assertIn("برچسب دسته", plans)
-        # Category success/error flash renders inside the modal, not page chrome.
-        self.assertIn('id="plan-categories-flash"', plans)
-        self.assertIn("settings-modal-flash", plans)
-        self.assertIn('data-modal-strip-keys="categories,ok,err,_"', plans)
-        base = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("open_categories", base)
-        self.assertIn("_catalog_modal_open", base)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(
-            "#modal-plan-unified .plan-panel > .update-card-caption",
-            css,
-        )
-        self.assertIn("user-service-addons", plans)
-        self.assertIn("addon_duration", plans)
-        self.assertIn("plan-category-audience", plans)
-        self.assertIn('name="category_id"', plans)
-        self.assertIn("category_linked_plans", plans)
-        self.assertIn("plan-pg-warn-dot", plans)
-        self.assertIn("خالی", plans)
-        self.assertIn("pg_live_template_ids", plans)
-        self.assertIn("unified-addon-category", plans)
-        self.assertIn("service-addon-category", plans)
-        self.assertIn("setVisible(catField, true)", plans)
-        self.assertIn("list_packs_for_service", Path("app/bot/handlers/services.py").read_text(encoding="utf-8"))
-        self.assertIn(
-            "0044_service_addon_pack_category",
-            Path("alembic/versions/0044_service_addon_pack_category.py").read_text(
-                encoding="utf-8"
-            ),
-        )
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertNotRegex(css, r'input\[type=["\']datetime-local["\']\]')
-        # Gift expiry is a whole number of days, never a native date-time picker.
-        gift = Path("app/web/templates/_gift_code_fields.html").read_text(encoding="utf-8")
-        self.assertRegex(gift, r'name="expires_in_days"[^>]*type="number"')
-        self.assertNotIn('type="datetime-local"', gift)
-        # Existing plan kinds (ثابت/…) must remain; labels are additive
-        self.assertIn("USER_KINDS", plans)
-        self.assertIn("{value: 'fixed', label: 'ثابت'}", plans)
-        self.assertIn("{value: 'addon_volume', label: 'بسته حجم'}", plans)
-        self.assertIn("data-category-edit", plans)
-        self.assertIn("data-addon-edit", plans)
-        self.assertIn("service-addon-kind", plans)
-        extras = Path("app/api/plan_catalog_extras.py").read_text(encoding="utf-8")
-        self.assertIn('/plans/categories', extras)
-        self.assertIn('/plans/addons', extras)
-        self.assertIn("/edit", extras)
-        self.assertIn("audience", extras)
-        app = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("register_plan_catalog_extras", app)
-        self.assertIn("is_mutation_order_note", app)
-        self.assertIn("fulfill_paid_order", app)
-        data = Path("app/services/panel_catalog_plans.py").read_text(encoding="utf-8")
-        self.assertIn("category_plans_map", data)
-        models = Path("app/db/models.py").read_text(encoding="utf-8")
-        self.assertIn("class PlanCategory", models)
-        self.assertIn("class ServiceAddonPack", models)
-        self.assertIn("category_id", models)
-        self.assertIn('audience: Mapped[str]', models)
-        mig = Path(
-            "alembic/versions/0031_plan_categories_service_addons.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("0030_legacy_wallet_isolation_repair", mig)
-        # PostgreSQL rejects BOOLEAN DEFAULT 1 — must use sa.true()/false().
-        self.assertIn("server_default=sa.true()", mig)
-        self.assertNotIn('server_default=sa.text("1")', mig)
-        self.assertNotIn("server_default=sa.text('1')", mig)
-        mig2 = Path(
-            "alembic/versions/0032_plan_category_audience_reseller.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("0031_plan_categories_service_addons", mig2)
-        self.assertIn("audience", mig2)
-        self.assertIn("reseller_plans", mig2)
-        svc = Path("app/bot/handlers/services.py").read_text(encoding="utf-8")
-        self.assertIn("svc:addon:", svc)
-        self.assertIn("create_addon_order", svc)
-        addons = Path("app/services/service_addons.py").read_text(encoding="utf-8")
-        self.assertIn("format_addon_note", addons)
-        self.assertIn("حجم نامحدود", addons)
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("search-bar--with-tag", css)
-        self.assertIn("color-tag-select-wrap.is-tagged", css)
-        self.assertIn("overflow-x: auto", css)
-        js = Path("app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("color-tag-select", js)
-        self.assertIn("data-tag-color", js)
-        # Kebab menus must paint above open modals
-        self.assertIn("raZ", js)
 
     def test_bot_manage_parity_wiring(self):
-        """Admin/reseller bot hubs expose category + addon manage (web parity)."""
+        """The Owner's bot hubs expose category + addon manage (web parity)."""
         from pathlib import Path
 
         from app.bot import keyboards as kb
 
         aud = dict(kb._admin_plans_audience_entries())
         listing = dict(kb._admin_plans_list_entries())
-        res = dict(kb._reseller_plans_submenu_entries())
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 برچسب دسته")
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_ADDONS), "⏱ بسته حجم و زمان")
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, listing)
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, listing)
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 برچسب دسته")
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_ADDONS), "⏱ بسته حجم/زمان")
 
         manage = Path("app/bot/handlers/plan_catalog_manage.py").read_text(
             encoding="utf-8"
@@ -316,9 +185,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("resolve_catalog_staff", manage)
         self.assertIn("user_safe_error", manage)
         self.assertIn("pcm:cat:", manage)
-        self.assertIn("pcm:cat:aud:", manage)
         self.assertIn("pcm:addon:", manage)
-        self.assertIn("cat_audience", manage)
 
         admin = Path("app/bot/handlers/admin.py").read_text(encoding="utf-8")
         self.assertIn("adm:plan:newcat:", admin)
@@ -328,19 +195,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("resolve_category_for_plan_write", admin)
         self.assertIn("add_plan_category", admin)
 
-        res_plans = Path("app/bot/handlers/reseller_plans.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("res:plan:newcat:", res_plans)
-        self.assertIn("res:plan:catpick:", res_plans)
-        self.assertIn("res:plan:setcat:", res_plans)
-        self.assertIn("category_id", res_plans)
-        self.assertIn("resolve_category_for_plan_write", res_plans)
-
         nav = Path("app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
         self.assertIn("REPLY_ACTION_ADM_PLANS_CATEGORIES", nav)
         self.assertIn("REPLY_ACTION_ADM_PLANS_ADDONS", nav)
-        self.assertIn("REPLY_ACTION_RES_PLAN_CATEGORIES", nav)
         self.assertIn("open_categories_manage", nav)
         self.assertIn("open_addons_manage", nav)
 
@@ -435,13 +292,15 @@ class AddonQuotaCacheCallTests(unittest.IsolatedAsyncioTestCase):
         mutate and released the claim → retry double-applied capacity."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
-        from app.db.models import OrderStatus, ServiceAddonPack, UserService
+        from app.db.models import UserService
         from app.services.service_addons import _apply_pack_to_service
 
         service = MagicMock(spec=UserService)
         service.id = 2
         service.pg_user_id = 99
         service.bot_user_id = 7
+        service.shop_id = None
+        service.shop_needs_review = False
         session = AsyncMock()
 
         pg = MagicMock()

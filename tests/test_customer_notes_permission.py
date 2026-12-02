@@ -36,10 +36,7 @@ OWNER = {
     "role": "admin",
     "id": 1,
     "username": "root",
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 
 
@@ -97,7 +94,7 @@ class MarksHarness(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         register_ux20_pages(
-            app, render=lambda *a, **k: None, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
+            app, require_staff=lambda: None, require_admin=lambda: None, get_db=lambda: None
         )
         self.note_route = _route(app, "/users/{user_id}/staff-note")
         self.tag_route = _route(app, "/users/{user_id}/color-tag")
@@ -191,40 +188,6 @@ class PerShopMarksTests(MarksHarness):
             )
             self.assertEqual(user.color_tag, "green")
         self.assertEqual((await self._marks(SHOP_A, int(user.id))).tag, "orange")
-
-
-class CustomerNotesTemplateTests(unittest.TestCase):
-    """The edit page offers the note and tag forms only to staff who may save them."""
-
-    def _render(self, *, can_edit: bool) -> str:
-        from types import SimpleNamespace
-
-        from app.api.app import templates
-        from app.services.color_tags import color_tag_meta, color_tags_for_ui
-        from app.services.customer_marks import CustomerMarks
-
-        user = SimpleNamespace(
-            id=7, telegram_id=7007, username="cust", full_name="Customer", is_blocked=False, is_demo=False,
-            role="user", color_tag="red", staff_note="GLOBAL NOTE", wallet_balance=0,
-        )
-        return templates.env.get_template("_user_edit_body.html").render(
-            user=user, staff={}, marks=CustomerMarks(note="<script>x</script>", tag="yellow"),
-            show_private_marks=True, can_edit_private_marks=can_edit, can_manage_users=False,
-            display_wallet=0, services=[], wallet_txs=[], plans=[], color_tags=color_tags_for_ui(),
-            color_tag_meta=color_tag_meta, format_toman=str, wallet_nonce="n",
-        )
-
-    def test_forms_hidden_without_permission(self):
-        html = self._render(can_edit=False)
-        self.assertNotIn("/users/7/staff-note", html)
-        self.assertNotIn("/users/7/color-tag", html)
-
-    def test_the_viewers_own_marks_are_shown_escaped_never_the_person_record(self):
-        html = self._render(can_edit=True)
-        self.assertIn("/users/7/staff-note", html)
-        self.assertNotIn("<script>x</script>", html)
-        self.assertIn("&lt;script&gt;x&lt;/script&gt;", html)
-        self.assertNotIn("GLOBAL NOTE", html)
 
 
 class MarksMigrationTests(unittest.TestCase):

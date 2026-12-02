@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from jinja2 import Environment, FileSystemLoader
 
 from app.api.pg_link_pages import DENIED_MESSAGE
 from app.services import pg_link_health as health
@@ -28,7 +26,6 @@ from app.services.resellers import (
 )
 
 BASE = "https://panel.example"
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
 HOSTILE = "https://evil.example/secret-token SECRET_API_KEY=abc Traceback (most recent call last)"
 
 
@@ -269,49 +266,6 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, 1)
 
 
-class CardButtonTests(unittest.TestCase):
-    def _render(self, snap: dict, *, link_overrides: dict | None = None) -> str:
-        from app.services.formatting import format_number
-
-        env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
-        env.filters["num"] = format_number
-        ctx = {"pg_link_health": snap, "csrf_token": "csrf-test-token"}
-        if link_overrides:
-            ctx.update(link_overrides)
-        return env.get_template("_pg_link_health.html").render(**ctx)
-
-    def test_button_is_hidden_when_healthy(self) -> None:
-        health.reset()
-        health.record_success(0.05)
-        html = self._render(health.snapshot())
-        self.assertIn("عادی", html)
-        self.assertNotIn("ارتباط مجدد", html)
-        self.assertNotIn('action="/pg-link/reconnect"', html)
-
-    def test_button_shows_when_paused(self) -> None:
-        health.reset()
-        health.record_success(0.05)
-        html = self._render(health.snapshot({"paused": True, "retry_in_sec": 5, "pause_count": 1}))
-        self.assertIn("متوقف", html)
-        self.assertIn("ارتباط مجدد", html)
-        self.assertIn('action="/pg-link/reconnect"', html)
-        self.assertIn('name="csrf_token"', html)
-        self.assertIn('aria-label="ارتباط مجدد با پاسارگارد"', html)
-
-    def test_button_shows_when_unstable(self) -> None:
-        health.reset()
-        health.record_failure("timeout")
-        html = self._render(health.snapshot())
-        self.assertIn("ناپایدار", html)
-        self.assertIn("ارتباط مجدد", html)
-
-    def test_button_shows_when_no_data(self) -> None:
-        health.reset()
-        html = self._render(health.snapshot())
-        self.assertIn("بدون داده", html)
-        self.assertIn("ارتباط مجدد", html)
-
-
 class RouteAuthzTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         reconnect.reset_reconnect_gate()
@@ -358,10 +312,7 @@ class RouteAuthzTests(unittest.IsolatedAsyncioTestCase):
         return {
             "role": "admin",
             "username": "owner",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
             "permissions": [],
         }
 

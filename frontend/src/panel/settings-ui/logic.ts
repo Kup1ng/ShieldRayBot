@@ -21,7 +21,11 @@ export function fieldsOf(groups: SettingGroup[]): SettingField[] {
 
 export function initialState(groups: SettingGroup[]): FormState {
   const state: FormState = {};
-  for (const field of fieldsOf(groups)) state[field.key] = isSecret(field) ? "" : field.value;
+  for (const field of fieldsOf(groups)) {
+    state[field.key] = isSecret(field) ? "" : field.value;
+    // A threshold's unit is a setting of its own, kept beside the number.
+    if (field.unit) state[field.unit.key] = field.unit.value;
+  }
   return state;
 }
 
@@ -40,7 +44,7 @@ export function fieldVisible(field: SettingField, state: FormState): boolean {
 }
 
 /** Fields that need the whole row width in the two-column grid. */
-const WIDE_KINDS = new Set(["textarea", "toggle", "btn_color", "force_channels", "connection_guides", "image", "list"]);
+const WIDE_KINDS = new Set(["textarea", "toggle", "btn_color", "force_channels", "connection_guides", "image", "list", "plans", "threshold"]);
 
 export function isWideField(field: SettingField): boolean {
   return WIDE_KINDS.has(field.kind);
@@ -66,6 +70,7 @@ export function formFields(groups: SettingGroup[], state: FormState, images: Ima
     } else {
       out[`s_${field.key}`] = String(value ?? "");
     }
+    if (field.unit) out[`s_${field.unit.key}`] = String(state[field.unit.key] ?? field.unit.value);
   }
   return out;
 }
@@ -73,7 +78,11 @@ export function formFields(groups: SettingGroup[], state: FormState, images: Ima
 /** Whether any field differs from what the server sent. */
 export function isDirty(groups: SettingGroup[], state: FormState, images: ImageChanges = NO_IMAGE_CHANGES): boolean {
   if (Object.keys(images.files).length || Object.values(images.cleared).some(Boolean)) return true;
-  return fieldsOf(groups).some((field) => (isSecret(field) ? state[field.key] !== "" : state[field.key] !== field.value));
+  return fieldsOf(groups).some(
+    (field) =>
+      (isSecret(field) ? state[field.key] !== "" : state[field.key] !== field.value) ||
+      (field.unit !== undefined && state[field.unit.key] !== field.unit.value),
+  );
 }
 
 /* ---------- list editor (comma-separated values with a kind) ---------- */

@@ -39,7 +39,6 @@ function edit(can: Partial<UserEdit["can"]> = {}, services: EditService[] = [SER
     wallet: { balance: 0, nonce: "n", transactions: [] },
     services,
     plans: [{ id: 4, label: "یک‌ماهه" }],
-    reseller_plans: [],
     can: { manage: false, demo: false, private_marks: false, view_services: true, pg_create: true, pg_update: true, pg_delete: true, assign_existing_service: false, delete_user: false, ...can },
     shop_wallet: null,
     shop_block: null,

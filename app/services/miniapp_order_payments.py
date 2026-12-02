@@ -18,9 +18,13 @@ a retry after a lost reply returns the open payment instead of replacing it.
 Every function takes the Mini App's ``shop_id`` (None is the platform) and reads or changes
 only that shop's orders of that customer.
 
-The open-payment limit is a count followed by an insert, so starting a payment is serialized
-per customer and shop (one process serves the Mini App); different customers never wait on
-each other.
+A customer keeps at most ``OPEN_PAYMENT_LIMIT`` unfinished order payments per shop, so one
+person cannot pile up unpaid orders that hold discount and gift codes, trial claims, chosen
+service names and gateway or card-auto sessions. A new purchase never fails on it: overdue
+payments are closed first, then the oldest unfinished card, gateway-link or crypto payment
+(see ``order_payment_expiry``; an unfinished order is deleted). That is a count followed by closes and an insert, so starting
+a payment is serialized per customer and shop (one process serves the Mini App); different
+customers never wait on each other.
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,6 +52,13 @@ from app.services.custom_service_name import name_order_at_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.order_payment_expiry import (
+    EXPIRED_PAYMENT_MESSAGE,
+    expire_if_overdue,
+    is_closed_or_gone,
+    is_closed_unpaid,
+    make_open_payment_room,
+)
 from app.services.orders import (
     cancel_order,
     create_order,
@@ -83,7 +94,7 @@ _REQUEST_KEY = re.compile(r"^[0-9a-fA-F]{32}$")
 BUY_KEY_PREFIX = "mini-buy:"
 _ID_MAX = 2**31 - 1
 _PRICE_MAX = 2**31 - 1
-# Unpaid order payments without a receipt a customer may open at once in one shop.
+# Unpaid order payments without a receipt a customer may hold at once in one shop.
 OPEN_PAYMENT_LIMIT = 3
 OPEN_PAYMENT_WINDOW = timedelta(days=1)
 # An order in these states may get its first (or, after a rejection, a new) payment.
@@ -101,7 +112,7 @@ STATUS_MESSAGES = {
     "approved": "پرداخت تأیید شد؛ سرویس در حال آماده‌سازی است",
     "delivered": "پرداخت تأیید شد و سرویس فعال است",
     "rejected": "رسید تأیید نشد؛ برای پیگیری با پشتیبانی در تماس باشید",
-    "expired": "این پرداخت بسته شده است",
+    "expired": EXPIRED_PAYMENT_MESSAGE,
 }
 
 
@@ -115,6 +126,10 @@ class OrderPayNotFound(OrderPayError):
 
 class OrderPayConflict(OrderPayError):
     """The request clashes with what was already done for this order."""
+
+
+class OrderPayExpired(OrderPayConflict):
+    """The payment is past its deadline or was closed unpaid; the customer starts a new one."""
 
 
 # --- input -------------------------------------------------------------------------
@@ -264,7 +279,7 @@ def _start_lock(user_id: int, shop_id: int | None) -> asyncio.Lock:
     return lock
 
 
-async def _assert_open_payment_room(session: AsyncSession, user_id: int, shop_id: int | None) -> None:
+async def _open_payment_count(session: AsyncSession, user_id: int, shop_id: int | None, now: datetime) -> int:
     open_count = await session.scalar(
         select(func.count())
         .select_from(Payment)
@@ -274,12 +289,26 @@ async def _assert_open_payment_room(session: AsyncSession, user_id: int, shop_id
             Payment.is_wallet_topup.is_(False),
             Payment.status == PaymentStatus.PENDING.value,
             Payment.receipt_file_id.is_(None),
-            Payment.created_at >= datetime.now(timezone.utc) - OPEN_PAYMENT_WINDOW,
+            Payment.created_at >= now - OPEN_PAYMENT_WINDOW,
             _shop_orders(shop_id),
         )
     )
-    if int(open_count or 0) >= OPEN_PAYMENT_LIMIT:
-        raise OrderPayError("چند پرداخت نیمه‌تمام دارید؛ ابتدا رسید یکی را بفرستید یا کمی بعد دوباره تلاش کنید")
+    return int(open_count or 0)
+
+
+async def _make_open_payment_room(session: AsyncSession, user_id: int, shop_id: int | None) -> None:
+    """Close this customer's overdue payments in this shop, then the oldest unfinished ones, until a new one fits."""
+
+    async def open_count(now: datetime) -> int:
+        return await _open_payment_count(session, user_id, shop_id, now)
+
+    shop_order = exists(select(Order.id).where(Order.id == Payment.order_id, _shop_orders(shop_id)))
+    await make_open_payment_room(
+        session,
+        scope=(Payment.user_id == int(user_id), Payment.is_wallet_topup.is_(False), shop_order),
+        open_count=open_count,
+        limit=OPEN_PAYMENT_LIMIT,
+    )
 
 
 async def _claim_key(session: AsyncSession, order_id: int, key: str) -> bool:
@@ -305,7 +334,7 @@ async def _new_plan_order(session: AsyncSession, user_id: int, shop_id: int | No
         raise OrderPayError("پلن یافت نشد")
     if plan.is_trial or sale_price(plan) <= 0:
         raise OrderPayError("این پلن پرداخت لازم ندارد؛ آن را از خرید با کیف پول بگیرید")
-    await _assert_open_payment_room(session, user_id, shop_id)
+    await _make_open_payment_room(session, user_id, shop_id)
     order = await create_order(session, user_id=user_id, plan_id=req.plan_id, expected_price=req.price)
     order_id = int(order.id)
     key = BUY_KEY_PREFIX + req.request_key
@@ -339,7 +368,7 @@ async def _checkout_order(session: AsyncSession, user_id: int, shop_id: int | No
         raise OrderPayError("این سفارش پرداخت لازم ندارد")
     if int(order.amount) != req.price:
         raise OrderPayError("قیمت تغییر کرده است؛ صفحه را تازه کنید و دوباره تأیید کنید")
-    await _assert_open_payment_room(session, user_id, shop_id)
+    await _make_open_payment_room(session, user_id, shop_id)
     order_id = int(order.id)
     key = BUY_KEY_PREFIX + req.request_key
     if not await _claim_key(session, order_id, key) and not await _rekey_unstarted(session, order_id, key):
@@ -411,7 +440,7 @@ async def _renewal_order(session: AsyncSession, user_id: int, shop_id: int | Non
     if req.price <= 0:
         raise OrderPayError("این تمدید پرداخت لازم ندارد؛ آن را با کیف پول انجام دهید")
     if await _keyed_order(session, req.request_key, user_id, shop_id) is None:
-        await _assert_open_payment_room(session, user_id, shop_id)
+        await _make_open_payment_room(session, user_id, shop_id)
     return await renew_service_with_plan(
         session, user_id=user_id, service=svc, plan=plan, request_key=req.request_key, expected_price=req.price,
     )
@@ -580,9 +609,10 @@ async def pay_plan_order(
     """Open (or find again) the payment of a plan order of this shop.
 
     The caller has set the shop context to ``shop_id``, so ``create_order`` sells only that
-    shop's plans and records the order as that shop's. A shop that requires a service name gets
-    it stored on the order before the payment opens; an order that already has its name keeps it,
-    so a repeated request is safe.
+    shop's plans and records the order as that shop's. The buyer's service name (required where
+    the shop asks for one) is stored on the order before the payment opens. The same request key
+    with another name renames the still unpaid order and returns its open payment again, so a
+    buyer who goes back to change the name never gets a second order or payment.
     """
     _destination(ui, req.choice, "order:new")
     async with _start_lock(user_id, shop_id):
@@ -638,7 +668,14 @@ async def order_payment_status(
     session: AsyncSession, *, user_id: int, shop_id: int | None, payment_id: int
 ) -> dict[str, Any]:
     payment, order = await _own_order_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
-    state = payment_state(payment, order)
+    # Built before the close: an unfinished order is deleted with its payment.
+    expired = _status_payload(payment, order, "expired")
+    if await expire_if_overdue(session, payment):
+        return expired
+    return _status_payload(payment, order, payment_state(payment, order))
+
+
+def _status_payload(payment: Payment, order: Order, state: str) -> dict[str, Any]:
     paid_at = None
     if payment.status == PaymentStatus.APPROVED.value:
         paid_at = _iso(payment.receipt_at or payment.created_at)
@@ -660,6 +697,8 @@ async def _receipt_target(
     payment, order = await _own_order_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
     if payment.method not in {TOPUP_METHODS[key][1] for key in RECEIPT_METHODS}:
         raise OrderPayError("این پرداخت رسید لازم ندارد")
+    if await expire_if_overdue(session, payment) or is_closed_unpaid(payment):
+        raise OrderPayExpired(EXPIRED_PAYMENT_MESSAGE)
     if payment.status != PaymentStatus.PENDING.value or order.status not in _RECEIPT_ORDER_STATES:
         raise OrderPayError("این پرداخت دیگر باز نیست")
     if payment.receipt_file_id:
@@ -715,6 +754,10 @@ async def submit_order_receipt(
             file_unique_id=photo.file_unique_id, user_tg_id=int(telegram_id), first_only=True,
         )
     except ValueError as exc:
+        # Lost the race to the deadline sweep, a newer purchase or a reviewer.
+        await rollback_quiet(session)
+        if await is_closed_or_gone(session, payment_id):
+            raise OrderPayExpired(EXPIRED_PAYMENT_MESSAGE) from exc
         raise OrderPayError("رسید این پرداخت قبلاً ثبت شده یا پرداخت دیگر باز نیست") from exc
     await session.refresh(payment)
     await session.refresh(order)

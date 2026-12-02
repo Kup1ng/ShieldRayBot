@@ -3,14 +3,16 @@
 import { Alert } from "@heroui/react";
 import { useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { AlertGlyph } from "@/components/ui/Glyphs";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { ApiError, api, isUnknownOutcome } from "../../core/api";
 import { haptic } from "../../core/telegram";
 import { failureText, useMini } from "../../state/store";
+import { useStepScroll } from "../../state/useStepScroll";
 import { InvoiceCard, type InvoiceLine } from "../../ui/flow/InvoiceCard";
 import { StepFooter } from "../../ui/flow/StepFooter";
-import { ErrorState, LoadingRows } from "../../ui/ScreenState";
+import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { ActionButton } from "../../ui/ActionButton";
 import { openTopup } from "../account/topup";
 import { priceView } from "../shop/catalogPrice";
@@ -22,6 +24,7 @@ import { durationLabel, volumeLabel } from "../shop/planGroups";
 import type { Plan } from "../shop/types";
 import { RenewCategoryPlans, RenewChoices } from "./RenewChoices";
 import { categoryGroups, type RenewPlan, type RenewalOptions } from "./renewalOptions";
+import { carryLossText, renewalRows } from "./renewalPreview";
 import { RENEW_UNKNOWN_OUTCOME, type RenewPreview } from "./types";
 import { useLoad } from "./useLoad";
 
@@ -30,14 +33,40 @@ const CARD_REFUSED = "تمدید با این روش پرداخت ممکن نیس
 type Started = { orderId: number; payment: OrderPayment; label: string };
 
 function invoiceLines(preview: RenewPreview, plan: Plan): InvoiceLine[] {
-  const lines: InvoiceLine[] = [
-    { label: "نوع سرویس", value: preview.plan_name },
-    { label: "زمان سرویس", value: durationLabel(plan.days) },
-    { label: "حجم سرویس", value: volumeLabel(plan.gb) },
+  return [
+    { label: "نوع", value: preview.plan_name },
+    { label: "زمان", value: durationLabel(plan.days) },
+    { label: "حجم", value: volumeLabel(plan.gb) },
   ];
-  const view = priceView(preview);
-  if (view.deadline) lines.push({ label: "تخفیف تا", value: view.deadline });
-  return lines;
+}
+
+/** The loss warning in the Mini App's figures first (in place of the server's text), then the server's other warnings. */
+function warningLines(preview: RenewPreview): string[] {
+  const loss = carryLossText(preview);
+  const rest = (preview.warnings ?? []).filter((line) => !(loss && line === preview.carry_warning));
+  return loss ? [loss, ...rest] : rest;
+}
+
+/** «پس از تمدید»: the service's volume and time before and after, as figures; the server's text if it sent only that. */
+function RenewResult({ preview }: { preview: RenewPreview }) {
+  const rows = renewalRows(preview);
+  const lines = preview.lines ?? [];
+  if (!rows && !lines.length) return null;
+  return (
+    <InsetBlock title="پس از تمدید" labelId="renew-lines">
+      <ul className="flex flex-col gap-1.5 text-sm leading-6 text-foreground/80">
+        {rows
+          ? rows.map((row) => (
+              <li key={row.label}>
+                {row.label}: <b className="font-semibold text-foreground">{row.value}</b>
+                {/* The note moves to the next line whole rather than breaking inside its brackets. */}
+                {row.note ? <span className="whitespace-nowrap text-muted"> ({row.note})</span> : null}
+              </li>
+            ))
+          : lines.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </InsetBlock>
+  );
 }
 
 /** Figma "Renew service" step 2 once the preview is in: the invoice and how to pay. */
@@ -68,6 +97,7 @@ function RenewPay({
   const [refused, setRefused] = useState<string | null>(null);
   const [started, setStarted] = useState<Started | null>(null);
   const [onPayStep, setOnPayStep] = useState(false);
+  useStepScroll(onPayStep ? "pay" : "invoice");
   const key = `renew:${serviceId}`;
 
   const wallet = Number(customer?.wallet) || 0;
@@ -152,26 +182,19 @@ function RenewPay({
 
   return (
     <>
-      <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+      <ScreenTitle title="تمدید سرویس" />
       <InvoiceCard lines={invoiceLines(preview, plan)} amount={price} originalAmount={priceView(preview).previous} />
 
-      {(preview.lines ?? []).length ? (
-        <InsetBlock title="پس از تمدید" labelId="renew-lines">
-          <ul className="flex flex-col gap-1.5 text-sm leading-6 text-foreground/85">
-            {(preview.lines ?? []).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </InsetBlock>
-      ) : null}
-      {(preview.warnings ?? []).map((line) => (
+      {/* Read before the figures: a plan that drops what is left says so first. */}
+      {warningLines(preview).map((line) => (
         <Alert key={line} status="warning">
-          <Alert.Indicator />
+          <AlertGlyph status="warning" />
           <Alert.Content>
             <Alert.Description>{line}</Alert.Description>
           </Alert.Content>
         </Alert>
       ))}
+      <RenewResult preview={preview} />
       {preview.notice ? <p className="text-xs leading-6 text-muted">{preview.notice}</p> : null}
 
       <PayPicker
@@ -222,15 +245,15 @@ function RenewInvoice({
   if (state.status === "loading") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
-        <LoadingRows rows={3} />
+        <ScreenTitle title="تمدید سرویس" />
+        <LoadingState />
       </>
     );
   }
   if (state.status === "error") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+        <ScreenTitle title="تمدید سرویس" />
         <ErrorState message={state.error} onRetry={() => reload()} />
         <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onBack}>
           انتخاب پلن
@@ -257,24 +280,32 @@ function RenewInvoice({
 
 type RenewView = { step: "choices" } | { step: "category"; key: string } | { step: "invoice"; plan: RenewPlan; from: string | null };
 
+/** One key per step a customer can tell apart: another category or another plan is a new step. */
+function viewKey(view: RenewView): string {
+  if (view.step === "invoice") return `invoice:${view.plan.id}`;
+  if (view.step === "category") return `category:${view.key}`;
+  return view.step;
+}
+
 /** Renewal as full-page steps inside the service screen: plan (current, then categories) → invoice + payment → receipt → ticket. */
 export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: () => void }) {
   const [view, setView] = useState<RenewView>({ step: "choices" });
+  useStepScroll(viewKey(view));
   // The choices are read fresh each time the renewal opens: they depend on this service's plan.
   const { state, reload } = useLoad(() => api<RenewalOptions>(`/api/mini/service/${serviceId}/renewal-options`));
 
   if (state.status === "loading") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
-        <LoadingRows rows={3} />
+        <ScreenTitle title="تمدید سرویس" />
+        <LoadingState />
       </>
     );
   }
   if (state.status === "error") {
     return (
       <>
-        <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+        <ScreenTitle title="تمدید سرویس" />
         <ErrorState message={state.error} onRetry={() => reload()} />
         <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onExit}>
           بازگشت به سرویس
@@ -301,11 +332,17 @@ export function RenewFlow({ serviceId, onExit }: { serviceId: number; onExit: ()
 
   return (
     <>
-      <SectionBadge icon="solar:refresh-circle-bold" title="تمدید سرویس" />
+      <ScreenTitle title="تمدید سرویس" />
       {group ? (
         <RenewCategoryPlans group={group} onPick={pick} onBack={() => setView({ step: "choices" })} />
       ) : (
-        <RenewChoices options={options} onPick={pick} onOpenCategory={(key) => setView({ step: "category", key })} />
+        <>
+          <RenewChoices options={options} onPick={pick} onOpenCategory={(key) => setView({ step: "category", key })} />
+          {/* Telegram's back button leaves for the services list; this returns to the service itself. */}
+          <ActionButton tone="neutral" icon="solar:arrow-right-linear" onPress={onExit}>
+            بازگشت به سرویس
+          </ActionButton>
+        </>
       )}
     </>
   );

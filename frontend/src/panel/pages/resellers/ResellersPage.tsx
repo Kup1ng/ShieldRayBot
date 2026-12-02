@@ -8,17 +8,18 @@ import { Icon } from "@/icons/Icon";
 import { run, takeFlash } from "../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
 import { fa, toman } from "../../core/format";
+import { disableRequest, enableHold } from "../accountHold/accountHold";
 import { PanelShell } from "../../layout/PanelShell";
 import { BulkBar, PagerBar, SearchBar, type BulkButton } from "../../ui/Data";
 import { SelectInput } from "../../ui/Fields";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { SectionTabs } from "../../ui/SectionTabs";
-import { EmptyBlock, Loadable, Notice } from "../../ui/States";
+import { EmptyBlock, Loadable } from "../../ui/States";
 import { ColorTagDialog } from "./ColorTagDialog";
 import { CreateDialog } from "./CreateDialogs";
-import type { ChildPricingLink } from "./childPricingTypes";
 import { RESELLER_TABS } from "./labels";
 import { legacyEditTarget } from "./legacyEdit";
+import { ReasonDialog as HoldReasonDialog, type ReasonRequest as HoldReasonRequest } from "../users/ReasonDialog";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { ResellersTable, type RowHandlers } from "./ResellersTable";
 import { OwnerCards } from "./SettingsCards";
@@ -26,7 +27,6 @@ import type { ResellerList, ResellerRow } from "./types";
 
 const LIST_PATH = "/api/panel/resellers";
 const BULK_URL = "/resellers/bulk-action";
-const CHILD_PRICING_PATH = "/resellers/children-pricing";
 const NO_COLOR = "";
 
 function listPath(q: string, color: string, page: string): string {
@@ -55,20 +55,20 @@ function useStashedFlash(): void {
 
 function deleteShopRequest(row: ResellerRow, refresh: () => void): ReasonRequest {
   return {
-    title: "حذف نمایندگی (+ ادمین پاسارگارد)",
-    text: "نمایندگی حذف شود؟ ادمین پاسارگارد متصل هم حذف می‌شود و علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید.",
+    title: "حذف نمایندگی",
+    text: "نمایندگی حذف شود؟ علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید.",
     reasonLabel: "علت حذف نمایندگی",
-    confirmLabel: "حذف نمایندگی و ادمین",
+    confirmLabel: "حذف نمایندگی",
     onConfirm: (reason) => run(`/resellers/${row.user_id}/delete`, { reason }, { refresh }),
   };
 }
 
 function deleteUserRequest(row: ResellerRow, refresh: () => void): ReasonRequest {
-  const wallet = row.wallet_balance ?? 0;
+  const wallet = row.wallet_balance;
   const warning = wallet > 0 ? `هشدار: موجودی کیف پول ${toman(wallet)} از بین می‌رود. ` : "";
   return {
-    title: "حذف کامل (+ ادمین پاسارگارد)",
-    text: `${warning}کاربر، نمایندگی، ادمین پاسارگارد، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
+    title: "حذف کامل",
+    text: `${warning}کاربر، نمایندگی، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود.`,
     reasonLabel: "علت حذف کامل کاربر",
     confirmLabel: "حذف کامل",
     onConfirm: (reason) => run(`/resellers/${row.user_id}/delete-user`, { reason }, { refresh }),
@@ -83,7 +83,7 @@ function bulkReasonRequest(key: Exclude<BulkKey, "grant_miniapp">, ids: number[]
   const n = fa(ids.length);
   const post = (reason: string) => run(BULK_URL, { action: key, ids, return_to: "/resellers", reason }, { refresh: done });
   return key === "delete_reseller"
-    ? { title: "حذف نمایندگی گروهی", text: `${n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.`, reasonLabel: "علت حذف نمایندگی", confirmLabel: "حذف نمایندگی", onConfirm: post }
+    ? { title: "حذف نمایندگی گروهی", text: `${n} نمایندگی حذف شوند؟`, reasonLabel: "علت حذف نمایندگی", confirmLabel: "حذف نمایندگی", onConfirm: post }
     : { title: "حذف کامل گروهی", text: `${n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.`, reasonLabel: "علت حذف کامل", confirmLabel: "حذف کامل", onConfirm: post };
 }
 
@@ -124,6 +124,7 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
   const query = useQuery();
   const [keys, setKeys] = useState<Selection>(new Set());
   const [reason, setReason] = useState<ReasonRequest | null>(null);
+  const [holdReason, setHoldReason] = useState<HoldReasonRequest | null>(null);
   const ids = useMemo(() => selectedIds(keys, data.rows), [keys, data.rows]);
   const done = () => {
     setKeys(new Set());
@@ -135,6 +136,11 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
     onTag,
     onDeleteShop: (row) => setReason(deleteShopRequest(row, done)),
     onDeleteUser: (row) => setReason(deleteUserRequest(row, done)),
+    onHold: (row, op) => {
+      const target = { kind: "shop" as const, id: row.user_id, name: row.name };
+      if (op === "disable") setHoldReason(disableRequest(target, done));
+      else void enableHold(target, done);
+    },
   };
 
   const bulkButtons: BulkButton[] = (["grant_miniapp", "delete_reseller", "delete_user"] as const).map((key) => ({
@@ -155,37 +161,20 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
       </div>
       {data.rows.length ? (
         <>
-          <ResellersTable rows={data.rows} ownerView={data.owner_view} selected={keys} onSelect={setKeys} handlers={handlers} />
+          <ResellersTable rows={data.rows} selected={keys} onSelect={setKeys} handlers={handlers} />
           <PagerBar pager={data.pager} noun="نماینده" onPage={(page) => query.set({ page: page > 1 ? String(page) : null })} />
         </>
       ) : (
         <EmptyBlock icon="solar:users-group-rounded-linear" title="نماینده‌ای نیست" description={data.q || data.color ? "برای این جستجو یا فیلتر نماینده‌ای پیدا نشد." : undefined} />
       )}
-      {data.owner_view ? <BulkBar selected={ids.length} buttons={bulkButtons} onClear={() => setKeys(new Set())} label="عملیات گروهی نمایندگان" /> : null}
+      <BulkBar selected={ids.length} buttons={bulkButtons} onClear={() => setKeys(new Set())} label="عملیات گروهی نمایندگان" />
       <ReasonDialog request={reason} onClose={() => setReason(null)} />
+      <HoldReasonDialog request={holdReason} onClose={() => setHoldReason(null)} />
     </GlassSection>
   );
 }
 
-function OversoldNotice({ ids }: { ids: number[] }) {
-  if (!ids.length) return null;
-  return (
-    <div className="mb-6">
-      <Notice tone="warning" title="نمایندگانی که تخصیص حجمشان از سقف بیشتر است">
-        {ids.map((id, index) => (
-          <span key={id}>
-            {index ? "، " : ""}
-            <a className="font-medium underline" href={`/resellers/${id}/edit`}>
-              #{fa(id)}
-            </a>
-          </span>
-        ))}
-      </Notice>
-    </div>
-  );
-}
-
-function Content({ data, reload }: { data: ResellerList & ChildPricingLink; reload: () => void }) {
+function Content({ data, reload }: { data: ResellerList; reload: () => void }) {
   const [creating, setCreating] = useState(false);
   const [tagTarget, setTagTarget] = useState<ResellerRow | null>(null);
   return (
@@ -193,26 +182,17 @@ function Content({ data, reload }: { data: ResellerList & ChildPricingLink; relo
       <PageHeader
         icon="solar:users-group-rounded-bold"
         tone="blue"
-        title={data.owner_view ? "نمایندگان" : "نمایندگان من"}
-        description={data.owner_view ? "فروشگاه‌های نماینده، ظرفیت و دسترسی‌هایشان" : "نمایندگانی که زیر مجموعهٔ شما هستند"}
+        title="نمایندگان"
+        description="فروشگاه‌های نماینده و دسترسی‌هایشان"
         actions={
-          <>
-            {data.can_price_children ? (
-              <Button variant="outline" className="!h-12 !rounded-lg px-6 text-sm" onPress={() => window.location.assign(CHILD_PRICING_PATH)}>
-                <Icon name="solar:tag-price-bold" size={20} />
-                قیمت و اعتبار زیرمجموعه
-              </Button>
-            ) : null}
-            <Button className="button--ink !h-12 !rounded-lg px-6 text-sm" onPress={() => setCreating(true)}>
-              <Icon name="solar:add-circle-linear" size={20} />
-              افزودن نماینده
-            </Button>
-          </>
+          <Button className="button--ink !h-12 !rounded-lg px-6 text-sm" onPress={() => setCreating(true)}>
+            <Icon name="solar:add-circle-linear" size={20} />
+            افزودن نماینده
+          </Button>
         }
       />
-      {data.owner_view ? <SectionTabs label="نمایندگی" items={RESELLER_TABS} active="list" /> : null}
-      {data.owner_view ? <OwnerCards onChanged={reload} /> : null}
-      <OversoldNotice ids={data.owner_view ? data.oversold_ids : []} />
+      <SectionTabs label="نمایندگی" items={RESELLER_TABS} active="list" />
+      <OwnerCards />
       <ListSection data={data} reload={reload} onTag={setTagTarget} />
       <CreateDialog open={creating} onClose={() => setCreating(false)} onDone={reload} />
       <ColorTagDialog userId={tagTarget?.user_id ?? null} name={tagTarget?.name ?? ""} onClose={() => setTagTarget(null)} onDone={reload} />
@@ -225,7 +205,7 @@ function Body() {
   useLegacyEditRedirect();
   useUrlFlash();
   useStashedFlash();
-  const state = useJson<ResellerList & ChildPricingLink>(listPath(query.get("q"), query.get("color"), query.get("page")), { keepPrevious: true });
+  const state = useJson<ResellerList>(listPath(query.get("q"), query.get("color"), query.get("page")), { keepPrevious: true });
   return <Loadable state={state}>{(data) => <Content data={data} reload={state.reload} />}</Loadable>;
 }
 

@@ -95,7 +95,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
         self.assertEqual(mapping["فروشگاه"], "res_st_shop")  # keyboards sent before the rename
         self.assertEqual(mapping["ربات"], "res_st_bot")
-        self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
+        self.assertNotIn("➕ پلن جدید", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
         self.assertIn("نام و متن‌ها", flat)
         self.assertIn("⬅️ بازگشت", flat)
@@ -202,7 +202,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertIn("async def _refuse_admin", src)
         self.assertIn("async def _deny_unless_owner", src)
         self.assertIn("if is_reseller_bot:", src)
-        self.assertIn("is_bot_owner_principal", src)
+        self.assertIn("is_bot_owner", src)
         self.assertIn("open_admin_backup_hub", src)
         self.assertIn("open_reseller_settings_hub", src)
         nav = (root / "app/bot/menu_nav.py").read_text(encoding="utf-8")
@@ -217,16 +217,6 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertIn("_BlockPlatformAdminOnResellerBot", src)
         self.assertIn("admin_backup.router", src)
         self.assertIn("admin_pg_users.router", src)
-
-    def test_web_preview_mentions_static_reply(self):
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parents[1]
-        menu = (root / "app/web/templates/_settings_menu.html").read_text(encoding="utf-8")
-        # Wave A: menu tab documents inline-first stable reply keyboard
-        self.assertIn("اینلاین", menu)
-        self.assertIn("کیبورد پایین", menu)
-
 
 if __name__ == "__main__":
     unittest.main()

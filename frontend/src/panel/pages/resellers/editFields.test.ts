@@ -4,45 +4,32 @@ import { buildEditFields, nextStep, type EditFormState } from "./editFields";
 import { addId, formatIdList, parseIdList } from "./idList";
 
 const BASE: EditFormState = {
-  billingMode: "fixed",
-  confirmBillingChange: false,
-  pgAdminUsername: " shop_a ",
-  pgRoleId: "10",
   perms: ["orders", "payments"],
   webPassword: "",
-  pgApiKey: "",
-  clearPgApiKey: false,
   botAdminIds: ["111", "222"],
   isActive: true,
-  sharePgPanelUrl: false,
-  allowVolumeOversell: false,
 };
 
 describe("edit form fields", () => {
-  it("posts the names the old form used and leaves secrets out when empty", () => {
-    const fields = buildEditFields(BASE, { oversellSwitch: false });
-    expect(fields).toMatchObject({
-      billing_mode: "fixed",
-      pg_admin_username: "shop_a",
-      pg_role_id: "10",
+  it("posts the names the old form used and leaves the password out when empty", () => {
+    const fields = buildEditFields(BASE);
+    expect(fields).toEqual({
       perm_orders: true,
       perm_payments: true,
       bot_admin_ids: "111,222",
       is_active: true,
     });
-    expect(fields).not.toHaveProperty("web_password");
-    expect(fields).not.toHaveProperty("pg_api_key");
-    expect(fields).not.toHaveProperty("clear_pg_api_key");
-    expect(fields).not.toHaveProperty("volume_oversell_shown");
   });
 
-  it("sends a new password and key only when typed", () => {
-    const fields = buildEditFields({ ...BASE, webPassword: " new-pass ", pgApiKey: "key", clearPgApiKey: true }, { oversellSwitch: false });
-    expect(fields).toMatchObject({ web_password: "new-pass", pg_api_key: "key", clear_pg_api_key: true });
+  it("sends a new password only when typed", () => {
+    expect(buildEditFields({ ...BASE, webPassword: " new-pass " })).toMatchObject({ web_password: "new-pass" });
   });
 
-  it("marks the oversell switch as shown so an off switch can be saved", () => {
-    expect(buildEditFields(BASE, { oversellSwitch: true })).toMatchObject({ volume_oversell_shown: true, allow_volume_oversell: false });
+  it("never posts the removed PasarGuard admin fields", () => {
+    const fields = buildEditFields({ ...BASE, webPassword: "x" });
+    for (const key of ["pg_admin_username", "pg_role_id", "share_pg_panel_url", "pg_api_key", "clear_pg_api_key", "allow_volume_oversell", "volume_oversell_shown"]) {
+      expect(fields).not.toHaveProperty(key);
+    }
   });
 });
 

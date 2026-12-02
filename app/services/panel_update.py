@@ -751,6 +751,12 @@ def resolve_stale_update_status() -> dict[str, Any]:
     return st
 
 
+def update_in_progress() -> bool:
+    """An update is running or waiting for its restart; a manual restart would cut it."""
+    status = resolve_stale_update_status()
+    return _thread_alive() or status.get("state") == "running" or bool(status.get("awaiting_restart"))
+
+
 def start_update(target_version: str | None = None) -> dict[str, Any]:
     # Allow retry even if a previous awaiting_restart was stuck.
     st = resolve_stale_update_status()

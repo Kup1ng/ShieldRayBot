@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { api } from "../../core/api";
+import { api, ApiError } from "../../core/api";
 import type { PaymentStatus } from "./orderPay";
 
 /** Figma «ممکن است ۳۰ ثانیه طول بکشد»: ask every 3 s, give up after 30 s. Tests may shorten it. */
@@ -52,7 +52,12 @@ export function usePaymentPoll(paymentId: number, orderId: number): PollState {
       let res: PaymentStatus | null = null;
       try {
         res = await api<PaymentStatus>(`/api/mini/order/payments/${paymentId}`, { signal: controller.signal });
-      } catch {
+      } catch (err) {
+        // An unfinished order is deleted once its time is up: the payment is gone, so it expired.
+        if (err instanceof ApiError && err.status === 404) {
+          finish("expired");
+          return;
+        }
         res = null;
       }
       if (!alive) return;

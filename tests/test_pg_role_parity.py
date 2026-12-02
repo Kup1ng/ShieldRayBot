@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import itertools
 import unittest
-from unittest.mock import AsyncMock
 
 from app.bot import keyboards as kb
-from app.services.pasarguard import PasarGuardError
 from app.services.pg_access import (
     acl_from_admin_payload,
     map_pg_role_actions,
@@ -171,30 +169,13 @@ class BotUsersMenuTests(unittest.TestCase):
         def staff(users: dict) -> dict:
             role = {"is_owner": False, "permissions": {"users": users}}
             return {
-                "role": "admin", "web_owner": True, "org_principal_id": 1, "org_depth": 0,
-                "org_parent_id": None, "org_status": "active", "org_visible_principal_ids": [1],
+                "role": "admin", "web_owner": True,
                 "pg_capabilities_ok": True,
                 "pg_permissions": map_pg_role_to_features(role), "pg_user_actions": role_user_actions(role),
             }
 
         self.assertFalse(_capability_decision(staff({"create": True}), "list").allowed)
         self.assertTrue(_capability_decision(staff({"read": True}), "list").allowed)
-
-
-class UsersFormGroupsTests(unittest.IsolatedAsyncioTestCase):
-    async def test_role_without_group_list_gets_no_groups_not_an_error(self):
-        from app.api.pg_pages import _groups_for_user_form
-
-        pg = AsyncMock()
-        pg.get_groups_simple = AsyncMock(side_effect=PasarGuardError("denied", 403))
-        self.assertEqual(await _groups_for_user_form(pg, {"role": "admin", "pg_is_owner": True}), [])
-
-    async def test_a_failed_group_read_is_still_a_failure(self):
-        from app.api.pg_pages import _groups_for_user_form
-
-        pg = AsyncMock()
-        pg.get_groups_simple = AsyncMock(side_effect=PasarGuardError("down", 502))
-        self.assertIsNone(await _groups_for_user_form(pg, {"role": "admin", "pg_is_owner": True}))
 
 
 if __name__ == "__main__":

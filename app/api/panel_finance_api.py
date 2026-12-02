@@ -13,10 +13,10 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.panel_finance_charts_api import register_panel_finance_charts_api
 from app.services import finance_panel
 from app.services.finance_panel import FinanceAccess, FinanceScopeError
 from app.services.finance_settings_panel import settings_payload
-from app.services.platform_identity import is_explicit_owner_staff
 
 NO_ACCESS = "دسترسی ندارید"
 NO_STORE = {"Cache-Control": "private, no-store"}
@@ -58,10 +58,10 @@ def register_panel_finance_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
+    register_panel_finance_charts_api(app, require_staff=require_staff, get_db=get_db)
 
     @app.get("/api/panel/finance")
     async def finance_overview(staff: dict = Depends(require_staff)) -> JSONResponse:
@@ -73,8 +73,6 @@ def register_panel_finance_api(
                 "can_payments": access.can_payments,
                 "can_settings": access.can_settings,
                 "can_void_payment": access.can_void_payment,
-                # Only the web Owner may open the PAYG shops report (same rule as its endpoint).
-                "can_payg_report": access.can_orders and staff.get("role") == "admin" and is_explicit_owner_staff(staff),
             }
         )
 

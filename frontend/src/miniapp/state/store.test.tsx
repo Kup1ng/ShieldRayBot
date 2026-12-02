@@ -29,7 +29,7 @@ const adminMe = () =>
       { id: "ops", label: "میانبرها" },
     ],
     user: { id: 2000, name: "مدیر", role: "admin", wallet: 0 },
-    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0, attention: [], recent: [] } },
+    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0 } },
   });
 
 const OPS = {

@@ -13,7 +13,7 @@
 این دستورها را اجرا کنید:
 
 ```bash
-git fetch --no-tags https://github.com/Mrclocks/PGClockBot.git dev &&
+git fetch --no-tags https://github.com/Kup1ng/ShieldRayBot.git dev &&
 git restore --source=FETCH_HEAD -- app/services/update_channel.py app/services/migration_metadata.py &&
 sudo systemctl restart pgclockbot
 ```

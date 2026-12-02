@@ -33,10 +33,14 @@ from app.services.resellers import (
 )
 from app.services.rich_text import merge_rich_settings_on_save
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys, validate_screen_text_settings
+from app.services.plan_scope import normalize_plan_scopes, scope_selection
+from app.services.service_actions_page import normalize_service_action_values
 from app.services.secret_box import reveal_bot_token
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
+from app.services.alert_thresholds import normalize_threshold_form
 from app.services.users import (
     IMAGE_KEYS,
+    PLAN_SCOPE_KEYS,
     PLATFORM_ONLY_SETTING_KEYS,
     RESETTABLE_SETTINGS_TABS,
     SECRET_KEYS,
@@ -51,7 +55,7 @@ from app.services.users import (
 
 logger = logging.getLogger(__name__)
 
-def register_shop_settings(app, *, render, require_staff, get_db, require_shop_settings=None):
+def register_shop_settings(app, *, require_staff, get_db, require_shop_settings=None):
     allowed_tabs = {t[0] for t in RESELLER_SETTINGS_TABS}
     post_tabs = allowed_tabs | set(SHOP_SETTINGS_DOMAIN_POST_TABS)
     shop_dep = require_shop_settings or require_staff
@@ -187,10 +191,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 status_code=303,
             )
 
-        from app.services.service_import_config import PLATFORM_ONLY_KEYS
-
-        # Subscription paths and extra panel admins describe the one panel: Owner only.
-        known = keys_for_tab(tab) - PLATFORM_ONLY_KEYS - PLATFORM_ONLY_BTN_KEYS - PLATFORM_ONLY_SETTING_KEYS
+        known = keys_for_tab(tab) - PLATFORM_ONLY_BTN_KEYS - PLATFORM_ONLY_SETTING_KEYS
         if tab == "menu":
             known = known | {"menu_order"}
             known.discard("show_reseller_apply")
@@ -215,8 +216,12 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         for key in TOGGLE_KEYS:
             if key in known:
                 payload[key] = "1" if form.get(f"s_{key}") else "0"
+        payload.update(await normalize_plan_scopes(session, {
+            key: scope_selection(form.get(f"s_{key}_mode"), form.getlist(f"s_{key}"))
+            for key in PLAN_SCOPE_KEYS & known
+        }, shop_id=rid))
         for key in known:
-            if key in TOGGLE_KEYS or key in IMAGE_KEYS:
+            if key in TOGGLE_KEYS or key in IMAGE_KEYS or key in PLAN_SCOPE_KEYS:
                 continue
             raw = form.get(f"s_{key}")
             if raw is not None and not isinstance(raw, UploadFile):
@@ -227,10 +232,6 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     from app.services.button_styles import normalize_style
 
                     val = normalize_style(val)
-                if key in ("user_alert_low_traffic_pct", "user_alert_low_time_pct"):
-                    from app.services.users import clamp_alert_percent
-
-                    val = clamp_alert_percent(val)
                 if key == "force_join_channel":
                     from app.services.users import normalize_force_join_channel_value
 
@@ -241,11 +242,9 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     from app.services.receipt_fingerprints import normalize_dup_policy
 
                     val = normalize_dup_policy(val)
-                if key.startswith("service_import_"):
-                    from app.services.service_import_config import normalize_setting_value
-
-                    val = normalize_setting_value(key, val)
                 payload[key] = val
+        normalize_service_action_values(payload)
+        normalize_threshold_form(payload)
 
         if tab == "daily_report":
             from app.services.daily_report import (
@@ -425,7 +424,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
     ):
         if _is_owner_settings_actor(staff):
             return RedirectResponse("/tickets?supports=1&stab=contacts", status_code=303)
-        from app.services.support_contacts import contacts_from_form_json, save_support_contacts
+        from app.services.support_contacts import contacts_from_form_json, save_submitted_support_contacts
 
         rid = _rid(staff)
         if not rid:
@@ -439,7 +438,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     f"/tickets?supports=1&stab=contacts&err={quote(err)}",
                     status_code=303,
                 )
-            await save_support_contacts(session, contacts or [], reseller_id=rid)
+            await save_submitted_support_contacts(session, contacts or [], reseller_id=rid)
             return RedirectResponse("/tickets?supports=1&stab=contacts&saved=1", status_code=303)
 
         from app.services.button_styles import parse_item_button_style_form

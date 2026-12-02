@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, ChargeCode, DiscountCode, Plan
+from app.db.models import Base, BotUser, ChargeCode, DiscountCode, Plan, ResellerProfile
 from app.services.gift_codes import create_gift_code
 from app.services.orders import apply_discount_to_order, cancel_order, create_order
 from app.services.random_discounts import RandomDiscountInput, create_random_discount, stop_random_discount
@@ -29,10 +29,13 @@ class RandomDiscountCodeNamespaceTests(unittest.IsolatedAsyncioTestCase):
         _SETTINGS_CACHE.clear()
         self.session.add_all([
             BotUser(id=1, telegram_id=101, referral_code="buyer"),
-            BotUser(id=2, telegram_id=102, referral_code="shop2", role="reseller"),
+            # The shop's platform wallet covers the Owner price of the plan it sells.
+            BotUser(id=2, telegram_id=102, referral_code="shop2", role="reseller", wallet_balance=1000),
             BotUser(id=3, telegram_id=103, referral_code="shop3", role="reseller"),
-            Plan(id=1, name="پلن", price=1000, owner_reseller_id=2),
+            Plan(id=1, name="پلن", price=1000),
         ])
+        await self.session.flush()
+        self.session.add(ResellerProfile(user_id=2))
         await self.session.commit()
 
     async def asyncTearDown(self) -> None:

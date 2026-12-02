@@ -23,7 +23,7 @@ class PlansLabelCollisionTests(unittest.TestCase):
         ui = dict(DEFAULT_SETTINGS)
         labels = [text for _action, text in _admin_plans_audience_entries(ui)]
         self.assertEqual(
-            labels, ["📦 پلن‌های کاربران", "🤝 پلن‌های نمایندگان", "🏷 برچسب دسته", "⏱ بسته حجم و زمان"]
+            labels, ["📦 پلن‌های کاربران", "🏷 برچسب دسته", "⏱ بسته حجم و زمان"]
         )
         for hub_label in (_t(ui, "btn_adm_users"), _t(ui, "btn_adm_resellers")):
             self.assertNotIn(hub_label, labels)
@@ -42,9 +42,9 @@ class PlansLabelCollisionTests(unittest.TestCase):
 
     def test_users_overview_like_web(self):
         self.assertIn("send_users_plans_overview", ADMIN_PLANS)
-        self.assertIn("send_resellers_plans_overview", ADMIN_PLANS)
+        self.assertNotIn("send_resellers_plans_overview", ADMIN_PLANS)
         self.assertIn("admin_users_plans_overview_keyboard", KEYBOARDS)
-        self.assertIn("admin_resellers_plans_overview_keyboard", KEYBOARDS)
+        self.assertNotIn("admin_resellers_plans_overview_keyboard", KEYBOARDS)
 
     def test_user_fixed_plan_edit_in_bot(self):
         self.assertIn("adm:plan:edit:name:", ADMIN)

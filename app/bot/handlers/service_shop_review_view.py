@@ -37,7 +37,7 @@ ID = r"(\d{1,12})"
 
 
 async def _is_owner(session: AsyncSession, db_user: BotUser, is_reseller_bot: bool) -> bool:
-    return not is_reseller_bot and await require_bot_owner(session, db_user, is_reseller_bot=False, notify=False)
+    return not is_reseller_bot and await require_bot_owner(db_user, is_reseller_bot=False, notify=False)
 
 
 def _shop_text(shop_id: int | None, names: dict[int, str]) -> str:

@@ -129,7 +129,7 @@ function LedgerTable({ rows }: { rows: PointsTransaction[] }) {
                   </span>
                 </Table.Cell>
                 <Table.Cell>{fa(row.balance_after)}</Table.Cell>
-                <Table.Cell>
+                <Table.Cell className="min-w-56 whitespace-normal">
                   <span dir="auto">{row.description}</span>
                 </Table.Cell>
                 <Table.Cell className="text-muted">

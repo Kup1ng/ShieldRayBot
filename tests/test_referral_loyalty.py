@@ -663,10 +663,7 @@ class LoyaltyStaticContractTests(unittest.TestCase):
         owner = {
             "role": "admin",
             "permissions": [],
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         paths = {section.href.split("?")[0] for section in marketing_sections(owner)}
         self.assertIn("/loyalty", paths)
@@ -678,15 +675,18 @@ class LoyaltyStaticContractTests(unittest.TestCase):
         mig = Path("alembic/versions/0007_referral_loyalty.py").read_text()
         self.assertIn("0007_referral_loyalty", mig)
 
-    def test_no_owner_pg_fallback_on_reseller_reward(self):
+    def test_reward_is_refused_across_shops_before_any_panel_call(self):
         from types import SimpleNamespace
-        from unittest.mock import AsyncMock, patch
+        from unittest.mock import AsyncMock, MagicMock, patch
 
         from app.services.loyalty import apply_service_reward
         from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 
-        service = SimpleNamespace(id=1, pg_user_id=9, bot_user_id=1)
+        service = SimpleNamespace(id=1, pg_user_id=9, bot_user_id=1, quota_data_limit_bytes=None)
         user = SimpleNamespace(id=1)
+        panel = MagicMock()
+        panel.get_user_by_id = AsyncMock(return_value={"expire": None})
+        panel.modify_user_by_id = AsyncMock(return_value={})
 
         async def apply(service_shop: int | None, bot_shop: int | None):
             token = set_shop_reseller_id(bot_shop)
@@ -694,23 +694,23 @@ class LoyaltyStaticContractTests(unittest.TestCase):
                 with (
                     patch("app.services.service_cancellations.lock_service_mutation", AsyncMock()),
                     patch("app.services.loyalty.service_shop_id", AsyncMock(return_value=service_shop)),
-                    patch(
-                        "app.services.pasarguard.get_pg_for_reseller",
-                        AsyncMock(side_effect=ValueError("no panel login")),
-                    ),
-                    patch("app.services.pasarguard.get_pg", side_effect=AssertionError("owner client used")),
+                    patch("app.services.pasarguard.get_pg", return_value=panel) as get_pg,
                 ):
                     await apply_service_reward(AsyncMock(), user, service, "time_days", 1)
+                return get_pg
             finally:
                 reset_shop_reseller_id(token)
 
-        # A shop service without a usable shop panel login never falls back to the Owner client.
-        with self.assertRaisesRegex(ValueError, "no panel login"):
-            asyncio.run(apply(5, 5))
-        # A reward cannot be applied across shops, in either direction.
+        # A reward cannot be applied across shops, in either direction, and the panel is never reached.
         for service_shop, bot_shop in ((None, 5), (5, None), (6, 5)):
             with self.assertRaisesRegex(ValueError, "متعلق"):
                 asyncio.run(apply(service_shop, bot_shop))
+        panel.get_user_by_id.assert_not_awaited()
+        panel.modify_user_by_id.assert_not_awaited()
+        # The shop's own service is rewarded through the main panel client.
+        get_pg = asyncio.run(apply(5, 5))
+        get_pg.assert_called_once_with()
+        panel.modify_user_by_id.assert_awaited_once()
 
     def test_panel_shop_scope_helpers(self):
         from app.api.loyalty_pages import _reward_in_scope, _rule_in_scope, _shop_scope
@@ -718,10 +718,7 @@ class LoyaltyStaticContractTests(unittest.TestCase):
 
         owner = {
             "role": "admin",
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         self.assertIsNone(_shop_scope(owner))
         with self.assertRaises(ValueError):

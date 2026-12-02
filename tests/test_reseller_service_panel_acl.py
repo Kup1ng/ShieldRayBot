@@ -1,4 +1,8 @@
-"""Service changes from the shop bot carry the shop's panel role, like the web panel."""
+"""Service removal from the shop bot reaches the panel only for services this shop sold.
+
+A shop has no panel role of its own: it works through the main panel client, so the local
+ownership check is the isolation boundary and must refuse before any panel call.
+"""
 
 from __future__ import annotations
 
@@ -12,25 +16,28 @@ from tests.reason_support import ReasonedState
 from app.bot.handlers import reseller_customer_services as handler
 from app.db.models import Base, BotUser, Plan, ResellerProfile, Role, UserService
 from app.services import bot_feedback_texts as feedback
-from app.services import bot_principal_identity as identity
+from app.services.reseller_access import shop_panel_staff
 from tests.pgtest import pg_engine
 
 SHOP_ID = 2
 CUSTOMER_ID = 4
+OTHER_SHOP_ID = 3
+OTHER_CUSTOMER_ID = 5
 SOLD_SERVICE_ID = 11
 IMPORTED_SERVICE_ID = 13
+FOREIGN_SERVICE_ID = 21
+OTHER_CUSTOMER_SERVICE_ID = 22
 
 
-def shop_staff(**user_actions: bool) -> dict:
+def shop_staff() -> dict:
     return {
         "role": "reseller",
         "bot_user_id": SHOP_ID,
         "permissions": ["dashboard", "customer_services"],
-        "pg_user_actions": dict(user_actions),
     }
 
 
-class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
+class ShopBotServiceScopeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.engine = pg_engine()
@@ -41,15 +48,22 @@ class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
         customer = BotUser(
             id=CUSTOMER_ID, telegram_id=1004, referral_code="c4", role=Role.USER.value, reseller_id=SHOP_ID
         )
-        self.session.add_all([self.shop, customer])
+        other_shop = BotUser(id=OTHER_SHOP_ID, telegram_id=1003, referral_code="shop3", role=Role.RESELLER.value)
+        other_customer = BotUser(
+            id=OTHER_CUSTOMER_ID, telegram_id=1005, referral_code="c5", role=Role.USER.value, reseller_id=OTHER_SHOP_ID
+        )
+        self.session.add_all([self.shop, other_shop, customer, other_customer])
         await self.session.flush()
-        self.session.add(
-            ResellerProfile(
-                user_id=SHOP_ID,
-                is_active=True,
-                web_permissions="dashboard,customer_services",
-                bot_permissions="dashboard,customer_services",
-            )
+        self.session.add_all(
+            [
+                ResellerProfile(
+                    user_id=shop_id,
+                    is_active=True,
+                    web_permissions="dashboard,customer_services",
+                    bot_permissions="dashboard,customer_services",
+                )
+                for shop_id in (SHOP_ID, OTHER_SHOP_ID)
+            ]
         )
         self.session.add(Plan(id=1, name="Gold", price=100, duration_days=30, data_limit_gb=10))
         await self.session.flush()
@@ -71,6 +85,23 @@ class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
                     remark="imported",
                     shop_id=SHOP_ID,
                 ),
+                # Held by this shop's customer but sold by the other shop.
+                UserService(
+                    id=FOREIGN_SERVICE_ID,
+                    bot_user_id=CUSTOMER_ID,
+                    plan_id=1,
+                    pg_user_id=521,
+                    pg_username="foreign-svc",
+                    shop_id=OTHER_SHOP_ID,
+                ),
+                UserService(
+                    id=OTHER_CUSTOMER_SERVICE_ID,
+                    bot_user_id=OTHER_CUSTOMER_ID,
+                    plan_id=1,
+                    pg_user_id=522,
+                    pg_username="other-customer-svc",
+                    shop_id=OTHER_SHOP_ID,
+                ),
             ]
         )
         await self.session.commit()
@@ -87,7 +118,21 @@ class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
         return MagicMock(data=data, answer=AsyncMock(), message=MagicMock())
 
     def with_panel_staff(self, staff: dict | None):
-        return patch.object(handler, "shop_bot_panel_staff", AsyncMock(return_value=staff))
+        return patch.object(handler, "shop_panel_staff", return_value=staff)
+
+    def with_main_panel(self):
+        """The main panel client every shop works through, with its lookup observable."""
+        self.panel = MagicMock(
+            delete_user_by_id=AsyncMock(),
+            get_user_by_id=AsyncMock(return_value={"data_limit": 0, "expire": None}),
+            modify_user_by_id=AsyncMock(return_value={}),
+        )
+        self.get_pg = MagicMock(return_value=self.panel)
+        return patch("app.services.bot_user_admin.get_pg", self.get_pg)
+
+    def assert_panel_untouched(self) -> None:
+        self.get_pg.assert_not_called()
+        self.assertEqual(self.panel.mock_calls, [])
 
     async def run_delete(self, data: str, staff: dict | None) -> MagicMock:
         callback = self.callback(data)
@@ -102,100 +147,56 @@ class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
         async with async_sessionmaker(self.engine)() as fresh:
             return await fresh.get(UserService, service_id) is not None
 
-    async def test_detach_is_refused_when_the_panel_role_cannot_delete(self) -> None:
-        callback = await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{IMPORTED_SERVICE_ID}", shop_staff(delete=False))
-
-        self.assertTrue(await self.service_exists(IMPORTED_SERVICE_ID))
-        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
-        self.assertIn("پاسارگارد", callback.answer.await_args.args[0])
-
-    async def test_detach_goes_through_when_the_panel_role_may_delete(self) -> None:
-        await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{IMPORTED_SERVICE_ID}", shop_staff(delete=True))
+    async def test_detach_of_an_imported_service_never_calls_the_panel(self) -> None:
+        with self.with_main_panel():
+            await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{IMPORTED_SERVICE_ID}", shop_staff())
 
         self.assertFalse(await self.service_exists(IMPORTED_SERVICE_ID))
+        self.assert_panel_untouched()
 
-    async def test_nothing_changes_when_the_shop_panel_role_cannot_be_resolved(self) -> None:
+    async def test_delete_of_an_own_sold_service_removes_the_panel_user(self) -> None:
+        with self.with_main_panel():
+            await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{SOLD_SERVICE_ID}", shop_staff())
+
+        self.panel.delete_user_by_id.assert_awaited_once_with(501)
+        self.assertFalse(await self.service_exists(SOLD_SERVICE_ID))
+
+    async def test_delete_of_a_service_sold_by_another_shop_is_refused_before_the_panel(self) -> None:
+        with self.with_main_panel():
+            callback = await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{FOREIGN_SERVICE_ID}", shop_staff())
+
+        self.assertTrue(await self.service_exists(FOREIGN_SERVICE_ID))
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+        self.assert_panel_untouched()
+
+    async def test_delete_for_another_shops_customer_is_refused_before_the_panel(self) -> None:
+        with self.with_main_panel():
+            callback = await self.run_delete(
+                f"res:svcdel:{OTHER_CUSTOMER_ID}:{OTHER_CUSTOMER_SERVICE_ID}", shop_staff()
+            )
+
+        self.assertTrue(await self.service_exists(OTHER_CUSTOMER_SERVICE_ID))
+        self.assertEqual(callback.answer.await_args.args[0], feedback.NO_ACCESS)
+        self.assert_panel_untouched()
+
+    async def test_nothing_changes_when_the_shop_staff_cannot_be_resolved(self) -> None:
         callback = await self.run_delete(f"res:svcdel:{CUSTOMER_ID}:{IMPORTED_SERVICE_ID}", None)
 
         self.assertTrue(await self.service_exists(IMPORTED_SERVICE_ID))
         self.assertEqual(callback.answer.await_args.args[0], feedback.NO_ACCESS)
 
-    async def test_renew_passes_the_shop_panel_role_to_the_service_helper(self) -> None:
-        staff = shop_staff(update=True)
-        renew = AsyncMock()
-        callback = self.callback(f"res:svcrenew:{CUSTOMER_ID}:{SOLD_SERVICE_ID}")
-        with (
-            self.with_panel_staff(staff),
-            patch.object(handler, "admin_renew_service", renew),
-            patch.object(handler, "service_snapshot", AsyncMock()),
-            patch.object(handler, "snapshot_telegram_lines", return_value=""),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_renew(
-                callback, self.fsm(callback), self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
 
-        renew.assert_awaited_once()
-        self.assertIs(renew.await_args.kwargs["staff"], staff)
+class ShopPanelStaffTests(unittest.TestCase):
+    def test_active_shop_gets_only_its_own_shop_id_and_permissions(self) -> None:
+        profile = ResellerProfile(id=7, user_id=SHOP_ID, is_active=True, web_permissions="dashboard,customer_services")
+        staff = shop_panel_staff(profile)
 
-    async def test_renew_changes_nothing_when_the_shop_panel_role_cannot_be_resolved(self) -> None:
-        renew = AsyncMock()
-        callback = self.callback(f"res:svcrenew:{CUSTOMER_ID}:{SOLD_SERVICE_ID}")
-        state = self.fsm(callback)
-        with (
-            self.with_panel_staff(None),
-            patch.object(handler, "admin_renew_service", renew),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_renew(
-                callback, state, self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
+        self.assertEqual(staff["role"], "reseller")
+        self.assertEqual(staff["bot_user_id"], SHOP_ID)
+        self.assertEqual(staff["reseller_profile_id"], 7)
+        self.assertEqual(set(staff["permissions"]), {"dashboard", "customer_services"})
+        self.assertFalse(any(key.startswith("pg_") for key in staff), "a shop has no panel role of its own")
 
-        renew.assert_not_awaited()
-        self.assertEqual(callback.answer.await_args.args[0], feedback.NO_ACCESS)
-        busy = {key for key in await state.get_data() if key.startswith("rsvcbusy:")}
-        self.assertEqual(busy, set(), "the in-flight flag is released")
-
-    async def test_extend_is_refused_when_the_panel_role_cannot_update(self) -> None:
-        panel = MagicMock(
-            get_user_by_id=AsyncMock(return_value={"data_limit": 0, "expire": None}),
-            modify_user_by_id=AsyncMock(),
-        )
-        callback = self.callback(f"res:svcadj:{CUSTOMER_ID}:{SOLD_SERVICE_ID}:confirm")
-        state = self.fsm(callback)
-        await state.update_data(**{f"rsvcadj:{CUSTOMER_ID}:{SOLD_SERVICE_ID}": {"days": 5, "gb": 0}})
-        with (
-            self.with_panel_staff(shop_staff(update=False)),
-            patch("app.services.bot_user_admin._pg_client_for_bot_service", AsyncMock(return_value=panel)),
-            patch.object(handler, "safe_edit_text", AsyncMock()),
-        ):
-            await handler.res_user_service_adjust(
-                callback, state, self.session, self.shop, is_reseller_bot=True, reseller_owner_id=SHOP_ID
-            )
-
-        panel.modify_user_by_id.assert_not_awaited()
-        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
-
-
-class ShopBotPanelStaffTests(unittest.IsolatedAsyncioTestCase):
-    async def test_staff_comes_from_this_shops_principal(self) -> None:
-        profile = MagicMock(id=7, user_id=SHOP_ID)
-        resolution = MagicMock(staff=shop_staff(update=True))
-        bridge = AsyncMock(return_value=resolution)
-        with patch.object(identity, "resolve_bot_principal_bridge", bridge):
-            staff = await identity.shop_bot_panel_staff(MagicMock(), profile=profile, db_user=MagicMock())
-
-        self.assertEqual(staff, resolution.staff)
-        self.assertIsNot(staff, resolution.staff)
-        kwargs = bridge.await_args.kwargs
-        self.assertTrue(kwargs["is_reseller_bot"])
-        self.assertEqual(kwargs["reseller_profile_id"], 7)
-        self.assertEqual(kwargs["reseller_owner_id"], SHOP_ID)
-
-    async def test_no_staff_without_a_resolved_principal(self) -> None:
-        with patch.object(identity, "resolve_bot_principal_bridge", AsyncMock(return_value=None)):
-            staff = await identity.shop_bot_panel_staff(
-                MagicMock(), profile=MagicMock(id=7, user_id=SHOP_ID), db_user=MagicMock()
-            )
-
-        self.assertIsNone(staff)
+    def test_no_staff_for_an_inactive_or_missing_shop(self) -> None:
+        self.assertIsNone(shop_panel_staff(None))
+        self.assertIsNone(shop_panel_staff(ResellerProfile(id=7, user_id=SHOP_ID, is_active=False)))

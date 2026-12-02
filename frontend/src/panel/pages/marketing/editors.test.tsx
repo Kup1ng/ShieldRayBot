@@ -48,6 +48,7 @@ const WHEEL: WheelSettings = {
   spin_cost: 10,
   daily_limit: 3,
   cooldown_seconds: 0,
+  interval_days: 7,
   free_spins_daily: 0,
   submenu_active: ["loy_points", "loy_rewards"],
   submenu_hidden: ["loy_wheel"],
@@ -105,5 +106,6 @@ describe("loyalty editors post the old forms' fields", () => {
     expect(fields.loyalty_submenu_order).toBe("loy_rewards");
     expect(fields.lucky_wheel_enabled).toBe(true);
     expect(fields.lucky_wheel_spin_cost_points).toBe("10");
+    expect(fields.lucky_wheel_interval_days).toBe("7");
   });
 });

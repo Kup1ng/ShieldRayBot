@@ -46,7 +46,8 @@ describe("plan descriptions", () => {
     plans: [
       { id: 1, name: "تست", price: 0, days: 1, gb: 1, is_trial: true, description: "یک روز رایگان\nبرای امتحان" },
       { id: 2, name: "ماهانه", price: 80000, days: 30, gb: 50, is_trial: false, description: `مناسب کاربر عادی\n${HOSTILE}` },
-      { id: 3, name: "بزرگ", price: 150000, days: 30, gb: 100, is_trial: false, description: "" },
+      // Blank to a reader: spaces, a line break and a zero-width non-joiner only.
+      { id: 3, name: "بزرگ", price: 150000, days: 30, gb: 100, is_trial: false, description: " ‌\n " },
     ],
   };
 
@@ -89,7 +90,7 @@ describe("shop catalog", () => {
     expect(await screen.findByText(/۱,۲۵۰,۰۰۰ تومان/)).toBeTruthy();
   });
 
-  it("shows the old price struck out, the new price and the deadline of a temporary offer", async () => {
+  it("marks a discounted volume with the green discount icon and shows only the price to pay, never a struck old price or the end of the offer", async () => {
     shop(meWithWallet(5000000), {
       "GET /api/mini/plans": () => ({
         json: {
@@ -98,10 +99,13 @@ describe("shop catalog", () => {
         },
       }),
     });
-    expect(await screen.findByText("تخفیف‌دار")).toBeTruthy();
-    expect(screen.getByText(/۱۰۰,۰۰۰ تومان/).closest("s")).toBeTruthy();
+    const icon = await screen.findByRole("img", { name: "تخفیف‌دار" });
+    expect(icon.getAttribute("class")).toContain("text-success");
+    expect(screen.queryByText("تخفیف‌دار")).toBeNull();
+    expect(screen.queryByText(/۱۰۰,۰۰۰ تومان/)).toBeNull();
+    expect(document.querySelector("s")).toBeNull();
     expect(screen.getByText(/۸۰,۰۰۰ تومان/).closest("s")).toBeNull();
-    expect(screen.getByText(/تخفیف تا/)).toBeTruthy();
+    expect(screen.queryByText(/تخفیف تا/)).toBeNull();
   });
 
   it("says so when the shop turned wallet payment off and has no other way to pay, and offers no purchase", async () => {

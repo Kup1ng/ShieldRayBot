@@ -32,6 +32,18 @@ const week = "GET /api/mini/service/7/usage?range=week";
 const today = "GET /api/mini/service/7/usage?range=today";
 
 describe("service usage chart", () => {
+  it("draws both range separators alike, muted whichever range is chosen", async () => {
+    const { user } = mount({ [week]: { json: series("week", GB, "1 گیگ") }, [today]: { json: series("today", GB, "1 گیگ") } });
+    await screen.findByLabelText("مصرف هفته اخیر: ۱ گیگ");
+    for (const pick of ["امروز", "هفته اخیر", "ماه اخیر"]) {
+      await user.click(screen.getByRole("radio", { name: pick }));
+      const separators = Array.from(document.querySelectorAll(".toggle-button-group__separator"));
+      expect(separators).toHaveLength(2);
+      for (const separator of separators) expect(separator.className).toContain("!bg-muted");
+      expect(new Set(separators.map((separator) => separator.className)).size).toBe(1);
+    }
+  });
+
   it("opens on the last week and shows its total in Persian digits", async () => {
     mount({ [week]: { json: series("week", 25 * GB / 2, "12.5 گیگ") } });
     expect(await screen.findByLabelText("مصرف هفته اخیر: ۱۲٫۵ گیگ")).toBeTruthy();

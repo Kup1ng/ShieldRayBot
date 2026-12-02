@@ -51,13 +51,26 @@ describe("StatusTiles", () => {
       <StatusTiles
         tiles={[
           { id: "bot", name: "ربات تلگرام", detail: "@mybot", state: "ok", href: "/settings?tab=bot" },
-          { id: "pg", name: "پاسارگارد", detail: "بررسی نشده", state: "neutral", href: "/pg" },
+          { id: "pg", name: "پاسارگارد", detail: "بررسی نشده", state: "neutral", href: "/settings?tab=bot" },
         ]}
       />,
     );
     expect(screen.getByRole("img", { name: "سالم" })).toBeTruthy();
     expect(screen.getByRole("img", { name: "نامشخص" })).toBeTruthy();
     expect(screen.getByText("بررسی نشده")).toBeTruthy();
+  });
+
+  it("draws a tile without a page as plain text, not a link", () => {
+    const { container } = render(
+      <StatusTiles
+        tiles={[
+          { id: "bot", name: "ربات تلگرام", detail: "@mybot", state: "ok", href: "/settings?tab=bot" },
+          { id: "pg", name: "پاسارگارد", detail: "متصل", state: "ok", href: null },
+        ]}
+      />,
+    );
+    expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/settings?tab=bot"]);
+    expect(screen.getByText("پاسارگارد").closest("a")).toBeNull();
   });
 });
 

@@ -12,8 +12,6 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -24,11 +22,10 @@ from app.services.campaigns import audience_query, campaign_progress, change_cam
 from app.services.service_cancellations import approve_cancellation, cancellation_status, reject_cancellation, request_cancellation
 from app.services.service_renewals import assert_service_quota_available
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
-from app.services.numbers import to_fa_digits
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 
 
 class FakePanel:
@@ -96,8 +93,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all([self.service, self.shop_service])
         await self.session.commit()
         self.panel = FakePanel()
-        self.patches = [patch("app.services.service_cancellations.get_pg", return_value=self.panel),
-                        patch("app.services.service_cancellations.get_pg_for_reseller", AsyncMock(return_value=self.panel))]
+        self.patches = [patch("app.services.service_cancellations.get_pg", return_value=self.panel)]
         for item in self.patches:
             item.start()
 
@@ -115,7 +111,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def request(self, service_id=11, shop_id=None):
-        return await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, reason="دیگر نیاز ندارم")
+        return await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, ui={}, reason="دیگر نیاز ندارم")
 
     async def approve(self, request_id, amount=123, shop_id=None):
         return await approve_cancellation(self.session, request_id, shop_id=shop_id, amount=amount, actor="operator", note="تأیید شد")
@@ -220,7 +216,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         for uid, sid, shop in [(4, 11, None), (1, 11, 2), (1, 12, None)]:
             user = await self.session.get(BotUser, uid)
             with self.subTest(uid=uid, sid=sid), self.assertRaises(ValueError):
-                await request_cancellation(self.session, user, sid, shop_id=shop, reason="test")
+                await request_cancellation(self.session, user, sid, shop_id=shop, ui={}, reason="test")
         row = await self.request(12, 2)
         for shop in [None, 3]:
             with self.subTest(shop=shop), self.assertRaises(ValueError):
@@ -243,7 +239,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         self.assertIsNone(await cancellation_status(self.session, self.other, 11, shop_id=3))
         with self.assertRaises(ValueError):
-            await request_cancellation(self.session, self.other, 11, shop_id=3, reason="درخواست جدید")
+            await request_cancellation(self.session, self.other, 11, shop_id=3, ui={}, reason="درخواست جدید")
         self.assertEqual(await self.session.scalar(select(func.count()).select_from(ServiceCancellation)), 1)
 
     async def test_approved_cancellation_disables_automation_and_blocks_rewards(self):
@@ -428,13 +424,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
             yield self.session
         async def auth():
             return staff
-        env = Environment(loader=FileSystemLoader(str(ROOT / "app/web/templates")), autoescape=select_autoescape())
-        env.filters["fa"] = to_fa_digits
-        def render(request, template, data):
-            # The standalone route harness verifies content and escaping without panel globals.
-            source = (ROOT / "app/web/templates/customer_features.html").read_text().replace('{% extends "base.html" %}', '')
-            return HTMLResponse(env.from_string(source).render(request=request, csrf_token="test", **data))
-        register_customer_features(app, render=render, require_staff=auth, get_db=db)
+        register_customer_features(app, require_staff=auth, get_db=db)
         return app
 
     async def test_panel_pages_deny_bare_admin_and_missing_scope(self):
@@ -443,38 +433,6 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
                 for url in ["/service-cancellations", "/campaigns"]:
                     self.assertEqual((await client.get(url)).status_code, 403)
 
-    async def test_panel_shop_filter_and_preview_escape_customer_content(self):
-        await self.request()
-        row = await self.request(12, 2)
-        obj = await self.session.get(ServiceCancellation, row["id"])
-        obj.reason = '<script>alert("x")</script>'
-        await self.session.commit()
-        staff = {"role": "reseller", "bot_user_id": 2, "permissions": ["orders", "shop_settings", "campaigns"]}
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.panel_app(staff)), base_url="http://test") as client:
-            redirect = await client.get("/service-cancellations", follow_redirects=False)
-            self.assertEqual(redirect.status_code, 303)
-            self.assertIn("/finance?tab=cancellations", redirect.headers.get("location", ""))
-            with patch("app.api.customer_features.spa_response", lambda page: HTMLResponse(f"shell:{page}")):
-                shell = await client.get("/campaigns")
-            self.assertEqual((shell.status_code, shell.text), (200, "shell:campaigns"))
-        from app.services.service_cancellations import list_cancellation_requests
-        rows, _ = await list_cancellation_requests(self.session, 2, limit=50)
-        self.assertTrue(any(r.id == row["id"] for r, _ in rows))
-        self.assertTrue(all(uname != "mine" for _, uname in rows) or any(uname == "shop-mine" for _, uname in rows))
-        env = Environment(loader=FileSystemLoader(str(ROOT / "app/web/templates")), autoescape=select_autoescape())
-        env.filters["fa"] = to_fa_digits
-        html = env.get_template("_finance_cancellations.html").render(
-            cancel_requests=rows,
-            cancel_labels={"pending": "در انتظار بررسی", "processing": "…", "review": "…", "approved": "…", "rejected": "…", "withdrawn": "…"},
-            can_approve_cancel=False,
-            cancel_next_before=None,
-            cancel_flash_err=None,
-            csrf_token="test",
-        )
-        self.assertIn("shop-mine", html)
-        self.assertNotIn(">mine<", html)
-        self.assertIn("&lt;script&gt;", html)
-        self.assertNotIn("<script>alert", html)
 
     async def test_campaign_and_refund_require_their_own_permissions(self):
         row = await self.request(12, 2)
@@ -489,7 +447,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         async def db():
             yield self.session
-        register_miniapp_pages(app, render=lambda *args: None, get_db=db)
+        register_miniapp_pages(app, get_db=db)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             with patch("app.api.miniapp_pages.load_mini_user", AsyncMock(return_value=self.other)), patch("app.api.miniapp_pages.assert_mini_force_join", AsyncMock()):
                 self.assertEqual((await client.post("/api/mini/service/11/cancellation", json={"reason": "test"})).status_code, 404)

@@ -1,4 +1,4 @@
-"""The menu editor renames and recolors the shop's own categories and plans, and nobody else's."""
+"""The menu editor renames and recolors the Owner's categories and plans; a shop has no rows to edit."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.edit_mode import CATALOG_ROW_SCREENS
 from app.bot.handlers.catalog_row_editor import parse_request
-from app.bot.handlers.screen_editor import BTN_CATALOG_ROWS, panel_view
+from app.bot.handlers.screen_editor import BTN_CATALOG_ROWS, EditorScreen, panel_view
 from app.bot.panel_history import panel_history
 from app.bot.screen_registry import SCREENS, ScreenContext, screen_buttons
 from app.db.models import Base, BotUser, Plan, PlanCategory
@@ -20,7 +20,7 @@ from app.services.shop_scope import ShopScopeError
 from tests.chat_sim import ChatSim
 from tests.pgtest import pg_engine
 
-OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER_STAFF = {"role": "admin", "web_owner": True}
 SHOP_A, SHOP_B = 900, 901
 
 
@@ -39,40 +39,30 @@ class _Catalog(unittest.IsolatedAsyncioTestCase):
             session.add_all([
                 BotUser(id=SHOP_A, telegram_id=9000, referral_code="a", role="reseller"),
                 BotUser(id=SHOP_B, telegram_id=9001, referral_code="b", role="reseller"),
-                PlanCategory(id=1, name="Platform cat", owner_reseller_id=None, audience="users"),
-                PlanCategory(id=2, name="Shop A cat", owner_reseller_id=SHOP_A, audience="users",
-                             icon_custom_emoji_id="555"),
-                PlanCategory(id=3, name="Shop B cat", owner_reseller_id=SHOP_B, audience="users"),
-                PlanCategory(id=4, name="Agency label", owner_reseller_id=None, audience="resellers"),
-                Plan(id=10, name="Platform plan", price=1000, owner_reseller_id=None, is_active=True),
-                Plan(id=11, name="Shop A plan", price=1000, owner_reseller_id=SHOP_A, is_active=True),
-                Plan(id=12, name="Shop B plan", price=1000, owner_reseller_id=SHOP_B, is_active=True),
-                Plan(id=13, name="Trial", price=0, owner_reseller_id=SHOP_A, is_active=True, is_trial=True),
-                Plan(id=14, name="Old", price=1000, owner_reseller_id=SHOP_A, is_active=False),
+                PlanCategory(id=1, name="Platform cat", audience="users", icon_custom_emoji_id="555"),
+                PlanCategory(id=4, name="Agency label", audience="resellers"),
+                Plan(id=10, name="Platform plan", price=1000, is_active=True),
             ])
             await session.commit()
 
 
 class ScopeTests(_Catalog):
-    async def test_each_shop_lists_only_its_own_customer_rows(self) -> None:
+    async def test_only_the_owner_lists_catalog_rows(self) -> None:
         async with self.Session() as session:
             shop = await rows.editable_rows(session, _shop_staff(SHOP_A))
             platform = await rows.editable_rows(session, OWNER_STAFF)
-        self.assertEqual([c.id for c in shop.categories], [2])
-        self.assertEqual([p.id for p in shop.plans], [11])
+        # Shops sell the Owner's catalog and have no rows of their own to edit.
+        self.assertEqual((shop.categories, shop.plans), ([], []))
         self.assertEqual([c.id for c in platform.categories], [1])
         self.assertEqual([p.id for p in platform.plans], [10])
 
-    async def test_another_shops_rows_cannot_be_changed(self) -> None:
+    async def test_a_shop_changes_no_catalog_row_and_the_owner_no_agency_label(self) -> None:
         changes = (
-            lambda s: rows.rename_category(s, _shop_staff(SHOP_A), 3, name="x", icon_custom_emoji_id=None),
-            lambda s: rows.set_category_color(s, _shop_staff(SHOP_A), 3, "d"),
-            lambda s: rows.clear_category_icon(s, _shop_staff(SHOP_A), 3),
-            lambda s: rows.rename_plan(s, _shop_staff(SHOP_A), 12, name="x"),
-            lambda s: rows.set_plan_color(s, _shop_staff(SHOP_A), 12, "d"),
-            lambda s: rows.rename_plan(s, _shop_staff(SHOP_A), 10, name="x"),
-            lambda s: rows.rename_plan(s, OWNER_STAFF, 11, name="x"),
-            lambda s: rows.set_category_color(s, OWNER_STAFF, 2, "d"),
+            lambda s: rows.rename_category(s, _shop_staff(SHOP_A), 1, name="x", icon_custom_emoji_id=None),
+            lambda s: rows.set_category_color(s, _shop_staff(SHOP_B), 1, "d"),
+            lambda s: rows.clear_category_icon(s, _shop_staff(SHOP_A), 1),
+            lambda s: rows.rename_plan(s, _shop_staff(SHOP_B), 10, name="x"),
+            lambda s: rows.set_plan_color(s, _shop_staff(SHOP_A), 10, "d"),
             lambda s: rows.rename_category(s, OWNER_STAFF, 4, name="x", icon_custom_emoji_id=None),
         )
         for index, change in enumerate(changes):
@@ -81,49 +71,51 @@ class ScopeTests(_Catalog):
                     with self.assertRaises(ShopScopeError):
                         await change(session)
         async with self.Session() as session:
-            self.assertEqual((await session.get(PlanCategory, 3)).name, "Shop B cat")
-            self.assertEqual((await session.get(Plan, 12)).name, "Shop B plan")
-            self.assertIsNone((await session.get(Plan, 11)).button_style)
+            category = await session.get(PlanCategory, 1)
+            self.assertEqual((category.name, category.button_style, category.icon_custom_emoji_id), ("Platform cat", None, "555"))
+            plan = await session.get(Plan, 10)
+            self.assertEqual((plan.name, plan.button_style), ("Platform plan", None))
+            self.assertEqual((await session.get(PlanCategory, 4)).name, "Agency label")
 
     async def test_a_staff_member_without_a_shop_changes_nothing(self) -> None:
         async with self.Session() as session:
             with self.assertRaises(ShopScopeError):
-                await rows.rename_plan(session, {"role": "reseller"}, 11, name="x")
+                await rows.rename_plan(session, {"role": "reseller"}, 10, name="x")
 
 
 class ChangeTests(_Catalog):
     async def test_a_category_keeps_its_icon_unless_a_new_one_is_sent(self) -> None:
         async with self.Session() as session:
-            renamed = await rows.rename_category(session, _shop_staff(SHOP_A), 2, name="  VIP ", icon_custom_emoji_id=None)
+            renamed = await rows.rename_category(session, OWNER_STAFF, 1, name="  VIP ", icon_custom_emoji_id=None)
             self.assertEqual((renamed.name, renamed.icon_custom_emoji_id), ("VIP", "555"))
-            renamed = await rows.rename_category(session, _shop_staff(SHOP_A), 2, name="VIP", icon_custom_emoji_id="777")
+            renamed = await rows.rename_category(session, OWNER_STAFF, 1, name="VIP", icon_custom_emoji_id="777")
             self.assertEqual(renamed.icon_custom_emoji_id, "777")
-            cleared = await rows.clear_category_icon(session, _shop_staff(SHOP_A), 2)
+            cleared = await rows.clear_category_icon(session, OWNER_STAFF, 1)
             self.assertIsNone(cleared.icon_custom_emoji_id)
 
     async def test_colors_are_saved_and_inherit_clears_them(self) -> None:
         async with self.Session() as session:
-            self.assertEqual((await rows.set_category_color(session, _shop_staff(SHOP_A), 2, "s")).button_style, "success")
-            self.assertIsNone((await rows.set_category_color(session, _shop_staff(SHOP_A), 2, "i")).button_style)
-            self.assertEqual((await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "w")).button_style, "")
-            self.assertIsNone((await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "i")).button_style)
+            self.assertEqual((await rows.set_category_color(session, OWNER_STAFF, 1, "s")).button_style, "success")
+            self.assertIsNone((await rows.set_category_color(session, OWNER_STAFF, 1, "i")).button_style)
+            self.assertEqual((await rows.set_plan_color(session, OWNER_STAFF, 10, "w")).button_style, "")
+            self.assertIsNone((await rows.set_plan_color(session, OWNER_STAFF, 10, "i")).button_style)
 
     async def test_bad_input_is_refused(self) -> None:
         async with self.Session() as session:
             for name in ("", "   ", "x" * (rows.NAME_MAX_LENGTH + 1)):
                 with self.subTest(name=name[:5]), self.assertRaises(ValueError):
-                    await rows.rename_plan(session, _shop_staff(SHOP_A), 11, name=name)
+                    await rows.rename_plan(session, OWNER_STAFF, 10, name=name)
             with self.assertRaises(ValueError):
-                await rows.set_plan_color(session, _shop_staff(SHOP_A), 11, "z")
+                await rows.set_plan_color(session, OWNER_STAFF, 10, "z")
             with self.assertRaises(ValueError):
-                await rows.rename_category(session, _shop_staff(SHOP_A), 2, name=" ", icon_custom_emoji_id=None)
-            self.assertEqual((await session.get(Plan, 11)).name, "Shop A plan")
+                await rows.rename_category(session, OWNER_STAFF, 1, name=" ", icon_custom_emoji_id=None)
+            self.assertEqual((await session.get(Plan, 10)).name, "Platform plan")
 
 
 class RequestTests(unittest.TestCase):
     def test_only_well_formed_requests_are_accepted(self) -> None:
         self.assertEqual(parse_request("edr:a:l").view, "l")
-        self.assertEqual(parse_request("edr:r:pc:11:s").color, "s")
+        self.assertEqual(parse_request("edr:a:pc:11:s").color, "s")
         for data in ("edr:a:c", "edr:a:l:3", "edr:a:cc:3", "edr:a:c:3:s", "edr:x:l", "edr:a:pc:1:z", "ed:a:l", None):
             with self.subTest(data=data):
                 self.assertIsNone(parse_request(data))
@@ -133,11 +125,22 @@ class RequestTests(unittest.TestCase):
         for screen_id in CATALOG_ROW_SCREENS:
             with self.subTest(screen=screen_id):
                 spec = SCREENS[screen_id]
-                _, markup = panel_view(actor, spec, screen_buttons(screen_id, ScreenContext(ui={})), {}, minutes_left=5)
+                screen = EditorScreen(spec, screen_buttons(screen_id, ScreenContext(ui={})), {})
+                _, markup = panel_view(actor, screen, minutes_left=5)
                 links = [b.callback_data for row in markup.inline_keyboard for b in row if b.text == BTN_CATALOG_ROWS]
                 self.assertEqual(links, ["edr:a:l"])
-        _, markup = panel_view(actor, SCREENS["c.wallet"], screen_buttons("c.wallet", ScreenContext(ui={})), {}, minutes_left=5)
+        wallet = EditorScreen(SCREENS["c.wallet"], screen_buttons("c.wallet", ScreenContext(ui={})), {})
+        _, markup = panel_view(actor, wallet, minutes_left=5)
         self.assertNotIn(BTN_CATALOG_ROWS, [b.text for row in markup.inline_keyboard for b in row])
+
+    def test_a_shop_bot_has_no_catalog_rows_to_edit_and_no_link_to_them(self) -> None:
+        shop_actor = EditorActor(user_id=2, shop_id=5)
+        for screen_id in CATALOG_ROW_SCREENS:
+            with self.subTest(screen=screen_id):
+                screen = EditorScreen(SCREENS[screen_id], screen_buttons(screen_id, ScreenContext(ui={})), {})
+                _, markup = panel_view(shop_actor, screen, minutes_left=5)
+                self.assertNotIn(BTN_CATALOG_ROWS, [b.text for row in markup.inline_keyboard for b in row])
+        self.assertIsNone(parse_request("edr:r:l"))
 
 
 class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
@@ -157,8 +160,8 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
         async with self.sim.Session() as session:
             session.add_all([
-                PlanCategory(id=1, name="اقتصادی", owner_reseller_id=None, audience="users"),
-                Plan(id=10, name="یک ماهه", price=1000, owner_reseller_id=None, is_active=True),
+                PlanCategory(id=1, name="اقتصادی", audience="users"),
+                Plan(id=10, name="یک ماهه", price=1000, is_active=True),
             ])
             await session.commit()
         await self.sim.type("/start")

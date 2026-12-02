@@ -23,7 +23,8 @@ from app.db.models import (
     SettlementStatus,
     UserService,
 )
-from app.services.delivery import UNDELIVERED_ORDER_NOTE, build_delivery_content
+from app.services.delivery import build_delivery_content
+from app.services.delivery_recovery_policy import PENDING_PURCHASE_NOTE, PENDING_STAFF_NOTE
 from app.services.orders import CUSTOM_PLAN_UNCONFIGURED, approve_payment, create_custom_order
 from app.services.payment_settlement import settle_and_approve
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
@@ -47,16 +48,18 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
         self.session.add_all([
             BotUser(id=1, telegram_id=11, referral_code="buyer", role="user"),
-            BotUser(id=SHOP, telegram_id=33, referral_code="shop", role="reseller"),
-            ResellerProfile(user_id=SHOP, pg_admin_username="shopadmin", is_active=True),
-            Plan(id=1, name="catalog", price=10, is_active=True, pg_template_id=1, owner_reseller_id=self.shop_id),
+            # The shop pays the Owner's price for each delivery from this wallet.
+            BotUser(id=SHOP, telegram_id=33, referral_code="shop", role="reseller", wallet_balance=1_000),
+            ResellerProfile(user_id=SHOP, is_active=True),
+            Plan(id=1, name="catalog", price=10, is_active=True, pg_template_id=1),
+            Plan(id=2, name="groups", price=10, is_active=True, pg_group_ids="4"),
             ResellerSetting(reseller_user_id=SHOP, key="custom_plan_group_ids", value="4"),
         ])
         await self.session.commit()
         self.shop_token = set_shop_reseller_id(self.shop_id)
         self.settings = {**CUSTOM, "custom_plan_group_ids": "2"}
         self.pg = SimpleNamespace(
-            _login_username="shopadmin",
+            _login_username="admin",
             create_user=AsyncMock(side_effect=PanelDown("panel timeout")),
             create_user_from_template=AsyncMock(),
             delete_user_by_id=AsyncMock(),
@@ -66,11 +69,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.users.get_all_settings", AsyncMock(side_effect=lambda *a, **k: dict(self.settings))),
             patch("app.services.orders.require_purchase_contact", AsyncMock()),
             patch("app.services.orders.get_pg", return_value=self.pg),
-            patch("app.services.pasarguard.get_pg_for_reseller", AsyncMock(return_value=self.pg)),
-            # Shop quota and volume holds are not under test here.
-            patch("app.services.orders.assert_provision_create", AsyncMock()),
-            patch("app.services.orders._hold_delivery_volume", AsyncMock(return_value=None)),
-            patch("app.services.orders.release_volume_hold", AsyncMock()),
+            patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.loyalty.on_order_delivered", AsyncMock()),
             patch("app.services.notifications.notify_approved_delivery_stuck", self.stuck_notice),
             patch("app.bot.create_bot", return_value=SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))),
@@ -86,7 +85,13 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def paid_custom_order(self) -> SimpleNamespace:
-        order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
+        """A platform custom order, or (shops sell only the Owner's plans) a shop's catalog order."""
+        if self.shop_id:
+            order = Order(user_id=1, plan_id=2, reseller_id=self.shop_id, amount=10, status="pending")
+            self.session.add(order)
+            await self.session.flush()
+        else:
+            order = await create_custom_order(self.session, user_id=1, data_limit_gb=10, duration_days=30)
         payment = Payment(user_id=1, order_id=order.id, amount=order.amount, status="pending", method="online")
         self.session.add(payment)
         await self.session.flush()
@@ -140,7 +145,8 @@ class UndeliveredCases:
         paid = await self.paid_custom_order()
         await self.settle(paid)
         text = await self.delivery_text(paid)
-        self.assertIn(UNDELIVERED_ORDER_NOTE, text)
+        # The create got no answer, so it may exist: staff decide, no automatic promise.
+        self.assertIn(PENDING_STAFF_NOTE, text)
         self.assertIn("در حال آماده‌سازی", text)
 
     async def test_staff_resume_delivers_once_without_a_second_charge(self) -> None:
@@ -153,7 +159,9 @@ class UndeliveredCases:
         self.assertEqual(len(services), 1)
         self.assertEqual(services[0].shop_id, self.shop_id)
         self.assertEqual(self.pg.create_user.await_args.args[0]["group_ids"], [4] if self.shop_id else [2])
-        self.assertNotIn(UNDELIVERED_ORDER_NOTE, await self.delivery_text(paid))
+        text = await self.delivery_text(paid)
+        self.assertNotIn(PENDING_STAFF_NOTE, text)
+        self.assertNotIn(PENDING_PURCHASE_NOTE, text)
 
     async def test_payment_failure_still_reopens_the_settlement(self) -> None:
         paid = await self.paid_custom_order()

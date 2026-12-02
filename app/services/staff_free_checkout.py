@@ -13,9 +13,10 @@ from __future__ import annotations
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.pasarguard import failure_text
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus
-from app.services.bot_principal_identity import resolve_bot_org_principal
-from app.services.org_principals import is_owner_principal
+from app.services.platform_identity import is_bot_owner
+from app.services.payment_decision_audit import record_free_checkout
 from app.services.orders import (
     DeliveryAttempt,
     deliver_order,
@@ -54,11 +55,6 @@ async def _is_shop_owner_with_permission(
     return bool(profile and profile.is_active and has_bot_perm(profile, STAFF_FREE_PERMISSION))
 
 
-async def _is_platform_owner(session: AsyncSession, actor: BotUser) -> bool:
-    principal = await resolve_bot_org_principal(session, db_user=actor, is_reseller_bot=False)
-    return principal is not None and is_owner_principal(principal)
-
-
 async def may_use_staff_free(
     session: AsyncSession, actor: BotUser, *, shop_owner_id: int | None
 ) -> bool:
@@ -68,7 +64,7 @@ async def may_use_staff_free(
     """
     if shop_owner_id is not None:
         return await _is_shop_owner_with_permission(session, actor, shop_owner_id)
-    return await _is_platform_owner(session, actor)
+    return is_bot_owner(actor, is_reseller_bot=False)
 
 
 async def may_take_order_free(
@@ -126,6 +122,7 @@ async def claim_staff_free_order(session: AsyncSession, order: Order, *, actor_i
             review_note=f"staff free checkout by user {int(actor_id)}",
         )
     )
+    await record_free_checkout(session, order, actor_id=int(actor_id))
     await session.commit()
     await session.refresh(order)
     return order
@@ -148,7 +145,7 @@ async def deliver_staff_free_order(
     except Exception as exc:
         # Every delivery failure is settled (cancelled or queued for staff) and returned.
         stuck = await settle_failed_free_delivery(
-            session, order, attempt=attempt, error=str(exc), reopen=False
+            session, order, attempt=attempt, error=failure_text(exc), reopen=False
         )
         return None, stuck, exc
 

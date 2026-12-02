@@ -27,14 +27,20 @@ type RowButtonProps = {
   tone?: TileTone;
   title: ReactNode;
   subtitle?: ReactNode;
+  /** A count or chip at the end of the title's line (for a short title, such as an amount). */
   trailing?: ReactNode;
+  /**
+   * A status chip at the end of the second line, beside a short subtitle (an id and a date), so a long
+   * title, such as a ticket's subject, keeps the row's full width.
+   */
+  status?: ReactNode;
   onPress: () => void;
   "aria-label"?: string;
   isDisabled?: boolean;
 };
 
 /** A tappable list row: tile, two text lines, an optional chip and the chevron. */
-export function RowButton({ icon, tone = "purple", title, subtitle, trailing, onPress, isDisabled, ...rest }: RowButtonProps) {
+export function RowButton({ icon, tone = "purple", title, subtitle, trailing, status, onPress, isDisabled, ...rest }: RowButtonProps) {
   return (
     <Button
       variant="secondary"
@@ -45,10 +51,17 @@ export function RowButton({ icon, tone = "purple", title, subtitle, trailing, on
     >
       <IconTile icon={icon} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-        <span className="max-w-full truncate text-sm font-semibold text-foreground">{title}</span>
-        {subtitle ? <span className="max-w-full truncate text-xs text-muted">{subtitle}</span> : null}
+        <span className="flex w-full min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</span>
+          {trailing}
+        </span>
+        {subtitle || status ? (
+          <span className="flex w-full min-w-0 items-center justify-between gap-2">
+            {subtitle ? <span className="min-w-0 truncate text-xs text-muted">{subtitle}</span> : <span />}
+            {status}
+          </span>
+        ) : null}
       </span>
-      {trailing}
       <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
     </Button>
   );
@@ -56,6 +69,11 @@ export function RowButton({ icon, tone = "purple", title, subtitle, trailing, on
 
 type HeroCardProps = {
   label: string;
+  /**
+   * The unit of a money figure, named after the label («درآمد پلتفرم (تومان)»): the figure keeps its size
+   * on one line, where «۳۷۵,۳۰۱,۱۰۰ تومان» at that size took two.
+   */
+  unit?: string;
   /** A short pill beside the label (tier name, bot state). */
   chip?: string;
   value: ReactNode;
@@ -64,7 +82,7 @@ type HeroCardProps = {
 };
 
 /** The brand-coloured summary card at the top of club and ops screens. */
-export function HeroCard({ label, chip, value, children, ariaLabel }: HeroCardProps) {
+export function HeroCard({ label, unit, chip, value, children, ariaLabel }: HeroCardProps) {
   return (
     <section
       aria-label={ariaLabel ?? label}
@@ -73,10 +91,13 @@ export function HeroCard({ label, chip, value, children, ariaLabel }: HeroCardPr
       <span aria-hidden className="pointer-events-none absolute -end-10 -top-12 size-40 rounded-full bg-white/10" />
       <span aria-hidden className="pointer-events-none absolute -start-6 -bottom-14 size-32 rounded-full bg-white/10" />
       <div className="relative flex items-center justify-between gap-2 text-sm text-white/85">
-        <span>{label}</span>
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span>{label}</span>
+          {unit ? <span className="text-white/70">({unit})</span> : null}
+        </span>
         {chip ? <span className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium">{chip}</span> : null}
       </div>
-      <p className="num relative text-3xl font-bold leading-tight">
+      <p className="num relative text-3xl font-bold leading-tight whitespace-nowrap">
         <bdi>{value}</bdi>
       </p>
       {children ? <div className="relative flex flex-col gap-1 text-xs text-white/85">{children}</div> : null}

@@ -22,7 +22,6 @@ from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 
 PAGE_SIZE = 50
 MAX_SEARCH_LENGTH = 64
-RESELLER_APP_NOTE_PREFIX = "reseller_app:"
 
 TrialFilter = Literal["all", "buyers", "non_buyers"]
 FILTER_LABELS: dict[str, str] = {
@@ -33,7 +32,7 @@ FILTER_LABELS: dict[str, str] = {
 DEFAULT_FILTER: TrialFilter = "all"
 
 TrialState = Literal["active", "ended", "unknown"]
-_ENDED_STATUSES = frozenset({"expired", "limited", "disabled"})
+ENDED_TRIAL_STATUSES = frozenset({"expired", "limited", "disabled"})
 
 
 @dataclass(slots=True)
@@ -85,13 +84,12 @@ def _shop_order_clause(order: type[Order], shop_id: int | None) -> ColumnElement
 
 
 def _purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[bool]:
-    """A delivered paid order of this shop that is not a trial and not an agency fee."""
+    """A delivered paid order of this shop that is not a trial."""
     trial_plan = exists(select(Plan.id).where(Plan.id == order.plan_id, Plan.is_trial.is_(True)))
     return and_(
         _shop_order_clause(order, shop_id),
         order.status == "delivered",
         order.amount > 0,
-        or_(order.note.is_(None), ~order.note.like(f"{RESELLER_APP_NOTE_PREFIX}%")),
         ~trial_plan,
     )
 
@@ -111,7 +109,8 @@ def trial_orders_subquery(shop_id: int | None):
     )
 
 
-def _is_buyer_clause(shop_id: int | None, user_column) -> ColumnElement[bool]:
+def is_buyer_clause(shop_id: int | None, user_column) -> ColumnElement[bool]:
+    """The customer bought from this shop at least once (a delivered paid order that is not a trial)."""
     purchase = aliased(Order)
     return exists(select(purchase.id).where(purchase.user_id == user_column, _purchase_clause(purchase, shop_id)))
 
@@ -129,8 +128,8 @@ def trial_state(service: UserService | None, *, now: datetime) -> tuple[TrialSta
         return "unknown", "نامشخص"
     status = (service.quota_status or "").strip().lower()
     expires = _as_utc(service.quota_expire_at)
-    if status in _ENDED_STATUSES or (expires is not None and expires <= now):
-        return "ended", status_label_plain(status) if status in _ENDED_STATUSES else "منقضی"
+    if status in ENDED_TRIAL_STATUSES or (expires is not None and expires <= now):
+        return "ended", status_label_plain(status) if status in ENDED_TRIAL_STATUSES else "منقضی"
     return "active", status_label_plain(status) if status else "فعال"
 
 
@@ -140,7 +139,7 @@ async def trial_summary(session: AsyncSession, *, shop_id: int | None) -> TrialS
     total = await session.scalar(select(func.count()).select_from(trials)) or 0
     buyers = (
         await session.scalar(
-            select(func.count()).select_from(trials).where(_is_buyer_clause(shop_id, trials.c.user_id))
+            select(func.count()).select_from(trials).where(is_buyer_clause(shop_id, trials.c.user_id))
         )
         or 0
     )
@@ -212,9 +211,9 @@ async def list_trial_users(
         .outerjoin(UserService, UserService.id == Order.service_id)
     )
     if trial_filter == "buyers":
-        query = query.where(_is_buyer_clause(shop_id, BotUser.id))
+        query = query.where(is_buyer_clause(shop_id, BotUser.id))
     elif trial_filter == "non_buyers":
-        query = query.where(~_is_buyer_clause(shop_id, BotUser.id))
+        query = query.where(~is_buyer_clause(shop_id, BotUser.id))
     term = search.strip()[:MAX_SEARCH_LENGTH]
     if term:
         pattern = f"%{_escape_like(term.lower().lstrip('@'))}%"

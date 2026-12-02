@@ -11,16 +11,19 @@ export type NavItem = {
   icon: string;
   match: string[];
   dot: "inbox" | "tickets" | "cancellations" | null;
+  /** `?tab=` values that light this item on its own address ("" = no tab); empty means any tab. */
+  tabs: string[];
 };
 
 export type NavSection = { id: "system" | "shop" | "pg"; label: string; items: NavItem[] };
 
 export type PanelSession = {
-  staff: { username: string; role: string; kind: string | null; label: string | null; pg_role_name: string | null; chips: string[] };
+  staff: { username: string; role: string; kind: string | null; label: string | null };
   is_owner: boolean;
   nav: NavSection[];
-  alerts: { tickets: number; inbox: boolean; cancellations: boolean };
-  brand: { name: string; logo_url: string; has_custom_logo: boolean };
+  /** ``inbox_count``: visible inbox items (missing = none); ``inbox`` is true while there is one. */
+  alerts: { tickets: number; inbox: boolean; inbox_count?: number; cancellations: boolean };
+  brand: { name: string; logo_url: string; logo_url_dark: string; has_custom_logo: boolean };
   version: { version: string; channel: string; channel_label: string; update_available: boolean } | null;
   csrf_token: string;
 };

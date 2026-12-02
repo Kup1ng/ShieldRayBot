@@ -16,7 +16,7 @@ from app.db.models import BotUser, ChargeCode, Order
 from app.services.authz import authz_from_staff, can_shop
 from app.services.customer_marks import has_customer_notes_permission, save_marks
 from app.services.db_safe import rollback_quiet
-from app.services.gift_codes import gift_code_scope, parse_expiry_days
+from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry_days
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.shop_scope import is_platform_admin, shop_owner_id, ShopScopeError, assert_order_retry_in_scope
 from app.services.users import set_setting
@@ -57,7 +57,7 @@ def _gift_rules(form, *, current_expiry: datetime | None = None) -> dict:
     )
 
 
-def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
+def register_ux20_pages(app, *, require_staff, require_admin, get_db):
     @app.post("/plans/{plan_id}/clone")
     async def plans_clone(
         plan_id: int,
@@ -65,14 +65,13 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        authz = authz_from_staff(staff)
-        if not (is_platform_admin(staff) or can_shop(authz, "plans")):
+        # Only the Owner manages plans; shops sell the Owner's plans at their own prices.
+        if not is_platform_admin(staff):
             return RedirectResponse("/home", status_code=303)
         from app.services.ux20 import clone_plan
 
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
         try:
-            copy = await clone_plan(session, plan_id, owner_reseller_id=rid)
+            copy = await clone_plan(session, plan_id)
             return RedirectResponse(
                 f"/plans/{copy.id}/edit?ok={quote('کپی پلن ساخته شد — فعلاً خاموش است')}",
                 status_code=303,
@@ -281,6 +280,25 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         await session.commit()
         return RedirectResponse("/gift-codes?ok=1", status_code=303)
 
+    @app.post("/plans/gift-codes/{code_id}/delete")
+    async def gift_codes_delete(
+        code_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        try:
+            rid = gift_code_scope(staff)
+        except PermissionError:
+            return RedirectResponse("/home", status_code=303)
+        try:
+            code = await delete_gift_code(
+                session, code_id, shop_id=rid, actor=actor_from_staff(staff, shop_id=rid)
+            )
+        except ValueError as exc:
+            await session.rollback()
+            return RedirectResponse(f"/gift-codes?err={quote(str(exc))}", status_code=303)
+        return RedirectResponse(f"/gift-codes?ok={quote('کد حذف شد: ' + code)}", status_code=303)
+
     @app.get("/settings/shop-export")
     async def shop_export(
         staff: dict = Depends(require_staff),
@@ -307,10 +325,12 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        if not (is_platform_admin(staff) or can_shop(authz_from_staff(staff), "shop_settings")):
+        owner = is_platform_admin(staff)
+        rid = None if owner else shop_owner_id(staff)
+        # A non-Owner without a shop of its own must never import into the platform's settings and plans.
+        if not owner and (rid is None or not can_shop(authz_from_staff(staff), "shop_settings")):
             return RedirectResponse("/home", status_code=303)
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
-        back = "/settings?tab=backup&" if is_platform_admin(staff) else "/shop-settings?"
+        back = "/settings?tab=backup&" if owner else "/shop-settings?"
         try:
             raw = await file.read(MAX_SHOP_BUNDLE_BYTES + 1)
             if len(raw) > MAX_SHOP_BUNDLE_BYTES:
@@ -349,12 +369,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
     ):
         from app.services.ux20 import check_pg_connection
 
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
-        if is_platform_admin(staff):
-            data = await check_pg_connection()
-        else:
-            data = await check_pg_connection(reseller_user_id=rid, session=session)
-        return JSONResponse(data)
+        return JSONResponse(await check_pg_connection())
 
     @app.post("/backup/verify-last")
     async def backup_verify_last(staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)):

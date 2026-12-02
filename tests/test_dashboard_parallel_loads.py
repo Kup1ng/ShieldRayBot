@@ -60,7 +60,7 @@ class OwnerDashboardTests(unittest.IsolatedAsyncioTestCase):
             started = time.monotonic()
             template, ctx = await home_pages._owner_home_context({"role": "admin"}, object())
             elapsed = time.monotonic() - started
-        self.assertEqual(template, "home.html")
+        self.assertEqual(template, "owner")
         # overview → health is one chain (2 steps); ops and trend run beside it. Sequential was 4 steps.
         self.assertLess(elapsed, STEP * 2.8)
         overview_end = next(t for n, e, t in log if n == "overview" and e == "end")
@@ -96,57 +96,40 @@ class OwnerDashboardTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ShopDashboardTests(unittest.IsolatedAsyncioTestCase):
+    def _shop_patches(self, *, health) -> list:
+        return [
+            patch.object(home_pages, "_shop_profile", AsyncMock(return_value=None)),
+            patch("app.services.resellers.bot_needs_setup", return_value=False),
+            patch.object(home_pages, "_safe_settings", AsyncMock(return_value={})),
+            patch.object(home_pages, "_shop_stats", _slow({"users": 1})),
+            patch.object(home_pages, "_shop_bot_probe", _slow({"ok": True})),
+            patch.object(home_pages, "_safe_pg_health", health),
+            patch.object(home_pages, "_parallel_home_ops", _slow(EMPTY_OPS)),
+            patch.object(home_pages, "_safe_trend", _slow({})),
+            patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)),
+            patch("app.services.db_safe.recover_session", AsyncMock()),
+        ]
+
+    async def _shop_home(self, *, health) -> tuple[str, dict]:
+        patchers = self._shop_patches(health=health)
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return await home_pages._shop_home_context({"role": "reseller"}, object(), 42)
+
     async def test_stats_bot_pasarguard_ops_and_trend_load_at_the_same_time(self) -> None:
-        with patch.object(home_pages, "_shop_profile", AsyncMock(return_value=None)), \
-             patch("app.services.resellers.bot_needs_setup", return_value=False), \
-             patch.object(home_pages, "_safe_settings", AsyncMock(return_value={})), \
-             patch.object(home_pages, "_shop_stats", _slow({"users": 1})), \
-             patch.object(home_pages, "_shop_bot_probe", _slow({"ok": True})), \
-             patch.object(home_pages, "_shop_pg_state", _slow(({"ready": True}, {"ok": True}))), \
-             patch.object(home_pages, "_parallel_home_ops", _slow(EMPTY_OPS)), \
-             patch.object(home_pages, "_safe_trend", _slow({})), \
-             patch.object(home_pages, "_warn_capacity", AsyncMock()), \
-             patch.object(home_pages, "_shop_billing_card", AsyncMock(return_value=None)), \
-             patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)), \
-             patch("app.services.db_safe.recover_session", AsyncMock()):
-            started = time.monotonic()
-            template, ctx = await home_pages._shop_home_context({"role": "reseller"}, object(), 42)
-            elapsed = time.monotonic() - started
-        self.assertEqual(template, "reseller_home.html")
+        started = time.monotonic()
+        template, ctx = await self._shop_home(health=_slow({"ok": True}))
+        elapsed = time.monotonic() - started
+        self.assertEqual(template, "shop")
         self.assertLess(elapsed, STEP * 2, "five slow steps take about one step, not five")
-        self.assertEqual((ctx["pg_limits"], ctx["pg_health"], ctx["stats"]), ({"ready": True}, {"ok": True}, {"users": 1}))
+        self.assertEqual((ctx["pg_health"], ctx["stats"]), ({"ok": True}, {"users": 1}))
+        self.assertNotIn("pg_limits", ctx)
 
-    async def test_shop_pg_limits_and_health_run_together_in_their_own_sessions(self) -> None:
-        FakeOwnSession.opened = []
-        used: dict = {}
-
-        async def limits(staff, session, *, label):
-            used["limits"] = session
-            await asyncio.sleep(STEP)
-            return {"ready": True}
-
-        async def health(*, reseller_user_id=None, session=None):
-            used["health"] = (reseller_user_id, session)
-            await asyncio.sleep(STEP)
-            return {"ok": True}
-
-        with patch.object(home_pages, "_safe_pg_limits", limits), \
-             patch.object(home_pages, "_safe_pg_health", health), \
-             patch.object(home_pages, "SessionLocal", FakeOwnSession):
-            started = time.monotonic()
-            result = await home_pages._shop_pg_state({"pg_admin_username": "shop1"}, 42)
-            elapsed = time.monotonic() - started
-        self.assertEqual(result, ({"ready": True}, {"ok": True}))
-        self.assertLess(elapsed, STEP * 1.8)
-        self.assertEqual(used["health"][0], 42)
-        self.assertEqual(len(set(map(id, FakeOwnSession.opened))), 2)
-        self.assertIsNot(used["limits"], used["health"][1])
-
-    async def test_shop_without_its_own_pasarguard_login_shows_the_platform_reachability(self) -> None:
+    async def test_a_shop_sees_the_platform_panel_reachability(self) -> None:
         health = AsyncMock(return_value={"ok": True})
-        with patch.object(home_pages, "_safe_pg_health", health):
-            result = await home_pages._shop_pg_state({}, 42)
-        self.assertEqual(result, (None, {"ok": True}))
+        _template, ctx = await self._shop_home(health=health)
+        self.assertEqual(ctx["pg_health"], {"ok": True})
         health.assert_awaited_once_with()
 
 

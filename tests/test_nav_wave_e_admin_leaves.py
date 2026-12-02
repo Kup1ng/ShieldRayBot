@@ -71,10 +71,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
         self.assertTrue(any(d.startswith("nv:adm:ra:adm_plans_kind_") for d in pt))
 
     def test_reseller_leaf_hubs(self):
-        from app.bot.nav_inline import (
-            reseller_plans_hub_keyboard,
-            reseller_settings_hub_keyboard,
-        )
+        from app.bot.nav_inline import reseller_settings_hub_keyboard
 
         rs = [
             b.callback_data
@@ -84,13 +81,6 @@ class LeafHubKeyboardTests(unittest.TestCase):
         self.assertIn("nv:res:ra:res_st_shop", rs)
         self.assertEqual(rs[-1], "nv:res:grp:shop")
         self.assertNotIn("nv:res:close", rs)
-
-        rp = [
-            b.callback_data
-            for row in reseller_plans_hub_keyboard({}).inline_keyboard
-            for b in row
-        ]
-        self.assertIn("nv:res:ra:res_plan_add", rp)
 
 
 class OpenAdminUsersInlineTests(unittest.IsolatedAsyncioTestCase):

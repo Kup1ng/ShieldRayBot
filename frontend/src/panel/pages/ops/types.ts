@@ -30,6 +30,8 @@ export type NavGroup = { key: string; label: string; active: boolean; tabs: NavT
 export type ShopSettings = {
   tab: string;
   nav: NavGroup[];
+  /** «تنظیمات فروشگاه» or «مشتری و سرویس», with the area's first page. */
+  area: { key: "bot" | "customer"; title: string; href: string };
   preview: boolean;
   shop_title: string;
   reset: { enabled: boolean; confirm: string };
@@ -39,8 +41,17 @@ export type ShopSettings = {
 };
 
 export type BotExtra = { status: { ok: boolean; username?: string; id?: number; name?: string; error?: string }; token_masked: string; username: string };
-export type BrandExtra = { name: string; has_own_logo: boolean; logo_url: string; effective_name: string; platform_logo: boolean };
-export type MiniappExtra = { available: boolean; blocker: string; on: boolean; url: string; accent: string; notice: string; presets: Choice[]; main_app: MainAppGuide | null };
+export type BrandExtra = {
+  name: string;
+  has_own_logo: boolean;
+  has_own_logo_dark: boolean;
+  logo_url: string;
+  logo_url_dark: string;
+  effective_name: string;
+  platform_logo: boolean;
+  platform_logo_dark: boolean;
+};
+export type MiniappExtra = { support_mode: string; support_url: string; support_url_max: number; available: boolean; blocker: string; on: boolean; url: string; accent: string; notice: string; presets: Choice[]; main_app: MainAppGuide | null };
 export type MenuExtra = { items: MenuEntry[]; pool: MenuEntry[]; layout: string; cleanup: { chat_cleanup: boolean; persistent_menu: boolean; restart_button: boolean } };
 export type ColorsExtra = { label: string; caption: string; groups: { name: string; items: { key: string; label: string; value: string }[] }[] };
 export type LinksExtra = { bot_username: string; links: Record<string, string> };
@@ -78,11 +89,14 @@ export type BotTicketRow = {
   updated_at: string | null;
 };
 
+export type SupportButtonChoice = { support_mode: string; support_url: string; support_url_max: number; save_action: string };
+
 export type TicketsOverview = {
   is_owner: boolean;
   can_create: boolean;
   can_manage_supports: boolean;
   show_bot_tickets: boolean;
+  support_button?: SupportButtonChoice | null;
   panel_tickets: PanelTicketRow[];
   bot_tickets: BotTicketRow[];
   priorities: Choice[];
@@ -131,6 +145,10 @@ export type MonitorTarget = {
 export type ConnectionStatus = {
   settings: { has_account: boolean; username: string; enabled: boolean };
   binary_configured: boolean;
+  /** What the automatic test costs the server; its card carries the «پر مصرف» tag. */
+  heavy_note: string;
+  /** How often the automatic test runs (seconds) and the choices the owner may pick. */
+  interval: { seconds: number; choices: Array<{ value: string; label: string }> };
   targets: MonitorTarget[];
   next_id: number | null;
 };
@@ -147,7 +165,6 @@ export type SetupAudit = {
   role_name: string;
   features: string[];
   limits: { label: string; value: string }[];
-  can_manage_representatives: boolean;
 };
 
 export type SetupData = {

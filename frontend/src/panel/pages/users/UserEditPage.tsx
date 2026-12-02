@@ -7,6 +7,8 @@ import { Icon } from "@/icons/Icon";
 import { useLocation } from "@/lib/location";
 
 import { useJson, useUrlFlash } from "../../core/data";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
+import { AccountHoldSection } from "../accountHold/AccountHoldSection";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "../../ui/States";
@@ -44,6 +46,7 @@ function Identity({ edit }: { edit: UserEdit }) {
         </Chip>
       ) : null}
       <RiskTagChip tag={edit.tag} />
+      {edit.account_hold?.hold ? <AccountHoldChip hold={edit.account_hold.hold} /> : null}
     </>
   );
   return (
@@ -92,6 +95,11 @@ export function EditBody({ edit, reload }: { edit: UserEdit; reload: () => void 
     edit.platform_points ? (
       <Anchor key="points" id="user-points">
         <PlatformPointsSection {...props} />
+      </Anchor>
+    ) : null,
+    edit.account_hold ? (
+      <Anchor key="account-hold" id="user-account-hold">
+        <AccountHoldSection kind="customer" id={edit.user.id} name={edit.user.name} panel={edit.account_hold} onDone={reload} />
       </Anchor>
     ) : null,
     edit.shop_block ? (

@@ -7,10 +7,11 @@ import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../../core/data";
-import { fa } from "../../../core/format";
+import { fa, faText } from "../../../core/format";
 import { PanelShell } from "../../../layout/PanelShell";
 import { StatusChip } from "../../../ui/Data";
 import { SelectInput, SubmitButton, TextInput } from "../../../ui/Fields";
+import { WithHeavyTag } from "../../../ui/HeavyTag";
 import { GlassSection, PageHeader, StatTile } from "../../../ui/Page";
 import { EmptyBlock, Loadable, Notice } from "../../../ui/States";
 import type { ConnectionStatus, MonitorHost, MonitorHosts, MonitorTarget } from "../types";
@@ -66,9 +67,39 @@ function TestUserCard({ data, reload }: { data: ConnectionStatus; reload: () => 
   );
 }
 
+const INTERVAL_HELP = "فاصلهٔ بیشتر، اجرای هستهٔ xray و خواندن پنل را کمتر می‌کند. وضعیت «خارج از دسترس» همچنان بعد از سه دور شکست پشت‌سرهم اعلام می‌شود، پس با فاصلهٔ بیشتر دیرتر دیده می‌شود.";
+
+/** How often the automatic test runs: one of the server's choices, saved on its own. */
+function IntervalForm({ interval, reload }: { interval: ConnectionStatus["interval"]; reload: () => void }) {
+  const [seconds, setSeconds] = useState(String(interval.seconds));
+  const { pending, track } = usePending();
+  const save = () =>
+    track(async () => {
+      if (await run(`${BASE}/interval`, { seconds }, { success: DONE })) reload();
+    });
+  return (
+    <form
+      aria-label="فاصلهٔ بررسی"
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <SelectInput label="فاصلهٔ بررسی" help={INTERVAL_HELP} value={seconds} onChange={setSeconds} options={interval.choices.map((choice) => ({ id: choice.value, label: choice.label }))} />
+      <div>
+        <Button type="submit" variant="outline" className="!h-10" isPending={pending} isDisabled={seconds === String(interval.seconds)}>
+          ذخیرهٔ فاصله
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function RuntimeCard({ data, reload }: { data: ConnectionStatus; reload: () => void }) {
   const { settings, binary_configured: ready } = data;
   const { pending, track } = usePending();
+  const intervalLabel = data.interval.choices.find((choice) => choice.value === String(data.interval.seconds))?.label ?? "";
   const toggle = () =>
     track(async () => {
       const ask = settings.enabled ? { title: "توقف تست‌ها", text: "تست‌ها متوقف و همهٔ کانفیگ‌ها از فهرست کاربران مخفی می‌شوند. ادامه می‌دهید؟", confirmLabel: "توقف", tone: "danger" as const } : undefined;
@@ -76,8 +107,10 @@ function RuntimeCard({ data, reload }: { data: ConnectionStatus; reload: () => v
       if (result) reload();
     });
   return (
-    <GlassSection title="تست خودکار" actions={<StatusChip color={settings.enabled ? "success" : "default"}>{settings.enabled ? "روشن" : "خاموش"}</StatusChip>}>
-      <p className="text-sm leading-7 text-muted">بعد از ثبت کاربر تست و انتخاب کانفیگ‌ها، تست‌ها را روشن کنید. بررسی تقریباً هر دقیقه انجام می‌شود و «تازه‌سازی» فقط آخرین نتیجه را نشان می‌دهد.</p>
+    <GlassSection title={<WithHeavyTag>تست خودکار</WithHeavyTag>} actions={<StatusChip color={settings.enabled ? "success" : "default"}>{settings.enabled ? "روشن" : "خاموش"}</StatusChip>}>
+      <p className="text-sm leading-7 text-muted">{data.heavy_note}</p>
+      <p className="text-sm leading-7 text-muted">بعد از ثبت کاربر تست و انتخاب کانفیگ‌ها، تست‌ها را روشن کنید. بررسی {intervalLabel} انجام می‌شود و «تازه‌سازی» فقط آخرین نتیجه را نشان می‌دهد.</p>
+      <IntervalForm key={data.interval.seconds} interval={data.interval} reload={reload} />
       {!ready ? (
         <Notice title="هستهٔ Xray هنوز آماده نیست">
           نصب و آپدیت با اسکریپت آن را خودکار آماده می‌کند. برای نصب قبلی یا تلاش دوباره، روی سرور این دستور را اجرا کنید:
@@ -204,10 +237,10 @@ function TargetCard({ target, monitorOn, reload }: { target: MonitorTarget; moni
     <GlassSection title={<bdi dir="auto">{title}</bdi>} actions={<StatusChip color={target.status_color}>{target.status_label}</StatusChip>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile icon="solar:bolt-linear" tone="blue" label="تأخیر واقعی" value={target.delay_ms !== null ? <>{fa(target.delay_ms)} <span className="text-xs font-normal">میلی‌ثانیه</span></> : "—"} />
-        <StatTile icon="solar:clock-circle-linear" tone="purple" label="آخرین تست" value={<span className="text-sm">{target.checked_text}</span>} />
+        <StatTile icon="solar:clock-circle-linear" tone="purple" label="آخرین تست" value={<span className="text-sm">{faText(target.checked_text)}</span>} />
         <StatTile icon="solar:routing-2-linear" tone="green" label="مسیرهای بررسی‌شده" value={`${fa(target.covered)} از ${fa(target.expected)}`} />
       </div>
-      {target.reason_text ? <small className="text-xs text-muted">{target.reason_text}</small> : null}
+      {target.reason_text ? <small className="text-xs text-muted">{faText(target.reason_text)}</small> : null}
       {target.manual_pending ? <Notice tone="accent">تست در صف است؛ نتیجه بعد از اجرا نمایش داده می‌شود.</Notice> : null}
       {target.test_enabled ? (
         <>

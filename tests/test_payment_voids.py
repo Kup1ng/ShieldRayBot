@@ -29,16 +29,18 @@ from app.services.payment_voids import void_approved_payment
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active", "permissions": ["payment_void"]}
+OWNER = {"role": "admin", "web_owner": True, "permissions": ["payment_void"]}
 
 
 class FakePanel:
     def __init__(self):
         self.status = {500: "active", 501: "active", 502: "active"}
         self.writes = 0
+        self.reads = 0
         self.lose_response = False
 
     async def get_user_by_id(self, user_id):
+        self.reads += 1
         return {"id": user_id, "status": self.status[user_id]}
 
     async def set_disabled_by_id(self, user_id, disabled):
@@ -58,10 +60,9 @@ class VoidCase(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.session = self.Session()
         self.panel = FakePanel()
-        for target in ("get_pg", "get_pg_for_reseller"):
-            patcher = patch(f"app.services.payment_voids.{target}", AsyncMock(return_value=self.panel) if target.endswith("reseller") else (lambda: self.panel))
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patcher = patch("app.services.payment_voids.get_pg", lambda: self.panel)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.session.add_all([
             BotUser(id=2, telegram_id=1002, referral_code="shop2", role="reseller"),
             BotUser(id=3, telegram_id=1003, referral_code="shop3", role="reseller"),
@@ -195,6 +196,16 @@ class PaymentVoidTests(VoidCase):
         self.assertEqual((await self.session.get(Payment, 100)).status, "approved")
         self.assertEqual(self.panel.writes, 0)
 
+    async def test_service_of_another_shop_is_refused_before_the_panel_is_called(self):
+        await self.session.execute(text("UPDATE user_services SET shop_id = 3 WHERE id = 21"))
+        await self.session.commit()
+        with self.assertRaises(ValueError):
+            await self.void()
+        self.assertEqual((self.panel.reads, self.panel.writes), (0, 0))
+        self.assertEqual(self.panel.status[501], "active")
+        self.assertEqual(await self.shop_balance(), 0)
+        self.assertFalse((await self.session.get(UserService, 21)).is_cancelled)
+
     async def test_only_approved_manual_payments_of_new_orders_can_be_voided(self):
         for payment_id in (105, 104, 103):
             with self.assertRaises(ValueError):
@@ -311,43 +322,6 @@ class PaymentVoidRouteTests(VoidCase):
         response = await self.post(OWNER, 101, reason="x")
         self.assertIn("err=", response.headers["location"])
         self.assertEqual((await self.session.get(Payment, 101)).status, "approved")
-
-
-class PaymentVoidTemplateTests(unittest.TestCase):
-    def render(self, **overrides):
-        from types import SimpleNamespace as NS
-
-        from app.api.app import templates
-
-        def payment(pid, method, status):
-            return NS(id=pid, user_id=1, amount=1000, method=method, status=status,
-                      is_wallet_topup=False, order_id=pid, receipt_file_id=None)
-
-        request = NS(url=NS(path="/finance"), query_params={}, state=NS(), cookies={}, headers={})
-        context = dict(
-            request=request, staff={"role": "admin", "username": "owner"}, finance_tab="payments",
-            can_orders=True, can_payments=True, can_void_payment=True, payers={}, csrf_token="TOK",
-            q="", pager=None, receipt_matches={}, flash_ok=None, flash_err=None, can_finance_settings=False,
-            payments=[payment(7, "card", "approved"), payment(8, "card", "voided"), payment(9, "gateway", "approved")],
-            payment_voids={8: NS(status="review", reason="<b>x</b>", refund_amount=0)},
-        )
-        context.update(overrides)
-        return templates.env.get_template("finance.html").render(**context)
-
-    def test_void_button_only_for_approved_manual_payments_with_permission(self):
-        html = self.render()
-        self.assertIn('data-payment-void-open="7"', html)
-        self.assertNotIn('data-payment-void-open="8"', html)
-        self.assertNotIn('data-payment-void-open="9"', html)
-        denied = self.render(can_void_payment=False)
-        self.assertNotIn("data-payment-void-open", denied)
-        self.assertNotIn("modal-payment-void", denied)
-
-    def test_review_void_offers_retry_and_escapes_the_saved_reason(self):
-        html = self.render()
-        self.assertIn('action="/payments/8/void"', html)
-        self.assertIn('value="&lt;b&gt;x&lt;/b&gt;"', html)
-        self.assertNotIn('value="<b>x</b>"', html)
 
 
 class PaymentVoidMigrationTests(unittest.TestCase):

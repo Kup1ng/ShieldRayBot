@@ -1,10 +1,8 @@
 "use client";
 
-import { Chip } from "@heroui/react";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
-
-import { faDigits, formatDateTime, money, num } from "../../core/format";
+import { formatDayTime, money, num } from "../../core/format";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { EmptyState, Settled } from "../../ui/ScreenState";
@@ -22,8 +20,8 @@ export function ReviewScreen() {
 
   return (
     <>
-      <SectionBadge icon="solar:bill-check-bold" tone="yellow" title="رسیدهای در انتظار تأیید" />
-      <Settled resource={queue} rows={3} onRetry={() => invalidateResource("review")}>
+      <ScreenTitle title="رسیدهای در انتظار تأیید" />
+      <Settled resource={queue} onRetry={() => invalidateResource("review")}>
         {(data) => {
           const items = data.items ?? [];
           if (!items.length) return <EmptyState icon="solar:bill-check-linear" title="رسیدی در انتظار بررسی نیست." />;
@@ -35,6 +33,10 @@ export function ReviewScreen() {
                   {num(items.length)} رسید قدیمی‌تر از {num(total)} رسید نمایش داده شده است.
                 </p>
               ) : null}
+              {/*
+                Every row here waits for review, so a «بررسی» chip on each said nothing and pushed the date
+                out of the cut subtitle; the day and time now sit beside the amount, and the payer leads.
+              */}
               <div className="flex flex-col gap-3">
                 {items.map((item) => (
                   <RowButton
@@ -44,14 +46,10 @@ export function ReviewScreen() {
                     title={<span className="num">{money(item.amount)}</span>}
                     subtitle={
                       <>
-                        {reviewKindText(item)}، <bdi className="ltr">{item.payer || "—"}</bdi>، {faDigits(formatDateTime(item.created_at))}
+                        <bdi className="ltr">{item.payer || "—"}</bdi>، {reviewKindText(item)}
                       </>
                     }
-                    trailing={
-                      <Chip size="sm" variant="soft" color="warning">
-                        <Chip.Label>بررسی</Chip.Label>
-                      </Chip>
-                    }
+                    trailing={<span className="shrink-0 text-xs whitespace-nowrap text-muted">{formatDayTime(item.created_at)}</span>}
                     aria-label={`رسید ${num(item.id)}، ${money(item.amount)}`}
                     onPress={() => open(item)}
                   />

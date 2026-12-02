@@ -1,10 +1,10 @@
-"""Final security audit — admin/reseller cannot bypass PG limits via bot/web.
+"""Final security audit — limited panel staff cannot bypass PG limits via bot/web.
 
 Scenarios the operator cares about:
 1) No nodes permission → no nodes UI on web; no PG ops on reseller bot
-2) Admin data pool exhausted / per-user data_limit_max → shop deliver blocked
-3) max_users enforced on shop delivery
-4) Reseller bot never uses owner PG token for delivery
+2) Admin data pool exhausted / per-user data_limit_max → create blocked for limited panel staff
+3) max_users enforced for limited panel staff
+4) A shop has no panel role: its staff are never quota-checked against a panel admin
 5) Dual-path invariant: staff XOR reseller
 """
 
@@ -20,11 +20,19 @@ from app.services.pg_quota import (
     PgQuotaError,
     assert_admin_can_write,
     assert_can_create_user,
-    assert_reseller_can_deliver,
+    staff_needs_quota_check,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = 1024**3
+# A hybrid Owner: its configured panel account is a limited admin, so quotas apply.
+LIMITED_STAFF = {
+    "role": "admin",
+    "web_owner": True,
+    "pg_is_owner": False,
+    "pg_admin_username": "staff1",
+    "pg_role_id": 3,
+}
 
 
 class NodesAclIsolationTests(unittest.TestCase):
@@ -75,12 +83,11 @@ class NodesAclIsolationTests(unittest.TestCase):
 
 
 class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
-    """20GB-style limits must block shop delivery (bot path uses same gate)."""
+    """20GB-style limits of a limited panel admin block the create before the panel call."""
 
     async def test_per_user_data_limit_max_blocks_oversized_create(self):
-        staff = {"role": "reseller", "pg_admin_username": "shop1", "pg_role_id": 3}
         admin = {
-            "username": "shop1",
+            "username": "staff1",
             "status": "active",
             "users_count": 1,
             "permission_overrides": {},
@@ -96,7 +103,7 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.assertRaises(PgQuotaError) as ctx:
                 await assert_can_create_user(
-                    staff,
+                    LIMITED_STAFF,
                     data_limit=25 * GB,
                     expire_ts=None,
                     from_template=False,
@@ -104,9 +111,8 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("حجم", str(ctx.exception))
 
     async def test_within_20gb_allowed(self):
-        staff = {"role": "reseller", "pg_admin_username": "shop1", "pg_role_id": 3}
         admin = {
-            "username": "shop1",
+            "username": "staff1",
             "status": "active",
             "users_count": 1,
             "permission_overrides": {},
@@ -121,7 +127,7 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
             new=AsyncMock(return_value=(admin, role)),
         ):
             await assert_can_create_user(
-                staff,
+                LIMITED_STAFF,
                 data_limit=10 * GB,
                 expire_ts=None,
                 from_template=False,
@@ -129,7 +135,7 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_exhausted_admin_pool_blocks_write(self):
         admin = {
-            "username": "shop1",
+            "username": "staff1",
             "status": "active",
             "data_limit": 20 * GB,
             "used_traffic": 20 * GB,
@@ -140,7 +146,7 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_max_users_blocks_deliver(self):
         admin = {
-            "username": "shop1",
+            "username": "staff1",
             "status": "active",
             "users_count": 5,
             "permission_overrides": {"max_users": 5},
@@ -151,22 +157,20 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
             new=AsyncMock(return_value=(admin, role)),
         ):
             with self.assertRaises(PgQuotaError) as ctx:
-                await assert_reseller_can_deliver(
-                    pg_admin_username="shop1",
-                    pg_role_id=3,
-                    data_limit=1 * GB,
-                    from_template=False,
-                )
+                await assert_can_create_user(LIMITED_STAFF, data_limit=1 * GB, from_template=False)
         self.assertIn("کاربر", str(ctx.exception))
 
     async def test_missing_pg_link_fail_closed(self):
         with self.assertRaises(PgQuotaError) as ctx:
-            await assert_reseller_can_deliver(pg_admin_username=None, data_limit=1 * GB)
+            await assert_can_create_user(
+                {"role": "admin", "web_owner": True, "pg_is_owner": False, "pg_role_id": 3},
+                data_limit=1 * GB,
+            )
         self.assertIn("پاسارگارد", str(ctx.exception))
 
     async def test_template_path_still_checks_max_users(self):
         admin = {
-            "username": "shop1",
+            "username": "staff1",
             "status": "active",
             "users_count": 2,
             "permission_overrides": {"max_users": 2},
@@ -177,77 +181,52 @@ class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
             new=AsyncMock(return_value=(admin, role)),
         ):
             with self.assertRaises(PgQuotaError):
-                await assert_reseller_can_deliver(
-                    pg_admin_username="shop1",
-                    pg_role_id=3,
-                    data_limit=999 * GB,
-                    from_template=True,
-                )
+                await assert_can_create_user(LIMITED_STAFF, data_limit=999 * GB, from_template=True)
+
+    async def test_shop_staff_are_never_checked_against_a_panel_admin(self):
+        shop_staff = {"role": "reseller", "bot_user_id": 42, "pg_admin_username": "shop1", "pg_role_id": 3}
+        load = AsyncMock(side_effect=AssertionError("a shop has no panel admin to read"))
+        with patch("app.services.pg_quota._load_admin_and_role", new=load):
+            await assert_can_create_user(shop_staff, data_limit=999 * GB, from_template=False)
+        self.assertFalse(staff_needs_quota_check(shop_staff))
+        load.assert_not_awaited()
 
 
 class ShopAclVsPgAclTests(unittest.TestCase):
     def test_shop_feature_independent_of_pg_nodes(self):
         staff = {
             "role": "reseller",
-            "permissions": ["dashboard", "plans", "shop_settings"],
+            "permissions": ["dashboard", "my_prices", "shop_settings"],
             "pg_permissions": [],
         }
         ctx = authz_from_staff(staff)
-        self.assertTrue(can_shop(ctx, "plans"))
+        self.assertTrue(can_shop(ctx, "my_prices"))
         self.assertFalse(can_pg_page(ctx, "pg_nodes"))
         self.assertFalse(can_pg_page(ctx, "pg_users"))
         self.assertFalse(can_shop(ctx, "payments"))
         profile = type(
-            "P", (), {"web_permissions": "dashboard,plans,shop_settings", "is_active": True}
+            "P", (), {"web_permissions": "dashboard,my_prices,shop_settings", "is_active": True}
         )()
-        self.assertTrue(shop_feature_allowed(key="plans", profile=profile))
+        self.assertTrue(shop_feature_allowed(key="my_prices", profile=profile))
         self.assertTrue(shop_feature_allowed(key="dashboard", profile=profile))
 
-    def test_pg_staff_has_empty_shop(self):
+    def test_removed_pg_staff_role_gets_no_shop_or_panel_access(self):
         ctx = authz_from_staff(
             {
                 "role": "pg_staff",
-                "permissions": [],
+                "permissions": ["plans"],
                 "pg_permissions": ["pg_overview", "pg_users", "pg_nodes"],
             }
         )
         self.assertFalse(can_shop(ctx, "plans"))
-        self.assertTrue(can_pg_page(ctx, "pg_nodes"))
+        self.assertFalse(can_pg_page(ctx, "pg_nodes"))
 
 
 class DeliveryPathWiringTests(unittest.TestCase):
-    def test_orders_deliver_uses_reseller_client_and_gate(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("get_pg_for_reseller", src)
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("assert_provision_renew", src)
-
-    def test_provision_gate_wraps_quota(self):
-        src = (ROOT / "app/services/provision_gate.py").read_text(encoding="utf-8")
-        self.assertIn("assert_reseller_can_deliver", src)
-        self.assertIn("assert_reseller_can_renew", src)
-
     def test_bot_pg_handlers_platform_admin_only(self):
         src = (ROOT / "app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
         self.assertIn("is_platform_admin", src)
         self.assertNotIn("get_pg_for_reseller", src)
-
-
-class DualPathInvariantTests(unittest.TestCase):
-    def test_provision_refuses_existing_staff(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def provision_existing_pg_admin") : src.find(
-                "async def convert_staff_to_reseller"
-            )
-        ]
-        self.assertIn("تبدیل خودکار به نماینده مجاز نیست", fn)
-
-    def test_convert_is_explicit_only(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        self.assertIn("async def convert_staff_to_reseller", src)
-        pages = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("convert-to-reseller", pages)
 
 
 class KnownGapDocumentationTests(unittest.TestCase):

@@ -24,7 +24,7 @@ export function ShopPeek() {
         </Button>
       }
     >
-      <Settled resource={ops} rows={1} onRetry={() => invalidateResource("ops")}>
+      <Settled resource={ops} compact onRetry={() => invalidateResource("ops")}>
         {(data) => <StatGrid stats={data.stats ?? {}} specs={SHOP_PEEK_STATS} format={num} />}
       </Settled>
     </Block>

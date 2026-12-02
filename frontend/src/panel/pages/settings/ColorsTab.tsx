@@ -9,6 +9,7 @@ import { SelectInput } from "../../ui/Fields";
 import { ResetButton, SaveBar } from "../../settings-ui/GroupSections";
 import type { TabProps } from "./GenericTab";
 import type { ColorSection, ColorsExtra } from "./types";
+import { AccordionChevron } from "@/components/ui/Glyphs";
 
 const PATH = "/settings?tab=colors";
 const TONE_DOT: Record<string, string> = {
@@ -28,7 +29,7 @@ function SectionView({ section, values, options, onChange }: { section: ColorSec
             <Accordion.Heading>
               <Accordion.Trigger>
                 {group.name}
-                <Accordion.Indicator />
+                <AccordionChevron />
               </Accordion.Trigger>
             </Accordion.Heading>
             <Accordion.Panel>

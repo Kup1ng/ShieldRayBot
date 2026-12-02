@@ -30,14 +30,6 @@ class OpsRecoveryStaticContracts(unittest.TestCase):
         self.assertTrue(payments_block)
         self.assertNotIn("filter_by_search", payments_block)
 
-    def test_finance_template_stuck_and_pager(self):
-        html = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        self.assertIn("گیرکرده", html)
-        self.assertIn("stuck_order_ids", html)
-        self.assertIn("stuck_only_order_ids", html)
-        self.assertIn("retry-delivery", html)
-        self.assertIn("list-pager", html)
-        self.assertIn('page={{ pager.next_page }}', html)
 
     def test_broadcast_keyset_chunks(self):
         src = (ROOT / "app/services/broadcast.py").read_text(encoding="utf-8")
@@ -51,11 +43,6 @@ class OpsRecoveryStaticContracts(unittest.TestCase):
         fn = src[src.find("async def check_expiring_services") :]
         self.assertIn("batch_size = 150", fn)
         self.assertIn("UserService.id > last_id", fn)
-
-    def test_terms_integrity_safe(self):
-        src = (ROOT / "app/services/terms.py").read_text(encoding="utf-8")
-        self.assertIn("IntegrityError", src)
-        self.assertIn("await session.rollback()", src)
 
     def test_admin_orders_prioritize_stuck(self):
         src = (ROOT / "app/bot/handlers/admin.py").read_text(encoding="utf-8")

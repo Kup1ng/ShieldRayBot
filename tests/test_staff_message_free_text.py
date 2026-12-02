@@ -10,9 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import Message
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
+from app.bot import message_button_picker as picker
 from app.bot.handlers import admin, reply_nav
 from app.bot.handlers.admin import AdminStates
 from app.bot.handlers.reseller import ResellerStates
@@ -79,30 +81,27 @@ def _owner() -> BotUser:
     return BotUser(id=1, telegram_id=6127326933, full_name="Support Team", username="pg_support")
 
 
-async def _send_dm_as_owner(target: BotUser, card: str, *, can_manage_reps: bool = True):
+async def _send_dm_as_owner(target: BotUser, card: str):
     state = _state()
     await state.set_state(AdminStates.user_message)
     await state.update_data(msg_user_id=int(target.id), msg_card=card)
     session = MagicMock()
     session.get = AsyncMock(return_value=target)
     session.commit = AsyncMock()
-    message = MagicMock()
+    message = MagicMock(spec=Message)
     message.text = "تست"
     message.answer = AsyncMock()
     send_dm = AsyncMock()
+    edit = AsyncMock()
     reseller_card = AsyncMock(return_value=("reseller card", None))
     user_card = AsyncMock(return_value=("user card", None))
     finish = AsyncMock()
     with ExitStack() as stack:
         stack.enter_context(patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)))
+        stack.enter_context(patch.object(admin, "require_bot_owner", AsyncMock(return_value=True)))
+        stack.enter_context(patch.object(picker, "finish_text_step", AsyncMock()))
+        stack.enter_context(patch.object(admin, "safe_edit_text", edit))
         stack.enter_context(patch.object(admin, "_is_admin", return_value=True))
-        stack.enter_context(
-            patch.object(
-                admin,
-                "platform_can_manage_representatives",
-                AsyncMock(return_value=can_manage_reps),
-            )
-        )
         stack.enter_context(patch.object(admin, "_reseller_card", reseller_card))
         stack.enter_context(patch.object(admin, "_user_card", user_card))
         stack.enter_context(patch.object(admin, "finish_text_step", finish))
@@ -111,7 +110,11 @@ async def _send_dm_as_owner(target: BotUser, card: str, *, can_manage_reps: bool
         await admin.adm_users_message_send(
             message, state=state, session=session, db_user=_owner()
         )
-    message.finish = finish  # the one in-place outcome
+        if await state.get_state() == picker.PickerStates.picking.state:
+            # The panel asks whether to add buttons; answer «ارسال بدون دکمه».
+            await admin._send_admin_dm(MagicMock(message=message), state, session, _owner(), [])
+    message.finish = finish  # an outcome shown in place of the prompt (refusals)
+    message.edit = edit  # the person's card shown again after sending
     return send_dm, reseller_card, user_card, message
 
 
@@ -133,7 +136,7 @@ class ResellerMessageTests(unittest.TestCase):
         self.assertEqual(send_dm.await_args.kwargs["actor"], "Support Team (@pg_support)")
         reseller_card.assert_awaited_once()
         user_card.assert_not_awaited()
-        self.assertIn("reseller card", message.finish.await_args.kwargs["text"])
+        self.assertIn("reseller card", message.edit.await_args.args[1])
         message.answer.assert_not_awaited()
 
     def test_reseller_message_target_rejects_non_reseller(self) -> None:
@@ -145,13 +148,6 @@ class ResellerMessageTests(unittest.TestCase):
         reseller_card.assert_not_awaited()
         self.assertEqual(message.finish.await_args.kwargs["text"], "نماینده یافت نشد")
         message.answer.assert_not_awaited()
-
-    def test_reseller_message_denied_when_representative_management_is_off(self) -> None:
-        send_dm, reseller_card, _, _ = asyncio.run(
-            _send_dm_as_owner(_reseller(), admin.MSG_CARD_RESELLER, can_manage_reps=False)
-        )
-        send_dm.assert_not_awaited()
-        reseller_card.assert_not_awaited()
 
 
 class StaffDmSenderLineTests(unittest.TestCase):

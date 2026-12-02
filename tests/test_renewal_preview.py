@@ -65,6 +65,19 @@ class RenewalArithmeticTests(unittest.TestCase):
         self.assertEqual(result["payload"]["expire"], 1_700_000_000 + 35 * DAY)
         self.assertTrue(result["carry_remaining"])
 
+    def test_preview_sends_the_figures_behind_its_lines(self):
+        result = self.result()
+        self.assertEqual(result["remaining_seconds"], 5 * DAY)
+        self.assertEqual(result["result_expire"], 1_700_000_000 + 35 * DAY)
+        self.assertFalse(result["pending_start"])
+        held = self.result(status="on_hold", expire=0, on_hold_expire_duration=5 * DAY)
+        self.assertEqual((held["remaining_seconds"], held["result_seconds"]), (5 * DAY, 35 * DAY))
+        self.assertIsNone(held["result_expire"])
+        self.assertTrue(held["pending_start"])
+        unlimited = self.result(limit=0, expire=0, days=0)
+        self.assertIsNone(unlimited["remaining_seconds"])
+        self.assertIsNone(unlimited["result_expire"])
+
     def test_disabled_carry_uses_only_plan_quota_from_now(self):
         result = self.result(carry_remaining_quota=False)
         self.assertEqual(result["remaining_bytes"], 7 * GB)
@@ -73,6 +86,28 @@ class RenewalArithmeticTests(unittest.TestCase):
         self.assertEqual(result["payload"]["expire"], 1_700_000_000 + 30 * DAY)
         self.assertFalse(result["carry_remaining"])
         self.assertIn("منتقل نمی‌شود", result["warnings"][0])
+
+    def test_disabled_carry_warning_names_what_is_lost_and_what_remains(self):
+        from app.services.formatting import format_bytes
+
+        result = self.result(carry_remaining_quota=False)
+        warning = result["warnings"][0]
+        self.assertIn(f"{format_bytes(7 * GB)} حجم", warning)
+        self.assertIn("5 روز زمان", warning)
+        self.assertIn("از بین می‌رود", warning)
+        self.assertIn(f"فقط {format_bytes(10 * GB)} حجم و 30 روز", warning)
+        self.assertEqual(result["carry_warning"], warning)
+        self.assertTrue(all("(از بین می‌رود)" in line for line in result["lines"] if "مانده" in line))
+
+    def test_disabled_carry_with_nothing_left_has_no_loss_warning(self):
+        result = self.result(carry_remaining_quota=False, used=10 * GB, expire=1_700_000_000 - DAY)
+        self.assertEqual(result["warnings"], [])
+        self.assertIsNone(result["carry_warning"])
+
+    def test_carry_over_has_no_loss_warning(self):
+        result = self.result()
+        self.assertEqual(result["warnings"], [])
+        self.assertIsNone(result["carry_warning"])
 
     def test_renewal_terms_freeze_carry_flag_from_plan(self):
         terms = renewal_terms(SimpleNamespace(data_limit_gb=10, duration_days=30, carry_remaining_quota=False))
@@ -409,7 +444,7 @@ class MiniAppRenewalTests(RenewalFixture):
         async def get_db():
             yield self.session
 
-        register_miniapp_pages(app, render=lambda *args: "", get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self):
@@ -474,16 +509,11 @@ class MiniAppRenewalTests(RenewalFixture):
         await self.session.refresh(self.user)
         self.assertEqual(self.user.wallet_balance, 1000)
 
-    async def test_api_rejects_foreign_service_and_shop_plan_without_panel_read(self):
+    async def test_api_rejects_a_foreign_service_without_panel_read(self):
         self.service.bot_user_id = 2
         await self.session.commit()
         response = await self.client.get("/api/mini/service/1/renewal-preview?plan_id=1")
         self.assertEqual(response.status_code, 404)
-        self.service.bot_user_id = 1
-        self.plan.owner_reseller_id = 2
-        await self.session.commit()
-        response = await self.client.get("/api/mini/service/1/renewal-preview?plan_id=1")
-        self.assertEqual(response.status_code, 400)
         self.assertEqual(self.pg.writes, [])
 
     async def test_api_admin_commerce_and_force_join_are_enforced(self):

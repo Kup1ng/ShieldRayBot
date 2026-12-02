@@ -19,8 +19,8 @@ from app.services.ux20 import build_action_center
 from tests.pgtest import pg_engine, pg_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-ADMIN = {"role": "admin", "org_principal_id": 1}
-OTHER_ADMIN = {"role": "admin", "org_principal_id": 2}
+ADMIN = {"role": "admin", "web_owner": True, "bot_user_id": 1}
+OTHER_ADMIN = {"role": "admin", "bot_user_id": 2}
 
 
 def _ctx(pending: int = 0, tickets: int = 0) -> dict:
@@ -40,7 +40,6 @@ def _ctx(pending: int = 0, tickets: int = 0) -> dict:
             "has_items": bool(entries),
         },
         "action_center_ok": True,
-        "payg_risk": {},
     }
 
 

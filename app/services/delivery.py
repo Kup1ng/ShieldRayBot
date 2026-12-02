@@ -13,18 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, UserService
 from app.services.formatting import format_message, format_toman, info_block, kv_line, service_card, copyable
+from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_setting_html
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
+from app.services.service_period import period_view
 from app.services.qrcode_gen import make_subscription_qr
+from app.services.delivery_recovery_policy import is_delivered, is_renewal_order, pending_buyer_note
 from app.services.support_button import support_markup
 from app.services.message_variables import DOMAIN_ORDER, DOMAIN_WALLET, render_message_template
 from app.services.users import get_all_settings, on
-from app.services.wireguard_delivery import has_wireguard
+from app.services.wireguard_delivery import service_has_wireguard
 from app.services.wireguard_send import deliver_wireguard
 from app.services.chat_records import keeps_sent
-from app.services import notice_links
-from app.services.staff_notice_buttons import reseller_card_markup
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +45,8 @@ def _plan_type_label(order) -> str:
     note = (getattr(order, "note", None) or "").strip()
     if note.startswith("svc_addon:"):
         return "بسته حجم/زمان"
-    if note.startswith("res_cap:"):
-        return "ظرفیت نمایندگی"
-    if note.startswith("res_pkg:"):
-        return "تمدید بسته نمایندگی"
     if note.startswith("renew:"):
         return "تمدید"
-    if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
-        return "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
         return "فروش عمده"
     if note == "custom" or note.startswith("custom:"):
@@ -60,15 +55,6 @@ def _plan_type_label(order) -> str:
         plan = vars(order).get("plan")
         if plan is not None and bool(getattr(plan, "is_trial", False)):
             return "تست"
-        # ResellerPlan billing_mode
-        bm = (getattr(plan, "billing_mode", None) or "").strip().lower()
-        if bm == "payg":
-            return "PAYG"
-        pk = (getattr(plan, "plan_kind", None) or "").strip().lower()
-        if pk in {"addon_volume", "addon_users"}:
-            return "بسته نماینده"
-        if pk == "subscription" or bm == "fixed":
-            return "اشتراک ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)
     return "ثابت"
@@ -87,11 +73,25 @@ def _plan_delivery_line(order) -> str | None:
     return None
 
 
+DELIVERY_TITLE_DEFAULT = "✅ سرویس آماده است"
+PAYMENT_OK_TITLE_DEFAULT = "✅ پرداخت تأیید شد"
+WALLET_TITLE_DEFAULT = "💰 شارژ کیف پول"
+
+
+def _setting_title_raw(ui: dict[str, str], key: str, default: str) -> str:
+    """The stored title (premium emoji packed in), or ``default`` when it is blank."""
+    raw = ui.get(key) or ""
+    return raw if rich_plain_text(raw).strip() else default
+
+
+def _setting_title_html(ui: dict[str, str], key: str, default: str) -> str:
+    """The title for an HTML card, premium emoji as ``<tg-emoji>``."""
+    return rich_setting_html(_setting_title_raw(ui, key, default)).strip()
+
+
 def _delivery_qr_header(ui: dict[str, str], order) -> str:
     """Short success header merged into the QR caption (avoids a duplicate text bubble)."""
-    from app.services.rich_text import rich_plain_text
-
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = rich_plain_text(ui.get("delivery_title")) or DELIVERY_TITLE_DEFAULT
     parts: list[str] = [title]
     body = _rendered_purchase_success_body(ui, order).strip()
     if body:
@@ -123,8 +123,6 @@ def _compose_caption(header: str | None, base: str, *, limit: int = 1024) -> str
 
 
 def _rendered_purchase_success_body(ui: dict[str, str], order) -> str:
-    from app.services.rich_text import rich_plain_text
-
     plain = rich_plain_text(ui.get("purchase_success_text")).strip()
     if not plain:
         return f"سفارش #{order.id} با موفقیت فعال شد."
@@ -145,15 +143,13 @@ def _rendered_purchase_success_body(ui: dict[str, str], order) -> str:
 
 def _subscription_success_outbound(ui: dict[str, str], order) -> tuple[str, dict]:
     """Full outbound success card (title + body) with optional entities."""
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = _setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)
     raw = ui.get("purchase_success_text")
     if not rich_plain_text(raw).strip():
         return format_message(title, f"سفارش #{order.id} با موفقیت فعال شد."), {}
     text, send_kw = outbound_setting_text(
         raw,
-        title=title,
+        title_raw=_setting_title_raw(ui, "delivery_title", DELIVERY_TITLE_DEFAULT),
         domain=DOMAIN_ORDER,
         order_id=order.id,
         plan_name=_plan_name(order),
@@ -166,10 +162,34 @@ def _subscription_success_outbound(ui: dict[str, str], order) -> tuple[str, dict
     return text, send_kw
 
 
-UNDELIVERED_ORDER_NOTE = (
-    "پرداخت شما دریافت و تأیید شد، ولی ساخت سرویس هنوز کامل نشده است. "
-    "پشتیبانی در جریان است و سرویس به‌محض آماده شدن برایتان فرستاده می‌شود؛ نیازی به پرداخت دوباره نیست."
-)
+def _pending_order_payload(ui: dict[str, str], payment: Payment | None, order, markup: Any) -> dict[str, Any]:
+    """Card for a paid order whose service is not ready yet; never claims success."""
+    title = _setting_title_html(ui, "payment_ok_title", PAYMENT_OK_TITLE_DEFAULT)
+    state_line = (
+        kv_line("⏳", "وضعیت تمدید", "در انتظار اعمال روی سرور")
+        if is_renewal_order(order)
+        else kv_line("⏳", "وضعیت سفارش", "در حال آماده‌سازی")
+    )
+    body = info_block(
+        [
+            kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'}"),
+            kv_line("🛒", "سفارش", f"#{order.id}"),
+            state_line,
+        ]
+    ) + f"\n\n{pending_buyer_note(order, payment)}"
+    return {
+        "title": title,
+        "text": format_message(title, body),
+        "send_kw": {},
+        "detail_text": None,
+        "markup": markup,
+        "sub_url": None,
+        "sub_info": None,
+        "ui": ui,
+        "is_subscription": False,
+        "skip_qr": True,
+        "needs_support": True,
+    }
 
 
 async def build_delivery_content(
@@ -189,12 +209,10 @@ async def build_delivery_content(
     When custom-emoji entities are packed on success texts, ``send_kw`` carries
     ``entities`` / ``parse_mode=None`` and HTML details go in ``detail_text``.
     """
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     shop_rid = getattr(order, "reseller_id", None) if order is not None else None
     ui = await get_all_settings(session, reseller_id=shop_rid)
     markup = kb.back_home(ui)
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = _setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)
     sub_url = None
     sub_info: dict | None = None
 
@@ -206,7 +224,8 @@ async def build_delivery_content(
 
             order.plan = await session.get(Plan, int(plan_id))
 
-    if order and order.service_id:
+    # A renewal keeps its target service_id while unpaid or stuck, so only DELIVERED means done.
+    if order and order.service_id and is_delivered(order):
         from app.services.orders import order_quantity
 
         qty = order_quantity(order)
@@ -274,7 +293,8 @@ async def build_delivery_content(
         if svc:
             from app.services.service_live_info import fetch_live_service_info
 
-            info = await fetch_live_service_info(svc, client_factory=get_pg)
+            # Display only: this period's volume (the card, the QR caption).
+            info = period_view(await fetch_live_service_info(svc, client_factory=get_pg), svc)
             info.setdefault("username", svc.pg_username)
             sub_info = info if not info.get("error") else None
             if include_details:
@@ -325,12 +345,12 @@ async def build_delivery_content(
         }
 
     if payment and payment.is_wallet_topup:
-        title = rich_plain_text(ui.get("wallet_success_title")) or "💰 شارژ کیف پول"
+        title = _setting_title_html(ui, "wallet_success_title", WALLET_TITLE_DEFAULT)
         amount_txt = format_toman(payment.amount, get_settings().currency)
         text, send_kw = outbound_setting_text(
             ui.get("wallet_success_text")
             or "✅ مبلغ {amount} به کیف پول شما اضافه شد.",
-            title=title,
+            title_raw=_setting_title_raw(ui, "wallet_success_title", WALLET_TITLE_DEFAULT),
             domain=DOMAIN_WALLET,
             amount=amount_txt,
             payment_id=payment.id,
@@ -353,31 +373,10 @@ async def build_delivery_content(
         }
 
     if order is not None:
-        # Paid but nothing created yet (the panel failed; staff were alerted to resume it).
-        # Saying only "approved" here left buyers waiting for a service that never came.
-        title = rich_plain_text(ui.get("payment_ok_title")) or "✅ پرداخت تأیید شد"
-        body = info_block(
-            [
-                kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'}"),
-                kv_line("🛒", "سفارش", f"#{order.id}"),
-                kv_line("⏳", "وضعیت سرویس", "در حال آماده‌سازی"),
-            ]
-        ) + f"\n\n{UNDELIVERED_ORDER_NOTE}"
-        return {
-            "title": title,
-            "text": format_message(title, body),
-            "send_kw": {},
-            "detail_text": None,
-            "markup": markup,
-            "sub_url": None,
-            "sub_info": None,
-            "ui": ui,
-            "is_subscription": False,
-            "skip_qr": True,
-            "needs_support": True,
-        }
+        # Paid but not delivered yet (the panel failed; the retry job or staff finish it).
+        return _pending_order_payload(ui, payment, order, markup)
 
-    title = rich_plain_text(ui.get("payment_ok_title")) or "✅ پرداخت تأیید شد"
+    title = _setting_title_html(ui, "payment_ok_title", PAYMENT_OK_TITLE_DEFAULT)
     body = info_block(
         [
             kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'}"),
@@ -476,40 +475,6 @@ async def _try_send_html(
             return False
 
 
-async def _deliver_capacity_order(bot: Bot, chat_id: int, order, reply_kb: Any) -> str:
-    from app.services.reseller_capacity_orders import describe, parse_note
-
-    parsed = parse_note(order.note)
-    text = format_message(
-        "✅ ظرفیت اضافه شد",
-        "\n".join(
-            [f"سفارش #{order.id}", f"افزایش: {describe(parsed)}" if parsed else "", "تاریخ انقضا تغییر نکرد."]
-        ).strip(),
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("capacity delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
-async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, order, reply_kb: Any) -> str:
-    from app.db.models import ResellerPlan
-    from app.services.reseller_package_orders import parse_note
-
-    parsed = parse_note(order.note)
-    plan_name = "—"
-    if parsed is not None:
-        plan = await session.get(ResellerPlan, int(parsed[0]))
-        if plan is not None:
-            plan_name = str(plan.name or plan.id)
-    text = format_message(
-        "✅ تمدید بسته انجام شد",
-        "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("package renew delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
 async def _deliver_addon_order(
     bot: Bot,
     chat_id: int,
@@ -555,79 +520,6 @@ async def _deliver_addon_order(
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("addon delivery notify failed chat_id=%s", chat_id)
-    return text
-
-
-async def _deliver_reseller_app_order(
-    bot: Bot,
-    chat_id: int,
-    session: AsyncSession,
-    order,
-    reply_kb: Any,
-) -> str:
-    from app.db.models import BotUser, ResellerApplicationStatus
-    from app.services.formatting import format_user_label
-    from app.services.resellers import format_credentials_message, get_application
-
-    try:
-        app_id = int(str(order.note).split(":", 1)[1])
-    except Exception:
-        app_id = 0
-    app = await get_application(session, app_id) if app_id else None
-    creds = order.__dict__.get("_reseller_app_creds")
-    if isinstance(creds, dict) and (
-        not app or app.status == ResellerApplicationStatus.APPROVED.value
-    ):
-        text = format_credentials_message(creds)
-        if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-            logger.debug("reseller creds delivery failed", exc_info=True)
-        panel_ui = await get_all_settings(session, reseller_id=None)
-        await _send_delivery_guides(
-            bot,
-            chat_id,
-            session,
-            order=order,
-            ui=panel_ui,
-            shop_rid=None,
-            audience="reseller",
-        )
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"✅ نمایندگی فعال شد #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}\n"
-            f"(تأیید خودکار پس از پرداخت)"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(aid, notify, parse_mode="HTML", reply_markup=reseller_card_markup(order.user_id))
-            except Exception:
-                logger.debug("reseller approve admin notify failed", exc_info=True)
-        return text
-
-    text = (
-        "✅ هزینه نمایندگی پرداخت شد.\n"
-        "درخواست شما ثبت شد و پس از تأیید ادمین، اطلاعات ورود برایتان ارسال می‌شود."
-    )
-    if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
-        logger.debug("reseller pending delivery failed", exc_info=True)
-    if app_id:
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"🤝 درخواست نمایندگی پرداخت‌شده #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(
-                    aid,
-                    notify,
-                    reply_markup=notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id)),
-                    parse_mode="HTML",
-                )
-            except Exception:
-                logger.debug("reseller pending admin notify failed", exc_info=True)
     return text
 
 
@@ -726,13 +618,16 @@ async def _deliver_subscription_order(
             )
 
     if is_subscription and sub_url and not wholesale:
+        svc = await session.get(UserService, order.service_id) if order and order.service_id else None
         await deliver_wireguard(
             bot,
             chat_id,
             session,
             sub_url=sub_url,
             username=wg_username,
-            expected=has_wireguard(sub_info),
+            expected=await service_has_wireguard(
+                pg_user_id=getattr(svc, "pg_user_id", None), username=getattr(svc, "pg_username", None) or wg_username
+            ),
             ui=ui,
         )
     if is_subscription and (notify_ok or qr_sent):
@@ -749,6 +644,16 @@ async def _deliver_subscription_order(
 
 
 @keeps_sent
+async def _deliver_pending_order(
+    bot: Bot, chat_id: int, payment: Payment | None, order, *, ui: dict[str, str]
+) -> str:
+    """Tell the buyer the payment arrived but the order is not applied yet (with a support button)."""
+    payload = _pending_order_payload(ui, payment, order, None)
+    if not await _try_send_html(bot, chat_id, payload["text"], reply_markup=support_markup()):
+        logger.warning("pending order notice failed order=%s chat_id=%s", getattr(order, "id", None), chat_id)
+    return payload["text"]
+
+
 async def send_delivery_to_user(
     bot: Bot,
     chat_id: int,
@@ -771,14 +676,10 @@ async def send_delivery_to_user(
     ui = await get_all_settings(session, reseller_id=shop_rid)
     reply_kb = await _buyer_reply_markup(session, payment, order)
     note = str(order.note) if order and order.note else ""
+    if order is not None and not is_delivered(order):
+        return await _deliver_pending_order(bot, chat_id, payment, order, ui=ui)
     if note.startswith("svc_addon:"):
         return await _deliver_addon_order(bot, chat_id, session, order, reply_kb)
-    if note.startswith("res_cap:"):
-        return await _deliver_capacity_order(bot, chat_id, order, reply_kb)
-    if note.startswith("res_pkg:"):
-        return await _deliver_package_order(bot, chat_id, session, order, reply_kb)
-    if note.startswith("reseller_app:"):
-        return await _deliver_reseller_app_order(bot, chat_id, session, order, reply_kb)
     return await _deliver_subscription_order(
         bot,
         chat_id,

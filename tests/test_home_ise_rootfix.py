@@ -7,8 +7,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from jinja2 import DictLoader, Environment
-
 
 class SessionRollbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_rollback_quiet_calls_session(self):
@@ -61,30 +59,6 @@ class HomeOverviewFailSoftTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("nodes", overview["nodes"])
 
 
-class HomeTemplateGaugeTests(unittest.TestCase):
-    def test_missing_cpu_percent_does_not_raise(self):
-        tpl = (
-            "{% set host = ov.host %}"
-            "{% if host.cpu_percent is number %}"
-            "{{ '%.0f'|format(host.cpu_percent) }}٪"
-            "{% else %}—{% endif %}"
-        )
-        env = Environment(loader=DictLoader({"t": tpl}))
-        # Incomplete host used to 500 via is not none + format(Undefined).
-        html = env.get_template("t").render(ov={"host": {}})
-        self.assertEqual(html, "—")
-
-    def test_home_html_uses_number_test(self):
-        gauges = Path("app/web/templates/_host_resource_gauges.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("host.cpu_percent is number", gauges)
-        self.assertIn("host.memory_percent is number", gauges)
-        self.assertNotIn("host.cpu_percent is not none", gauges)
-        home = Path("app/web/templates/home.html").read_text(encoding="utf-8")
-        self.assertNotIn("host.cpu_percent is not none", home)
-
-
 class WebAdminCorruptFileTests(unittest.TestCase):
     def test_corrupt_json_does_not_raise(self):
         from app.services import web_auth
@@ -129,10 +103,7 @@ class SafeHelpersRollbackTests(unittest.IsolatedAsyncioTestCase):
         owner = {
             "role": "admin",
             "permissions": [],
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
 
         async def get_db():
@@ -144,7 +115,7 @@ class SafeHelpersRollbackTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_panel_marketing_api(
             app, require_staff=require_owner, require_admin=require_owner, require_perm=lambda perm: require_owner,
-            require_pg_perm=lambda perm: require_owner, get_db=get_db,
+            get_db=get_db,
         )
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(client.aclose)
@@ -157,16 +128,6 @@ class SafeHelpersRollbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()["counts"].values()), {0})
         session.rollback.assert_awaited()
-
-    async def test_funnel_page_uses_shared_panel(self):
-        page = Path("app/web/templates/funnel.html").read_text(encoding="utf-8")
-        self.assertIn('_funnel_panel.html', page)
-        self.assertNotIn("رها می‌کنند", page)
-
-    async def test_pg_quota_gauge_uses_number_test(self):
-        src = Path("app/web/templates/_pg_quota_gauges.html").read_text(encoding="utf-8")
-        self.assertIn("remain_pct is number", src)
-        self.assertNotIn("remain_pct is not none", src)
 
 
 class RecoverSessionTests(unittest.IsolatedAsyncioTestCase):
@@ -230,48 +191,6 @@ class PanelRedirectAndSecretTests(unittest.TestCase):
         self.assertIn("WEB_SECRET", msg)
         self.assertNotIn("change-me", msg)
         self.assertNotIn("read-only fs", msg.lower())
-
-    def test_home_action_center_entries_render(self):
-        """Jinja ``ac.items`` would call dict.items — must use ``entries`` key."""
-        from jinja2 import Environment, DictLoader
-
-        from app.services.formatting import format_number
-
-        # Snippet mirrors home.html action-center loop.
-        tpl = (
-            "{% set ac = action_center or {} %}"
-            "{% if ac.has_items %}"
-            "{% for item in ac.entries %}{{ item.title }};{% endfor %}"
-            "{% endif %}"
-        )
-        env = Environment(loader=DictLoader({"t": tpl}))
-        env.filters["num"] = format_number
-        html = env.get_template("t").render(
-            action_center={
-                "has_items": True,
-                "entries": [
-                    {
-                        "title": "۲ رسید",
-                        "detail": "x",
-                        "href": "/finance",
-                        "tone": "warn",
-                    }
-                ],
-            }
-        )
-        self.assertIn("۲ رسید", html)
-        # Guard against regressing to ac.items (dict method).
-        home = Path("app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        ops = Path("app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        reseller = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
-        self.assertIn("_home_ops.html", home)
-        self.assertIn("_home_ops.html", reseller)
-        self.assertIn("ac.entries", ops)
-        self.assertIn("home-action-leading", ops)
-        self.assertIn("action_center_icon", ops)
-        self.assertNotIn("for item in ac.items", ops)
-        self.assertNotIn("for item in ac.items", home)
-        self.assertNotIn("for item in ac.items", reseller)
 
 
 if __name__ == "__main__":

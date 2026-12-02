@@ -19,7 +19,7 @@ from app.services import panel_system
 from app.services.users import set_setting
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 7, "permissions": ["shop_settings"]}
 
 BOT_TOKEN = "123456:BOT-TOKEN-SECRET-VALUE"
@@ -106,7 +106,7 @@ class SystemApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_system_api(
             app, require_staff=require_admin, require_admin=require_admin, require_perm=lambda perm: require_admin,
-            require_pg_perm=lambda perm: require_admin, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://panel.test")
         self.stack = ExitStack()
@@ -235,6 +235,23 @@ class PwaTabTests(SystemApiCase):
         await self.session.commit()
         data = await self.get_json("/api/panel/system/pwa")
         self.assertNotIn("Shop Seven", json.dumps(data))
+
+    async def test_the_owner_brand_reports_its_dark_logo_and_never_a_shops(self) -> None:
+        from app.db.models import BotUser, ResellerSetting
+        from app.services import panel_brand
+
+        self.session.add(BotUser(id=7, telegram_id=107, referral_code="shop7", role="reseller"))
+        await self.session.flush()
+        self.session.add(ResellerSetting(reseller_user_id=7, key="panel_brand_logo_dark", value="uploads/brand_r7_aaaaaaaaaaaa.png"))
+        await set_setting(self.session, "panel_brand_logo_dark", "uploads/brand_p_bbbbbbbbbbbb.png")
+        await self.session.commit()
+        panel_brand.invalidate_brand_cache()
+        data = await self.get_json("/api/panel/system/pwa")
+        brand = data["brand"]
+        self.assertEqual((brand["has_own_logo"], brand["has_own_logo_dark"]), (False, True))
+        self.assertEqual(brand["effective_logo_url_dark"], "/media/uploads/brand_p_bbbbbbbbbbbb.png")
+        self.assertNotIn("brand_r7", json.dumps(data))
+        panel_brand.invalidate_brand_cache()
 
 
 class UpdateTabTests(SystemApiCase):

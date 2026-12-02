@@ -3,16 +3,26 @@ from __future__ import annotations
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.services.miniapp_support_link import normalize_support_url
 from app.services.notice_links import notice_open_data
 
 SUPPORT_HOME_CALLBACK = "nv:s:home"
 SUPPORT_BUTTON_LABEL = "✉️ تماس با پشتیبانی"
+SUPPORT_CHAT_LABEL = "💬 گفتگو با پشتیبانی"
 # These buttons sit under notices, so support opens in a panel under the notice instead of replacing it.
 SUPPORT_NOTICE_CALLBACK = notice_open_data(SUPPORT_HOME_CALLBACK)
 
 
 def support_row() -> list[InlineKeyboardButton]:
     return [InlineKeyboardButton(text=SUPPORT_BUTTON_LABEL, callback_data=SUPPORT_NOTICE_CALLBACK)]
+
+
+def direct_support_button(url: str) -> InlineKeyboardButton:
+    """The URL button of a shop in link mode; the link is normalized again, so only a clean one is sent."""
+    link = normalize_support_url(url)
+    if not link:
+        raise ValueError("the support link is empty")
+    return InlineKeyboardButton(text=SUPPORT_CHAT_LABEL, url=link)
 
 
 def support_markup() -> InlineKeyboardMarkup:

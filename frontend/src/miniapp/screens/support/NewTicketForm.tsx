@@ -59,7 +59,7 @@ export function NewTicketForm() {
       </TextField>
       <TextField fullWidth variant="secondary" value={body} onChange={setBody}>
         <Label>متن پیام</Label>
-        <TextArea rows={5} maxLength={BODY_MAX} />
+        <TextArea rows={5} maxLength={BODY_MAX} className="resize-none" />
       </TextField>
       <ActionButton tone="ink" type="submit" fullWidth icon="solar:send-square-bold" isPending={busy(BUSY_KEY)}>
         ثبت تیکت

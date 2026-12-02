@@ -1,13 +1,16 @@
 "use client";
 
-import { Button, Chip, Input, Label, ListBox, Select, TextField, toast, Tooltip } from "@heroui/react";
+import { Button, Chip, Input, Label, ListBox, Select, toast, Tooltip } from "@heroui/react";
 import { useState } from "react";
 
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
+import { OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { FALLBACK_ERROR, panelGet } from "../../core/api";
 import { run } from "../../core/actions";
-import { fa } from "../../core/format";
+import { fa, faId, faText } from "../../core/format";
 import { GlassSection } from "../../ui/Page";
 import { EmptyBlock } from "../../ui/States";
 import { money } from "./format";
@@ -36,18 +39,14 @@ async function fetchLink(userId: number, serviceId: number): Promise<string | nu
 
 function LinkButtons({ userId, service }: { userId: number; service: EditService }) {
   const [busy, setBusy] = useState(false);
+  const { copied, copy: copyToClipboard } = useCopyFeedback();
   if (!service.has_link) return null;
+  // The link is read from the panel on demand, so this cannot use the plain CopyTextButton.
   const copy = async () => {
     setBusy(true);
     const url = await fetchLink(userId, service.id);
     setBusy(false);
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("لینک کپی شد");
-    } catch {
-      toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
-    }
+    if (url && !(await copyToClipboard(url))) toast.danger("کپی انجام نشد؛ دسترسی به کلیپ‌بورد ممکن نیست");
   };
   const open = async () => {
     setBusy(true);
@@ -59,8 +58,8 @@ function LinkButtons({ userId, service }: { userId: number; service: EditService
     <div className="flex flex-wrap gap-2">
       <Tooltip delay={600}>
         <Button variant="outline" size="sm" className="!rounded-lg" isDisabled={busy} onPress={() => void copy()}>
-          <Icon name="solar:copy-linear" size={16} />
-          کپی لینک
+          <CopyGlyph copied={copied} size={16} />
+          {copied ? "کپی شد" : "کپی لینک"}
         </Button>
         <Tooltip.Content>
           <p>لینک اشتراک سرویس را کپی می‌کند</p>
@@ -93,14 +92,14 @@ function RenewForm({ userId, service, plans, reload, askReason }: { userId: numb
         <Label>تمدید با پلن</Label>
         <Select.Trigger>
           <Select.Value />
-          <Select.Indicator />
+          <SelectChevron />
         </Select.Trigger>
         <Select.Popover>
           <ListBox>
             {plans.map((item) => (
               <ListBox.Item key={item.id} id={String(item.id)} textValue={item.label}>
                 {item.label}
-                <ListBox.ItemIndicator />
+                <OptionCheck />
               </ListBox.Item>
             ))}
           </ListBox>
@@ -141,14 +140,14 @@ function ExtendForm({ userId, service, reload, askReason }: { userId: number; se
   const valid = Number.isFinite(dayValue) && Number.isFinite(gbValue) && Math.abs(dayValue) <= EXTEND_DAYS_LIMIT && Math.abs(gbValue) <= EXTEND_GB_LIMIT && (dayValue !== 0 || gbValue !== 0);
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <TextField value={days} onChange={setDays} className="w-32">
+      <NumericTextField value={days} onChange={setDays} negative min={-EXTEND_DAYS_LIMIT} max={EXTEND_DAYS_LIMIT} className="w-32">
         <Label>روز</Label>
-        <Input dir="ltr" type="number" step={1} min={-EXTEND_DAYS_LIMIT} max={EXTEND_DAYS_LIMIT} inputMode="numeric" className="text-start" />
-      </TextField>
-      <TextField value={gb} onChange={setGb} className="w-32">
+        <Input dir="ltr" className="text-start" />
+      </NumericTextField>
+      <NumericTextField value={gb} onChange={setGb} negative decimal min={-EXTEND_GB_LIMIT} max={EXTEND_GB_LIMIT} className="w-32">
         <Label>گیگ</Label>
-        <Input dir="ltr" type="number" step={0.1} min={-EXTEND_GB_LIMIT} max={EXTEND_GB_LIMIT} inputMode="decimal" className="text-start" />
-      </TextField>
+        <Input dir="ltr" className="text-start" />
+      </NumericTextField>
       <Button
         size="sm"
         variant="outline"
@@ -244,17 +243,17 @@ function ServiceItem({ edit, service, reload, askReason }: { edit: UserEdit; ser
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-sm text-foreground">{service.title}</strong>
         <Chip size="sm" variant="soft" color={service.is_active ? "success" : "default"}>
-          {service.status_text}
+          {faText(service.status_text)}
         </Chip>
         <bdi dir="ltr" className="num text-xs text-muted">
-          #{service.id}
+          #{faId(service.id)}
           {service.pg_username ? ` · ${service.pg_username}` : ""}
         </bdi>
       </div>
       {service.error ? <p className="text-xs text-warning">{service.error}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <Stat label="حجم / مانده" value={`${service.volume_text} · ${service.remain_text}`} />
-        <Stat label="مانده زمان" value={service.time_label} />
+        <Stat label="حجم / مانده" value={faText(`${service.volume_text} · ${service.remain_text}`)} />
+        <Stat label="مانده زمان" value={faText(service.time_label)} />
       </div>
       <LinkButtons userId={userId} service={service} />
       {edit.can.pg_update ? <RenewForm userId={userId} service={service} plans={edit.plans} reload={reload} askReason={askReason} /> : null}
@@ -300,7 +299,7 @@ export function LedgerSection({ edit }: { edit: UserEdit }) {
             </div>
             <div className="flex items-center gap-3 text-xs text-muted">
               <bdi dir="ltr" className="num">
-                #{tx.id}
+                #{faId(tx.id)}
               </bdi>
               <span>
                 <bdi dir="ltr" className="num">

@@ -1,8 +1,8 @@
-"""Critical: resellers/pg_staff must never keep users under the panel owner.
+"""Panel quota guards and who owns the panel users a shop delivers.
 
-PasarGuard enforces role quotas only for the authenticated admin. This panel
-always calls the API as sudo/owner then reassigns ownership — so any path that
-skips set_owner (or skips quota when PG link is missing) is a bypass.
+Platform panel staff are held to their PasarGuard role: a staff session without a linked panel
+admin fails closed. A shop has no panel admin of its own: its deliveries are created by the
+main admin and stay with it (no ownership transfer), and its staff are not quota-checked.
 """
 
 from __future__ import annotations
@@ -13,18 +13,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.db.models import OrderStatus
-from app.services.pg_quota import PgQuotaError, assert_can_create_user, assert_reseller_can_deliver
+from app.services.pg_quota import PgQuotaError, assert_can_create_user
 
 
 class FailClosedWithoutPgLinkTests(unittest.IsolatedAsyncioTestCase):
-    async def test_create_user_fails_without_pg_username(self):
-        with self.assertRaises(PgQuotaError) as ctx:
+    async def test_shop_staff_are_not_held_to_a_panel_role(self):
+        loader = AsyncMock(side_effect=AssertionError("a shop has no panel admin to load"))
+        with patch("app.services.pg_quota._load_admin_and_role", loader):
             await assert_can_create_user(
-                {"role": "reseller"},
+                {"role": "reseller", "bot_user_id": 42},
                 data_limit=1024**3,
                 expire_ts=None,
             )
-        self.assertIn("تنظیم نشده", ctx.exception.message)
+        loader.assert_not_awaited()
 
     async def test_pg_staff_create_fails_without_pg_username(self):
         with self.assertRaises(PgQuotaError):
@@ -33,15 +34,10 @@ class FailClosedWithoutPgLinkTests(unittest.IsolatedAsyncioTestCase):
                 from_template=True,
             )
 
-    async def test_reseller_deliver_fails_without_pg_link(self):
-        with self.assertRaises(PgQuotaError) as ctx:
-            await assert_reseller_can_deliver(pg_admin_username=None)
-        self.assertIn("تحویل", ctx.exception.message)
-
 
 class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
-    async def test_set_owner_failure_deletes_pg_user(self):
-        """Legacy owner-token path: set_owner failure must roll back the PG user."""
+    async def test_shop_delivery_uses_the_main_admin_without_an_owner_transfer(self):
+        """A shop order is created by the main panel client and its user stays with that admin."""
         from app.services.orders import deliver_order
 
         plan = SimpleNamespace(
@@ -63,87 +59,8 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
             plan=plan,
             user=None,
         )
-
         pg = AsyncMock()
-        # Legacy owner client has no _login_username → set_owner path is used
-        pg._login_username = None
-        pg.create_user_from_template = AsyncMock(
-            return_value={"id": 555, "username": "clk_x", "subscription_url": "https://x/sub"}
-        )
-        pg.set_owner_by_id = AsyncMock(side_effect=RuntimeError("owner denied"))
-        pg.delete_user_by_id = AsyncMock()
-
-        session = AsyncMock()
-        session.commit = AsyncMock()
-        session.execute = AsyncMock(
-            side_effect=[
-                MagicMock(scalar_one_or_none=MagicMock(return_value=None)),  # prior-delivery dedup check
-                MagicMock(rowcount=1),  # atomic DELIVERING claim
-                MagicMock(scalar_one=MagicMock(return_value=order)),  # reload
-                MagicMock(scalar_one_or_none=MagicMock(return_value=SimpleNamespace(
-                    pg_admin_username="res_admin",
-                    pg_admin_password_enc=None,
-                    user_id=42,
-                ))),
-                MagicMock(rowcount=1),  # release claim on failure
-            ]
-        )
-
-        with (
-            patch("app.services.orders.get_pg", return_value=pg),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=pg),
-            ),
-            patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
-            patch(
-                "app.services.orders._reseller_pg_link",
-                new=AsyncMock(return_value=("res_admin", 3)),
-            ),
-            patch(
-                "app.services.orders.assert_provision_create",
-                new=AsyncMock(),
-            ),
-        ):
-            with self.assertRaises((ValueError, RuntimeError)):
-                await deliver_order(session, order)
-
-        pg.set_owner_by_id.assert_awaited_once_with(555, "res_admin")
-        pg.delete_user_by_id.assert_awaited_once_with(555)
-        self.assertGreaterEqual(session.commit.await_count, 1)
-
-    async def test_success_assigns_owner_before_commit(self):
-        """Shop path authenticates as reseller — ownership is implicit (no set_owner)."""
-        from app.services.orders import deliver_order
-
-        plan = SimpleNamespace(
-            id=1,
-            data_limit_gb=10,
-            duration_days=30,
-            pg_template_id=5,
-            pg_group_ids=None,
-        )
-        order = SimpleNamespace(
-            id=99,
-            status=OrderStatus.PAID.value,
-            service_id=None,
-            user_id=7,
-            reseller_id=42,
-            amount=1000,
-            discount_code=None,
-            note=None,
-            plan=plan,
-            user=None,
-        )
-        profile = SimpleNamespace(
-            pg_admin_username="res_admin",
-            pg_admin_password_enc="enc",
-            user_id=42,
-        )
-
-        pg = AsyncMock()
-        # Reseller-authenticated client — skip set_owner transfer
-        pg._login_username = "res_admin"
+        pg._login_username = "admin"
         pg.create_user_from_template = AsyncMock(
             return_value={"id": 555, "username": "clk_x", "subscription_url": "https://x/sub"}
         )
@@ -160,25 +77,19 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
                 MagicMock(scalar_one_or_none=MagicMock(return_value=None)),  # prior-delivery dedup check
                 MagicMock(rowcount=1),  # atomic DELIVERING claim
                 MagicMock(scalar_one=MagicMock(return_value=order)),
-                MagicMock(scalar_one_or_none=MagicMock(return_value=profile)),
             ]
         )
 
+        # The shop's platform-wallet charge has its own tests; here it only has to settle once.
+        reserve = AsyncMock(return_value=order.id)
+        settle = AsyncMock()
+        failed = AsyncMock()
         with (
+            patch("app.services.orders.reserve_for_delivery", new=reserve),
+            patch("app.services.orders.settle_for_delivery", new=settle),
+            patch("app.services.orders.finish_failed_delivery", new=failed),
             patch("app.services.orders.get_pg", return_value=pg),
-            patch(
-                "app.services.pasarguard.get_pg_for_reseller",
-                new=AsyncMock(return_value=pg),
-            ),
             patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
-            patch(
-                "app.services.orders._reseller_pg_link",
-                new=AsyncMock(return_value=("res_admin", 3)),
-            ),
-            patch(
-                "app.services.orders.assert_provision_create",
-                new=AsyncMock(),
-            ),
             # NOTE: UserService itself must stay the real ORM class here — the
             # delivery path now runs a `select(UserService)` idempotency check
             # before creating a new service record, and SQLAlchemy's select()
@@ -187,42 +98,19 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
         ):
             result = await deliver_order(session, order)
 
+        pg.create_user_from_template.assert_awaited_once()
         pg.set_owner_by_id.assert_not_awaited()
         pg.delete_user_by_id.assert_not_awaited()
         self.assertEqual(result.status, OrderStatus.DELIVERED.value)
+        reserve.assert_awaited_once()
+        settle.assert_awaited_once()
+        self.assertEqual(settle.await_args.args[1], order.id)
+        failed.assert_not_awaited()
         # No commission credit — delivery only touches order/claim executes
         self.assertTrue(session.execute.await_count >= 3)
 
 
 class SourceWiringGuards(unittest.TestCase):
-    def test_orders_no_longer_swallows_set_owner(self):
-        src = Path("app/services/orders.py").read_text(encoding="utf-8")
-        # Old bypass: set_owner failure was ignored with bare pass
-        self.assertNotIn(
-            "await pg.set_owner_by_id(service.pg_user_id, profile.pg_admin_username)\n"
-            "            except Exception:\n                pass",
-            src,
-        )
-        self.assertIn("مالکیت قابل تنظیم نیست", src)
-        self.assertIn("delete_user_by_id", src)
-        # Reseller path must always call provision gate (quota + billing)
-        self.assertIn("if order.reseller_id:", src)
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("get_pg_for_reseller", src)
-
-    def test_web_create_requires_pg_owner(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("ادمین پاسارگارد برای این حساب تنظیم نشده است", src)
-        # hosts mutations gated for limited admins; nodes gated by role action
-        hosts_idx = src.find("async def pg_hosts_create")
-        nodes_idx = src.find("async def pg_node_reconnect")
-        self.assertGreater(hosts_idx, 0)
-        self.assertGreater(nodes_idx, 0)
-        self.assertIn("assert_can_mutate_owned_users", src[hosts_idx : hosts_idx + 800])
-        self.assertIn('staff_pg_action(staff, "nodes", "reconnect")', src[nodes_idx : nodes_idx + 700])
-        # Node reconnect uses role ACL + staff PG client (not owned-users mutate gate)
-        self.assertIn("_staff_pg", src[nodes_idx : nodes_idx + 700])
-
     def test_bot_pg_users_still_platform_admin_only(self):
         src = Path("app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
         self.assertIn("is_platform_admin as _is_admin", src)

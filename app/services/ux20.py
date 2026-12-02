@@ -30,14 +30,20 @@ from app.db.models import (
     UserService,
 )
 from app.services.connection_guides import serialize_submitted_guides
+from app.services.delivery_recovery_policy import (
+    FIRST_AUTO_RETRY_DELAY,
+    is_auto_recoverable_kind,
+    is_delivered,
+    missing_delivery_clause,
+)
+from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries, set_plan_carry
 from app.services.demo_users import non_demo_customer
-from app.services.pasarguard import is_pg_permission_denied
+from app.services.pasarguard import failure_text, is_pg_not_found, is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
 from app.services.secret_box import reveal_bot_token
 from app.services.service_scope import shop_services_clause
 from app.services.staff_audit import StaffActor
 from app.services.ticket_scope import ticket_shop_clause
-from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
 
@@ -94,36 +100,16 @@ def risk_badge_label(flags: list[str] | None) -> str | None:
     return " · ".join(labels)
 
 
-async def resolve_pg_open_url(session: AsyncSession, *, is_admin: bool) -> str:
-    """External PasarGuard dashboard URL for quick-open button."""
-    from app.config import get_settings, normalize_pg_base_url
-    from app.services.resellers import get_reseller_pg_panel_base_url
-
-    if is_admin:
-        return normalize_pg_base_url(get_settings().pg_base_url or "")
-    return await get_reseller_pg_panel_base_url(session)
-
-
-async def check_pg_connection(
-    *,
-    reseller_user_id: int | None = None,
-    session: AsyncSession | None = None,
-    stats_max_age: float | None = None,
-) -> dict[str, Any]:
+async def check_pg_connection(*, stats_max_age: float | None = None) -> dict[str, Any]:
     """Lightweight PasarGuard reachability probe.
 
     ``stats_max_age`` lets a page reuse system stats it already read (the dashboard overview reads them
     just before); the live ``/home/pg-health`` endpoint leaves it unset.
     """
+    from app.services.pasarguard import get_pg
+
     try:
-        if reseller_user_id and session is not None:
-            from app.services.pasarguard import get_pg_for_reseller
-
-            pg = await get_pg_for_reseller(session, int(reseller_user_id))
-        else:
-            from app.services.pasarguard import get_pg
-
-            pg = get_pg()
+        pg = get_pg()
         await pg.ensure_token()
         stats = None
         try:
@@ -394,6 +380,7 @@ async def record_delivery_failure(
             existing.payment_id = int(payment_id)
         await session.flush()
         return existing
+    auto = is_auto_recoverable_kind(order) and not is_delivered(order)
     row = DeliveryFailure(
         order_id=int(order.id),
         payment_id=int(payment_id) if payment_id else None,
@@ -401,6 +388,9 @@ async def record_delivery_failure(
         error=msg,
         attempts=1,
         last_attempt_at=now,
+        # Renewals and purchases are retried by paid_order_recovery; the rest stay with staff.
+        next_auto_retry_at=now + FIRST_AUTO_RETRY_DELAY if auto else None,
+        auto_retry_stopped_at=None if auto else now,
     )
     session.add(row)
     await session.flush()
@@ -446,14 +436,14 @@ async def resolve_delivery_failure(session: AsyncSession, order_id: int) -> None
 async def list_stuck_paid_orders(
     session: AsyncSession, *, reseller_id: int | None = None, limit: int = 100
 ) -> list[Order]:
-    """Orders paid/delivering with no local service — need delivery retry."""
+    """Paid orders not delivered yet (no service, or a renewal/add-on not applied) — need a retry."""
     from app.db.models import OrderStatus
 
     q = (
         select(Order)
         .where(
             Order.status.in_([OrderStatus.PAID.value, OrderStatus.DELIVERING.value]),
-            Order.service_id.is_(None),
+            missing_delivery_clause(),
         )
         .order_by(Order.id.desc())
         .limit(limit)
@@ -477,7 +467,7 @@ async def count_stuck_paid_orders(
         .select_from(Order)
         .where(
             Order.status.in_([OrderStatus.PAID.value, OrderStatus.DELIVERING.value]),
-            Order.service_id.is_(None),
+            missing_delivery_clause(),
         )
     )
     if reseller_id is None:
@@ -503,6 +493,13 @@ async def list_open_delivery_failures(
         .limit(limit)
     )
     return list((await session.execute(q)).scalars().all())
+
+
+# Short enough for a Telegram alert after the «تلاش مجدد ناموفق: » prefix.
+SERVICE_USER_MISSING = (
+    "کاربر این سرویس در پنل پیدا نشد (احتمالاً حذف شده)؛ تلاش دوباره فایده ندارد. "
+    "«لغو و بازگشت وجه» یا «بستن بدون بازگشت وجه» را بزنید."
+)
 
 
 class DeliveryNotRetryable(ValueError):
@@ -620,23 +617,21 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
         await session.commit()
         return order
     except Exception as exc:
-        await record_delivery_failure(session, order=order, error=str(exc))
+        await record_delivery_failure(session, order=order, error=failure_text(exc))
         await session.commit()
+        if order.service_id and is_pg_not_found(exc):
+            # A renewal or pack for a panel user that is gone: the same press will fail the same way.
+            raise ValueError(SERVICE_USER_MISSING) from exc
         raise
 
 
-async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: int | None) -> Plan:
+async def clone_plan(session: AsyncSession, plan_id: int) -> Plan:
+    """An inactive copy of one of the Owner's plans."""
     src = (
         await session.execute(select(Plan).where(Plan.id == int(plan_id)))
     ).scalar_one_or_none()
     if not src:
         raise ValueError("پلن پیدا نشد")
-    if owner_reseller_id is None:
-        if src.owner_reseller_id is not None:
-            raise ValueError(feedback.NO_ACCESS)
-    else:
-        if int(src.owner_reseller_id or 0) != int(owner_reseller_id):
-            raise ValueError(feedback.NO_ACCESS)
     copy = Plan(
         name=f"{src.name} (کپی)",
         description=src.description,
@@ -648,12 +643,11 @@ async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: 
         pg_username_prefix=src.pg_username_prefix,
         pg_username_suffix=src.pg_username_suffix,
         pg_username_pattern=src.pg_username_pattern,
-        owner_reseller_id=src.owner_reseller_id,
         is_active=False,
         is_trial=bool(src.is_trial),
-        carry_remaining_quota=bool(getattr(src, "carry_remaining_quota", True)),
         sort_order=int(src.sort_order or 0),
     )
+    set_plan_carry(copy, volume=plan_carries(src, CARRY_VOLUME), time=plan_carries(src, CARRY_TIME))
     session.add(copy)
     await session.commit()
     await session.refresh(copy)
@@ -786,13 +780,19 @@ async def record_funnel_event(
 
 
 async def funnel_summary(
-    session: AsyncSession, *, reseller_id: int | None = None, days: int = 7
+    session: AsyncSession,
+    *,
+    reseller_id: int | None = None,
+    days: int = 7,
+    window: tuple[datetime, datetime] | None = None,
 ) -> dict[str, int]:
-    """Step counts for the behavior panel (7d default)."""
-    since = _utcnow() - timedelta(days=max(1, min(90, days)))
+    """Step counts for the behavior panel: the last ``days`` days, or the half-open ``window``."""
+    since, until = window or (_utcnow() - timedelta(days=max(1, min(90, days))), None)
     q = select(FunnelEvent.step, func.count()).where(
         FunnelEvent.created_at >= since, non_demo_customer(FunnelEvent.user_id),
     )
+    if until is not None:
+        q = q.where(FunnelEvent.created_at < until)
     if reseller_id is None:
         q = q.where(FunnelEvent.reseller_id.is_(None))
     else:
@@ -808,6 +808,8 @@ async def funnel_summary(
         oq = select(Order.status, func.count()).where(
             Order.created_at >= since, non_demo_customer(Order.user_id),
         )
+        if until is not None:
+            oq = oq.where(Order.created_at < until)
         if reseller_id is None:
             oq = oq.where(Order.reseller_id.is_(None))
         else:
@@ -1081,13 +1083,11 @@ async def export_shop_bundle(
     values = await get_all_settings(session, reseller_id=reseller_id)
     # Keep operator-facing keys; drop secrets-ish if any sneak in
     settings = {k: v for k, v in values.items() if not _is_secret_setting(k)}
+    # A shop has no catalog of its own (it sells the Owner's plans), so its bundle has no plans.
     pq = select(Plan).order_by(Plan.sort_order.asc(), Plan.id.asc())
-    if reseller_id is None:
-        pq = pq.where(Plan.owner_reseller_id.is_(None))
-    else:
-        pq = pq.where(Plan.owner_reseller_id == int(reseller_id))
+    plan_rows = (await session.execute(pq)).scalars().all() if reseller_id is None else []
     plans = []
-    for p in (await session.execute(pq)).scalars().all():
+    for p in plan_rows:
         plans.append(
             {
                 "name": p.name,
@@ -1221,6 +1221,9 @@ async def import_shop_bundle(
     plans_in = payload.get("plans") or []
     if not isinstance(plans_in, list):
         raise ValueError("فهرست پلن‌ها نامعتبر است")
+    if reseller_id is not None:
+        # Shops sell the Owner's plans; a shop bundle never writes or retires plans.
+        plans_in, replace_plans = [], False
     # Known keys only; shop imports are further limited to shop-settings surface.
     allowed_keys = (
         shop_bundle_allowed_setting_keys()
@@ -1237,7 +1240,7 @@ async def import_shop_bundle(
         if not isinstance(raw, dict) or not str(raw.get("name") or "").strip():
             continue
         await _validate_import_plan(session, raw, staff=staff)
-        new_plans.append(_plan_from_import(raw, reseller_id=reseller_id))
+        new_plans.append(_plan_from_import(raw))
     if "connection_guides" in clean:
         # Media files live on the exporting server; an import keeps only this shop's own media.
         clean["connection_guides"] = await serialize_submitted_guides(
@@ -1245,7 +1248,7 @@ async def import_shop_bundle(
         )
     deleted = deactivated = 0
     if replace_plans:
-        deleted, deactivated = await _retire_catalog_plans(session, reseller_id=reseller_id)
+        deleted, deactivated = await _retire_catalog_plans(session)
     session.add_all(new_plans)
     if clean:
         # Commits the plan changes above in the same transaction.
@@ -1295,7 +1298,7 @@ def _import_flag(raw: Any, *, default: bool) -> bool:
     return str(raw).strip().lower() not in {"0", "false", "no", "off", ""}
 
 
-def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
+def _plan_from_import(raw: dict[str, Any]) -> Plan:
     gids = _parse_import_group_ids(raw.get("pg_group_ids"))
     tpl_raw = raw.get("pg_template_id")
     tpl_id = None if tpl_raw is None or str(tpl_raw).strip() == "" else _import_int(tpl_raw, "تمپلیت", default=0)
@@ -1315,17 +1318,19 @@ def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
         pg_username_prefix=text("pg_username_prefix", 64),
         pg_username_suffix=text("pg_username_suffix", 64),
         pg_username_pattern=text("pg_username_pattern", 255),
-        owner_reseller_id=int(reseller_id) if reseller_id else None,
         is_active=_import_flag(raw.get("is_active"), default=True),
         is_trial=False,
         sort_order=_import_int(raw.get("sort_order"), "ترتیب", default=0),
     )
 
 
-async def _retire_catalog_plans(session: AsyncSession, *, reseller_id: int | None) -> tuple[int, int]:
-    """Delete unused catalog plans and deactivate referenced ones; returns (deleted, deactivated)."""
-    scope = Plan.owner_reseller_id.is_(None) if reseller_id is None else Plan.owner_reseller_id == int(reseller_id)
-    plans = (await session.execute(select(Plan).where(scope, Plan.is_trial.is_(False)))).scalars().all()
+async def _retire_catalog_plans(session: AsyncSession) -> tuple[int, int]:
+    """Delete the Owner's unused catalog plans and deactivate referenced ones; returns (deleted, deactivated)."""
+    plans = (
+        (await session.execute(select(Plan).where(Plan.is_trial.is_(False))))
+        .scalars()
+        .all()
+    )
     if not plans:
         return 0, 0
     referenced = await _referenced_plan_ids(session, [plan.id for plan in plans])
@@ -1352,59 +1357,6 @@ async def _referenced_plan_ids(session: AsyncSession, plan_ids: list[int]) -> se
                 rows = await session.execute(select(column).where(column.in_(plan_ids)).distinct())
                 found |= {int(value) for (value,) in rows if value is not None}
     return found
-
-
-def capacity_used_pct(meter: dict | None) -> float | None:
-    if not meter:
-        return None
-    pct = meter.get("pct")
-    try:
-        return float(pct) if pct is not None else None
-    except Exception:
-        return None
-
-
-def capacity_should_warn(meters: list[dict | None], threshold: float = 80.0) -> bool:
-    for m in meters:
-        pct = capacity_used_pct(m)
-        if pct is not None and pct >= threshold:
-            return True
-    return False
-
-
-async def maybe_warn_reseller_capacity(
-    session: AsyncSession,
-    profile,
-    pg_limits: dict | None,
-    *,
-    threshold: float | None = None,
-) -> bool:
-    """
-    If any PG meter is at/above capacity_warn_pct and we have not warned yet,
-    stamp capacity_warned_at (once). Returns True when a new warn was recorded.
-    """
-    if not profile or not pg_limits or not pg_limits.get("ready"):
-        return False
-    if getattr(profile, "capacity_warned_at", None) is not None:
-        return False
-    if threshold is None:
-        from app.services.users import get_setting
-
-        try:
-            threshold = float(await get_setting(session, "capacity_warn_pct", "80") or 80)
-        except Exception:
-            threshold = 80.0
-    meters = [pg_limits.get("users"), pg_limits.get("traffic")]
-    if not capacity_should_warn(meters, float(threshold)):
-        return False
-    profile.capacity_warned_at = _utcnow()
-    try:
-        await session.commit()
-    except Exception:
-        logger.debug("capacity_warned_at commit failed", exc_info=True)
-        return False
-    # The Telegram message is sent by the panel alert job (panel_alert_notifications).
-    return True
 
 
 async def build_admin_daily_report(session: AsyncSession) -> str:

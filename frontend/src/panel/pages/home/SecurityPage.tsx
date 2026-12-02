@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, Input, Label, TextField } from "@heroui/react";
+import { Button, Input, Label } from "@heroui/react";
 import { useState, type FormEvent } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../core/actions";
@@ -11,41 +12,11 @@ import { usePanelSession } from "../../core/session";
 import { PanelShell } from "../../layout/PanelShell";
 import { Ltr } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
-import { SectionTabs } from "../../ui/SectionTabs";
+import { PasswordInput } from "../../ui/PasswordInput";
 import { Loadable } from "../../ui/States";
+import { PanelTabs, SECURITY_TAB } from "../settings/PanelTabs";
 import { credentialError, USERNAME_MAX, type CredentialFields } from "./credentials";
 import type { SecurityData } from "./types";
-
-const PANEL_TABS = [
-  { key: "general", href: "/settings?tab=general", label: "عمومی" },
-  { key: "backup", href: "/settings?tab=backup", label: "بکاپ" },
-  { key: "pwa", href: "/settings?tab=pwa", label: "ظاهر و برند" },
-  { key: "ssl", href: "/settings?tab=ssl", label: "دامنه‌ها" },
-  { key: "update", href: "/settings?tab=update", label: "آپدیت" },
-  { key: "security", href: "/security", label: "امنیت" },
-];
-
-function PasswordField({ name, label, hint, value, onChange, autoComplete }: { name: string; label: string; hint: string; value: string; onChange: (v: string) => void; autoComplete: string }) {
-  const [shown, setShown] = useState(false);
-  return (
-    <TextField name={name} type={shown ? "text" : "password"} isRequired value={value} onChange={onChange} autoComplete={autoComplete}>
-      <Label>{label}</Label>
-      <div className="relative">
-        <Input dir="ltr" className="w-full pe-11 text-start" placeholder="••••••••" />
-        <button
-          type="button"
-          aria-label={shown ? "مخفی کردن رمز" : "نمایش رمز"}
-          aria-pressed={shown}
-          onClick={() => setShown((v) => !v)}
-          className="absolute inset-y-0 end-0 flex w-10 items-center justify-center rounded-e-lg text-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <Icon name={shown ? "solar:eye-closed-linear" : "solar:eye-linear"} size={20} />
-        </button>
-      </div>
-      <p className="text-xs text-muted">{hint}</p>
-    </TextField>
-  );
-}
 
 function CredentialsForm({ data, onSaved }: { data: SecurityData; onSaved: () => void }) {
   const { refresh } = usePanelSession();
@@ -84,26 +55,28 @@ function CredentialsForm({ data, onSaved }: { data: SecurityData; onSaved: () =>
         <p className="text-sm leading-7 text-muted">
           یوزر فعلی: <Ltr className="font-semibold text-foreground">{data.username}</Ltr>. برای تغییر، یوزر و رمز قدیم را خودتان وارد کنید؛ سپس مقادیر جدید را بنویسید.{" "}
           {data.role === "reseller"
-            ? "نام کاربری نماینده باید با قوانین پاسارگارد سازگار باشد (۳ تا ۱۲۸ کاراکتر؛ حروف انگلیسی، عدد و - _ @ .؛ بدون دو نماد پشت‌سرهم) و معمولاً حروف کوچک است. اگر ادمین پاسارگارد دارید، یوزر باید همان یوزر پاسارگارد بماند و تغییر رمز هر دو پنل را یکی می‌کند."
+            ? "نام کاربری نماینده باید با قوانین پاسارگارد سازگار باشد (۳ تا ۱۲۸ کاراکتر؛ حروف انگلیسی، عدد و - _ @ .؛ بدون دو نماد پشت‌سرهم) و معمولاً حروف کوچک است."
             : "نام کاربری باید با قوانین پاسارگارد سازگار باشد: ۳ تا ۱۲۸ کاراکتر؛ فقط حروف انگلیسی، عدد و - _ @ .؛ بدون دو نماد پشت‌سرهم."}{" "}
           رمز جدید طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          <TextField name="old_username" isRequired value={fields.old_username} onChange={set("old_username")} autoComplete="off">
+          <LatinTextField name="old_username" isRequired value={fields.old_username} onChange={set("old_username")} autoComplete="off">
             <Label>یوزر قدیم</Label>
             <Input dir="ltr" className="text-start" placeholder="user_name" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={USERNAME_MAX} />
             <p className="text-xs text-muted">همان نام کاربری فعلی ورود</p>
-          </TextField>
-          <PasswordField name="current_password" label="رمز قدیم" hint="رمز فعلی پنل" value={fields.current_password} onChange={set("current_password")} autoComplete="current-password" />
-          <TextField name="new_username" isRequired value={fields.new_username} onChange={set("new_username")} autoComplete="off">
+          </LatinTextField>
+          <PasswordInput name="current_password" label="رمز قدیم" help="رمز فعلی پنل" placeholder="••••••••" required value={fields.current_password} onChange={set("current_password")} autoComplete="current-password" />
+          <LatinTextField name="new_username" isRequired value={fields.new_username} onChange={set("new_username")} autoComplete="off">
             <Label>یوزر جدید</Label>
             <Input dir="ltr" className="text-start" placeholder="new_user" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={USERNAME_MAX} />
             <p className="text-xs text-muted">فقط حروف انگلیسی، عدد و _</p>
-          </TextField>
-          <PasswordField
+          </LatinTextField>
+          <PasswordInput
             name="new_password"
+            placeholder="••••••••"
             label="رمز جدید"
-            hint="حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ/کوچک و کاراکتر خاص"
+            required
+            help="حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ/کوچک و کاراکتر خاص"
             value={fields.new_password}
             onChange={set("new_password")}
             autoComplete="new-password"
@@ -132,17 +105,19 @@ function SecurityContent() {
       <PageHeader icon="solar:shield-keyhole-bold" tone="green" title="تنظیمات وب پنل" description="نام کاربری و رمز ورود حساب شما" />
       <Loadable state={security} rows={3} height="h-24">
         {(data) => (
-          <div className="flex flex-col gap-6">
-            {data.show_panel_tabs ? <SectionTabs label="تب‌های تنظیمات وب پنل" items={PANEL_TABS} active="security" /> : null}
-            <GlassSection title={data.identity_help.title}>
-              <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-7 text-muted">
-                {data.identity_help.lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </GlassSection>
-            <CredentialsForm data={data} onSaved={security.reload} />
-          </div>
+          <>
+            {data.show_panel_tabs ? <PanelTabs active={SECURITY_TAB} /> : null}
+            <div className="flex flex-col gap-6">
+              <GlassSection title={data.identity_help.title}>
+                <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-7 text-muted">
+                  {data.identity_help.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </GlassSection>
+              <CredentialsForm data={data} onSaved={security.reload} />
+            </div>
+          </>
         )}
       </Loadable>
     </>

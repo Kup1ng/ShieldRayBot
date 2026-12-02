@@ -33,7 +33,8 @@ function mount(route: Route = { view: "home" }, me = customerMe()) {
   );
 }
 
-const meCalls = (api: ReturnType<typeof fakeApi>) => api.callsTo("GET", "/api/mini/me").length;
+// Exactly /me: the home avatar's /me/photo is a different read.
+const meCalls = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c.method === "GET" && c.path === "/api/mini/me").length;
 
 afterEach(() => {
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });

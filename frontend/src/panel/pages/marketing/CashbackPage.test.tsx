@@ -111,7 +111,7 @@ describe("cashback page", () => {
     const user = userEvent.setup();
     get.mockResolvedValue(data());
     mount();
-    const hold = await screen.findByRole("spinbutton", { name: /^دورهٔ انتظار/ });
+    const hold = await screen.findByRole("textbox", { name: /^دورهٔ انتظار/ });
     await user.clear(hold);
     await user.type(hold, "48");
     await user.click(screen.getByRole("button", { name: "ذخیرهٔ تنظیمات" }));
@@ -135,7 +135,7 @@ describe("cashback page", () => {
     await user.click(await screen.findByRole("button", { name: "قانون تازه" }));
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByRole("textbox", { name: /^نام قانون/ }), "عید");
-    await user.type(within(dialog).getByRole("spinbutton", { name: /^درصد/ }), "2.5");
+    await user.type(within(dialog).getByRole("textbox", { name: /^درصد/ }), "2.5");
     await user.click(within(dialog).getByRole("button", { name: "ساخت قانون" }));
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
     const [path, fields] = action.mock.calls[0] as [string, Record<string, unknown>];
@@ -147,6 +147,24 @@ describe("cashback page", () => {
     });
     expect(fields).not.toHaveProperty("fixed_amount");
     expect(fields).not.toHaveProperty("shop_id");
+    // A new rule leaves top-ups out until the event is chosen.
+    expect(fields.event_topup).toBe(false);
+  });
+
+  it("pays a rule on wallet top-ups once «شارژ کیف پول» is chosen", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(data({ rules: [] }));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "قانون تازه" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: /^نام قانون/ }), "شارژ");
+    await user.type(within(dialog).getByRole("textbox", { name: /^درصد/ }), "5");
+    await user.click(within(dialog).getByRole("switch", { name: /شارژ کیف پول/ }));
+    await user.click(within(dialog).getByRole("button", { name: "ساخت قانون" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    const [, fields] = action.mock.calls[0] as [string, Record<string, unknown>];
+    expect(fields).toMatchObject({ event_topup: true });
+    expect(purchasesLabel({ ...PERCENT_RULE, events: ["topup"], first_purchase_only: false })).toBe("شارژ کیف پول");
   });
 
   it("keeps the form open with its values when the handler refuses", async () => {
@@ -172,8 +190,8 @@ describe("cashback page", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("ویرایش قانون کش‌بک")).toBeTruthy();
     expect(within(dialog).getByText(/تغییر فقط روی خریدهای بعدی اثر دارد/)).toBeTruthy();
-    expect((within(dialog).getByRole("textbox", { name: /^مبلغ ثابت/ }) as HTMLInputElement).value).toBe("7000");
-    expect(within(dialog).queryByRole("spinbutton", { name: /^درصد/ })).toBeNull();
+    expect((within(dialog).getByRole("textbox", { name: /^مبلغ ثابت/ }) as HTMLInputElement).value).toBe("۷۰۰۰");
+    expect(within(dialog).queryByRole("textbox", { name: /^درصد/ })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "ذخیرهٔ قانون" }));
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
     const [path, fields] = action.mock.calls[0] as [string, Record<string, unknown>];

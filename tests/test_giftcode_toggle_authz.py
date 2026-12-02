@@ -46,7 +46,6 @@ class GiftCodeToggleAuthzTests(unittest.IsolatedAsyncioTestCase):
         self.app = FastAPI()
         register_ux20_pages(
             self.app,
-            render=lambda *a, **k: None,
             require_staff=lambda: None,
             require_admin=lambda: None,
             get_db=lambda: None,
@@ -123,10 +122,7 @@ class GiftCodeToggleAuthzTests(unittest.IsolatedAsyncioTestCase):
                 "role": "admin",
                 "id": 1,
                 "username": "root",
-                "org_principal_id": 1,
-                "org_depth": 0,
-                "org_parent_id": None,
-                "org_status": "active",
+                "web_owner": True,
             }
             await self.toggle_route.endpoint(
                 code_id=code.id, staff=admin, session=session

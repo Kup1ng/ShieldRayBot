@@ -46,9 +46,7 @@ class DeadCodeRemovedTests(unittest.TestCase):
 
     def test_require_pg_any_removed(self):
         app_src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        pg_src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
         self.assertNotIn("require_pg_any", app_src)
-        self.assertNotIn("require_pg_any", pg_src)
 
     def test_backup_status_route_removed(self):
         # Route kept intentionally — settings UI polls restore progress as JSON.
@@ -66,7 +64,6 @@ class UnreadSkipTests(unittest.TestCase):
 
         self.assertTrue(should_skip_unread_count("/home/metrics", "GET"))
         self.assertTrue(should_skip_unread_count("/tickets", "GET"))
-        self.assertTrue(should_skip_unread_count("/pg/users/12/link", "GET"))
         self.assertTrue(should_skip_unread_count("/home", "POST"))
         self.assertFalse(should_skip_unread_count("/home", "GET"))
 
@@ -93,39 +90,6 @@ class TicketLoadMessagesTests(unittest.TestCase):
         self.assertIn("load_messages=False", status)
 
 
-class PgPermReuseTests(unittest.TestCase):
-    def test_require_pg_perm_reuses_staff_features(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        dep = src[src.find("def require_pg_perm") : src.find("@app.middleware")]
-        # Features come from authz context (already on staff), not a fresh PG resolve
-        self.assertIn("features = list(ctx.pg_permissions)", dep)
-        self.assertNotIn("resolve_reseller_pg_features", dep)
-        self.assertIn("raise NotAdmin(redirect=_live_pg_home(features))", dep)
-        self.assertIn("authz_from_staff", dep)
-
-
-class ClientPerfTests(unittest.TestCase):
-    def test_panel_js_no_eager_font_scan(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertNotIn(
-            "document.querySelectorAll('input, select, textarea, [contenteditable=\"true\"]').forEach(enforce)",
-            js,
-        )
-        self.assertIn("focusin", js)
-
-    def test_panel_js_gates_table_work(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("if (!document.querySelector('.table-wrap, .section-tabs')) return;", js)
-
-    def test_home_metrics_pauses_when_hidden(self):
-        src = (ROOT / "app/web/templates/home.html").read_text(encoding="utf-8")
-        # Dashboard numbers are server-rendered; this page must not keep a
-        # background /home/metrics poll running (hidden-tab or otherwise).
-        self.assertNotIn("/home/metrics", src)
-        self.assertNotIn("setInterval", src)
-        self.assertNotIn("visibilitychange", src)
-
-
 class BotPerfTests(unittest.TestCase):
     def test_force_join_uses_gather(self):
         src = (ROOT / "app/bot/middlewares.py").read_text(encoding="utf-8")
@@ -150,22 +114,6 @@ class BotPerfTests(unittest.TestCase):
         src = (ROOT / "app/jobs/scheduler.py").read_text(encoding="utf-8")
         self.assertIn('ResellerSetting.key == "user_alert_low_enabled"', src)
         self.assertIn("UserService.shop_id.in_(reseller_ids_with_alerts)", src)
-
-
-class CssDeadCleanupTests(unittest.TestCase):
-    def test_unused_classes_gone(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        for needle in (
-            ".cmd-copy",
-            ".settings-jump",
-            ".pg-reseller-stats",
-            ".nav-section-panel",
-            ".link-quiet",
-            ".field-help",
-            ".ver-badge",
-            ".stats-grid",
-        ):
-            self.assertNotIn(needle, css)
 
 
 if __name__ == "__main__":

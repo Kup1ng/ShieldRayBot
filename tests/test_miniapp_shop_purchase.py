@@ -1,35 +1,47 @@
-"""A shop's Mini App sells only that shop's plans, from that shop's purse, as that shop's orders."""
+"""A shop's Mini App sells the Owner plans in that shop's scope, from that shop's purse, as that shop's orders."""
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app.db.models import BotUser, Order, Plan, ShopWallet
+from app.db.models import BotUser, Order, Plan, ResellerPlanTerm, ResellerProfile, ShopWallet
 from app.services.users import clear_settings_cache, current_shop_reseller_id, set_setting
 from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_SHOP, SHOP, ShopFixture
 from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
 
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 
 
 class ShopPurchaseTests(ShopFixture):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         async with self.Session() as session:
+            # All are Owner plans; each shop sells the ones the Owner selected for it.
             session.add_all([
-                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
+                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10, is_active=True),
                 Plan(id=PLATFORM_PLAN, name="platform plan", price=3_000, duration_days=30, data_limit_gb=10,
                      is_active=True),
                 Plan(id=OTHER_SHOP_PLAN, name="other shop plan", price=1_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=OTHER_SHOP, is_active=True),
+                     is_active=True),
                 Plan(id=SHOP_TRIAL, name="shop trial", price=0, duration_days=1, data_limit_gb=1,
-                     owner_reseller_id=SHOP, is_active=True, is_trial=True),
+                     is_active=True, is_trial=True),
             ])
+            await session.flush()
+            for profile in await session.scalars(select(ResellerProfile)):
+                profile.plan_scope = "selected"
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=SHOP, plan_id=p, owner_selected=True) for p in (SHOP_PLAN, SHOP_TRIAL)]
+                + [ResellerPlanTerm(reseller_id=OTHER_SHOP, plan_id=OTHER_SHOP_PLAN, owner_selected=True)]
+            )
+            # The shop pays the Owner's price from its own platform wallet.
+            (await session.get(BotUser, SHOP)).wallet_balance = 100_000
             await session.commit()
             for shop in (None, SHOP):
                 await set_setting(session, "pay_wallet_enabled", "1", reseller_id=shop)
@@ -37,15 +49,17 @@ class ShopPurchaseTests(ShopFixture):
         self.delivered = AsyncMock(side_effect=lambda _session, order, *a, **k: order)
         for p in (
             patch("app.services.orders.fulfill_paid_order", self.delivered),
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
         ):
             p.start()
             self.patches.append(p)
 
-    async def post(self, path: str, body: dict, *, key: str | None = KEY, token: str = SHOP_TOKEN):
+    async def post(self, path: str, body: dict, *, key: str | None = KEY, token: str = SHOP_TOKEN, name: bool = True):
+        """``name=False`` sends a purchase without the service name the Mini App always needs."""
         headers = {"X-Telegram-Init-Data": signed(token, CUSTOMER)}
         if key:
             headers["X-Mini-Shop"] = key
+        if name and (path in ("/api/mini/buy", "/api/mini/order/pay") or path.endswith("/pay")):
+            body = {"service_name": f"buyer{next(SERVICE_NAMES)}", **body}
         return await self.client.post(path, json=body, headers=headers)
 
     async def purses(self) -> tuple[int, int]:
@@ -92,6 +106,34 @@ class ShopPurchaseTests(ShopFixture):
         me = (await self.shop_get("/api/mini/me")).json()
         self.assertFalse(me["customer"]["wallet_pay_enabled"])
 
+    async def test_shop_maintenance_stops_new_purchases_in_the_mini_app(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, "shop_maintenance_enabled", "1", reseller_id=SHOP)
+            await set_setting(session, "shop_maintenance_text", "تا ساعت ۵ بسته‌ایم", reseller_id=SHOP)
+        clear_settings_cache()
+        for path, body in (
+            ("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000}),
+            ("/api/mini/buy", {"plan_id": SHOP_TRIAL}),
+            ("/api/mini/checkout", {"plan_id": SHOP_PLAN, "price": 5_000, "code": "OFF"}),
+            ("/api/mini/checkout/1/pay", {}),
+        ):
+            with self.subTest(path=path, body=body):
+                response = await self.post(path, body)
+                self.assertEqual(response.status_code, 403, response.text)
+                self.assertEqual(response.json()["detail"], "تا ساعت ۵ بسته‌ایم")
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(func.count()).select_from(Order)), 0)
+        self.assertEqual(await self.purses(), (50_000, 7_000))
+        self.delivered.assert_not_awaited()
+
+    async def test_platform_maintenance_does_not_close_a_shop(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, "shop_maintenance_enabled", "1", reseller_id=None)
+        clear_settings_cache()
+        shop = await self.post("/api/mini/buy", {"plan_id": SHOP_PLAN, "price": 5_000})
+        platform = await self.post("/api/mini/buy", {"plan_id": PLATFORM_PLAN}, key=None, token=MAIN_TOKEN)
+        self.assertEqual((shop.status_code, platform.status_code), (200, 403))
+
     async def test_renewal_and_addons_need_a_service_the_shop_sold(self) -> None:
         for path in ("/api/mini/service/102/renewal-preview?plan_id=51", "/api/mini/service/103/addons"):
             with self.subTest(path=path):
@@ -114,7 +156,7 @@ class ShopPurchaseTests(ShopFixture):
         platform = await self.client.get(
             "/api/mini/plans", headers={"X-Telegram-Init-Data": signed(MAIN_TOKEN, CUSTOMER)}
         )
-        self.assertEqual([p["id"] for p in platform.json()["plans"]], [PLATFORM_PLAN])
+        self.assertIn(PLATFORM_PLAN, [p["id"] for p in platform.json()["plans"]])
         self.assertIsNone(current_shop_reseller_id())
 
 

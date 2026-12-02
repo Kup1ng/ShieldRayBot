@@ -3,6 +3,8 @@
 import { Button, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useCallback, useState } from "react";
 
+import { NumericTextField } from "@/components/ui/DigitFields";
+
 import { run } from "../../core/actions";
 import { useJson, useQuery } from "../../core/data";
 import { fa } from "../../core/format";
@@ -18,7 +20,9 @@ const OPEN_FOR_APPROVAL = new Set(["pending", "review", "processing"]);
 
 function ApproveForm({ row, refresh }: { row: CancellationRow; refresh: () => void }) {
   const locked = row.refund_amount !== null;
-  const [amount, setAmount] = useState(locked ? String(row.refund_amount) : "");
+  // An open request starts from the shop's rule; the operator may change it before approving.
+  const suggested = row.suggested_refund ?? null;
+  const [amount, setAmount] = useState(locked ? String(row.refund_amount) : suggested !== null ? String(suggested) : "");
   const [note, setNote] = useState(row.operator_note);
   const [pending, setPending] = useState(false);
   const valid = /^\d{1,13}$/.test(amount) && Number(amount) <= MAX_REFUND;
@@ -42,10 +46,10 @@ function ApproveForm({ row, refresh }: { row: CancellationRow; refresh: () => vo
         void submit();
       }}
     >
-      <TextField isRequired isReadOnly={locked} value={amount} onChange={setAmount} inputMode="numeric">
+      <NumericTextField isRequired isReadOnly={locked} value={amount} onChange={setAmount}>
         <Label>اعتبار برگشتی (تومان)</Label>
         <Input dir="ltr" className="text-start" />
-      </TextField>
+      </NumericTextField>
       <TextField value={note} onChange={setNote}>
         <Label>توضیح برای مشتری</Label>
         <TextArea rows={3} maxLength={NOTE_LIMIT} />
@@ -91,6 +95,16 @@ function RejectForm({ row, refresh }: { row: CancellationRow; refresh: () => voi
   );
 }
 
+/** «پیشنهاد طبق قانون فروشگاه: …», with the paid amount and the share left when the rule used them. */
+export function suggestionText(row: Pick<CancellationRow, "suggested_refund" | "paid_amount" | "remaining_percent">): string | null {
+  if (row.suggested_refund === null || row.suggested_refund === undefined) return null;
+  const parts =
+    row.paid_amount !== null && row.paid_amount !== undefined
+      ? ` (از ${fa(row.paid_amount)} تومان${row.remaining_percent !== null && row.remaining_percent !== undefined ? `، ${fa(row.remaining_percent)}٪ باقی‌مانده` : ""})`
+      : "";
+  return `پیشنهاد طبق قانون فروشگاه: ${fa(row.suggested_refund)} تومان${parts}`;
+}
+
 function RequestCard({ row, canApprove, refresh }: { row: CancellationRow; canApprove: boolean; refresh: () => void }) {
   return (
     <article className="inset-tile flex flex-col gap-3 rounded-lg p-4">
@@ -106,6 +120,8 @@ function RequestCard({ row, canApprove, refresh }: { row: CancellationRow; canAp
       <p className="text-sm font-medium text-foreground">{row.status_label}</p>
       <p className="whitespace-pre-wrap text-sm text-foreground/80">دلیل: {row.reason}</p>
       {row.operator_note ? <p className="whitespace-pre-wrap text-sm text-foreground/80">توضیح اپراتور: {row.operator_note}</p> : null}
+      {suggestionText(row) ? <p className="text-sm text-muted">{suggestionText(row)}</p> : null}
+      {row.auto_approved ? <StatusChip color="success">بازگشت خودکار طبق قانون فروشگاه</StatusChip> : null}
       {row.status === "approved" && row.refund_amount !== null ? (
         <p className="text-sm text-foreground/80">
           اعتبار برگشتی: <Ltr>{fa(row.refund_amount)}</Ltr> تومان

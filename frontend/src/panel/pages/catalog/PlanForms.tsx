@@ -12,6 +12,7 @@ import { ButtonStyleField, FormActions, NamingFields, PgSourceFields, durationHe
 import type { CustomPlan, Naming, PlanEdit, PlansOverview, TrialPlan, WholesalePlan } from "./types";
 import { useFormSubmit } from "./useFormSubmit";
 import { UserExtraSalesSection, useUserExtraSales } from "./UserExtraSales";
+import { faText } from "../../core/format";
 
 type Done = (result: ActionResult) => void;
 type Common = { data: PlansOverview; onDone: Done; onCancel: () => void; onCategoryAdded?: () => void };
@@ -21,7 +22,18 @@ const submitOn = (handler: () => void) => (event: FormEvent) => {
   event.preventDefault();
   handler();
 };
-const CARRY_QUOTA_HELP = "مانده سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط حجم و مدت همین پلن";
+const CARRY_VOLUME_HELP = "حجم باقی‌ماندهٔ سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط حجم همین پلن";
+const CARRY_TIME_HELP = "زمان باقی‌ماندهٔ سرویس به تمدید، ارتقا یا تنزل اضافه می‌شود؛ خاموش: فقط مدت همین پلن";
+
+/** The two carry-over switches of a plan: volume and time each decide on their own. */
+function CarrySwitches({ volume, time, onVolume, onTime }: { volume: boolean; time: boolean; onVolume: (v: boolean) => void; onTime: (v: boolean) => void }) {
+  return (
+    <>
+      <SwitchInput label="انتقال حجم مانده در تمدید" help={CARRY_VOLUME_HELP} checked={volume} onChange={onVolume} />
+      <SwitchInput label="انتقال زمان مانده در تمدید" help={CARRY_TIME_HELP} checked={time} onChange={onTime} />
+    </>
+  );
+}
 const usersCategories = (data: PlansOverview) => data.categories.filter((c) => c.is_active && c.audience === "users");
 
 /* ───────── fixed plan (create) ───────── */
@@ -39,7 +51,8 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
   const [template, setTemplate] = useState("");
   const [naming, setNaming] = useState<Naming>({ prefix: "", suffix: "", pattern: "" });
   const [style, setStyle] = useState("inherit");
-  const [carry, setCarry] = useState(true);
+  const [carryVolume, setCarryVolume] = useState(true);
+  const [carryTime, setCarryTime] = useState(true);
   const sales = useUserExtraSales(data.pack_config.user);
   const { pending, send } = useFormSubmit(onDone);
 
@@ -53,7 +66,8 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
         duration_days: days,
         data_limit_gb: gb,
         description,
-        carry_remaining_quota: carry,
+        carry_remaining_volume: carryVolume,
+        carry_remaining_time: carryTime,
         mode,
         ...(mode === "template" ? { pg_template_id: template } : { ...groupFields(groups), also_create_template: alsoTemplate }),
         pg_username_prefix: naming.prefix,
@@ -70,12 +84,12 @@ export function FixedPlanForm({ data, onDone, onCancel, onCategoryAdded, initial
       <TextInput label="نام پلن" value={name} onChange={setName} required placeholder="مثلاً ویژه ۴۰ گیگ" />
       <PlanCategoryField value={category} onChange={setCategory} categories={usersCategories(data)} styleOptions={data.category_style_options} onCategoryAdded={onCategoryAdded} />
       <FormGrid>
-        <MoneyInput label="قیمت (تومان)" value={price} onChange={setPrice} required placeholder="150000" />
+        <MoneyInput label="قیمت (تومان)" value={price} onChange={setPrice} required placeholder="۱۵۰۰۰۰" />
         <TextInput label="مدت (روز)" type="number" min={0} value={days} onChange={setDays} placeholder="خالی = نامحدود" help={durationHelp(data.limits)} />
         <TextInput label="حجم (گیگ)" type="number" min={0} step={0.1} value={gb} onChange={setGb} placeholder="خالی = نامحدود" help={volumeHelp(data.limits)} />
       </FormGrid>
       <TextInput label="توضیح کوتاه" value={description} onChange={setDescription} placeholder="نمایش در بات" />
-      <SwitchInput label="انتقال مانده حجم و زمان در تمدید" help={CARRY_QUOTA_HELP} checked={carry} onChange={setCarry} />
+      <CarrySwitches volume={carryVolume} time={carryTime} onVolume={setCarryVolume} onTime={setCarryTime} />
       <PgSourceFields
         mode={mode}
         onMode={setMode}
@@ -109,6 +123,9 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
   const [template, setTemplate] = useState(trial.pg_template_id ? String(trial.pg_template_id) : "");
   const [naming, setNaming] = useState<Naming>(trial.naming);
   const [style, setStyle] = useState(trial.button_style);
+  const [placement, setPlacement] = useState(trial.button_placement ?? "offer");
+  const [forOwners, setForOwners] = useState(Boolean(trial.for_service_owners));
+  const [showClaimed, setShowClaimed] = useState(trial.show_claimed !== false);
   const { pending, send } = useFormSubmit(onDone);
 
   const submit = () =>
@@ -116,6 +133,9 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
       "/plans/trial",
       {
         trial_enabled: enabled,
+        trial_button_placement: placement,
+        trial_for_service_owners: forOwners,
+        trial_show_claimed: showClaimed,
         name,
         duration_days: days,
         data_limit_gb: gb,
@@ -133,6 +153,25 @@ export function TrialForm({ data, onDone, onCancel }: Common) {
     <form className="flex flex-col gap-4" onSubmit={submitOn(() => void submit())}>
       <p className="text-sm text-muted">حجم، مدت و اتصال پاسارگارد برای تست — از فروشگاه فقط یک‌بار به کاربر نشان داده می‌شود.</p>
       <SwitchInput label="نمایش پلن تست در فروشگاه" checked={enabled} onChange={setEnabled} />
+      <SelectInput
+        label="محل دکمهٔ «دریافت تست»"
+        value={placement}
+        onChange={setPlacement}
+        options={(trial.placement_choices ?? []).map((choice) => ({ id: choice.value, label: choice.label }))}
+        help="پیام ورودی: زیر پیام خوش‌آمد. کیبورد اصلی: دکمه‌ای در منوی اصلی ربات، که با انتخاب آن به منو افزوده می‌شود و جایش را از «ترتیب منو» تغییر می‌دهید."
+      />
+      <SwitchInput
+        label="نمایش تست به مشتریانی که سرویس دارند"
+        checked={forOwners}
+        onChange={setForOwners}
+        help="روشن: مشتری‌ای که در همین فروشگاه سرویس دارد هم می‌تواند یک بار تست بگیرد."
+      />
+      <SwitchInput
+        label="نمایش تست به کسی که تستش را گرفته"
+        checked={showClaimed}
+        onChange={setShowClaimed}
+        help="خاموش: مشتری‌ای که تست همین فروشگاه را گرفته، دیگر آن را در فروشگاه نمی‌بیند."
+      />
       <FormGrid cols={3}>
         <TextInput label="نام" value={name} onChange={setName} required />
         <TextInput
@@ -216,7 +255,7 @@ export function CustomForm({ data, onDone, onCancel }: Common) {
             <TextInput label="حداقل گیگ" type="number" min={1} value={minGb} onChange={setMinGb} />
             <TextInput label="حداکثر گیگ" type="number" min={1} value={maxGb} onChange={setMaxGb} />
           </FormGrid>
-          {data.limits.per_user_data_max_text ? <p className="text-xs text-muted">سقف زنده حداکثر: {data.limits.per_user_data_max_text}</p> : null}
+          {data.limits.per_user_data_max_text ? <p className="text-xs text-muted">سقف زنده حداکثر: {faText(data.limits.per_user_data_max_text)}</p> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <FormGrid>
@@ -368,7 +407,7 @@ export function AddonPackForm({ data, initial, onDone, onCancel }: Common & { in
           placeholder="۱۰"
           help={days ? "تعداد روز — فقط عدد صحیح" : "حجم به گیگ — اعشار مجاز است"}
         />
-        <MoneyInput label="قیمت (تومان)" value={draft.price} onChange={(price) => set({ price })} required placeholder="50000" />
+        <MoneyInput label="قیمت (تومان)" value={draft.price} onChange={(price) => set({ price })} required placeholder="۵۰۰۰۰" />
         <TextInput label="ترتیب" type="number" value={draft.sort} onChange={(sort) => set({ sort })} />
       </FormGrid>
       <TextInput label="توضیح (اختیاری)" value={draft.description} onChange={(description) => set({ description })} maxLength={255} placeholder="نمایش در بات" />
@@ -393,7 +432,8 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
   const [template, setTemplate] = useState(plan.pg_template_id ? String(plan.pg_template_id) : "");
   const [naming, setNaming] = useState<Naming>(plan.naming);
   const [style, setStyle] = useState(plan.button_style);
-  const [carry, setCarry] = useState(plan.carry_remaining_quota);
+  const [carryVolume, setCarryVolume] = useState(plan.carry_remaining_volume);
+  const [carryTime, setCarryTime] = useState(plan.carry_remaining_time);
   const sales = useUserExtraSales(data.pack_config.user, { allow: plan.allow_buy_extra, gbPrice: plan.extra_gb_price, monthPrice: plan.extra_month_price, packs: data.packs });
   const { pending, send } = useFormSubmit(onDone);
 
@@ -408,7 +448,8 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
         description,
         category_id: category,
         sort_order: sort,
-        carry_remaining_quota: carry,
+        carry_remaining_volume: carryVolume,
+        carry_remaining_time: carryTime,
         mode,
         ...(mode === "template" ? { pg_template_id: template } : groupFields(groups)),
         pg_username_prefix: naming.prefix,
@@ -431,7 +472,7 @@ export function PlanEditForm({ data, onDone, onCancel }: { data: PlanEdit; onDon
         <TextInput label="حجم (گیگ)" type="number" min={0} step={0.1} value={gb} onChange={setGb} placeholder="خالی = نامحدود" help={volumeHelp(data.limits)} />
       </FormGrid>
       <TextInput label="توضیح کوتاه" value={description} onChange={setDescription} placeholder="نمایش در بات" />
-      <SwitchInput label="انتقال مانده حجم و زمان در تمدید" help={CARRY_QUOTA_HELP} checked={carry} onChange={setCarry} />
+      <CarrySwitches volume={carryVolume} time={carryTime} onVolume={setCarryVolume} onTime={setCarryTime} />
       <PgSourceFields
         mode={mode}
         onMode={setMode}

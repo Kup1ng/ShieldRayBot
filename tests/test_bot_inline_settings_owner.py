@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aiogram.dispatcher.event.handler import CallableObject
 
-from app.bot import _RequireBotOwnerPrincipal
+from app.bot import _RequireBotOwner
 from app.bot.auth import OWNER_REQUIRED_MESSAGE, bot_admin_settings_in_flow
 from app.bot.handlers.admin_settings import settings_hub, support_add_start
 
@@ -78,7 +78,7 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
             ran["ok"] = True
             return "add"
 
-        mw = _RequireBotOwnerPrincipal()
+        mw = _RequireBotOwner()
         cb = _cb("adm:st:sup:add")
         state = _state(level="admin_settings")
         out = await mw(
@@ -113,7 +113,7 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
         async def nxt(event, data):
             raise AssertionError("must not run")
 
-        mw = _RequireBotOwnerPrincipal()
+        mw = _RequireBotOwner()
         cb = _cb("adm:st:sup:add")
         out = await mw(
             nxt,
@@ -143,7 +143,7 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
         async def nxt(event, data):
             raise AssertionError("must not run")
 
-        mw = _RequireBotOwnerPrincipal()
+        mw = _RequireBotOwner()
         cb = _cb("adm:backup:create")
         cb.data = "adm:backup:create"
         out = await mw(

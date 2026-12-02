@@ -25,13 +25,6 @@ class HttpUntilSslTests(unittest.TestCase):
         self.assertIn("def _panel_redirect", src)
         self.assertIn("_panel_redirect(request, home)", src)
 
-    def test_ssl_template_success_modal(self):
-        html = (ROOT / "app/web/templates/_settings_ssl.html").read_text(encoding="utf-8")
-        self.assertIn("ssl-done-modal", html)
-        self.assertIn("ورود به پنل (HTTPS)", html)
-        self.assertNotIn("location.href = url + '/settings", html)
-        self.assertNotIn("restarting') == '1'", html)
-
     def test_setup_finish_always_http(self):
         from app.services.setup_wizard import setup_finish_login_url
 

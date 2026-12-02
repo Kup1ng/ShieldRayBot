@@ -1,6 +1,6 @@
 "use client";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { faDigits, formatRelative, num } from "../../core/format";
 import { openTelegramLink } from "../../core/telegram";
@@ -23,8 +23,8 @@ export function SupportScreen() {
 
   return (
     <>
-      <SectionBadge icon="solar:headphones-round-bold" tone="pink" title="پشتیبانی" />
-      <Settled resource={support} rows={4} onRetry={() => invalidateResource("support")}>
+      <ScreenTitle title="پشتیبانی" />
+      <Settled resource={support} onRetry={() => invalidateResource("support")}>
         {(data) => (
           <>
             <Block title="گفتگو با پشتیبانی" icon="solar:chat-round-dots-bold" tone="pink">
@@ -56,7 +56,7 @@ export function SupportScreen() {
                         {ticket.updated_at ? <span>، {faDigits(formatRelative(ticket.updated_at))}</span> : null}
                       </>
                     }
-                    trailing={<TicketStatusChip ticket={ticket} />}
+                    status={<TicketStatusChip ticket={ticket} />}
                     aria-label={`تیکت ${ticket.subject}`}
                     onPress={() => go("ticket", { ticketId: ticket.id })}
                   />

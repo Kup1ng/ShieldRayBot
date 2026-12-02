@@ -64,7 +64,7 @@ class MiniAppFeedTestCase(unittest.IsolatedAsyncioTestCase):
         async def get_db():
             yield self.session
 
-        register_miniapp_pages(app, render=lambda *args: "", get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_feeds(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -172,13 +172,51 @@ class ServicesFeedTests(MiniAppFeedTestCase):
         self.assertEqual(rows, {1: True, 2: False})
 
 
+class WholeServiceListTests(MiniAppFeedTestCase):
+    """``?all=1``: the list screen gets every name and cached status at once, without reading the panel."""
+
+    async def test_lists_every_service_of_the_caller_in_this_shop_without_a_panel_read(self) -> None:
+        soon = datetime.now(timezone.utc) + timedelta(hours=30)
+        await self.add_services(
+            svc(1, quota_status="ACTIVE", quota_expire_at=soon), svc(2, owner=2, name="private-other"),
+            svc(3, shop_id=3, name="sold-by-shop"), svc(4, shop_needs_review=True, name="owner-unknown"),
+            *(svc(i) for i in range(10, 22)),
+        )
+        response = await self.client.get("/api/mini/services?all=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["cache-control"])
+        body = response.json()
+        self.assertEqual([row["id"] for row in body["items"]], [*range(21, 9, -1), 1])
+        self.assertFalse(body["truncated"])
+        self.assertEqual(self.panel_reads, [])
+        first = body["items"][-1]
+        self.assertEqual((first["username"], first["status"], first["expire_days"]), ("svc-1", "active", 2))
+        for leak in ("private-other", "sold-by-shop", "owner-unknown", "subscription", "token"):
+            self.assertNotIn(leak, response.text)
+
+    async def test_a_second_customer_sees_none_of_the_first_customers_services(self) -> None:
+        await self.add_services(svc(1), svc(2))
+        self.as_user(2)
+        body = (await self.client.get("/api/mini/services?all=1")).json()
+        self.assertEqual((body["items"], body["truncated"]), ([], False))
+
+    async def test_the_list_is_bounded(self) -> None:
+        await self.add_services(*(svc(i) for i in range(1, 6)))
+        with patch("app.api.miniapp_feeds.SERVICES_ALL_MAX", 3):
+            body = (await self.client.get("/api/mini/services?all=1")).json()
+        self.assertEqual(([row["id"] for row in body["items"]], body["truncated"]), ([5, 4, 3], True))
+
+    async def test_an_admin_cannot_list_services(self) -> None:
+        self.as_user(4)
+        self.assertEqual((await self.client.get("/api/mini/services?all=1")).status_code, 403)
+
+
 class PlansAndActivityFeedTests(MiniAppFeedTestCase):
     async def test_catalog_is_active_platform_plans_with_trial_first(self) -> None:
         self.session.add_all([
             Plan(id=1, name="monthly", price=100, sort_order=2),
             Plan(id=2, name="weekly", price=50, sort_order=1),
             Plan(id=3, name="trial", price=0, is_trial=True),
-            Plan(id=4, name="shop-plan", price=10, owner_reseller_id=3),
             Plan(id=5, name="retired", price=10, is_active=False),
         ])
         await self.session.commit()
@@ -223,35 +261,20 @@ class OpsFeedTests(MiniAppFeedTestCase):
 
 
 class HomeSummaryTests(MiniAppFeedTestCase):
-    async def test_attention_lists_ending_services_soonest_first(self) -> None:
-        synced = {"quota_synced_at": NOW}
+    async def test_counts_only_this_customers_services_in_this_shop(self) -> None:
         await self.add_services(
-            svc(1, quota_expire_at=NOW + timedelta(days=2), **synced),
-            svc(2, quota_expire_at=NOW + timedelta(hours=5), **synced),
-            svc(3, quota_expire_at=NOW + timedelta(days=20), **synced),
-            svc(4, quota_status="limited", quota_expire_at=NOW + timedelta(days=20), **synced),
-            svc(5, quota_expire_at=NOW + timedelta(days=1), is_cancelled=True, **synced),
-            svc(6, quota_expire_at=NOW + timedelta(days=1)),
-            svc(7, owner=2, quota_expire_at=NOW + timedelta(days=1), **synced),
-            svc(8, shop_id=3, quota_expire_at=NOW + timedelta(days=1), **synced),
+            svc(1),
+            svc(2, is_cancelled=True),
+            svc(3, owner=2),
+            svc(4, shop_id=3),
         )
-        summary = await customer_home_summary(self.session, 1, now=NOW)
-        self.assertEqual(summary.service_count, 6)
-        self.assertEqual([g.id for g in summary.attention], [2, 1, 4])
-        self.assertEqual(summary.attention[0].days_left, 1)
-        self.assertEqual([g.id for g in summary.recent], [6, 5, 4])
-
-    async def test_unsynced_and_on_hold_services_are_never_unlimited(self) -> None:
-        await self.add_services(svc(1), svc(2, quota_status="on_hold"))
-        rows = {g.id: g for g in (await customer_home_summary(self.session, 1, now=NOW)).recent}
-        self.assertEqual(rows[1].remaining_label, "—")
-        self.assertEqual(rows[2].remaining_label, "پس از اتصال")
-        self.assertEqual(rows[1].status_fa, "نامشخص")
+        summary = await customer_home_summary(self.session, 1)
+        self.assertEqual(summary.payload(), {"service_count": 2})
+        self.assertEqual((await customer_home_summary(self.session, 1, shop_id=3)).service_count, 1)
 
     async def test_customer_without_services(self) -> None:
-        summary = await customer_home_summary(self.session, 1, now=NOW)
-        self.assertEqual(summary.payload(), {"service_count": 0, "attention": [], "recent": []})
-
+        summary = await customer_home_summary(self.session, 1)
+        self.assertEqual(summary.payload(), {"service_count": 0})
 
 
 class ServiceTimesTests(unittest.TestCase):

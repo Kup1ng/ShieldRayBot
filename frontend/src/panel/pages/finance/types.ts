@@ -2,7 +2,7 @@
 
 import type { Pager } from "../../ui/Data";
 
-export type FinanceTab = "reports" | "orders" | "payments" | "delivery" | "cancellations" | "automation";
+export type FinanceTab = "reports" | "charts" | "orders" | "payments" | "delivery" | "cancellations" | "automation";
 
 export type FinanceOverview = {
   tabs: FinanceTab[];
@@ -10,8 +10,6 @@ export type FinanceOverview = {
   can_payments: boolean;
   can_settings: boolean;
   can_void_payment: boolean;
-  /** Only the web Owner: shows the «نمایندگان PAYG» tab. */
-  can_payg_report: boolean;
 };
 
 export type UserRef = { id: number | null; name: string; is_demo: boolean };
@@ -29,6 +27,8 @@ export type OrderRow = {
   created_at: string;
   stuck: boolean;
   receipt_payment_id: number | null;
+  /** How many photos the receipt has (0 when there is none). */
+  receipt_count: number;
   actions: OrderAction[];
   bulk_ops: BulkOp[];
 };
@@ -43,6 +43,8 @@ export type PaymentRow = {
   status: string;
   order_id: number | null;
   has_receipt: boolean;
+  /** How many photos the receipt has (0 when there is none). */
+  receipt_count: number;
   void_review: boolean;
   can_void: boolean;
   can_retry_void: boolean;
@@ -87,6 +89,12 @@ export type CancellationRow = {
   reason: string;
   operator_note: string;
   refund_amount: number | null;
+  /** The shop's refund rule applied when the request was made; null for older requests. */
+  suggested_refund?: number | null;
+  paid_amount?: number | null;
+  remaining_percent?: number | null;
+  /** Cancelled and refunded by the shop's automatic rule, without an operator. */
+  auto_approved?: boolean;
 };
 
 export type CancellationsPayload = { rows: CancellationRow[]; next_before: number | null; can_approve: boolean };
@@ -173,14 +181,16 @@ export type PurgePayload = {
   last_run: { at: string; kind: string; orders: number; payments: number } | null;
   rules_action: string;
   run_action: string;
+  /** Automatic cancel of unfinished purchases nobody paid for, saved with the rules form. */
+  expiry: { on: boolean; hours: number; min_hours: number; max_hours: number };
 };
 
-export type SettingsTabId = "payment" | "billing" | "cleanup" | "purge";
+export type SettingsTabId = "payment" | "cleanup" | "purge";
 
 export type FinanceSettingsPayload = {
   tabs: { id: SettingsTabId; label: string }[];
-  groups: Record<"payment" | "billing" | "cleanup", SettingGroup[]>;
-  actions: Record<"payment" | "billing" | "cleanup" | "pending_orders", string>;
+  groups: Record<"payment" | "cleanup", SettingGroup[]>;
+  actions: Record<"payment" | "cleanup" | "pending_orders", string>;
   cleanup_status: { ready_count: number; last_run: string; last_count: number } | null;
   purge: PurgePayload | null;
 };

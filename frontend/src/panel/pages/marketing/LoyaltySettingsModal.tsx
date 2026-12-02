@@ -15,6 +15,7 @@ import { LoyaltyRules } from "./LoyaltyRules";
 import { LoyaltyTiers } from "./LoyaltyTiers";
 import { LoyaltyWheel } from "./LoyaltyWheel";
 import type { LoyaltyOverview, LoyaltySettings } from "./types";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 export const SETTINGS_TABS = ["club", "referral", "rules", "rewards", "wheel", "tiers"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -139,7 +140,7 @@ export function LoyaltySettingsModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={(open) => !open && onClose()} variant="blur">
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="sm:max-w-[960px]" aria-label="تنظیمات باشگاه مشتریان">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header className="flex-row items-center gap-3">
             <IconTile icon="solar:cup-star-bold" tone="purple" size="lg" />
             <div className="flex flex-col">

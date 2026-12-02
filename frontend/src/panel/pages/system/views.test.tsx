@@ -103,7 +103,7 @@ const UPDATE: UpdatePayload = {
   deployed_channel_label: "پایدار",
   migration: { blocked: false, tone: "ok", label: "", message: "" },
   can_start: true,
-  changelog: { title: "تغییرات نسخه 1.1.0", blocks: [{ version: "1.1.0", notes: ["رفع اشکال بکاپ"] }], has_notes: true },
+  changelog: { title: "تغییرات نسخه 1.1.0", blocks: [{ version: "1.1.0", items: [{ topic: "بکاپ", text: "رفع اشکال بکاپ", refs: ["#1465"], tone: "fix" }] }], has_notes: true, total: 1 },
   check_message: "برای کانال پایدار آپدیت جدید هست: 1.0.0 → 1.1.0",
   check_tone: "warn",
   status: { ...IDLE },
@@ -116,8 +116,10 @@ const PWA: PwaPayload = {
     name: "برند من",
     color: "blue",
     has_own_logo: true,
+    has_own_logo_dark: false,
     effective_name: "برند من",
     effective_logo_url: "/media/uploads/brand_p_aaaaaaaaaaaa.png",
+    effective_logo_url_dark: "/media/uploads/brand_p_aaaaaaaaaaaa.png",
     has_custom_logo: true,
     fallback_name: "ShieldRay",
     name_max: 40,
@@ -313,7 +315,7 @@ describe("update tab", () => {
     const ui = userEvent.setup();
     mount(<UpdateView />);
     await screen.findByText("رفع اشکال بکاپ");
-    await ui.click(screen.getByRole("button", { name: "شروع آپدیت" }));
+    await ui.click(screen.getByRole("button", { name: "نصب v1.1.0" }));
     await waitFor(() => expect(json).toHaveBeenCalledWith("/update/start", { target: "1.1.0", force: false }));
     expect((await screen.findAllByText("در حال پشتیبان‌گیری")).length).toBeGreaterThan(0);
   });
@@ -331,7 +333,7 @@ describe("update tab", () => {
     json.mockResolvedValue({ ok: false, error: "نسخه جدیدی برای آپدیت نیست" });
     const ui = userEvent.setup();
     mount(<UpdateView />);
-    await ui.click(await screen.findByRole("button", { name: "شروع آپدیت" }));
+    await ui.click(await screen.findByRole("button", { name: "نصب v1.1.0" }));
     await screen.findByText("نسخه جدیدی برای آپدیت نیست");
     expect(get.mock.calls.some(([path]) => path === "/update/status")).toBe(false);
   });
@@ -350,11 +352,10 @@ describe("update tab", () => {
     });
     const ui = userEvent.setup();
     mount(<UpdateView />);
-    await ui.click(await screen.findByRole("button", { name: /کانال آپدیت/ }));
-    await ui.click(await screen.findByRole("option", { name: /توسعه/ }));
+    await ui.click(await screen.findByRole("radio", { name: "توسعه" }));
     await waitFor(() => expect(json).toHaveBeenCalledWith("/update/channel", { channel: "dev" }));
-    await screen.findByText("برای کانال توسعه آپدیت جدیدی نیست — روی آخرین نسخه هستید.");
-    expect(screen.getByRole("button", { name: "آپدیتی نیست" }).hasAttribute("disabled")).toBe(true);
+    await screen.findByText("آخرین نسخه کانال توسعه");
+    expect(screen.queryByRole("button", { name: /^نصب/ })).toBeNull();
   });
 });
 
@@ -391,8 +392,58 @@ describe("pwa tab", () => {
     ask.mockResolvedValue(false);
     const ui = userEvent.setup();
     mount(<PwaView />);
-    await ui.click(await screen.findByRole("button", { name: "حذف لوگو" }));
+    await ui.click(await screen.findByRole("button", { name: "حذف لوگوی حالت روشن" }));
     expect(ask).toHaveBeenCalledWith("لوگوی سفارشی حذف شود؟", expect.anything());
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it("offers the removal of the dark logo only when a dark logo of its own is saved", async () => {
+    route({ "/api/panel/system/pwa": PWA });
+    mount(<PwaView />);
+    await screen.findByRole("button", { name: "حذف لوگوی حالت روشن" });
+    expect(screen.queryByRole("button", { name: "حذف لوگوی حالت تاریک" })).toBeNull();
+    cleanup();
+    route({ "/api/panel/system/pwa": { ...PWA, brand: { ...PWA.brand, has_own_logo_dark: true, effective_logo_url_dark: "/media/uploads/brand_p_bbbbbbbbbbbb.png" } } });
+    mount(<PwaView />);
+    expect(await screen.findByRole("button", { name: "حذف لوگوی حالت تاریک" })).toBeTruthy();
+  });
+
+  it("removes only the dark logo, with its own clear flag, after the confirmation", async () => {
+    route({ "/api/panel/system/pwa": { ...PWA, brand: { ...PWA.brand, color: "", has_own_logo_dark: true, effective_logo_url_dark: "/media/uploads/brand_p_bbbbbbbbbbbb.png" } } });
+    ask.mockResolvedValue(true);
+    const ui = userEvent.setup();
+    mount(<PwaView />);
+    await ui.click(await screen.findByRole("button", { name: "حذف لوگوی حالت تاریک" }));
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith("/panel-brand", { panel_brand_name: "برند من", panel_brand_color: "", panel_brand_logo_dark_clear: true }),
+    );
+  });
+
+  it("shows two labelled uploads, each on a tile of its own theme, and posts the dark file under its own field", async () => {
+    route({ "/api/panel/system/pwa": { ...PWA, brand: { ...PWA.brand, color: "" } } });
+    const ui = userEvent.setup();
+    mount(<PwaView />);
+    const lightTile = await screen.findByRole("img", { name: "پیش‌نمایش در حالت روشن" });
+    const darkTile = screen.getByRole("img", { name: "پیش‌نمایش در حالت تاریک" });
+    expect(lightTile.className).toContain("bg-white");
+    expect(darkTile.className).toContain("bg-zinc-900");
+    expect(lightTile.parentElement?.parentElement?.className).toContain("sm:grid-cols-2");
+    expect(screen.getByLabelText("لوگوی حالت روشن")).toBeTruthy();
+    const file = new File(["x"], "dark.png", { type: "image/png" });
+    await ui.upload(screen.getByLabelText("لوگوی حالت تاریک"), file);
+    await ui.click(screen.getByRole("button", { name: "ذخیره برند" }));
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith("/panel-brand", { panel_brand_name: "برند من", panel_brand_color: "", panel_brand_logo_dark: file }),
+    );
+  });
+
+  it("refuses a dark logo above the limit before posting", async () => {
+    route({ "/api/panel/system/pwa": { ...PWA, brand: { ...PWA.brand, logo_max_bytes: 4 } } });
+    const ui = userEvent.setup();
+    mount(<PwaView />);
+    await screen.findByRole("img", { name: "پیش‌نمایش در حالت تاریک" });
+    await ui.upload(screen.getByLabelText("لوگوی حالت تاریک"), new File(["too large"], "dark.png", { type: "image/png" }));
+    await ui.click(screen.getByRole("button", { name: "ذخیره برند" }));
     expect(action).not.toHaveBeenCalled();
   });
 });

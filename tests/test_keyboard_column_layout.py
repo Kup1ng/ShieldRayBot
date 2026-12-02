@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from app.bot.keyboards import (
     LIST_BUTTON_CAP,
     admin_plans_list_keyboard,
-    admin_reseller_plans_list_keyboard,
     admin_user_service_actions,
     list_overflow_line,
     pack_detail_rows,
@@ -38,7 +37,7 @@ class UserKeyboardLayoutTests(unittest.TestCase):
         rows = pay_methods(7, ui).inline_keyboard
         self.assertEqual([b.callback_data for b in rows[0]], ["pay:wallet:7"])
         self.assertEqual([b.callback_data for b in rows[1]], ["pay:card:7", "pay:gateway:7"])
-        self.assertEqual([b.callback_data for b in rows[-1]], ["pay:back:7", "menu:home"])
+        self.assertEqual([b.callback_data for b in rows[-1]], ["pay:back:7", "pay:x:7"])
 
     def test_plans_use_two_columns_only_for_short_labels(self) -> None:
         plans = [_plan(1, "a"), _plan(2, "b"), _plan(3, "x" * 40)]
@@ -71,14 +70,6 @@ class AdminPlanListTests(unittest.TestCase):
         callbacks = _callbacks(markup)
         self.assertIn("adm:plan:add", callbacks)
         self.assertEqual(sum(c.startswith("adm:plan:view:") for c in callbacks), LIST_BUTTON_CAP)
-
-    def test_empty_reseller_plan_list_offers_add_not_keyboard_hint(self) -> None:
-        markup = admin_reseller_plans_list_keyboard(
-            [], {}, mode="fixed", add_callback="adm:resplan:add:fixed"
-        )
-        texts = [b.text for row in markup.inline_keyboard for b in row]
-        self.assertIn("adm:resplan:add:fixed", _callbacks(markup))
-        self.assertFalse(any("کیبورد" in text for text in texts))
 
     def test_detail_rows_pair_toggle_with_delete_and_keep_back_alone(self) -> None:
         from aiogram.types import InlineKeyboardButton as Btn

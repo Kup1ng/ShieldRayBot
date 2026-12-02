@@ -1,5 +1,7 @@
 /** Shapes of the JSON the customer screens read (see app/services/panel_users_payload.py). */
 
+import type { HoldPanel, HoldRowFields } from "../accountHold/types";
+
 export type RiskTagKey = "green" | "yellow" | "orange" | "red";
 export type RiskTag = { key: RiskTagKey; title: string };
 export type ExpireTone = "" | "warn" | "danger";
@@ -17,13 +19,14 @@ export type ServiceSummary = {
   has_alert: boolean;
 };
 
-export type UserRow = {
+export type UserRow = HoldRowFields & {
   id: number;
   telegram_id: number;
   name: string;
   message_name: string;
   username: string;
   role: string;
+  bot_admin?: boolean;
   is_demo: boolean;
   is_blocked: boolean;
   tag: RiskTag;
@@ -49,7 +52,7 @@ export type UsersList = {
   focus_uid: number | null;
   counts: { total: number; expiring: number; low_volume: number; no_service: number; blocked: number; alerts: number };
   color_tags: RiskTag[];
-  can: { manage: boolean; provision: boolean; edit_services: boolean; pg_update: boolean };
+  can: { manage: boolean; provision: boolean; edit_services: boolean; pg_update: boolean; account_hold?: boolean };
   rows: UserRow[];
 };
 
@@ -59,7 +62,8 @@ export type UserCardPage = "users" | "resellers" | "finance" | "tickets" | "tria
 /** Where the card's «ویرایش» leads: the reseller's edit screen, the customer's, or the customer's through a link. */
 export type CardEditTarget = "reseller" | "user" | "user_link";
 
-export type UserIdentityData = { id: number; name: string; username: string; telegram_id: number; role: string; is_blocked: boolean };
+/** `role` is the role the bot applies (admin only for ADMIN_IDS); `bot_admin` locks the role form. */
+export type UserIdentityData = { id: number; name: string; username: string; telegram_id: number; role: string; bot_admin?: boolean; is_blocked: boolean };
 
 export type UserCard = {
   user: UserIdentityData & { is_demo: boolean; message_name: string };
@@ -74,6 +78,8 @@ export type UserCard = {
   can_message: boolean;
   /** The known page the card was opened from; the message form returns there. */
   opened_from: UserCardPage;
+  /** The account-hold state when this staff member may disable the customer, else null. */
+  account_hold?: HoldPanel | null;
 };
 
 export type EditService = {
@@ -101,8 +107,6 @@ export type UserEdit = {
   wallet: { balance: number; nonce: string; transactions: WalletTx[] };
   services: EditService[];
   plans: { id: number; label: string }[];
-  /** The packages a new reseller can be given; empty unless the platform Owner is looking. */
-  reseller_plans: { id: number; label: string }[];
   can: { manage: boolean; demo: boolean; private_marks: boolean; view_services: boolean; pg_create: boolean; pg_update: boolean; pg_delete: boolean; assign_existing_service: boolean; delete_user: boolean };
   shop_wallet: { nonce: string; max: number; daily: number } | null;
   shop_block: { blocked: boolean; reason: string } | null;
@@ -111,10 +115,12 @@ export type UserEdit = {
   shop_points: { nonce: string; max: number; daily: number } | null;
   /** Present only for the platform Owner. */
   platform_points: { nonce: string } | null;
+  /** Present only when this staff member may turn the customer off with all services. */
+  account_hold?: HoldPanel | null;
 };
 
 export type TrialFilter = "all" | "non_buyers" | "buyers";
-export type TrialOp = "message" | "block" | "unblock";
+export type TrialOp = "message" | "block" | "unblock" | "retrial";
 
 export type TrialRow = {
   user_id: number;
@@ -142,6 +148,8 @@ export type TrialUsers = {
   next_before: number | null;
   can_message: boolean;
   can_block: boolean;
+  /** «تست دوباره» for customers of this shop's trial who never bought and whose trial ended. */
+  can_retrial?: boolean;
   settings_href: string | null;
   marketing_tabs: { key: string; label: string; href: string }[];
 };

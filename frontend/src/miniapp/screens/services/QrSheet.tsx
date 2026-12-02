@@ -11,7 +11,7 @@ const BASE64 = /^[A-Za-z0-9+/]+=*$/;
 export function QrSheet({ serviceId }: { serviceId: number }) {
   const { state, reload } = useLoad(async () => (await api<{ png_base64?: string }>(`/api/mini/service/${serviceId}/qr`)).png_base64 ?? "");
   return (
-    <SheetLoad state={state} rows={1} onRetry={() => reload()}>
+    <SheetLoad state={state} compact onRetry={() => reload()}>
       {(png) =>
         BASE64.test(png) ? (
           <div className="flex flex-col items-center gap-4">

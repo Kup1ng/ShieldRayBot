@@ -1,7 +1,9 @@
 "use client";
 
-import { Description, Input, Label, TextField } from "@heroui/react";
+import { Description, Input, Label } from "@heroui/react";
 import { useState } from "react";
+
+import { LatinTextField } from "@/components/ui/DigitFields";
 
 import { api, isUnknownOutcome } from "../../core/api";
 import { failureText, useMini, type MiniContextValue } from "../../state/store";
@@ -53,7 +55,7 @@ function ImportForm({ close, onDone }: FormProps) {
         submit();
       }}
     >
-      <TextField value={link} onChange={setLink} maxLength={LINK_MAX} autoFocus isInvalid={Boolean(error)}>
+      <LatinTextField value={link} onChange={setLink} maxLength={LINK_MAX} autoFocus isInvalid={Boolean(error)}>
         <Label>لینک اشتراک</Label>
         <Input
           dir="ltr"
@@ -65,7 +67,7 @@ function ImportForm({ close, onDone }: FormProps) {
           spellCheck={false}
         />
         <Description>فقط سرویس‌هایی که زیر همین فروشگاه ساخته شده‌اند و به حساب دیگری وصل نیستند اضافه می‌شوند.</Description>
-      </TextField>
+      </LatinTextField>
       {error ? (
         <p role="alert" className="text-sm leading-6 text-danger">
           {error}

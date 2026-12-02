@@ -11,6 +11,15 @@ from dataclasses import dataclass
 TRIAL_USERS_CALLBACK = "tru:l:all:0"
 STAFF_AUDIT_CALLBACK = "saud:l:0"
 SERVICE_SHOP_REVIEW_CALLBACK = "ssr:l:0"
+MY_PRICES_CALLBACK = "mpr:v:0"
+CHARGE_REVIEW_CALLBACK = "rch:l:0"
+COMMAND_CENTER_CALLBACK = "cmd:h"
+# The same search, opened from the settings hub: results start on the settings.
+COMMAND_CENTER_SETTINGS_CALLBACK = "cmd:hs"
+# «🔎 جستجو» beside the command center: the plain search, without the switches panel.
+COMMAND_SEARCH_CALLBACK = "cmd:s"
+# The channel list (app/bot/handlers/channel_hub.py), opened from the group-message hubs.
+CHANNELS_CALLBACK = "chn:h"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,4 +38,12 @@ ADMIN_TRIAL_USERS = HubEntry("btn_adm_trial_users", TRIAL_USERS_CALLBACK, "🧪 
 SHOP_TRIAL_USERS = HubEntry("btn_res_trial_users", TRIAL_USERS_CALLBACK, "🧪 کاربران تست")
 ADMIN_STAFF_AUDIT = HubEntry("btn_adm_staff_audit", STAFF_AUDIT_CALLBACK, "🧾 گزارش کارکنان")
 SHOP_STAFF_AUDIT = HubEntry("btn_res_staff_audit", STAFF_AUDIT_CALLBACK, "🧾 گزارش کارکنان")
+ADMIN_COMMAND_CENTER = HubEntry("btn_adm_command_center", COMMAND_CENTER_CALLBACK, "⚡ مرکز فرمان")
+SHOP_COMMAND_CENTER = HubEntry("btn_res_command_center", COMMAND_CENTER_CALLBACK, "⚡ مرکز فرمان")
+ADMIN_SEARCH = HubEntry("btn_adm_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
+SHOP_SEARCH = HubEntry("btn_res_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
 SERVICE_SHOP_REVIEW = HubEntry("btn_adm_service_shop_review", SERVICE_SHOP_REVIEW_CALLBACK, "🏷 تعیین فروشگاه سرویس")
+SHOP_MY_PRICES = HubEntry("btn_res_my_prices", MY_PRICES_CALLBACK, "🏷 قیمت‌های من")
+ADMIN_CHARGE_REVIEW = HubEntry("btn_adm_charge_review", CHARGE_REVIEW_CALLBACK, "⏳ هزینه‌های منتظر تصمیم")
+ADMIN_CHANNELS = HubEntry("btn_adm_channels", CHANNELS_CALLBACK, "📣 کانال‌ها")
+SHOP_CHANNELS = HubEntry("btn_res_channels", CHANNELS_CALLBACK, "📣 کانال‌ها")

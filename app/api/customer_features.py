@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 from app.api.spa_pages import spa_response
 from app.services.authz import authz_from_staff, can_shop
 from app.services.campaigns import change_campaign_state, create_campaign
+from app.services.numbers import read_whole_number
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services.service_cancellations import approve_cancellation, reject_cancellation
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
@@ -37,7 +38,7 @@ def redirect(path, error=""):
     return RedirectResponse(path + sep + "error=" + quote(flash), status_code=303)
 
 
-def register_customer_features(app, *, render, require_staff, get_db):
+def register_customer_features(app, *, require_staff, get_db):
     @app.get("/service-cancellations")
     async def cancellations(request: Request, staff=Depends(require_staff)):
         # Auth first so scopeless staff still get 403 (not a silent redirect).
@@ -58,23 +59,18 @@ def register_customer_features(app, *, render, require_staff, get_db):
     ):
         scope = feature_scope(staff, "orders")
         form = await request.form()
-        actor = str(
-            staff.get("org_principal_id")
-            or staff.get("username")
-            or staff.get("bot_user_id")
-            or "operator"
-        )[:128]
+        actor = str(staff.get("username") or staff.get("bot_user_id") or "operator")[:128]
         try:
             if action == "approve":
                 feature_scope(staff, "payments")
-                raw = str(form.get("amount", ""))
-                if not raw.isascii() or not raw.isdigit() or len(raw) > 13:
-                    raise ValueError("مبلغ را به تومان و با ارقام انگلیسی وارد کنید")
+                amount = read_whole_number(str(form.get("amount", "")), max_digits=13)
+                if amount is None:
+                    raise ValueError("مبلغ را به تومان و با ارقام وارد کنید")
                 await approve_cancellation(
                     session,
                     request_id,
                     shop_id=scope,
-                    amount=int(raw),
+                    amount=amount,
                     actor=actor,
                     note=str(form.get("note", "")),
                 )

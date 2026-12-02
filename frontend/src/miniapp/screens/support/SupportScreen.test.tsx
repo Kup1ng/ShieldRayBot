@@ -131,6 +131,22 @@ describe("support page", () => {
     const number = await screen.findByText("#۱۲");
     expect(number.tagName).toBe("BDI");
   });
+
+  it("gives the subject its own line and puts the status beside the number and the date", async () => {
+    const subject = "سرویس بعد از پرداخت فعال نشد";
+    fakeApi({
+      ...base,
+      "GET /api/mini/support": () => ({
+        json: { text: "", contacts: [], tickets: [{ id: 31, subject, status: "answered", status_fa: "پاسخ‌داده‌شده", is_closed: false, updated_at: null }] },
+      }),
+    });
+    renderApp({ view: "support" });
+    const number = await screen.findByText("#۳۱");
+    const status = screen.getByText("پاسخ‌داده‌شده");
+    const secondLine = number.closest("span.flex");
+    expect(secondLine?.contains(status)).toBe(true);
+    expect(secondLine?.textContent).not.toContain(subject);
+  });
 });
 
 describe("new ticket", () => {
@@ -248,6 +264,27 @@ describe("ticket thread", () => {
     await screen.findByText(/این تیکت بسته شده است/);
     expect(screen.queryByPlaceholderText("پاسخ خود را بنویسید")).toBeNull();
     expect(screen.queryByRole("button", { name: /ارسال/ })).toBeNull();
+  });
+
+  it("opens a long thread at its newest message, not its first", async () => {
+    const brought: string[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      brought.push(this.textContent ?? "");
+    });
+    const messages = [
+      { id: 1, from_staff: false, body: "first question", created_at: null },
+      { id: 2, from_staff: true, body: "first answer", created_at: null },
+      { id: 3, from_staff: true, body: "latest answer", created_at: null },
+    ];
+    fakeApi({ ...base, "GET /api/mini/support/tickets/5": () => ({ json: thread({ messages }) }) });
+    renderApp({ view: "ticket", ticketId: 5 });
+    await waitFor(() => expect(brought.some((text) => text.includes("latest answer"))).toBe(true));
+    expect(brought.some((text) => text.includes("first"))).toBe(false);
+  });
+
+  it("draws no resize grip on the reply field (it sat outside the rounded corner)", async () => {
+    await openThread();
+    expect(screen.getByPlaceholderText("پاسخ خود را بنویسید").className).toContain("resize-none");
   });
 
   it("shows the ticket number in its own direction", async () => {

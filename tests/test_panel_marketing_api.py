@@ -16,7 +16,6 @@ from app.api.panel_marketing_api import register_panel_marketing_api
 from app.db.models import (
     Base,
     BotUser,
-    BroadcastLog,
     CampaignRecipient,
     LoyaltyReward,
     LuckyWheelPrize,
@@ -28,7 +27,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
 LEGACY_ADMIN = {"role": "admin", "permissions": []}
 
 
@@ -84,7 +83,6 @@ class MarketingApiCase(unittest.IsolatedAsyncioTestCase):
             require_staff=require_staff,
             require_admin=require_admin,
             require_perm=require_perm,
-            require_pg_perm=require_perm,
             get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
@@ -245,6 +243,8 @@ class CampaignEndpointTests(MarketingApiCase):
         self.assertEqual(body["count"], 1)
         self.assertEqual(body["limit"], 5000)
         self.assertEqual({"trial", "expiring", "inactive", "active", "all"}, {option["value"] for option in body["audiences"]})
+        # Without «broadcast» there is no group-message page to go back to: the marketing tab strip stays.
+        self.assertEqual(body["group_href"], "")
         self.assertEqual([section["key"] for section in body["sections"]], ["campaigns"])
 
     async def test_a_shop_sees_only_its_own_campaigns_with_progress_and_titles(self) -> None:
@@ -319,48 +319,6 @@ class FunnelEndpointTests(MarketingApiCase):
     async def test_an_empty_summary_still_has_every_step(self) -> None:
         response = await self.get_with(OWNER, AsyncMock(return_value=None))
         self.assertEqual(list(response.json()["counts"]), ["shop_open", "plan_view", "pay_start", "receipt", "delivered"])
-
-
-class BroadcastEndpointTests(MarketingApiCase):
-    async def test_only_the_owner_can_read_the_history(self) -> None:
-        for staff in (_reseller(["loyalty", "campaigns", "broadcast"]), LEGACY_ADMIN, {"role": "pg_staff", "permissions": []}):
-            with self.subTest(staff=staff):
-                self.assertEqual((await self.get(staff, "/api/panel/marketing/broadcast")).status_code, 403)
-        self.assertEqual((await self.get(OWNER, "/api/panel/marketing/broadcast")).status_code, 200)
-
-    async def test_an_active_send_can_only_be_stopped_and_a_finished_one_only_deleted(self) -> None:
-        for status in ("running", "done", "queued", "cancelled"):
-            self.session.add(BroadcastLog(audience="all", text="hello", total=10, ok_count=3, fail_count=1, review_count=2, created_by="owner", status=status))
-        await self.session.commit()
-        rows = (await self.get(OWNER, "/api/panel/marketing/broadcast")).json()["history"]
-        by_status = {row["status"]: row for row in rows}
-        self.assertTrue(by_status["running"]["is_active"])
-        self.assertTrue(by_status["queued"]["is_active"])
-        self.assertFalse(by_status["done"]["is_active"])
-        self.assertFalse(by_status["cancelled"]["is_active"])
-        self.assertEqual(by_status["running"]["review_count"], 2)
-        self.assertEqual(by_status["done"]["audience_label"], "همه")
-
-    async def test_the_text_is_cut_to_the_snippet_the_table_shows(self) -> None:
-        self.session.add(BroadcastLog(audience="users", text="x" * 500, total=1, created_by="owner", status="done"))
-        await self.session.commit()
-        row = (await self.get(OWNER, "/api/panel/marketing/broadcast")).json()["history"][0]
-        self.assertEqual(len(row["text_snippet"]), 120)
-        self.assertTrue(row["text_truncated"])
-
-    async def test_hostile_text_is_returned_as_plain_data(self) -> None:
-        self.session.add(BroadcastLog(audience="all", text="<script>alert(1)</script>", total=1, created_by="owner", status="done"))
-        await self.session.commit()
-        response = await self.get(OWNER, "/api/panel/marketing/broadcast")
-        self.assertTrue(response.headers["content-type"].startswith("application/json"))
-        self.assertEqual(response.json()["history"][0]["text_snippet"], "<script>alert(1)</script>")
-
-    async def test_the_history_is_bounded_to_the_newest_forty(self) -> None:
-        self.session.add_all(BroadcastLog(audience="all", text=f"m{i}", total=1, created_by="owner", status="done") for i in range(55))
-        await self.session.commit()
-        rows = (await self.get(OWNER, "/api/panel/marketing/broadcast")).json()["history"]
-        self.assertEqual(len(rows), 40)
-        self.assertEqual(rows[0]["text_snippet"], "m54")
 
 
 if __name__ == "__main__":

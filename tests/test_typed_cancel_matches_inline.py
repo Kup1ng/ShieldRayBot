@@ -73,7 +73,7 @@ class CustomerPromptCancelTests(unittest.IsolatedAsyncioTestCase):
         main_menu.assert_awaited_once()
 
 
-class ResellerPlanPromptTests(unittest.IsolatedAsyncioTestCase):
+class PlanPromptTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         for patcher in (
             patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)),
@@ -84,21 +84,21 @@ class ResellerPlanPromptTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_typed_cancel_of_a_field_edit_reopens_its_plan(self) -> None:
         reopen = AsyncMock()
-        state = await _waiting("adm_resplan_edit_test")
+        state = await _waiting("adm_plan_edit_test")
         with (
-            patch.dict(nav_input.CANCEL_REGISTRY, {"adm_resplan_edit_test": nav_input.CancelEntry(reopen=reopen)}),
+            patch.dict(nav_input.CANCEL_REGISTRY, {"adm_plan_edit_test": nav_input.CancelEntry(reopen=reopen)}),
             patch.object(admin_plans, "_answer_plans_cancel", AsyncMock()) as plans_home,
         ):
-            await admin_plans.resplan_edit_save(_typed(), state, MagicMock(), MagicMock())
+            await admin_plans.plans_edit_save(_typed(), state, MagicMock(), MagicMock())
         reopen.assert_awaited_once()
         plans_home.assert_not_awaited()
 
     async def test_back_to_the_plan_lists_stops_waiting_for_a_typed_answer(self) -> None:
-        state = await _waiting("adm_resplan_edit_test")
-        callback = MagicMock(data="adm:plans:aud:resellers")
+        state = await _waiting("adm_plan_edit_test")
+        callback = MagicMock(data="adm:plans:aud:users")
         callback.answer = AsyncMock()
         with (
-            patch.object(admin_plans, "send_resellers_plans_overview", AsyncMock()) as overview,
+            patch.object(admin_plans, "send_users_plans_overview", AsyncMock()) as overview,
             patch.object(admin_plans.nav, "set_nav_level", AsyncMock()),
         ):
             await admin_plans.plans_aud_inline_back(callback, MagicMock(), MagicMock(), state)

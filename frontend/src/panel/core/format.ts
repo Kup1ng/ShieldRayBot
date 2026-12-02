@@ -1,5 +1,7 @@
 /** Number, date and status formatting shared by every panel page (Persian digits, bidi-safe). */
 
+import { digitsOnly, faId, toLatinDigits, toPersianDigits } from "@/lib/digits";
+
 export type ChipColor = "default" | "accent" | "success" | "warning" | "danger";
 
 const FA = "fa-IR";
@@ -15,10 +17,6 @@ export function fa(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString(FA) : String(value);
-}
-
-export function faPercent(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : `${fa(value)}٪`;
 }
 
 /** An amount in the shop currency (toman), grouped: «۱۵۰٬۰۰۰ تومان». */
@@ -51,16 +49,16 @@ export function formatDate(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat(FA, { dateStyle: "medium" }).format(date);
 }
 
-/** Keep digits only, so a pasted «150,000» or «۱۵۰٬۰۰۰» posts the integer the handler expects. */
-export function digitsOnly(raw: string): string {
-  const latin = raw
-    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
-    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-  return latin.replace(/[^\d]/g, "");
+/** Digits of a text the server built («۲۷٫۹ از ۳۰ گیگ», a Tehran date): Persian on screen. */
+export function faText(value: string | number | null | undefined): string {
+  return toPersianDigits(value);
 }
+
+export { digitsOnly, faId };
 
 const NUMERIC = /^-?\d+(\.\d+)?$/;
 
+/** A plain decimal, typed in any digit script. */
 export function isNumeric(raw: string): boolean {
-  return NUMERIC.test(raw.trim());
+  return NUMERIC.test(toLatinDigits(raw).trim());
 }

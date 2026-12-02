@@ -13,9 +13,11 @@ import { PanelShell } from "../../layout/PanelShell";
 import { PageHeader } from "../../ui/Page";
 import { AutomationTab } from "./AutomationTab";
 import { CancellationsTab } from "./CancellationsTab";
+import { CHART_QUERY_KEYS } from "./chartsFilters";
+import { ChartsTab } from "./ChartsTab";
 import { DeliveryTab } from "./DeliveryTab";
 import { ReceiptDialog } from "./Dialogs";
-import { FinanceTabStrip, PAYG_TAB, tabHref, stripTabs, type StripTab } from "./FinanceTabStrip";
+import { FinanceTabStrip } from "./FinanceTabStrip";
 import { OrdersTab } from "./OrdersTab";
 import { PaymentsTab } from "./PaymentsTab";
 import { ReportsTab } from "./ReportsTab";
@@ -23,9 +25,9 @@ import { pickTab } from "./pickTab";
 import { SettingsDialog } from "./SettingsDialog";
 import type { FinanceOverview, FinanceTab } from "./types";
 
-const SETTINGS_TABS = new Set(["payment", "billing", "cleanup", "purge"]);
+const SETTINGS_TABS = new Set(["payment", "cleanup", "purge"]);
 // Query keys that belong to one tab; they are dropped when the tab changes.
-const TAB_KEYS = ["q", "page", "before", "after", "period"] as const;
+const TAB_KEYS: readonly string[] = ["q", "page", "before", "after", "period", ...CHART_QUERY_KEYS];
 // Messages the server's redirects leave in the address; shown once as a toast, then removed.
 const FLASH_KEYS = ["ok", "err", "error", "msg", "saved"] as const;
 
@@ -48,15 +50,14 @@ function useAddressFlash(ready: boolean) {
 function Content({ overview }: { overview: FinanceOverview }) {
   const query = useQuery();
   const { session } = usePanelSession();
-  const [receiptId, setReceiptId] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<{ id: number; count: number } | null>(null);
+  const openReceipt = (id: number, count: number) => setReceipt({ id, count });
   const tab = pickTab(query.get("tab"), overview.tabs);
   const settings = query.get("settings");
   const settingsOpen = overview.can_settings && SETTINGS_TABS.has(settings);
   useAddressFlash(true);
 
   const goTab = (next: FinanceTab) => query.set({ tab: next, ...Object.fromEntries(TAB_KEYS.map((key) => [key, null])) });
-  // The PAYG report is a page of its own, so its tab navigates instead of switching content.
-  const selectTab = (next: StripTab) => (next === PAYG_TAB ? window.location.assign(tabHref(next)) : goTab(next));
 
   return (
     <>
@@ -74,14 +75,15 @@ function Content({ overview }: { overview: FinanceOverview }) {
           ) : null
         }
       />
-      <FinanceTabStrip tabs={stripTabs(overview)} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={selectTab} />
+      <FinanceTabStrip tabs={overview.tabs} selected={tab} cancelAlert={Boolean(session.alerts.cancellations)} onSelect={goTab} />
       {tab === "reports" ? <ReportsTab goTab={goTab} /> : null}
-      {tab === "orders" ? <OrdersTab onReceipt={setReceiptId} /> : null}
-      {tab === "payments" ? <PaymentsTab onReceipt={setReceiptId} /> : null}
+      {tab === "charts" ? <ChartsTab /> : null}
+      {tab === "orders" ? <OrdersTab onReceipt={openReceipt} /> : null}
+      {tab === "payments" ? <PaymentsTab onReceipt={openReceipt} /> : null}
       {tab === "delivery" ? <DeliveryTab /> : null}
       {tab === "cancellations" ? <CancellationsTab /> : null}
       {tab === "automation" ? <AutomationTab onGoDelivery={() => goTab("delivery")} /> : null}
-      <ReceiptDialog paymentId={receiptId} onClose={() => setReceiptId(null)} />
+      <ReceiptDialog paymentId={receipt?.id ?? null} count={receipt?.count ?? 0} onClose={() => setReceipt(null)} />
       <SettingsDialog
         open={settingsOpen}
         tab={settings}

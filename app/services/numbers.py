@@ -5,10 +5,39 @@ _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 _TO_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
+# Bytes in one gigabyte as PasarGuard counts volume (binary).
+GB = 1024**3
+
 
 def to_fa_digits(value: int | str | None) -> str:
     """Map ASCII digits to Persian digits for operator-facing labels."""
     return str(value if value is not None else "").translate(_TO_FA_DIGITS)
+
+
+def to_latin_digits(text: str | None) -> str:
+    """Map Persian/Arabic digits to ASCII and leave every other character alone.
+
+    For identifiers (service names, codes, usernames) where spaces and separators are meaningful.
+    """
+    return (text or "").translate(_FA_DIGITS).translate(_AR_DIGITS)
+
+
+def read_whole_number(raw: object, *, max_digits: int = 12) -> int | None:
+    """A non-negative whole number typed in any digit script, or ``None``.
+
+    An ``int`` passes through; text may carry grouping marks and Persian/Arabic digits. Booleans,
+    decimals, signs and anything longer than ``max_digits`` digits give ``None``.
+    """
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 0 else None
+    if not isinstance(raw, str):
+        return None
+    text = normalize_digits(raw)
+    if not (text.isascii() and text.isdigit()) or len(text) > max_digits:
+        return None
+    return int(text)
 
 
 def normalize_digits(text: str | None) -> str:
@@ -53,15 +82,3 @@ def parse_float(text: str | None, *, default: float | None = None) -> float:
     return float(raw)
 
 
-def parse_optional_int(text: str | None) -> int | None:
-    raw = normalize_number_text(text)
-    if not raw:
-        return None
-    return parse_int(raw)
-
-
-def parse_optional_float(text: str | None) -> float | None:
-    raw = normalize_number_text(text)
-    if not raw:
-        return None
-    return parse_float(raw)

@@ -54,6 +54,8 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         svc = SimpleNamespace(
             id=1,
             pg_user_id=9,
+            shop_id=None,
+            shop_needs_review=False,
             plan=SimpleNamespace(duration_days=30),
             quota_expire_at=None,
             quota_data_limit_bytes=None,
@@ -94,7 +96,7 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(parse_expire(-1))
 
     def test_parse_expire_accepts_datetime_for_stored_quota(self):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timezone
 
         from app.services.formatting import format_expire_short, parse_expire
 
@@ -145,9 +147,10 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
     async def test_delivery_includes_plan_type_line(self):
         from app.services.delivery import build_delivery_content
 
-        plan = SimpleNamespace(id=3, name="یک‌ماهه", is_trial=False, billing_mode=None, plan_kind=None)
+        plan = SimpleNamespace(id=3, name="یک‌ماهه", is_trial=False, plan_kind=None)
         order = SimpleNamespace(
             id=11,
+            status="delivered",
             service_id=1,
             plan_id=3,
             plan=plan,
@@ -199,17 +202,6 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
             ),
             "تست",
         )
-
-
-class CategoryModalScrollTests(unittest.TestCase):
-    def test_modal_table_does_not_clamp_height(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".ui-modal-scroll > .table-wrap", css)
-        self.assertIn("flex-shrink: 0", css)
-        self.assertIn("max-height: none", css)
-        html = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("plan-cat-list", html)
-        self.assertIn('id="modal-plan-categories"', html)
 
 
 if __name__ == "__main__":

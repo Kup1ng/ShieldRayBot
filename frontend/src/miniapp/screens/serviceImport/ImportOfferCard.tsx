@@ -69,9 +69,11 @@ export function ImportOfferCard() {
             دریافت تست
           </ActionButton>
         ) : null}
-        <Button size="sm" variant="ghost" className="!rounded-lg" isPending={busy(DISMISS_KEY)} onPress={dismiss}>
-          نمایش نده
-        </Button>
+        {offer.hideAllowed ? (
+          <Button size="sm" variant="ghost" className="!rounded-lg" isPending={busy(DISMISS_KEY)} onPress={dismiss}>
+            نمایش نده
+          </Button>
+        ) : null}
       </div>
     </section>
   );

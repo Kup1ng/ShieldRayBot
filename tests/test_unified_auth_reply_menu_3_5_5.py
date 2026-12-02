@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from app.bot.keyboards import (
-    REPLY_ACTION_ADMIN,
     REPLY_ACTION_HOME,
     REPLY_ACTION_SHOP,
     _menu_layout,
@@ -102,89 +101,52 @@ class ReplyKeyboardMenuTests(unittest.TestCase):
         self.assertNotIn("📊 داشبورد", flat)
 
 
-class UnifiedCredentialsMessageTests(unittest.TestCase):
-    def test_unified_credentials_block(self):
+class CredentialsMessageTests(unittest.TestCase):
+    def test_web_login_block(self):
         text = format_credentials_message(
             {
-                "plan_name": "نقره‌ای",
-                "billing_mode": "fixed",
-                "unified_credentials": True,
-                "panel_username": "shop_abc",
-                "panel_password": "Secret1!",
-                "panel_url": "https://panel.example",
-                "pg_panel_url": "https://pg.example",
-                "share_pg_panel_url": True,
                 "web_username": "shop_abc",
                 "web_password": "Secret1!",
-                "pg_username": "shop_abc",
-                "pg_password": "Secret1!",
+                "panel_url": "https://panel.example",
             }
         )
-        self.assertIn("ورود یکپارچه", text)
-        self.assertIn("نقره‌ای", text)
-        self.assertIn("ثابت", text)
-        self.assertNotIn("کمیسیون", text)
+        self.assertIn("وب‌پنل ربات", text)
         self.assertIn("shop_abc", text)
         self.assertIn("Secret1!", text)
         self.assertIn("https://panel.example", text)
         self.assertNotIn("/login", text)
         self.assertNotIn("rsetup", text)
-        self.assertNotIn("ربات اختصاصی (اختیاری)", text)
-        # Should not duplicate separate web/pg credential sections
-        self.assertNotIn("وب‌پنل ربات (نماینده)", text)
+        self.assertNotIn("پنل پاسارگارد", text)
 
-    def test_legacy_separate_credentials_still_format(self):
-        text = format_credentials_message(
-            {
-                "unified_credentials": False,
-                "web_username": "web_x",
-                "web_password": "WebPass1!",
-                "pg_username": "pg_y",
-                "pg_password": "PgPass1!",
-                "panel_url": "https://panel.example",
-                "pg_panel_url": "https://pg.example",
-                "share_pg_panel_url": True,
-            }
-        )
-        self.assertIn("پنل پاسارگارد", text)
-        self.assertIn("وب‌پنل ربات", text)
+    def test_missing_panel_url_asks_the_admin(self):
+        text = format_credentials_message({"web_username": "web_x", "web_password": "WebPass1!"})
         self.assertIn("web_x", text)
-        self.assertIn("pg_y", text)
-        self.assertNotIn("/login", text)
+        self.assertIn("آدرس هنوز تنظیم نشده", text)
 
 
-class ApplyResellerPasswordTests(unittest.IsolatedAsyncioTestCase):
-    async def test_apply_password_updates_web_and_pg(self):
+class ApplyResellerPasswordTests(unittest.TestCase):
+    def test_apply_password_updates_the_web_hash(self):
         from app.services.resellers import apply_reseller_panel_password
 
         profile = MagicMock()
-        profile.pg_admin_username = "shop_abc"
         profile.web_username = "shop_abc"
         profile.web_password_hash = None
-        profile.pg_admin_password_enc = None
-        profile.pg_api_key_enc = None
 
-        session = AsyncMock()
-        mock_pg = AsyncMock()
-        with (
-            patch(
-                "app.services.org_principals.get_principal_by_reseller_profile",
-                new=AsyncMock(return_value=None),
-            ),
-            patch("app.services.pasarguard.get_pg", return_value=mock_pg),
-            patch("app.services.pasarguard.reset_pg"),
-            patch("app.services.secret_box.encrypt_secret", return_value="enc"),
-            patch("app.services.web_auth.hash_password", return_value="hashed"),
-            patch(
-                "app.services.credential_policy.validate_password_strength",
-                return_value=(True, None),
-            ),
-        ):
-            await apply_reseller_panel_password(session, profile, "NewPass1!", sync_pg=True)
+        with patch("app.services.web_auth.hash_password", return_value="hashed"):
+            apply_reseller_panel_password(profile, "Strong-Pass-2468")
 
         self.assertEqual(profile.web_password_hash, "hashed")
-        self.assertEqual(profile.pg_admin_password_enc, "enc")
-        mock_pg.modify_admin.assert_awaited_once_with("shop_abc", {"password": "NewPass1!"})
+
+    def test_weak_password_is_refused_and_the_hash_stays(self):
+        from app.services.resellers import apply_reseller_panel_password
+
+        profile = MagicMock()
+        profile.web_username = "shop_abc"
+        profile.web_password_hash = "old"
+
+        with self.assertRaises(ValueError):
+            apply_reseller_panel_password(profile, "1")
+        self.assertEqual(profile.web_password_hash, "old")
 
 
 if __name__ == "__main__":

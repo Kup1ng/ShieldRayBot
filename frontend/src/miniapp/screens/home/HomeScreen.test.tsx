@@ -39,11 +39,13 @@ describe("dashboard layout (Figma)", () => {
     renderMini(<HomeScreen />);
     const account = screen.getByRole("region", { name: "حساب" });
     expect(within(account).getByText("شناسه حساب")).toBeTruthy();
+    // The account id is an identifier: English digits, as it is copied.
     expect(within(account).getByText("10")).toBeTruthy();
+    expect(within(account).queryByText("۱۰")).toBeNull();
     expect(await within(account).findByText("3v53")).toBeTruthy();
     expect(within(account).getByRole("button", { name: "کپی کد دعوت" })).toBeTruthy();
     expect(within(account).getByText("۲۴۰,۰۰۰ تومان")).toBeTruthy();
-    expect(within(account).getByRole("button", { name: "افزایش موجودی" })).toBeTruthy();
+    expect(within(account).getByRole("button", { name: "افزایش موجودی" }).textContent).toBe("افزایش");
     const main = screen.getByRole("region", { name: "کارهای اصلی" });
     expect(within(main).getAllByRole("button").map((b) => b.textContent)).toEqual(["خرید سرویس", "سرویس‌ها", "پشتیبانی"]);
   });

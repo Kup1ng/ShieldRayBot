@@ -66,8 +66,10 @@ export function StatTile({ icon, tone = "purple", label, value, hint }: { icon: 
     <div className="inset-tile flex items-center gap-3 rounded-lg p-3">
       <IconTile icon={icon} tone={tone} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs text-muted">{label}</span>
-        <span className="num text-lg leading-7 font-bold text-foreground">{value}</span>
+        <span className="truncate text-xs text-muted" title={label}>
+          {label}
+        </span>
+        <span className="num text-lg leading-7 font-bold whitespace-nowrap text-foreground">{value}</span>
         {hint ? <span className="text-xs text-muted">{hint}</span> : null}
       </div>
     </div>

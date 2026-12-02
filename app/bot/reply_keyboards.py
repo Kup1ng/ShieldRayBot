@@ -13,10 +13,12 @@ from app.db.models import Role
 from app.services.chat_cleanup_config import is_menu_keyboard_persistent
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
+from app.services.trial_offer import TRIAL_LABEL_KEY, TRIAL_MENU_KEY
 
 # Bind helpers/constants from keyboards after that module has defined them
 # (keyboards imports this module mid-file, once primitives exist).
 from app.bot.keyboard_guard import register_main_keyboard
+from app.bot.row_layout import arrange_buttons, menu_screen
 from app.bot import keyboards as _k
 import logging
 
@@ -102,7 +104,6 @@ REPLY_ACTION_PG_TEMPLATE = _k.REPLY_ACTION_PG_TEMPLATE
 REPLY_ACTION_PG_USERS = _k.REPLY_ACTION_PG_USERS
 REPLY_ACTION_RESELLER = _k.REPLY_ACTION_RESELLER
 REPLY_ACTION_RESELLER_APPLY = _k.REPLY_ACTION_RESELLER_APPLY
-REPLY_ACTION_RES_ADD_REP = _k.REPLY_ACTION_RES_ADD_REP
 REPLY_ACTION_RES_PREVIEW = _k.REPLY_ACTION_RES_PREVIEW
 REPLY_ACTION_RES_ST_PANEL = _k.REPLY_ACTION_RES_ST_PANEL
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
@@ -166,6 +167,13 @@ def _connection_status_entries(key: str, ui: dict | None, role: str) -> list[tup
     return [(CONNECTION_STATUS_MENU_KEY, _t(ui, "btn_connection_status"))]
 
 
+def _trial_entries(key: str, ui: dict | None, *, show_trial: bool) -> list[tuple[str, str]]:
+    # The caller decides availability (placement, trial on, customer without a service or a claim).
+    if key != TRIAL_MENU_KEY or not show_trial:
+        return []
+    return [(TRIAL_MENU_KEY, _t(ui, TRIAL_LABEL_KEY))]
+
+
 def _reply_user_entries(
     role: str,
     *,
@@ -174,16 +182,19 @@ def _reply_user_entries(
     show_reseller_creds: bool = False,
     profile=None,
     show_reseller_apply: bool = False,
+    show_trial: bool = False,
 ) -> list[tuple[str, str]]:
     """Ordered (action_key, button_text) for the customer/reseller reply keyboard.
 
     ``reseller_apply`` appears on the main KB when enabled (platform bot only;
     callers pass ``show_reseller_apply=False`` on shop bots). Also still on
     support inline. Mini App is welcome-inline only (not on ReplyKeyboard).
+    ``show_trial`` shows «دریافت تست» where the menu order puts it.
     """
     entries: list[tuple[str, str]] = []
     for key in _menu_order(ui):
         entries.extend(_connection_status_entries(key, ui, role))
+        entries.extend(_trial_entries(key, ui, show_trial=show_trial))
         if key == "shop":
             entries.append((REPLY_ACTION_SHOP, _t(ui, "btn_shop")))
         elif key == "services" and has_services:
@@ -230,6 +241,8 @@ def _reply_admin_hub_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         (REPLY_ACTION_ADM_HUB_MARKETING, _t(ui, "btn_adm_hub_marketing")),
         (REPLY_ACTION_ADM_HUB_SYSTEM, _t(ui, "btn_adm_hub_system")),
         ("connection_status_admin", _t(ui, "btn_connection_status_admin")),
+        # Group messages are used often enough to sit at the top level, not inside «بازاریابی».
+        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
     ]
 
 
@@ -243,18 +256,11 @@ def _reply_admin_ops_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     ]
 
 
-def _reply_admin_people_entries(
-    ui: dict | None = None,
-    *,
-    can_manage_representatives: bool = True,
-) -> list[tuple[str, str]]:
-    entries = [
+def _reply_admin_people_entries(ui: dict | None = None) -> list[tuple[str, str]]:
+    return [
         (REPLY_ACTION_ADMIN_USERS, _t(ui, "btn_adm_users")),
         (REPLY_ACTION_ADMIN_RESELLERS, _t(ui, "btn_adm_resellers")),
     ]
-    if not can_manage_representatives:
-        entries = [e for e in entries if e[0] != REPLY_ACTION_ADMIN_RESELLERS]
-    return entries
 
 
 def _reply_admin_product_entries(
@@ -274,7 +280,6 @@ def _reply_admin_product_entries(
 def _reply_admin_marketing_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     return [
         (REPLY_ACTION_ADMIN_LOYALTY, _t(ui, "btn_adm_loyalty")),
-        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
     ]
 
 
@@ -290,16 +295,14 @@ def _reply_admin_entries(
     ui: dict | None = None,
     *,
     pg_features: frozenset[str] | set[str] | None = None,
-    can_manage_representatives: bool = True,
 ) -> list[tuple[str, str]]:
     """All admin leaf buttons (for action-map registration / ACL filtering)."""
     return [
         *_reply_admin_ops_entries(ui),
-        *_reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        ),
+        *_reply_admin_people_entries(ui),
         *_reply_admin_product_entries(ui, pg_features=pg_features),
         *_reply_admin_marketing_entries(ui),
+        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
         *_reply_admin_system_entries(ui),
     ]
 
@@ -397,7 +400,6 @@ def _admin_plans_audience_entries(ui: dict | None = None) -> list[tuple[str, str
     """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub."""
     return [
         (REPLY_ACTION_ADM_PLANS_AUD_USERS, _t(ui, "btn_adm_plans_aud_users")),
-        (REPLY_ACTION_ADM_PLANS_AUD_RESELLERS, _t(ui, "btn_adm_plans_aud_resellers")),
         (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
         (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
     ]
@@ -414,13 +416,6 @@ def _admin_plans_list_entries(ui: dict | None = None) -> list[tuple[str, str]]:
 
 def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
     """Plan type picker shown after «افزودن پلن» — mirrors web modal kind step."""
-    if audience == "resellers":
-        return [
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED, _t(ui, "btn_adm_plans_kind_res_fixed")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG, _t(ui, "btn_adm_plans_kind_res_payg")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL, _t(ui, "btn_adm_plans_kind_res_addon_vol")),
-            (REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS, _t(ui, "btn_adm_plans_kind_res_addon_users")),
-        ]
     wholesale = _t(ui, "btn_wholesale") or "فروش عمده"
     from app.bot.keyboards import _label_or
 
@@ -438,7 +433,6 @@ def _admin_plans_kind_entries(audience: str, ui: dict | None = None) -> list[tup
 
 
 REPLY_ACTION_ADM_PLANS_AUD_USERS = "adm_plans_aud_users"
-REPLY_ACTION_ADM_PLANS_AUD_RESELLERS = "adm_plans_aud_resellers"
 REPLY_ACTION_ADM_PLANS_ADD = "adm_plans_add"
 REPLY_ACTION_ADM_PLANS_CATEGORIES = "adm_plans_categories"
 REPLY_ACTION_ADM_PLANS_ADDONS = "adm_plans_addons"
@@ -446,20 +440,6 @@ REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED = "adm_plans_kind_users_fixed"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM = "adm_plans_kind_users_custom"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL = "adm_plans_kind_users_trial"
 REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE = "adm_plans_kind_users_wholesale"
-REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED = "adm_plans_kind_res_fixed"
-REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG = "adm_plans_kind_res_payg"
-REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL = "adm_plans_kind_res_addon_vol"
-REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS = "adm_plans_kind_res_addon_users"
-REPLY_ACTION_RES_PLAN_CATEGORIES = "res_plan_categories"
-REPLY_ACTION_RES_PLAN_ADDONS = "res_plan_addons"
-
-
-def _reseller_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    return [
-        ("res_plan_add", _t(ui, "btn_res_plan_add")),
-        (REPLY_ACTION_RES_PLAN_CATEGORIES, _t(ui, "btn_res_plan_categories")),
-        (REPLY_ACTION_RES_PLAN_ADDONS, _t(ui, "btn_res_plan_addons")),
-    ]
 
 
 def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
@@ -537,42 +517,12 @@ def _admin_loyalty_submenu_entries(ui: dict | None = None, *, include_tiers: boo
     return entries
 
 
-def _reseller_capacity_entries(profile=None, ui: dict | None = None) -> list[tuple[str, str]]:
-    """Renew + unified volume/user packs hub — shop bot and main-bot shop owner.
-
-    Unit buy-extra (GB/users) and catalog addon packs share one reply button
-    («بسته‌های حجم/کاربر») so the hub is not cluttered with three similar entries.
-    """
-    if profile is None:
-        return []
-    entries: list[tuple[str, str]] = []
-    try:
-        from app.services.pg_admin_subscription import is_subscription_plan
-        from app.services.reseller_capacity import plan_allows_buy_extra
-
-        plan = getattr(profile, "plan", None)
-        if plan is not None and is_subscription_plan(plan):
-            # One hub: catalog packs + unit buy-extra (when plan allows).
-            entries.append(("res_addon_packs", _t(ui, "btn_res_addon_packs")))
-            entries.append(("res_renew", _t(ui, "btn_res_renew")))
-        elif plan is not None and plan_allows_buy_extra(plan):
-            # Subscription check failed closed above; still expose unit extras
-            # only when allow_buy_extra is set (rare non-subscription edge).
-            entries.append(("res_addon_packs", _t(ui, "btn_res_addon_packs")))
-    except Exception:
-        # Fail closed — do not expose capacity without a verified subscription plan
-        pass
-    return entries
-
-
 _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("stats", "res_stats", "btn_res_stats"),
-    ("plans", "res_plans", "btn_res_plans"),
     ("orders", "res_orders", "btn_res_orders"),
     ("payments", "res_payments", "btn_res_payments"),
     ("tickets", "res_tickets", "btn_res_tickets"),
     ("loyalty", "res_loyalty", "btn_res_loyalty"),
-    ("broadcast", "res_broadcast", "btn_res_broadcast"),
     ("cashback", "res_cashback", "btn_res_cashback"),
     ("gift_codes", "res_gift_codes", "btn_res_gift_codes"),
     ("campaigns", "res_campaigns", "btn_res_campaigns"),
@@ -584,7 +534,6 @@ _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
 def _reseller_submenu_entries(
     profile=None,
     *,
-    can_add_representative: bool = False,
     show_owner_creds: bool = False,
     ui: dict | None = None,
 ) -> list[tuple[str, str]]:
@@ -597,18 +546,6 @@ def _reseller_submenu_entries(
     if shop_feature_allowed(key="dashboard", profile=profile):
         entries.append(("res_dash", _t(ui, "btn_res_dash")))
         entries.append(("res_users", _t(ui, "btn_res_users")))
-    if can_add_representative:
-        entries.append((REPLY_ACTION_RES_ADD_REP, _t(ui, "btn_res_add_rep")))
-        entries.append(("res_child_pricing", _t(ui, "btn_res_child_pricing")))
-    # PAYG billing wallet — only when mode is payg
-    try:
-        from app.services.billing import is_payg
-
-        if is_payg(profile):
-            entries.append(("res_billing", _t(ui, "btn_res_billing")))
-    except Exception:
-        logger.debug("_reseller_submenu_entries: ignored failure", exc_info=True)
-    entries.extend(_reseller_capacity_entries(profile, ui))
     if shop_feature_allowed(key="orders", profile=profile) or shop_feature_allowed(
         key="payments", profile=profile
     ):
@@ -617,6 +554,9 @@ def _reseller_submenu_entries(
     for perm, action, label_key in _RESELLER_FEATURE_LEAVES:
         if shop_feature_allowed(key=perm, profile=profile):
             entries.append((action, _t(ui, label_key)))
+    # Group messages sit on the panel home itself (reseller_hub_groups.RESELLER_HOME_ACTIONS).
+    if shop_feature_allowed(key="broadcast", profile=profile):
+        entries.append(("res_broadcast", _t(ui, "btn_res_broadcast")))
     # Login card: shop owner only (never bot_admin assistants).
     if show_owner_creds:
         entries.append((REPLY_ACTION_CREDS, _t(ui, "btn_reseller_creds") or "🔑 اطلاعات ورود"))
@@ -627,14 +567,12 @@ def _reseller_submenu_entries(
 def reseller_hub_main_keyboard(
     profile=None,
     ui: dict | None = None,
-    *,
-    can_add_representative: bool = False,
 ) -> ReplyKeyboardMarkup:
     """Thin level-0 reply KB for shop owner/staff (Option B).
 
     Nested manage leaves live on the edited inline hub.
     """
-    _ = (profile, can_add_representative)  # ACL applied inside inline hub
+    _ = profile  # ACL applied inside inline hub
     entries = [
         (REPLY_ACTION_RESELLER, _t(ui, "btn_reseller") or "🤝 پنل نماینده"),
         (REPLY_ACTION_RES_PREVIEW, _t(ui, "btn_adm_preview")),
@@ -694,6 +632,26 @@ def _pack_reply_button(action: str, text: str, ui: dict | None) -> KeyboardButto
     return _kb(text, action=action, ui=ui)
 
 
+def _default_reply_rows(
+    entries: list[tuple[str, str]], ui: dict | None
+) -> tuple[list[list[KeyboardButton]], dict[int, str]]:
+    """Rows from the panel's ``menu_layout`` (two per row, or one), and each button's action."""
+    items = [(a, t) for a, t in entries if (t or "").strip()]
+    width = 2 if _menu_layout(ui) == "compact" else 1
+    rows: list[list[KeyboardButton]] = []
+    actions: dict[int, str] = {}
+    for i in range(0, len(items), width):
+        row: list[KeyboardButton] = []
+        for action, text in items[i : i + width]:
+            button = _pack_reply_button(action, text, ui)
+            if button is not None:
+                row.append(button)
+                actions[id(button)] = action
+        if row:
+            rows.append(row)
+    return rows, actions
+
+
 def _pack_reply_rows(
     entries: list[tuple[str, str]],
     ui: dict | None,
@@ -701,20 +659,8 @@ def _pack_reply_rows(
     footer: list[str | tuple[str, ...]] | None = None,
     footer_row: list[str | tuple[str, ...]] | None = None,
 ) -> list[list[KeyboardButton]]:
-    layout = _menu_layout(ui)
-    items = [(a, t) for a, t in entries if (t or "").strip()]
-    rows: list[list[KeyboardButton]] = []
-    if layout == "compact":
-        for i in range(0, len(items), 2):
-            chunk = items[i : i + 2]
-            btns = [b for a, t in chunk if (b := _pack_reply_button(a, t, ui)) is not None]
-            if btns:
-                rows.append(btns)
-    else:
-        for a, t in items:
-            btn = _pack_reply_button(a, t, ui)
-            if btn is not None:
-                rows.append([btn])
+    default_rows, actions = _default_reply_rows(entries, ui)
+    rows = arrange_buttons(default_rows, ui, key=lambda button: actions.get(id(button)))
 
     def _footer_btns(items_in: list[str | tuple[str, ...]]) -> list[KeyboardButton]:
         out: list[KeyboardButton] = []
@@ -748,6 +694,10 @@ def _submenu_footer(ui: dict | None = None) -> list[tuple[str, str]]:
     ]
 
 
+# The main menu's row layout as edited in «✏️ ویرایش منوی اصلی» (screen_registry ids).
+_MAIN_MENU_SCREENS = {Role.USER.value: "c.main", Role.ADMIN.value: "a.main"}
+
+
 def main_reply_keyboard(
     role: str,
     *,
@@ -758,8 +708,8 @@ def main_reply_keyboard(
     show_reseller_apply: bool | None = None,
     profile=None,
     pg_features: frozenset[str] | set[str] | None = None,
-    can_manage_representatives: bool = True,
     preview_exit_action: str | None = None,
+    show_trial: bool = False,
 ) -> ReplyKeyboardMarkup:
     """Primary navigation reply keyboard (level 0, Option B).
 
@@ -771,7 +721,7 @@ def main_reply_keyboard(
     default for forgotten callers). Shop bots must pass ``False`` explicitly
     via ``build_main_reply_keyboard``.
     """
-    _ = (pg_features, can_manage_representatives)  # ACL applied inside inline hubs
+    _ = pg_features  # ACL applied inside inline hubs
     if show_reseller_apply is None:
         show_reseller_apply = (
             on((ui or {}).get("show_reseller_apply"))
@@ -788,6 +738,7 @@ def main_reply_keyboard(
         show_reseller_creds=False if as_user else show_reseller_creds,
         show_reseller_apply=bool(show_reseller_apply),
         profile=None if as_user else profile,
+        show_trial=show_trial,
     )
     if as_user and preview_exit_action:
         exit_label = (
@@ -796,9 +747,10 @@ def main_reply_keyboard(
         entries.append((preview_exit_action, exit_label))
     # Only the staff preview (which has its own exit row) drops «شروع مجدد»; the
     # customer keyboard rebuilt after a purchase or receipt keeps it.
-    rows = _pack_reply_rows(
-        entries, ui, footer=[] if preview_exit_action else _restart_footer(ui)
-    )
+    with menu_screen(_MAIN_MENU_SCREENS.get(map_role)):
+        rows = _pack_reply_rows(
+            entries, ui, footer=[] if preview_exit_action else _restart_footer(ui)
+        )
     return register_main_keyboard(
         _reply_markup(rows, placeholder="از منوی پایین انتخاب کنید…", persistent=is_menu_keyboard_persistent(ui))
     )
@@ -808,10 +760,9 @@ def admin_reply_keyboard(
     ui: dict | None = None,
     *,
     pg_features: frozenset[str] | set[str] | None = None,
-    can_manage_representatives: bool = True,
 ) -> ReplyKeyboardMarkup:
     """Admin hub groups as an explicit submenu (with back + home)."""
-    _ = (pg_features, can_manage_representatives)  # ACL applied inside groups
+    _ = pg_features  # ACL applied inside groups
     rows = _pack_reply_rows(
         _reply_admin_hub_entries(ui),
         ui,
@@ -829,15 +780,9 @@ def admin_ops_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
     return _reply_markup(rows, placeholder="عملیات روزانه…")
 
 
-def admin_people_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    can_manage_representatives: bool = True,
-) -> ReplyKeyboardMarkup:
+def admin_people_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
     rows = _pack_reply_rows(
-        _reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        ),
+        _reply_admin_people_entries(ui),
         ui,
         footer_row=_submenu_footer(ui),
     )
@@ -1027,7 +972,7 @@ def admin_plans_reply_keyboard(
     audience: str | None = None,
 ) -> ReplyKeyboardMarkup:
     """Plans hub: audience or kind step on reply keyboard."""
-    if audience in {"users", "resellers"}:
+    if audience == "users":
         return admin_plans_kind_reply_keyboard(audience, ui)
     return admin_plans_audience_reply_keyboard(ui)
 
@@ -1039,13 +984,6 @@ def reseller_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMar
     return _reply_markup(rows, placeholder="تنظیمات فروشگاه نماینده…")
 
 
-def reseller_plans_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    """Static chrome for reseller plans (list stays inline under the message)."""
-    rows = _pack_reply_rows(
-        _reseller_plans_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="پلن‌های فروشگاه…")
-
 def reply_action_map(
     role: str,
     *,
@@ -1056,7 +994,6 @@ def reply_action_map(
     include_submenus: bool = True,
     is_reseller_bot: bool = False,
     profile=None,
-    can_add_representative: bool = False,
 ) -> dict[str, str]:
     """Map button label → action key for the current role/bot.
 
@@ -1151,9 +1088,6 @@ def reply_action_map(
             )
             for key, text in _pg_submenu_entries(ui, features=l1_pg):
                 mapping[(text or "").strip()] = key
-            # Capacity labels (renew / extras) — also registered via _reply_user_entries
-            for key, text in _reseller_capacity_entries(profile, ui):
-                mapping[(text or "").strip()] = key
         # Preview escape — custom exit label (and legacy admin/reseller labels).
         # ``as_user`` may be called with role="user" when merging preview labels
         # into an admin/reseller filter map — still register the exit button.
@@ -1230,11 +1164,10 @@ def reply_action_map(
         if platform_admin:
             for key, text in _admin_plans_audience_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
-            for aud in ("users", "resellers"):
-                for key, text in _admin_plans_list_entries(ui):
-                    mapping.setdefault((text or "").strip(), key)
-                for key, text in _admin_plans_add_type_entries(aud, ui):
-                    mapping.setdefault((text or "").strip(), key)
+            for key, text in _admin_plans_list_entries(ui):
+                mapping.setdefault((text or "").strip(), key)
+            for key, text in _admin_plans_add_type_entries("users", ui):
+                mapping.setdefault((text or "").strip(), key)
 
         if reseller_actor:
             from app.services.authz import shop_feature_allowed
@@ -1251,18 +1184,13 @@ def reply_action_map(
             mapping.setdefault("👁 پیش‌نمایش منوی کاربر", REPLY_ACTION_RES_PREVIEW)
             # Fail closed: without a live profile, register no reseller panel leaves
             if profile is not None:
-                for key, text in _reseller_submenu_entries(
-                    profile, can_add_representative=can_add_representative, ui=ui
-                ):
+                for key, text in _reseller_submenu_entries(profile, ui=ui):
                     # Thin entry owns the manage label; skip duplicate res_dash
                     if key == "res_dash":
                         continue
                     mapping[(text or "").strip()] = key
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
-                        mapping[(text or "").strip()] = key
-                if shop_feature_allowed(key="plans", profile=profile):
-                    for key, text in _reseller_plans_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
                 if shop_feature_allowed(key="loyalty", profile=profile):
                     # Resellers manage shop-scoped club; tiers stay platform-global

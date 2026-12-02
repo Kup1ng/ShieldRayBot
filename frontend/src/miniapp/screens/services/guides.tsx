@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
@@ -12,6 +12,8 @@ import { invalidateResource, useResource } from "../../state/resources";
 import { failureText, useMini, type MiniContextValue } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, Settled } from "../../ui/ScreenState";
+import { GuideSlides, GuideVideos } from "./GuideMediaViews";
+import { guideMedia, mediaCountText } from "./guideMedia";
 import type { Guide, ServiceRow } from "./types";
 
 type GuidesPayload = { guides: Guide[] };
@@ -50,24 +52,31 @@ function useSubscriptionUrl(serviceId: number, needed: boolean): string {
   return url;
 }
 
+/** One guide in the list: its title and what it holds («۴ عکس، ۱ ویدیو»). */
+function GuideRow({ guide, onOpen }: { guide: Guide; onOpen: (id: string) => void }) {
+  const held = mediaCountText(guide);
+  return (
+    <Button
+      variant="secondary"
+      onPress={() => onOpen(guide.id)}
+      className="inset-tile !h-auto min-h-12 !w-full !justify-start !gap-2 !rounded-lg !p-3 text-start"
+    >
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+        <span className="text-sm font-semibold text-foreground">{guide.title}</span>
+        {held ? <span className="num text-xs text-muted">{held}</span> : null}
+      </span>
+      <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
+    </Button>
+  );
+}
+
 function GuideList({ guides, onOpen }: { guides: Guide[]; onOpen: (id: string) => void }) {
   if (!guides.length) return <EmptyState icon="solar:book-2-linear" title="هنوز آموزشی تعریف نشده است." />;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-muted">برنامهٔ دستگاه خود را انتخاب کنید.</p>
       {guides.map((guide) => (
-        <Button
-          key={guide.id}
-          variant="secondary"
-          onPress={() => onOpen(guide.id)}
-          className="inset-tile !h-auto min-h-12 !w-full !justify-start !gap-2 !rounded-lg !p-3 text-start"
-        >
-          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-            <span className="text-sm font-semibold text-foreground">{guide.title}</span>
-            {guide.media_count ? <span className="num text-xs text-muted">{num(guide.media_count)} عکس یا ویدیو</span> : null}
-          </span>
-          <Icon name="solar:alt-arrow-left-linear" size={18} className="text-muted" />
-        </Button>
+        <GuideRow key={guide.id} guide={guide} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -76,6 +85,8 @@ function GuideList({ guides, onOpen }: { guides: Guide[]; onOpen: (id: string) =
 function GuideDetail({ guide, serviceId, onBack }: { guide: Guide; serviceId: number; onBack: () => void }) {
   const { notify, run, busy } = useMini();
   const subscription = useSubscriptionUrl(serviceId, guide.opens_subscription);
+  const { steps, videos } = useMemo(() => guideMedia(guide), [guide]);
+  const botOnly = Number(guide.bot_only_count) || 0;
 
   const openSubscription = () => {
     if (!openExternal(subscription)) notify("لینک معتبر نیست", "err");
@@ -97,7 +108,11 @@ function GuideDetail({ guide, serviceId, onBack }: { guide: Guide; serviceId: nu
   return (
     <div className="flex flex-col gap-4">
       <h3 className="text-base font-semibold text-foreground">{guide.title}</h3>
+      {/* The tutorials come first, so the pictures and the video are what opens; the written steps follow. */}
+      {steps.length ? <GuideSlides key={guide.id} steps={steps} /> : null}
+      <GuideVideos videos={videos} />
       <p className="text-sm leading-7 whitespace-pre-line text-foreground/90">{guide.body}</p>
+      {botOnly ? <p className="text-xs text-muted">{`${num(botOnly)} عکس یا ویدیوی این آموزش فقط در چت ربات دیده می‌شود.`}</p> : null}
       <div className="flex flex-col gap-2">
         {guide.opens_subscription && subscription ? (
           <ActionButton tone="accent" icon="solar:link-round-bold" fullWidth onPress={openSubscription}>
@@ -126,7 +141,7 @@ function GuidesSheet({ serviceId }: { serviceId: number }) {
   const resource = useResource<GuidesPayload>("guides");
   const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <Settled resource={resource} rows={3} onRetry={() => invalidateResource("guides")}>
+    <Settled resource={resource} onRetry={() => invalidateResource("guides")}>
       {(data) => {
         const guides = data.guides ?? [];
         const guide = openId ? guides.find((g) => g.id === openId) : undefined;

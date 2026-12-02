@@ -12,6 +12,7 @@ const PAGE_SECTIONS: Record<string, string> = {
   "/broadcast": "broadcast",
   "/shop-broadcast": "shop_broadcast",
   "/random-discounts": "random_discounts",
+  "/discount-rules": "discount_rules",
   "/cashback": "cashback",
 };
 

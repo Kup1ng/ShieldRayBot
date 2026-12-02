@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Collection
+from datetime import datetime, timezone
+
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -9,8 +12,8 @@ from aiogram.types import (
 
 from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
-from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.services.button_icons import icon_kwargs
 from app.services.catalog_pricing import sale_price
 from app.config import get_settings
 from app.db.models import Plan, Role
@@ -21,14 +24,24 @@ from app.services.support_contacts import (
 )
 from app.services.users import DEFAULT_SETTINGS, on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
+from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
 from app.services.staff_cards import SERVICE_BUTTON_LIMIT
+from app.services.service_list_status import (
+    EXPIRING_STYLE_ID,
+    INACTIVE_STYLE_ID,
+    STATE_MARKS,
+    ServiceListState,
+    is_inactive,
+    service_list_state,
+)
 
 # Default order for user menu items (drag-and-drop in web panel edits menu_order)
 # guide/faq removed from keyboard — keep texts available via /help if needed.
 # Connection «آموزش‌ها» lives on the service card (not the main ReplyKeyboard).
 DEFAULT_MENU_ORDER = [
     "shop",
+    TRIAL_MENU_KEY,
     "services",
     CONNECTION_STATUS_MENU_KEY,
     "wallet",
@@ -36,9 +49,12 @@ DEFAULT_MENU_ORDER = [
     "loyalty",
     "reseller_apply",
 ]
-# Items active on a fresh install. The connection status button stays in the catalog (the web menu
-# editor offers it from «مخزن») but is off until an admin adds it.
-DEFAULT_ACTIVE_MENU_ORDER = [key for key in DEFAULT_MENU_ORDER if key != CONNECTION_STATUS_MENU_KEY]
+# Items active on a fresh install. The connection status and trial buttons stay in the catalog (the
+# web menu editor offers them from «مخزن») but are off until added; choosing the keyboard in the
+# trial plan settings adds the trial button.
+DEFAULT_ACTIVE_MENU_ORDER = [
+    key for key in DEFAULT_MENU_ORDER if key not in {CONNECTION_STATUS_MENU_KEY, TRIAL_MENU_KEY}
+]
 
 # Legacy keys stripped from saved menu_order so old installs drop them from the keyboard.
 # miniapp: MenuButton «Open» only — never ReplyKeyboard / menu DnD / welcome inline.
@@ -509,7 +525,6 @@ REPLY_ACTION_ADMIN_PLANS = "adm_plans"
 REPLY_ACTION_ADMIN_PG = "adm_pg"
 REPLY_ACTION_ADMIN_PREVIEW = "adm_preview"
 REPLY_ACTION_RES_PREVIEW = "res_preview"
-REPLY_ACTION_RES_ADD_REP = "res_add_rep"
 REPLY_ACTION_ADMIN_USERS = "adm_users"
 REPLY_ACTION_ADMIN_SETTINGS = "adm_settings"
 REPLY_ACTION_ADM_ST_PANEL = "adm_st_panel"
@@ -740,14 +755,11 @@ def _plan_row_style(
     plan: object,
     *,
     kind: str | None = None,
-    audience: str = "users",
     category: object | None = None,
 ) -> str | None:
     from app.services.button_styles import resolve_plan_button_style
 
-    return resolve_plan_button_style(
-        ui, plan, kind=kind, audience=audience, category=category
-    )
+    return resolve_plan_button_style(ui, plan, kind=kind, category=category)
 
 
 def _category_button_label(cat: object) -> str:
@@ -831,27 +843,20 @@ def item_button_style_picker_keyboard(
 
 # Reply keyboards live in app.bot.reply_keyboards (re-exported for compatibility).
 from app.bot.reply_keyboards import (  # noqa: E402
-    _reply_markup,
     _reply_user_entries,
     _reply_admin_hub_entries,
     _reply_admin_ops_entries,
     _reply_admin_people_entries,
     _reply_admin_product_entries,
     _reply_admin_system_entries,
-    _reply_admin_entries,
     _pg_submenu_entries,
-    _admin_users_submenu_entries,
-    _admin_resellers_submenu_entries,
     _admin_settings_submenu_entries,
     _admin_backup_submenu_entries,
     _admin_broadcast_submenu_entries,
-    _admin_plans_submenu_entries,
     _admin_plans_audience_entries,
     _admin_plans_list_entries,
     _admin_plans_add_type_entries,
-    _admin_plans_kind_entries,
     REPLY_ACTION_ADM_PLANS_AUD_USERS,
-    REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
     REPLY_ACTION_ADM_PLANS_ADD,
     REPLY_ACTION_ADM_PLANS_CATEGORIES,
     REPLY_ACTION_ADM_PLANS_ADDONS,
@@ -859,25 +864,13 @@ from app.bot.reply_keyboards import (  # noqa: E402
     REPLY_ACTION_ADM_PLANS_KIND_USERS_CUSTOM,
     REPLY_ACTION_ADM_PLANS_KIND_USERS_TRIAL,
     REPLY_ACTION_ADM_PLANS_KIND_USERS_WHOLESALE,
-    REPLY_ACTION_ADM_PLANS_KIND_RES_FIXED,
-    REPLY_ACTION_ADM_PLANS_KIND_RES_PAYG,
-    REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_VOL,
-    REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
-    REPLY_ACTION_RES_PLAN_CATEGORIES,
-    REPLY_ACTION_RES_PLAN_ADDONS,
-    _reseller_plans_submenu_entries,
     _reseller_settings_submenu_entries,
-    _wallet_submenu_entries,
-    _support_submenu_entries,
     _loyalty_submenu_entries,
     _admin_loyalty_submenu_entries,
-    _reseller_capacity_entries,
     _reseller_submenu_entries,
     reseller_hub_main_keyboard,
     _pay_method_entries,
     _topup_method_entries,
-    _pack_reply_rows,
-    _submenu_footer,
     main_reply_keyboard,
     admin_reply_keyboard,
     admin_ops_reply_keyboard,
@@ -902,7 +895,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     admin_plans_add_type_reply_keyboard,
     admin_plans_reply_keyboard,
     reseller_settings_reply_keyboard,
-    reseller_plans_reply_keyboard,
     reply_action_map,
     _shop_submenu_entries,
     shop_reply_keyboard,
@@ -916,45 +908,6 @@ from app.bot.reply_keyboards import (  # noqa: E402
     cancel_reply,
     persistent_reply_keyboard,
 )
-
-RESELLER_PLANS_PAGE_SIZE = 10
-
-
-def reseller_plans_list_keyboard(
-    plans: list, ui: dict | None = None, *, page_index: int = 0
-) -> InlineKeyboardMarkup:
-    """One page of shop plan rows; they inherit the fixed-kind color (per-plan override supported)."""
-    page = page_of(plans, page_index, RESELLER_PLANS_PAGE_SIZE)
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in page.items:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        price = getattr(p, "price", 0) or 0
-        label = f"{flag} {name} · {price:,}"
-        rows.append(
-            [
-                _ikb(
-                    label,
-                    callback_data=f"res:plan:view:{p.id}",
-                    style=_plan_row_style(ui, p, kind="fixed"),
-                )
-            ]
-        )
-    kind_style = _style(ui, "shop_kind_fixed", fallback="primary")
-    if not rows:
-        rows.append(
-            [
-                _ikb(
-                    "پلنی نیست — از کیبورد «پلن جدید»",
-                    callback_data="res:plans",
-                    style=kind_style,
-                )
-            ]
-        )
-    if pager := pager_row(page, "res:plans"):
-        rows.append(pager)
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 def force_join_inline_keyboard(
     raw_channels: str | None,
@@ -1017,7 +970,6 @@ def force_join_inline_keyboard(
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 
 def terms_inline_keyboard(prompt, ui: dict | None = None) -> InlineKeyboardMarkup:
@@ -1175,42 +1127,9 @@ def admin_plan_kind_keyboard(
     audience: str,
     ui: dict | None = None,
 ) -> InlineKeyboardMarkup:
-    """Admin plans — kind step for the chosen audience."""
-    aud = (audience or "users").strip()
+    """Admin plans — kind step for customer plans (the only audience)."""
+    _ = audience
     back = back_button(ui, "adm:plans")
-    if aud == "resellers":
-        rows = [
-            [
-                _ikb(
-                    "اشتراک ثابت",
-                    callback_data="adm:plans:kind:resellers:fixed",
-                    style=_style(ui, "plan_res_fixed", fallback="primary"),
-                )
-            ],
-            [
-                _ikb(
-                    "اشتراک PAYG",
-                    callback_data="adm:plans:kind:resellers:payg",
-                    style=_style(ui, "plan_res_payg", fallback="primary"),
-                )
-            ],
-            [
-                _ikb(
-                    "بسته حجم",
-                    callback_data="adm:plans:kind:resellers:addon_volume",
-                    style=_style(ui, "plan_res_addon_vol", fallback="primary"),
-                )
-            ],
-            [
-                _ikb(
-                    "بسته کاربر",
-                    callback_data="adm:plans:kind:resellers:addon_users",
-                    style=_style(ui, "plan_res_addon_users", fallback="primary"),
-                )
-            ],
-            [back],
-        ]
-        return InlineKeyboardMarkup(inline_keyboard=pack_detail_rows(rows))
     rows = [
         [
             _ikb(
@@ -1526,9 +1445,10 @@ def pay_methods(
     rows.append(
         [
             back_button(ui, f"pay:back:{order_id}"),
+            # Cancels the order when nothing was paid (handlers/checkout_cancel), then opens the home menu.
             _ikb(
                 _t(ui, "btn_cancel"),
-                callback_data="menu:home",
+                callback_data=f"pay:x:{order_id}",
                 style_id="cancel", style_fallback="danger",
                 ui=ui,
                 label_key="btn_cancel",
@@ -1538,32 +1458,37 @@ def pay_methods(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _service_list_button(
+    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
+) -> InlineKeyboardButton:
+    """Name with a state mark; ended services are red and soon-ending ones take their own color."""
+    state = service_list_state(service, now=now, frozen_ids=frozen_ids)
+    style_id = None
+    if is_inactive(state):
+        style_id = INACTIVE_STYLE_ID
+    elif state is ServiceListState.EXPIRING:
+        style_id = EXPIRING_STYLE_ID
+    return _ikb(
+        f"{STATE_MARKS[state]} {service.pg_username}",
+        callback_data=f"svc:view:{service.id}",
+        ui=ui,
+        style_id=style_id,
+    )
+
+
 def services_keyboard(
     services: list,
     ui: dict | None = None,
     *,
-    reseller_capacity_label: str | None = None,
+    frozen_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """Entity names only — actions/back live on reply keyboard."""
-    _ = ui
+    now = datetime.now(timezone.utc)
     buttons = [
-        InlineKeyboardButton(
-            text=f"🔹 {s.pg_username}",
-            callback_data=f"svc:view:{s.id}",
-        )
+        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids)
         for s in services[:LIST_BUTTON_CAP]
     ]
     rows = chunk_buttons(buttons, cols=2)
-    if reseller_capacity_label:
-        rows.insert(
-            0,
-            [
-                InlineKeyboardButton(
-                    text=str(reseller_capacity_label)[:64],
-                    callback_data="svc:reseller",
-                )
-            ],
-        )
     if not rows:
         rows = [[InlineKeyboardButton(text="سرویسی نیست", callback_data="svc:list")]]
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1591,10 +1516,13 @@ def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> I
     buttons: list[InlineKeyboardButton] = []
     for c in contacts:
         url = support_chat_url(c.get("telegram") or "")
-        title = str(c.get("title") or "پشتیبان")[:64]
+        title = str(c.get("title") or "پشتیبان")
         if url:
             style = resolve_support_contact_style(ui, c)
-            kwargs: dict = {"text": f"💬 {title}", "url": url}
+            icon = icon_kwargs(c)
+            # A premium icon replaces the default 💬 prefix.
+            text = title if icon else f"💬 {title}"
+            kwargs: dict = {"text": text[:64], "url": url, **icon}
             if style:
                 kwargs["style"] = style
             buttons.append(InlineKeyboardButton(**kwargs))
@@ -1703,153 +1631,48 @@ def admin_users_plans_overview_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def admin_resellers_plans_overview_keyboard(
-    fixed_plans: list,
-    payg_plans: list,
-    ui: dict | None = None,
-    addon_plans: list | None = None,
-    *,
-    back_callback: str | None = "adm:plans",
-) -> InlineKeyboardMarkup:
-    """Reseller subscription + addon packs — mirrors web /plans sections; no back row when ``back_callback`` is None."""
-    fixed_style = _style(ui, "plan_res_fixed", fallback="primary")
-    payg_style = _style(ui, "plan_res_payg", fallback="primary")
-    addon_style = _style(ui, "plan_res_fixed", fallback="primary")
-    addons = addon_plans or []
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in fixed_plans[: LIST_BUTTON_CAP - len(rows)]:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        rows.append(
-            [
-                _ikb(
-                    f"{flag} 📦 {name}"[:60],
-                    callback_data=f"adm:resplan:view:{p.id}",
-                    style=fixed_style,
-                )
-            ]
-        )
-    for p in payg_plans[: LIST_BUTTON_CAP - len(rows)]:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        rate = int(getattr(p, "price_per_gb", 0) or 0)
-        extra = f" · {rate:,} ت/گیگ".replace(",", "٬") if rate else ""
-        rows.append(
-            [
-                _ikb(
-                    f"{flag} ⚡ {name}{extra}"[:60],
-                    callback_data=f"adm:resplan:view:{p.id}",
-                    style=payg_style,
-                )
-            ]
-        )
-    for p in addons[: LIST_BUTTON_CAP - len(rows)]:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        kind = str(getattr(p, "plan_kind", "") or "")
-        if kind == "addon_users":
-            qty = int(getattr(p, "addon_users", 0) or 0)
-            tag = f"+{qty} کاربر"
-        else:
-            qty = int(getattr(p, "addon_gb", 0) or 0)
-            tag = f"+{qty} گیگ"
-        rows.append(
-            [
-                _ikb(
-                    f"{flag} {name} · {tag}"[:60],
-                    callback_data=f"adm:resplan:view:{p.id}",
-                    style=addon_style,
-                )
-            ]
-        )
-    if not fixed_plans and not payg_plans and not addons:
-        rows.append(
-            [
-                _ikb(
-                    feedback.NO_PLANS,
-                    callback_data="adm:plans:noop",
-                    style=fixed_style,
-                )
-            ]
-        )
-    if back_callback:
-        rows.append([back_button(ui, back_callback)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
 def admin_plans_add_type_keyboard(audience: str, ui: dict | None = None) -> InlineKeyboardMarkup:
     """Inline type picker after «افزودن پلن» — mirrors web modal audience→kind."""
     wholesale_label = _label_or(ui, "btn_wholesale", "فروش عمده")
-    back_aud = "users" if audience == "users" else "resellers"
     rows: list[list[InlineKeyboardButton]] = []
-    if audience == "resellers":
-        rows.extend(
+    rows.extend(
+        [
             [
-                [
-                    InlineKeyboardButton(
-                        text="اشتراک ثابت",
-                        callback_data="adm:plans:add:resellers:fixed",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="اشتراک PAYG",
-                        callback_data="adm:plans:add:resellers:payg",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="بسته حجم",
-                        callback_data="adm:plans:add:resellers:addon_volume",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="بسته کاربر",
-                        callback_data="adm:plans:add:resellers:addon_users",
-                    )
-                ],
-            ]
-        )
-    else:
-        rows.extend(
+                _ikb(
+                    _label_or(ui, "btn_shop_kind_fixed", "ثابت"),
+                    callback_data="adm:plans:add:users:fixed",
+                    ui=ui,
+                    label_key="btn_shop_kind_fixed",
+                )
+            ],
             [
-                [
-                    _ikb(
-                        _label_or(ui, "btn_shop_kind_fixed", "ثابت"),
-                        callback_data="adm:plans:add:users:fixed",
-                        ui=ui,
-                        label_key="btn_shop_kind_fixed",
-                    )
-                ],
-                [
-                    _ikb(
-                        _label_or(ui, "btn_shop_kind_custom", "دلخواه"),
-                        callback_data="adm:plans:add:users:custom",
-                        ui=ui,
-                        label_key="btn_shop_kind_custom",
-                    )
-                ],
-                [
-                    _ikb(
-                        _label_or(ui, "btn_shop_kind_trial", "تست"),
-                        callback_data="adm:plans:add:users:trial",
-                        ui=ui,
-                        label_key="btn_shop_kind_trial",
-                    )
-                ],
-                [
-                    _ikb(
-                        wholesale_label,
-                        callback_data="adm:plans:add:users:wholesale",
-                        ui=ui,
-                        label_key="btn_wholesale",
-                    )
-                ],
-            ]
-        )
+                _ikb(
+                    _label_or(ui, "btn_shop_kind_custom", "دلخواه"),
+                    callback_data="adm:plans:add:users:custom",
+                    ui=ui,
+                    label_key="btn_shop_kind_custom",
+                )
+            ],
+            [
+                _ikb(
+                    _label_or(ui, "btn_shop_kind_trial", "تست"),
+                    callback_data="adm:plans:add:users:trial",
+                    ui=ui,
+                    label_key="btn_shop_kind_trial",
+                )
+            ],
+            [
+                _ikb(
+                    wholesale_label,
+                    callback_data="adm:plans:add:users:wholesale",
+                    ui=ui,
+                    label_key="btn_wholesale",
+                )
+            ],
+        ]
+    )
     rows = chunk_buttons([row[0] for row in rows], cols=2)
-    rows.append([back_button(ui, f"adm:plans:aud:{back_aud}")])
+    rows.append([back_button(ui, "adm:plans:aud:users")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1879,68 +1702,6 @@ def admin_plans_list_keyboard(
                     f"{'✅' if p.is_active else '⏸'} #{p.id} {p.name}{warn}"[:60],
                     callback_data=f"adm:plan:view:{p.id}",
                     style=_plan_row_style(ui, p, kind=kind),
-                )
-            ]
-        )
-    if not rows:
-        rows.append(
-            [
-                _ikb(
-                    feedback.NO_PLANS,
-                    callback_data="adm:plans:noop",
-                    style=kind_style,
-                )
-            ]
-        )
-    if pager:
-        rows.append(pager)
-    rows.append(_add_plan_row(ui, add_callback))
-    if back_callback:
-        rows.append(
-            [
-                back_button(ui, back_callback)
-            ]
-        )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def admin_reseller_plans_list_keyboard(
-    plans: list,
-    ui: dict | None = None,
-    *,
-    mode: str,
-    back_callback: str = "adm:plans:aud:resellers",
-    add_callback: str = "adm:resplan:add:fixed",
-    pager: list[InlineKeyboardButton] | None = None,
-) -> InlineKeyboardMarkup:
-    """Platform reseller subscription / addon packs — per-plan color; ``pager`` pages a long list."""
-    mode_key = (mode or "fixed").strip().lower()
-    kind_style = _style(
-        ui,
-        "plan_res_payg" if mode_key == "payg" else "plan_res_fixed",
-        fallback="primary",
-    )
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in plans[:LIST_BUTTON_CAP]:
-        flag = "✅" if getattr(p, "is_active", True) else "⏸"
-        name = (getattr(p, "name", "") or "")[:22]
-        if mode_key == "payg":
-            rate = int(getattr(p, "price_per_gb", 0) or 0)
-            extra = f" · {rate:,} ت/گیگ".replace(",", "٬") if rate else ""
-        elif mode_key == "addon_volume":
-            qty = int(getattr(p, "addon_gb", 0) or 0)
-            extra = f" · +{qty} گیگ"
-        elif mode_key == "addon_users":
-            qty = int(getattr(p, "addon_users", 0) or 0)
-            extra = f" · +{qty} کاربر"
-        else:
-            extra = ""
-        rows.append(
-            [
-                _ikb(
-                    f"{flag} {name}{extra}"[:60],
-                    callback_data=f"adm:resplan:view:{p.id}",
-                    style=_plan_row_style(ui, p, kind=mode_key, audience="resellers"),
                 )
             ]
         )
@@ -2026,37 +1787,37 @@ def admin_resellers_list_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
 
+# Callback prefix of the account hold screens (``app/bot/handlers/account_hold_bot.py``).
+ACCOUNT_HOLD_PREFIX = "ahb"
+
+
+def customer_hold_button(user_id: int) -> InlineKeyboardButton:
+    """Opens the customer's disable / enable screen; the handler re-checks who may act."""
+    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی حساب",
+                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}")
+
+
+def shop_hold_button(shop_id: int) -> InlineKeyboardButton:
+    """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
+    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی کامل / فعال‌سازی",
+                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:s:{int(shop_id)}")
+
+
 def admin_reseller_actions(
     user_id: int,
     *,
     has_shop_services: bool = False,
     color_tag: str | None = None,
-    oversell: bool | None = None,
 ) -> InlineKeyboardMarkup:
-    """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
-
-    ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
-    """
+    """Reseller card actions, with an optional link to the shop's UserServices."""
     from app.services.color_tags import bot_tag_button_label
 
     tag_label = bot_tag_button_label(color_tag)
     rows: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
-                text="📦 سرویس‌های پاسارگارد",
-                callback_data=f"adm:resellers:svcs:{user_id}",
-            )
-        ],
-        [
-            InlineKeyboardButton(
                 text="✉️ پیام",
                 callback_data=f"adm:resellers:msg:{user_id}",
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text="⏱ تغییر ظرفیت",
-                callback_data=f"adm:resellers:capadj:{user_id}",
             )
         ],
         # One button per row: pack_detail_rows pairs them two by two.
@@ -2064,26 +1825,11 @@ def admin_reseller_actions(
         [InlineKeyboardButton(text="➖ کاهش کیف", callback_data=f"adm:resellers:wdebit:{user_id}")],
         [
             InlineKeyboardButton(
-                text="💳 پلن اعتباری",
-                callback_data=f"adm:resellers:credit:{user_id}",
-            )
-        ],
-        [
-            InlineKeyboardButton(
                 text=f"🏷 تگ: {tag_label}"[:64],
                 callback_data=f"adm:resellers:tag:{user_id}",
             )
         ],
     ]
-    if oversell is not None:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"📈 فروش بیش از سقف حجم: {'روشن' if oversell else 'خاموش'}",
-                    callback_data=f"adm:resellers:osell:{user_id}",
-                )
-            ]
-        )
     if has_shop_services:
         rows.append(
             [
@@ -2093,6 +1839,7 @@ def admin_reseller_actions(
                 )
             ]
         )
+    rows.append([shop_hold_button(user_id)])
     rows.append(
         [
             InlineKeyboardButton(
@@ -2132,106 +1879,6 @@ def admin_reseller_risk_tag_keyboard(
     rows.append(
         [
             back_button(None, f"adm:resellers:view:{user_id}")
-        ]
-    )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def admin_reseller_capacity_adjust_keyboard(
-    user_id: int,
-    *,
-    days: int = 0,
-    gb: int = 0,
-) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="➖",
-                    callback_data=f"adm:resellers:capadj:{user_id}:days:-",
-                ),
-                InlineKeyboardButton(
-                    text=f"{days} روز",
-                    callback_data=f"adm:resellers:capadj:{user_id}:days:input",
-                ),
-                InlineKeyboardButton(
-                    text="➕",
-                    callback_data=f"adm:resellers:capadj:{user_id}:days:+",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="➖",
-                    callback_data=f"adm:resellers:capadj:{user_id}:gb:-",
-                ),
-                InlineKeyboardButton(
-                    text=f"{gb} گیگ",
-                    callback_data=f"adm:resellers:capadj:{user_id}:gb:input",
-                ),
-                InlineKeyboardButton(
-                    text="➕",
-                    callback_data=f"adm:resellers:capadj:{user_id}:gb:+",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="✅ اعمال تغییر",
-                    callback_data=f"adm:resellers:capadj:{user_id}:confirm",
-                )
-            ],
-            [
-                back_button(None, f"adm:resellers:view:{user_id}")
-            ],
-        ]
-    )
-
-
-def admin_reseller_services_keyboard(
-    reseller_id: int,
-    *,
-    page: int,
-    has_prev: bool,
-    has_next: bool,
-    pg_users: list[dict],
-) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    buttons: list[InlineKeyboardButton] = []
-    for u in pg_users:
-        uid = u.get("id")
-        if uid is None:
-            continue
-        uname = str(u.get("username") or f"#{uid}")[:28]
-        status = str(u.get("status") or "")
-        mark = "⛔ " if status in {"disabled", "limited", "expired"} else (
-            "⏸ " if status == "on_hold" else ""
-        )
-        buttons.append(
-            InlineKeyboardButton(
-                text=f"{mark}{uname}"[:48],
-                callback_data=f"adm:pg:u:{int(uid)}",
-            )
-        )
-    rows = chunk_buttons(buttons, cols=2)
-    nav: list[InlineKeyboardButton] = []
-    if has_prev:
-        nav.append(
-            InlineKeyboardButton(
-                text="◀️ قبل",
-                callback_data=f"adm:resellers:svcs:{reseller_id}:{page - 1}",
-            )
-        )
-    if has_next:
-        nav.append(
-            InlineKeyboardButton(
-                text="بعد ▶️",
-                callback_data=f"adm:resellers:svcs:{reseller_id}:{page + 1}",
-            )
-        )
-    if nav:
-        rows.append(nav)
-    rows.append(
-        [
-            back_button(None, f"adm:resellers:view:{reseller_id}")
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -2284,6 +1931,8 @@ def admin_user_actions(
             InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}"),
         ],
     ]
+    if role != "admin":
+        rows.append([customer_hold_button(user_id)])
     if has_services:
         # After wallet + points rows so امتیاز stays next to کیف پول.
         rows.insert(
@@ -2591,23 +2240,19 @@ def reseller_app_review(
     app_id: int,
     ui: dict | None = None,
     *,
-    allow_approve: bool = True,
     user_id: int | None = None,
 ) -> InlineKeyboardMarkup:
     """Message-scoped approve/reject (notifications). No nav chrome.
 
-    ``allow_approve=False`` for unpaid (pending_payment) apps — reject only.
     Optional ``user_id`` adds a platform customer-card button under the review row.
     """
-    row: list[InlineKeyboardButton] = []
-    if allow_approve:
-        row.append(
-            _ikb(
-                "🟢✅ تأیید",
-                callback_data=f"adm:resapp:ok:{app_id}",
-                style=_style(ui, "confirm", fallback="success"),
-            )
+    row: list[InlineKeyboardButton] = [
+        _ikb(
+            "🟢✅ تأیید",
+            callback_data=f"adm:resapp:ok:{app_id}",
+            style=_style(ui, "confirm", fallback="success"),
         )
+    ]
     row.append(
         _ikb(
             "🔴❌ رد",

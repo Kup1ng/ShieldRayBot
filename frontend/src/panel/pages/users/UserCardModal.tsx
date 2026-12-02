@@ -5,12 +5,15 @@ import { Button, Chip, Modal } from "@heroui/react";
 import { IconTile } from "@/components/ui/IconTile";
 
 import { useJson } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
+import { holdChip } from "../accountHold/accountHold";
 import { ErrorBlock, LoadingBlock } from "../../ui/States";
 import { cardEditHref, expireToneClass, money, roleLabel } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { UserCard, UserCardPage } from "./types";
 import { UserIdentity } from "./UserIdentity";
+import { ModalClose } from "@/components/ui/Glyphs";
 
 /** What the card hands to the message form: who to write to, and the page the card was opened from. */
 export type MessageTarget = { id: number; name: string; returnPage?: UserCardPage };
@@ -40,7 +43,28 @@ function CardBadges({ card }: { card: UserCard }) {
         </Chip>
       ) : null}
       {card.risk_tag ? <RiskTagChip tag={card.risk_tag} /> : null}
+      <AccountHoldChip hold={card.account_hold?.hold} />
     </>
+  );
+}
+
+/** The open hold, if any: why, who, and how far it got. The action itself is on the edit screen. */
+function HoldSummary({ card }: { card: UserCard }) {
+  const hold = card.account_hold?.hold;
+  if (!hold || !holdChip(hold.status)) return null;
+  return (
+    <section className="inset-tile flex flex-col gap-1 rounded-lg p-4" aria-label="غیرفعال‌سازی کامل">
+      <h3 className="text-sm font-semibold text-foreground">غیرفعال‌سازی کامل</h3>
+      {hold.reason ? (
+        <p className="text-sm" dir="auto">
+          <span className="text-muted">علت: </span>
+          {hold.reason}
+        </p>
+      ) : null}
+      <p className="text-xs text-muted">
+        خاموش‌شده با این کار <bdi className="num">{fa(hold.turned_off)}</bdi> · از قبل خاموش <bdi className="num">{fa(hold.already_off)}</bdi> · در انتظار پنل <bdi className="num">{fa(hold.waiting)}</bdi>
+      </p>
+    </section>
   );
 }
 
@@ -71,6 +95,8 @@ function CardBody({ card, onMessage }: { card: UserCard; onMessage: () => void }
           <CardActions card={card} onMessage={onMessage} />
         </UserIdentity>
       </section>
+
+      <HoldSummary card={card} />
 
       <section className="inset-tile rounded-lg p-4" aria-label="خلاصهٔ حساب">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -106,11 +132,11 @@ function CardBody({ card, onMessage }: { card: UserCard; onMessage: () => void }
             <div key={service.id} className="flex flex-col gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0">
               <div className="flex items-center justify-between gap-2">
                 <strong className="text-sm text-foreground">{service.plan_name || service.label}</strong>
-                <span className={`text-sm ${expireToneClass(service.expire_tone)}`}>{service.expire_text}</span>
+                <span className={`text-sm ${expireToneClass(service.expire_tone)}`}>{faText(service.expire_text)}</span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-muted">
                 {service.pg_username ? <bdi dir="ltr">{service.pg_username}</bdi> : <span />}
-                <span>{service.volume_text}</span>
+                <span>{faText(service.volume_text)}</span>
               </div>
             </div>
           ))
@@ -131,7 +157,7 @@ export function UserCardModal({ userId, page, onClose, onMessage }: { userId: nu
     <Modal.Backdrop isOpen={userId !== null} onOpenChange={(open) => !open && onClose()} variant="blur">
       <Modal.Container size="md" placement="center">
         <Modal.Dialog className="!rounded-xl">
-          <Modal.CloseTrigger aria-label="بستن" />
+          <ModalClose />
           <Modal.Header className="!flex-row !items-center gap-3 pe-8">
             <IconTile icon="solar:user-id-bold" size="lg" />
             <Modal.Heading className="!text-base font-semibold">اطلاعات کاربر</Modal.Heading>

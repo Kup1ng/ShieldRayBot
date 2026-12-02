@@ -1,17 +1,16 @@
 """Bot PG template/group authorization (shared with Web Authz).
 
-Telegram identity → OrgPrincipal → AuthzContext → live PG capability
-→ existing plans_catalog allow-list proof → local safety → action.
+Telegram identity (the Owner on the main bot) → AuthzContext → live PG capability
+→ existing plans_catalog allow-list proof → action.
 
-Do not invent a second allow-list. Owner keeps documented unrestricted
-behavior (``pg_is_owner``). Non-Owner missing / invalid / unresolved
-allow-list → DENY.
+Do not invent a second allow-list. A full PG owner keeps documented unrestricted
+behavior (``pg_is_owner``). A limited main admin with a missing / invalid /
+unresolved allow-list → DENY.
 
-Callback/message data may carry a resource id only. Hierarchy / PG identity
-fields are ignored and treated as tamper → DENY.
+Callback/message data may carry a resource id only. Identity fields are
+ignored and treated as tamper → DENY.
 
-Shop bots are isolated. Bound L2 uses the same template/group gate as L1
-with the existing allow-list and ``get_pg_for_principal(L2.id)``.
+Shop bots are isolated.
 
 Bot UI for templates/groups is the existing hint family plus user-create
 pickers. Mutation authorization uses the same gate as Web (no new RBAC).
@@ -26,11 +25,11 @@ from typing import Any, Literal, Mapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
-from app.services.authz import AuthDecision
-from app.services.bot_principal_identity import (
-    BotPrincipalResolution,
-    bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
+from app.services.authz import AuthDecision, authorize_pg_action, authorize_pg_page
+from app.services.bot_pg_identity import (
+    BotPgIdentity,
+    bot_pg_client_for_identity,
+    callback_carries_identity_tamper,
     resolve_bot_pg_family_identity,
 )
 from app.services.plans_catalog import (
@@ -38,13 +37,6 @@ from app.services.plans_catalog import (
     filter_templates_for_staff,
     groups_allowed_for_staff,
     template_allowed_for_staff,
-)
-from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
-    authorize_pg_action,
-    authorize_pg_page,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
 )
 from app.services import bot_feedback_texts as feedback
 
@@ -66,31 +58,13 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "update": (_TOGGRP_RE, _EDGRP_RE),
 }
 
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-    "principal_id",
-    "depth=",
-)
-
 _CLIENT_OWNER_KEYS = (
     "admin",
     "owner",
     "owner_username",
     "admin_username",
-    "org_principal_id",
     "parent_id",
-    "org_parent_id",
-    "org_depth",
     "web_owner",
-    "org_scope",
     "principal_id",
     "pg_username",
 )
@@ -99,16 +73,13 @@ _USER_MESSAGES = {
     "unauthenticated": feedback.NOT_ADMIN,
     "shop_bot_isolated": feedback.NOT_ADMIN,
     "identity_tamper": feedback.ACTION_NOT_ALLOWED,
-    "inactive_or_missing_principal": feedback.NOT_ADMIN,
-    "missing_principal": feedback.NOT_ADMIN,
+    "not_owner": feedback.NOT_ADMIN,
     "pg_permission_denied": feedback.ACTION_NOT_ALLOWED,
-    "pg_capabilities_unavailable": feedback.ACTION_NOT_ALLOWED,
     "resource_out_of_scope": feedback.ACTION_NOT_ALLOWED,
     "resource_not_found": feedback.ACTION_NOT_ALLOWED,
     "pg_outage": feedback.ACTION_NOT_ALLOWED,
     "local_safety_denied": feedback.ACTION_NOT_ALLOWED,
     "invalid_resource": feedback.ACTION_NOT_ALLOWED,
-    "missing_scope": feedback.ACTION_NOT_ALLOWED,
     "unsupported_kind": feedback.ACTION_NOT_ALLOWED,
 }
 
@@ -118,7 +89,7 @@ class BotPgCatalogGate:
     allowed: bool
     reason: str
     user_message: str
-    resolution: BotPrincipalResolution | None = None
+    resolution: BotPgIdentity | None = None
     staff: dict[str, Any] | None = None
     pg_object: dict[str, Any] | None = None
     pg_client: Any = None
@@ -129,7 +100,7 @@ class BotPgCatalogGate:
 def _deny(
     reason: str,
     *,
-    resolution: BotPrincipalResolution | None = None,
+    resolution: BotPgIdentity | None = None,
     kind: str = "",
 ) -> BotPgCatalogGate:
     return BotPgCatalogGate(
@@ -139,15 +110,6 @@ def _deny(
         resolution=resolution,
         kind=kind,
     )
-
-
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
 
 
 def parse_pg_catalog_callback_id(
@@ -197,15 +159,6 @@ def catalog_groups_allowed(staff: Mapping[str, Any] | None, group_ids: list[int]
     return bool(groups_allowed_for_staff(staff, ids))
 
 
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
-
-
 def _capability_decision(
     staff: dict[str, Any],
     *,
@@ -226,18 +179,13 @@ async def _resolve_identity(
     *,
     db_user: BotUser | None,
     is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
     callback_data: str | None,
-) -> BotPgCatalogGate | BotPrincipalResolution:
+) -> BotPgCatalogGate | BotPgIdentity:
     if session is None or db_user is None:
         return _deny("unauthenticated")
     got = await resolve_bot_pg_family_identity(
-        session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         identity_tamper=callback_carries_identity_tamper(callback_data),
     )
     if isinstance(got, str):
@@ -283,8 +231,6 @@ async def authorize_bot_pg_catalog_op(
     object_id: int | None = None,
     group_ids: list[int] | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ) -> BotPgCatalogGate:
     """Authorize a Bot template/group operation (collection or ID-based)."""
     if kind not in {"templates", "groups"}:
@@ -294,17 +240,13 @@ async def authorize_bot_pg_catalog_op(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
     if isinstance(ident, BotPgCatalogGate):
         return ident
     resolution = ident
 
-    staff = _prepare_staff(resolution)
-    if staff is None:
-        return _deny("pg_capabilities_unavailable", resolution=resolution, kind=kind)
+    staff = dict(resolution.staff)
 
     cap = _capability_decision(staff, kind=kind, action=action)
     if not cap.allowed:
@@ -320,7 +262,7 @@ async def authorize_bot_pg_catalog_op(
         )
 
     try:
-        pg_client, as_owner = await bot_pg_client_for_resolution(session, resolution)
+        pg_client, as_owner = bot_pg_client_for_identity(resolution)
     except Exception:
         return _deny("pg_outage", resolution=resolution, kind=kind)
 
@@ -409,7 +351,7 @@ async def list_scoped_pg_catalog(
     *,
     kind: BotPgCatalogKind | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch via the Principal's own client, then apply existing allow-list filter."""
+    """Fetch via the main admin's client, then apply existing allow-list filter."""
     if not gate.allowed or gate.pg_client is None or gate.staff is None:
         return []
     use_kind = str(kind or gate.kind or "")

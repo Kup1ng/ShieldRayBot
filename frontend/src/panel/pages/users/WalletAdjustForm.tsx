@@ -3,20 +3,16 @@
 import { Button, Input, Label, TextField } from "@heroui/react";
 import { useState } from "react";
 
+import { NumericTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
+import { toLatinDigits } from "@/lib/digits";
 
 import { confirm } from "../../core/confirm";
 import { run } from "../../core/actions";
 
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-
-/** Latin digits from Persian/Arabic ones, with grouping marks dropped. */
+/** English digits from Persian/Arabic ones, with grouping marks dropped. */
 export function normalizeAmount(raw: string): string {
-  return raw
-    .replace(/[۰-۹]/g, (digit) => String(PERSIAN_DIGITS.indexOf(digit)))
-    .replace(/[٠-٩]/g, (digit) => String(ARABIC_DIGITS.indexOf(digit)))
-    .replace(/[,٬\s]/g, "");
+  return toLatinDigits(raw).replace(/[,٬\s]/g, "");
 }
 
 /** The amount typed, or an error text; the server validates it again. */
@@ -103,11 +99,11 @@ export function WalletAdjustForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <TextField value={amount} onChange={setAmount} fullWidth>
+      <NumericTextField value={amount} onChange={setAmount} fullWidth>
         <Label>{amountLabel}</Label>
-        <Input dir="ltr" className="text-start" inputMode="numeric" autoComplete="off" placeholder="مثلاً ۵۰,۰۰۰" />
+        <Input dir="ltr" className="text-start" placeholder="مثلاً ۵۰٬۰۰۰" />
         {hint ? <p className="text-xs text-muted">{hint}</p> : null}
-      </TextField>
+      </NumericTextField>
       <TextField value={note} onChange={setNote} fullWidth>
         <Label>{noteLabel}</Label>
         <Input maxLength={noteMax} autoComplete="off" placeholder={noteRequired ? "الزامی" : "اختیاری"} />

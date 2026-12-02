@@ -15,7 +15,7 @@ import { GlassSection } from "../../../ui/Page";
 import { Notice } from "../../../ui/States";
 import { DailyReportForm } from "../../../settings-ui/DailyReportForm";
 import { ProfilePreviewCard, PREVIEW_LAYOUT } from "../../../settings-ui/TelegramPreview";
-import { useFilePreview } from "../../../settings-ui/useFilePreview";
+import { useFilePreview } from "@/lib/useFilePreview";
 import { sectionsToGroups } from "../settings/adapter";
 import { ShopSettingsForm } from "../settings/ShopSettingsForm";
 import type { AppearanceExtra, DailyReportExtra, NotificationsExtra } from "../types";

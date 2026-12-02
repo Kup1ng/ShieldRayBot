@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import secrets
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ import httpx
 from sqlalchemy import func, select
 
 from app.api.miniapp_order_payments import register_miniapp_order_payments
-from app.db.models import BotUser, Order, OrderStatus, Payment, Plan, UserService
+from app.db.models import BotUser, Order, OrderStatus, Payment, Plan, ResellerPlanTerm, ResellerProfile, UserService
 from app.services.service_renewals import renewal_terms
 from app.services.shop_membership import ensure_member
 from app.services.users import clear_settings_cache, set_setting
@@ -22,6 +23,8 @@ from tests.test_miniapp_shop_scope import MAIN_TOKEN, OTHER_SHOP_TOKEN, SHOP_TOK
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
 SECOND_CUSTOMER = 1011
+# Every Mini App purchase needs its own valid service name.
+SERVICE_NAMES = itertools.count(1)
 RENEWABLE = 104
 CARDS = json.dumps([
     {"id": "c1", "number": "6037991111111111", "holder": "Shop One"},
@@ -58,17 +61,26 @@ class OrderPaymentFixture(ShopFixture):
         async with self.Session() as session:
             session.add_all([
                 BotUser(id=11, telegram_id=SECOND_CUSTOMER, referral_code="c11", role="user", reseller_id=SHOP),
-                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=SHOP, is_active=True),
+                # Owner plans; each shop sells the ones the Owner selected for it.
+                Plan(id=SHOP_PLAN, name="shop plan", price=5_000, duration_days=30, data_limit_gb=10, is_active=True),
                 Plan(id=PLATFORM_PLAN, name="platform plan", price=3_000, duration_days=30, data_limit_gb=10,
                      is_active=True),
                 Plan(id=OTHER_SHOP_PLAN, name="other shop plan", price=1_000, duration_days=30, data_limit_gb=10,
-                     owner_reseller_id=OTHER_SHOP, is_active=True),
+                     is_active=True),
                 Plan(id=SHOP_TRIAL, name="shop trial", price=0, duration_days=1, data_limit_gb=1,
-                     owner_reseller_id=SHOP, is_active=True, is_trial=True),
+                     is_active=True, is_trial=True),
                 UserService(id=RENEWABLE, bot_user_id=10, pg_username="renew_me", shop_id=SHOP, pg_user_id=77,
                             plan_id=SHOP_PLAN),
             ])
+            await session.flush()
+            for profile in await session.scalars(select(ResellerProfile)):
+                profile.plan_scope = "selected"
+            session.add_all(
+                [ResellerPlanTerm(reseller_id=SHOP, plan_id=p, owner_selected=True) for p in (SHOP_PLAN, SHOP_TRIAL)]
+                + [ResellerPlanTerm(reseller_id=OTHER_SHOP, plan_id=OTHER_SHOP_PLAN, owner_selected=True)]
+            )
+            # The shop pays the Owner's price from its own platform wallet.
+            (await session.get(BotUser, SHOP)).wallet_balance = 100_000
             await session.commit()
             await ensure_member(session, 10, OTHER_SHOP)
             await session.commit()
@@ -89,7 +101,6 @@ class OrderPaymentFixture(ShopFixture):
             return self.auto_approve if key == "auto_approve_payments" else default
 
         for p in (
-            patch("app.services.orders._assert_plan_volume_available", AsyncMock()),
             patch("app.services.orders.fulfill_paid_order", AsyncMock(side_effect=delivered)),
             patch("app.api.miniapp_order_payments.open_notify_bot_for_user",
                   AsyncMock(side_effect=lambda *a, **k: (self.bot, False))),
@@ -113,9 +124,11 @@ class OrderPaymentFixture(ShopFixture):
         return out
 
     async def pay(self, **body) -> httpx.Response:
+        """``name=False`` sends the payment without the service name the Mini App always needs."""
         who = {k: body.pop(k) for k in ("key", "token", "telegram_id") if k in body}
+        named = {"service_name": f"buyer{next(SERVICE_NAMES)}"} if body.pop("name", True) else {}
         payload = {"plan_id": SHOP_PLAN, "price": 5_000, "method": "card", "dest_id": "c2",
-                   "request_key": new_key(), "order_id": None, **body}
+                   "request_key": new_key(), "order_id": None, **named, **body}
         return await self.client.post("/api/mini/order/pay", json=payload, headers=self.headers(**who))
 
     async def upload(self, payment_id: int, data: bytes = JPEG, **who) -> httpx.Response:
@@ -222,16 +235,25 @@ class PlanPaymentTests(OrderPaymentFixture):
         self.assertEqual((await self.pay(method="crypto", dest_id=None)).status_code, 400)
         self.assertEqual((await self.count(Order), await self.count(Payment)), (0, 0))
 
-    async def test_open_unpaid_payments_are_limited_per_customer(self) -> None:
+    async def test_a_purchase_past_the_limit_deletes_the_oldest_unfinished_order(self) -> None:
+        first = (await self.pay()).json()
         for _ in range(3):
             self.assertEqual((await self.pay()).status_code, 200)
-        self.assertEqual((await self.pay()).status_code, 400)
+        payments = await self.rows(Payment)
+        self.assertEqual([p.status for p in payments], ["pending"] * 3)
+        self.assertNotIn(first["payment"]["id"], [p.id for p in payments])
+        self.assertNotIn(first["order_id"], [o.id for o in await self.rows(Order)])
         self.assertEqual((await self.pay(telegram_id=SECOND_CUSTOMER)).status_code, 200, "the limit is per customer")
+        self.assertEqual(len(await self.rows(Payment)), 4)
 
-    async def test_concurrent_requests_cannot_open_more_than_the_limit(self) -> None:
+    async def test_concurrent_requests_all_succeed_and_keep_the_limit(self) -> None:
         responses = await asyncio.gather(*(self.pay() for _ in range(6)))
-        self.assertEqual(sorted(r.status_code for r in responses), [200, 200, 200, 400, 400, 400])
-        self.assertEqual(await self.count(Payment), 3)
+        self.assertEqual([r.status_code for r in responses], [200] * 6, [r.text for r in responses])
+        payments = await self.rows(Payment)
+        self.assertEqual([p.status for p in payments], ["pending"] * 3, "the older three were deleted")
+        orders = await self.rows(Order)
+        self.assertEqual({o.id for o in orders}, {p.order_id for p in payments})
+        self.assertEqual({o.status for o in orders}, {"awaiting_receipt"})
 
     async def test_another_customer_cannot_take_over_a_request_key(self) -> None:
         key = new_key()
@@ -247,13 +269,11 @@ class PlanPaymentTests(OrderPaymentFixture):
         self.assertEqual((payment["asset"], payment["network"], payment["address"]), ("USDT", "TRC20", "TXaddress000001"))
         self.assertTrue(payment["needs_receipt"])
 
-    async def test_platform_mini_app_pays_platform_orders_only(self) -> None:
+    async def test_platform_mini_app_opens_a_platform_order(self) -> None:
         response = await self.pay(plan_id=PLATFORM_PLAN, price=3_000, key=None, token=MAIN_TOKEN)
         self.assertEqual(response.status_code, 200, response.text)
         [order] = await self.rows(Order)
         self.assertIsNone(order.reseller_id)
-        shop_plan = await self.pay(key=None, token=MAIN_TOKEN)
-        self.assertEqual(shop_plan.status_code, 400, "the platform Mini App cannot sell a shop plan")
 
 
 class ConcurrentPaymentTests(OrderPaymentFixture):

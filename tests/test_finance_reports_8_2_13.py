@@ -71,30 +71,6 @@ class FinanceReportsNormalizeTests(unittest.TestCase):
 
 
 class FinanceReportsUiTests(unittest.TestCase):
-    def test_finance_reports_first_tab(self):
-        html = (ROOT / "app/web/templates/finance.html").read_text(encoding="utf-8")
-        # The tab strip lives in its own partial, shared with the PAYG report page.
-        html += (ROOT / "app/web/templates/_finance_tabs.html").read_text(encoding="utf-8")
-        reports_at = html.find('tab=reports">گزارشات')
-        orders_at = html.find('tab=orders">سفارشات')
-        self.assertGreater(reports_at, -1)
-        self.assertGreater(orders_at, -1)
-        self.assertLess(reports_at, orders_at)
-        self.assertNotIn("tab=behavior", html)
-        self.assertIn('_finance_reports.html', html)
-
-    def test_reports_partial(self):
-        partial = (ROOT / "app/web/templates/_finance_reports.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("home-period-grid", partial)
-        self.assertIn("finance-report-panels", partial)
-        self.assertIn("/users?filter=expiring", partial)
-        self.assertIn("/users?filter=low_volume", partial)
-        self.assertIn("روش پرداخت", partial)
-        # Period compare cards are the selector — no duplicate section-tabs
-        self.assertNotIn("finance-report-periods", partial)
-        self.assertNotIn('role="tablist" aria-label="بازه گزارش"', partial)
 
     def test_finance_pages_default_and_scope(self):
         data = (ROOT / "app/services/finance_panel.py").read_text(encoding="utf-8")
@@ -107,13 +83,6 @@ class FinanceReportsUiTests(unittest.TestCase):
         self.assertGreaterEqual(data.count("FinanceScopeError(SCOPE_UNKNOWN)"), 3)
         self.assertIn('== "behavior"', pages)
 
-    def test_mobile_css(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".users-ops-stats", css)
-        self.assertNotIn(".finance-report-periods", css)
-        self.assertIn(".ui-select-menu.users-svc-boxed", css)
-        self.assertIn(".users-ops-table .col-svc", css)
-        self.assertIn("bottom: 0", css)
 
     def test_bot_hooks(self):
         kb = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")

@@ -142,18 +142,11 @@ class IsolationLogicTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_shop_route_and_templates(self):
+    def test_shop_route_is_wired(self):
         api = (ROOT / "app/api/shop_settings.py").read_text(encoding="utf-8")
         self.assertIn('/shop-notifications', api)
         self.assertIn("save_shop_notify_prefs", api)
         self.assertIn('startswith("notify_")', api)
-        shop_tpl = (ROOT / "app/web/templates/shop_settings.html").read_text(encoding="utf-8")
-        self.assertIn("_shop_settings_notifications.html", shop_tpl)
-        partial = (
-            ROOT / "app/web/templates/_shop_settings_notifications.html"
-        ).read_text(encoding="utf-8")
-        self.assertIn("/shop-notifications", partial)
-        self.assertIn("مستقل از ادمین اصلی", partial)
 
     def test_bot_reseller_notify_section(self):
         bot = (ROOT / "app/bot/handlers/reseller_settings.py").read_text(encoding="utf-8")

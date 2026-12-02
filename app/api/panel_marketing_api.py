@@ -1,4 +1,4 @@
-"""JSON data endpoints of the React web panel: Marketing: loyalty club, campaigns, funnel, broadcast.
+"""JSON data endpoints of the React web panel: Marketing: loyalty club, campaigns and funnel.
 
 Read endpoints only; actions keep posting the existing form handlers (see app/api/panel_fetch.py).
 Every endpoint repeats the permission and shop-scope checks of the page it feeds.
@@ -16,12 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.customer_features import feature_scope
 from app.services.db_safe import recover_session
 from app.services.funnel_access import funnel_shop_scope
+from app.services.marketing_nav import group_message_page
 from app.services.loyalty_panel import loyalty_overview, loyalty_settings, loyalty_transactions
 from app.services.marketing_panel import (
     DEFAULT_AUDIENCE,
     DEFAULT_DAYS,
     FUNNEL_DAYS,
-    broadcast_history,
     campaigns_page,
     funnel_counts,
     marketing_tabs,
@@ -67,7 +67,6 @@ def register_panel_marketing_api(
     require_staff: Callable[..., Any],
     require_admin: Callable[..., Any],
     require_perm: Callable[[str], Callable[..., Any]],
-    require_pg_perm: Callable[[str], Callable[..., Any]],
     get_db: Callable[..., Any],
 ) -> None:
     """Register this domain's ``/api/panel/...`` endpoints."""
@@ -107,7 +106,10 @@ def register_panel_marketing_api(
             payload = await campaigns_page(session, scope=scope, audience=audience, days=days)
         except ValueError:
             raise HTTPException(400, BAD_AUDIENCE) from None
-        return _json({"sections": marketing_tabs(staff), **payload})
+        # Campaigns open from the group-message page and lead back there; staff who may not open it keep
+        # the marketing tab strip instead.
+        group_href = group_message_page(staff) or ""
+        return _json({"group_href": group_href, "sections": [] if group_href else marketing_tabs(staff), **payload})
 
     @app.get(f"{API_PREFIX}/funnel")
     async def funnel_data(
@@ -123,8 +125,3 @@ def register_panel_marketing_api(
             }
         )
 
-    @app.get(f"{API_PREFIX}/broadcast")
-    async def broadcast_data(
-        staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
-    ) -> JSONResponse:
-        return _json({"sections": marketing_tabs(staff), "history": await broadcast_history(session)})

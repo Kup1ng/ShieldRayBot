@@ -10,12 +10,14 @@ import { fa, formatDateTime } from "../../../core/format";
 import { PanelShell } from "../../../layout/PanelShell";
 import { BulkBar, Ltr, StatusChip } from "../../../ui/Data";
 import { GlassSection, PageHeader } from "../../../ui/Page";
+import { SupportButtonSection } from "../../../settings-ui/SupportButtonSection";
 import { EmptyBlock, Loadable } from "../../../ui/States";
 import { UserNameLink } from "../../../ui/UserNameLink";
 import type { BotTicketRow, PanelTicketRow, TicketsOverview } from "../types";
 import { BotTicketDialog, NewTicketDialog, PanelTicketDialog } from "./TicketDialogs";
 import { SupportsDialog } from "./SupportsDialog";
 import { useSelection } from "./useSelection";
+import { CheckboxMark } from "@/components/ui/Glyphs";
 
 const PANEL_BULK = "/tickets/panel/bulk-action";
 const BOT_BULK = "/tickets/bot/bulk-action";
@@ -31,7 +33,7 @@ function SelectBox({ label }: { label: string }) {
     <Checkbox aria-label={label} slot="selection" variant="secondary">
       <Checkbox.Content>
         <Checkbox.Control>
-          <Checkbox.Indicator />
+          <CheckboxMark />
         </Checkbox.Control>
       </Checkbox.Content>
     </Checkbox>
@@ -108,11 +110,11 @@ function PanelTickets({ rows, owner, limit, onOpen, reload }: { rows: PanelTicke
                       <span dir="auto" className="text-muted">
                         {row.opener_label || "—"}
                       </span>
-                      {row.opener_role === "reseller" ? <StatusChip color="accent">نماینده</StatusChip> : row.opener_role === "pg_staff" ? <StatusChip color="default">ادمین فرعی</StatusChip> : null}
+                      {row.opener_role === "reseller" ? <StatusChip color="accent">نماینده</StatusChip> : null}
                     </Table.Cell>
                   ) : null}
                   <Table.Cell>
-                    <span dir="auto" className={row.unread ? "font-semibold text-foreground" : undefined}>
+                    <span dir="auto" title={row.subject} className={`inline-block max-w-64 truncate align-bottom ${row.unread ? "font-semibold text-foreground" : ""}`}>
                       {row.subject}
                     </span>{" "}
                     {row.unread ? <StatusChip color={owner ? "warning" : "success"}>{owner ? "جدید" : "پاسخ جدید"}</StatusChip> : null}
@@ -185,7 +187,9 @@ function BotTickets({ rows, onOpen, reload }: { rows: BotTicketRow[]; onOpen: (i
                     <UserNameLink userId={row.user_id} name={row.user_label} page="tickets" />
                   </Table.Cell>
                   <Table.Cell>
-                    <span dir="auto">{row.subject}</span>
+                    <span dir="auto" title={row.subject} className="inline-block max-w-64 truncate align-bottom">
+                      {row.subject}
+                    </span>
                   </Table.Cell>
                   <Table.Cell>
                     <StatusChip color={row.status_color}>{row.status_label}</StatusChip>
@@ -253,6 +257,9 @@ function Content() {
       <Loadable state={state} rows={6}>
         {(data) => (
           <div className="flex flex-col gap-6">
+            {data.support_button ? (
+              <SupportButtonSection key={`${data.support_button.support_mode}|${data.support_button.support_url}`} path={data.support_button.save_action} choice={data.support_button} reload={reload} />
+            ) : null}
             <GlassSection title="تیکت‌های پنل" description={data.is_owner ? "پیام‌های نمایندگان و ادمین‌های فرعی" : "گفتگوی شما با ادمین اصلی"}>
               <PanelTickets rows={data.panel_tickets} owner={data.is_owner} limit={data.limit} onOpen={(id) => query.set({ view: String(id), tg: null })} reload={reload} />
             </GlassSection>

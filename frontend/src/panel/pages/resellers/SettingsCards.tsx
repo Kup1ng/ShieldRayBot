@@ -30,25 +30,23 @@ function UrlHint({ inUse, custom, fallback }: { inUse: string; custom: boolean; 
 
 function UrlsForm({ data, onSaved }: { data: PanelSettings; onSaved: () => void }) {
   const [botUrl, setBotUrl] = useState(data.custom_panel_url);
-  const [pgUrl, setPgUrl] = useState(data.custom_pg_panel_url);
   const [showApply, setShowApply] = useState(data.show_reseller_apply);
   const { pending, track } = usePending();
 
-  const save = (fields: { bot: string; pg: string }) =>
+  const save = (bot: string) =>
     track(async () => {
-      const result = await run("/resellers/panel-url", { reseller_panel_base_url: fields.bot, reseller_pg_panel_base_url: fields.pg, show_reseller_apply: showApply }, { success: "تنظیمات نمایندگی ذخیره شد" });
+      const result = await run("/resellers/panel-url", { reseller_panel_base_url: bot, show_reseller_apply: showApply }, { success: "تنظیمات نمایندگی ذخیره شد" });
       if (result?.ok) onSaved();
     });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void save({ bot: botUrl.trim(), pg: pgUrl.trim() });
+    void save(botUrl.trim());
   };
 
-  const resetToDefaults = () => {
+  const resetToDefault = () => {
     setBotUrl("");
-    setPgUrl("");
-    void save({ bot: "", pg: "" });
+    void save("");
   };
 
   return (
@@ -62,19 +60,11 @@ function UrlsForm({ data, onSaved }: { data: PanelSettings; onSaved: () => void 
         placeholder={data.default_panel_url}
         help={<UrlHint inUse={data.panel_url} custom={Boolean(data.custom_panel_url)} fallback={data.default_panel_url} />}
       />
-      <TextInput
-        label="آدرس پنل پاسارگارد"
-        value={pgUrl}
-        onChange={setPgUrl}
-        ltr
-        placeholder={data.default_pg_panel_url}
-        help={<UrlHint inUse={data.pg_panel_url} custom={Boolean(data.custom_pg_panel_url)} fallback={data.default_pg_panel_url} />}
-      />
       <div className="flex flex-wrap items-center gap-3">
         <FormActions submitLabel="ذخیره تنظیمات" pending={pending} />
-        {data.custom_panel_url || data.custom_pg_panel_url ? (
-          <Button type="button" variant="ghost" className="!h-12 !rounded-lg" isDisabled={pending} onPress={resetToDefaults}>
-            بازگشت آدرس‌ها به پیش‌فرض
+        {data.custom_panel_url ? (
+          <Button type="button" variant="ghost" className="!h-12 !rounded-lg" isDisabled={pending} onPress={resetToDefault}>
+            بازگشت آدرس به پیش‌فرض
           </Button>
         ) : null}
       </div>
@@ -82,42 +72,18 @@ function UrlsForm({ data, onSaved }: { data: PanelSettings; onSaved: () => void 
   );
 }
 
-/** The owner's address settings of the approval message and the capacity re-read, as on the old list page. */
-export function OwnerCards({ onChanged }: { onChanged: () => void }) {
+/** The owner's reseller settings: the panel address sent in the approval message and the apply button. */
+export function OwnerCards() {
   const settings = useJson<PanelSettings>(SETTINGS_PATH);
-  const { pending, track } = usePending();
-  const repair = () =>
-    track(async () => {
-      await run(
-        "/resellers/repair-capacity",
-        {},
-        {
-          ask: {
-            title: "همگام‌سازی ظرفیت",
-            text: "ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند.",
-            confirmLabel: "همگام‌سازی",
-          },
-          refresh: onChanged,
-        },
-      );
-    });
   return (
-    <div className="mb-6 grid gap-6 lg:grid-cols-2">
-      <GlassSection title="تنظیمات نمایندگی" description="آدرس پنل‌ها در پیام تأیید نمایندگی ارسال می‌شوند. اگر خالی بگذارید، پیش‌فرض سیستم استفاده می‌شود. نمایش درخواست نمایندگی فقط در ربات اصلی اثر دارد.">
-        <Loadable state={settings} rows={3}>
-          {(data) => <UrlsForm key={`${data.custom_panel_url}|${data.custom_pg_panel_url}|${data.show_reseller_apply}`} data={data} onSaved={settings.reload} />}
-        </Loadable>
-      </GlassSection>
-      <GlassSection
-        title="همگام‌سازی ظرفیت از پاسارگارد"
-        description="نمایندگانی که با پلن «ظرفیت فعلی» اعطا شده‌اند و ظرفیتشان صفر (نامحدود) ثبت شده، دوباره از سقف حجم و کاربر ادمین‌شان در پاسارگارد خوانده می‌شوند. ظرفیتی که قبلاً درست ثبت شده تغییر نمی‌کند و چیزی در پاسارگارد نوشته نمی‌شود."
-      >
-        <div>
-          <Button variant="outline" className="!h-12 !rounded-lg" isPending={pending} onPress={() => void repair()}>
-            همگام‌سازی ظرفیت
-          </Button>
-        </div>
-      </GlassSection>
-    </div>
+    <GlassSection
+      className="mb-6"
+      title="تنظیمات نمایندگی"
+      description="آدرس وب‌پنل در پیام تأیید نمایندگی ارسال می‌شود. اگر خالی بگذارید، پیش‌فرض سیستم استفاده می‌شود. نمایش درخواست نمایندگی فقط در ربات اصلی اثر دارد."
+    >
+      <Loadable state={settings} rows={3}>
+        {(data) => <UrlsForm key={`${data.custom_panel_url}|${data.show_reseller_apply}`} data={data} onSaved={settings.reload} />}
+      </Loadable>
+    </GlassSection>
   );
 }

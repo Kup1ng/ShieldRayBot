@@ -1,12 +1,13 @@
 "use client";
 
-import { Button, Chip, Input, Label, TextField, toast } from "@heroui/react";
+import { Button, Chip, Input, Label, toast } from "@heroui/react";
 import { useState } from "react";
 
+import { LatinTextField } from "@/components/ui/DigitFields";
 import { Icon } from "@/icons/Icon";
 
 import { useJson } from "../../core/data";
-import { formatDate, formatDateTime } from "../../core/format";
+import { faId, formatDate, formatDateTime } from "../../core/format";
 import { usePanelSession } from "../../core/session";
 import { Ltr } from "../../ui/Data";
 import { GlassSection } from "../../ui/Page";
@@ -112,10 +113,10 @@ function LinkTest() {
           void test();
         }}
       >
-        <TextField className="min-w-0 flex-1" value={link} onChange={setLink} autoComplete="off">
+        <LatinTextField className="min-w-0 flex-1" value={link} onChange={setLink} autoComplete="off">
           <Label>لینک اشتراک</Label>
           <Input dir="ltr" className="text-start" maxLength={MAX_LINK_LENGTH} spellCheck={false} />
-        </TextField>
+        </LatinTextField>
         <Button type="submit" isPending={busy} className="button--ink !h-10">
           بررسی لینک
         </Button>
@@ -142,7 +143,7 @@ function RequestRow({ row, onDecide, busy }: { row: PendingRequest; onDecide: (i
     <tr className="border-t border-border">
       <td className="py-2 pe-3">
         {row.customer_name ? `${row.customer_name} · ` : ""}
-        <Ltr>{row.customer}</Ltr>
+        <Ltr>{faId(row.customer)}</Ltr>
       </td>
       <td className="py-2 pe-3">
         <Ltr>{row.panel_username}</Ltr>
@@ -221,7 +222,7 @@ function Attempts({ attempts }: { attempts: NonNullable<Status["attempts"]> }) {
                   <td className="py-2 pe-3">{formatDateTime(item.at)}</td>
                   <td className="py-2 pe-3">
                     {item.name ? `${item.name} · ` : ""}
-                    <Ltr>{item.customer}</Ltr>
+                    <Ltr>{faId(item.customer)}</Ltr>
                   </td>
                   <td className="py-2 pe-3">{OUTCOME_LABELS[item.outcome] ?? item.outcome}</td>
                   <td className="py-2 text-muted">{item.label || "—"}</td>

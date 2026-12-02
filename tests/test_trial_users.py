@@ -25,13 +25,11 @@ class BuyerTagTests(TrialUsersTestCase):
             buyer = await self._user(session, 2)
             pending_only = await self._user(session, 3)
             other_shop_buyer = await self._user(session, 4)
-            agency_payer = await self._user(session, 5)
-            for user in (browsing, buyer, pending_only, other_shop_buyer, agency_payer):
+            for user in (browsing, buyer, pending_only, other_shop_buyer):
                 await self._take_trial(session, user)
             await self._buy(session, buyer)
             await self._buy(session, pending_only, status="pending")
             await self._buy(session, other_shop_buyer, shop=self.shop_a.id)
-            await self._buy(session, agency_payer, note="reseller_app:7")
             await session.commit()
 
             page = await self._list(session, OWNER, None)
@@ -39,7 +37,7 @@ class BuyerTagTests(TrialUsersTestCase):
         by_id = {row.user_id: row for row in page.rows}
         self.assertTrue(by_id[buyer.id].is_buyer)
         self.assertEqual(by_id[buyer.id].total_spent, 50000)
-        for user in (browsing, pending_only, other_shop_buyer, agency_payer):
+        for user in (browsing, pending_only, other_shop_buyer):
             self.assertFalse(by_id[user.id].is_buyer, user.telegram_id)
 
     async def test_a_renewal_counts_as_a_purchase_and_the_trial_itself_does_not(self) -> None:
@@ -213,7 +211,7 @@ class TrialUsersPageTests(TrialUsersTestCase):
         register_trial_users_pages(app, require_staff=lambda: self.staff, get_db=get_db)
         register_panel_users_api(
             app, require_staff=lambda: self.staff, require_admin=lambda: self.staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

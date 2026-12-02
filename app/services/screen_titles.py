@@ -10,7 +10,6 @@ inject markup. Titles also never contain ``<``, ``>`` or ``&`` (validated on sav
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from aiogram.types import MessageEntity
@@ -19,9 +18,9 @@ from app.services.rich_text import (
     SCREEN_TEXT_KEY_PREFIXES,
     custom_emoji_html,
     first_custom_emoji_id,
+    icon_heading_html,
     pack_rich_text,
     unpack_rich_text,
-    utf16_len,
 )
 
 TITLE_MAX_LENGTH = 64
@@ -30,8 +29,6 @@ CAPTION_MAX_LINES = 8
 # Stored caption that hides the caption (an empty value falls back to the default).
 CAPTION_HIDDEN = "-"
 _FORBIDDEN_CHARS = frozenset("<>&")
-# A leading run of emoji/symbols stays outside <b>, as the menus always rendered it.
-_ICON_PREFIX_RE = re.compile(r"^([^\w\s]+(?:\s+[^\w\s]+)*)\s+(\S.*)$", re.S)
 
 SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "c.wallet": "👛 کیف پول",
@@ -53,10 +50,8 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "a.broadcast": "📢 پیام گروهی",
     "a.plans": "💎 پلن‌ها",
     "a.plans.users": "👥 پلن‌های کاربران",
-    "a.plans.resellers": "🤝 پلن‌های نمایندگان",
     "r.home": "🤝 پنل نماینده",
     "r.settings": "⚙️ تنظیمات سریع فروشگاه",
-    "r.plans": "💎 پلن‌های فروش",
     "r.daily": "📥 کارهای روزانه",
     "r.customers": "👥 مشتریان",
     "r.shop": "🏪 فروشگاه من",
@@ -94,19 +89,17 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
         "پیش از هر ریستور، یک بکاپ ایمنی کامل (همراه .env) خودکار ساخته می‌شود."
     ),
     "a.broadcast": "مخاطبان پیام را انتخاب کنید:",
-    "a.plans": "پلن‌های کاربران، پلن‌های نمایندگان یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",
+    "a.plans": "پلن‌های کاربران یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",
     "a.plans.users": _PLAN_LIST_CAPTION,
-    "a.plans.resellers": _PLAN_LIST_CAPTION,
     "r.home": _PICK_SECTION,
     "r.settings": (
         "بخش را از دکمه‌های زیر انتخاب کنید.\n"
         f"فقط محدودهٔ همین فروشگاه — بدون تنظیمات پلتفرم.\n{_WEB_ONLY_SETTINGS}"
     ),
-    "r.plans": "پلن تازه بسازید، یا برچسب دسته و بسته‌های حجم/زمان را مدیریت کنید.",
     "r.daily": "خلاصهٔ فروشگاه، سفارش‌ها، رسیدها و تیکت‌های مشتریان.",
-    "r.customers": "فهرست مشتریان و نمایندگان زیرمجموعه.",
-    "r.shop": "پلن‌های فروش، باشگاه مشتریان، پیام گروهی و تنظیمات فروشگاه.",
-    "r.account": "کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",
+    "r.customers": "فهرست مشتریان.",
+    "r.shop": "قیمت‌های من، باشگاه مشتریان، پیام گروهی و تنظیمات فروشگاه.",
+    "r.account": "گزارش‌ها و آمار فروشگاه و اطلاعات ورود.",
     "r.broadcast": "مخاطبان پیام را انتخاب کنید:",
 }
 # The support menu already shows an editable setting under its title.
@@ -158,16 +151,7 @@ def screen_title_html(ui: dict[str, str] | None, screen_id: str) -> str:
 
 def screen_heading(ui: dict[str, str] | None, screen_id: str) -> str:
     """HTML heading in the menus' «🛠 <b>پنل ادمین</b>» shape, premium emoji included."""
-    text, entities = unpack_rich_text(screen_title_raw(ui, screen_id))
-    text = text.strip()
-    match = _ICON_PREFIX_RE.match(text)
-    if match is None:
-        return f"<b>{custom_emoji_html(text, entities)}</b>"
-    icon_end = utf16_len(text[: match.end(1)])
-    words_start = utf16_len(text[: match.start(2)])
-    icon = custom_emoji_html(text, entities, end=icon_end)
-    words = custom_emoji_html(text, entities, start=words_start)
-    return f"{icon} <b>{words}</b>"
+    return icon_heading_html(screen_title_raw(ui, screen_id))
 
 
 def screen_caption_raw(ui: dict[str, str] | None, screen_id: str) -> str:

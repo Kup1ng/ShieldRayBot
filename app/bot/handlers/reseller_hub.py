@@ -19,7 +19,6 @@ from app.services import bot_feedback_texts as feedback
 from app.services.admin_counters import PendingCounts, pending_counts
 from app.services.formatting import format_message
 from app.services.reseller_access import is_shop_profile_owner, load_reseller_actor
-from app.services.representative_unification import shop_bot_can_manage_representatives
 from app.services.screen_titles import screen_caption, screen_title_html
 from app.services.users import get_all_settings
 
@@ -33,7 +32,6 @@ class ResellerHub:
 
     profile: Any
     ui: dict[str, str]
-    can_add_representative: bool
     show_owner_creds: bool
     queue: PendingCounts
 
@@ -48,17 +46,6 @@ async def load_reseller_hub(
     if not owner_id or not profile:
         return None
     ui = await get_all_settings(session)
-    try:
-        can_add = await shop_bot_can_manage_representatives(
-            session,
-            db_user,
-            is_reseller_bot=True,
-            reseller_owner_id=reseller_owner_id,
-            reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
-        )
-    except Exception:  # an unknown answer hides the entry; the panel still opens
-        logger.warning("representative check failed shop_id=%s", owner_id, exc_info=True)
-        can_add = False
     # Shop-scoped only: the platform queue must never appear on a shop panel.
     try:
         queue = await pending_counts(session, shop_id=int(owner_id))
@@ -68,7 +55,6 @@ async def load_reseller_hub(
     return ResellerHub(
         profile=profile,
         ui=ui,
-        can_add_representative=can_add,
         show_owner_creds=is_shop_profile_owner(db_user, owner_id),
         queue=queue,
     )
@@ -100,7 +86,6 @@ async def open_reseller_group(
             group.id,
             hub.profile,
             hub.ui,
-            can_add_representative=hub.can_add_representative,
             show_owner_creds=hub.show_owner_creds,
             pending_payments=hub.queue.payments,
             pending_tickets=hub.queue.tickets,

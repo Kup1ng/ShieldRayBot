@@ -23,7 +23,6 @@ def _with_ts(payload: dict) -> dict:
     return out
 
 
-
 class CardAutoCryptoTests(unittest.TestCase):
     def test_sign_verify_roundtrip(self):
         from app.services.payment_providers.card_auto import (
@@ -83,16 +82,6 @@ class SettlementWiringTests(unittest.TestCase):
         self.assertIn("uq_payment_settlements_active_payment_channel", mig)
         self.assertIn("uq_payment_settlements_tenant_ext_ref", mig)
 
-    def test_secrets_masked_in_panel(self):
-        field = (ROOT / "app/web/templates/_settings_field.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("kind == 'password'", field)
-        self.assertIn('type="password"', field)
-        users = (ROOT / "app/services/users.py").read_text(encoding="utf-8")
-        self.assertIn('"psp_provider": "zarinpal"', users)
-        self.assertIn("SECRET_KEYS", users)
-        self.assertIn('"password"', users)
 
     def test_bot_panel_parity_keys(self):
         admin = (ROOT / "app/bot/handlers/admin_settings.py").read_text(encoding="utf-8")
@@ -354,7 +343,7 @@ class SettlementFlowDbTests(unittest.IsolatedAsyncioTestCase):
                 )
 
             # Correct shop secret + payment_id works (approve stubbed)
-            async def _fake_approve(session, payment, reviewer_tg=0):
+            async def _fake_approve(session, payment, reviewer_tg=0, **_kwargs):
                 payment.status = PaymentStatus.APPROVED.value
                 await session.commit()
                 return None
@@ -524,7 +513,7 @@ class SettlementFlowDbTests(unittest.IsolatedAsyncioTestCase):
             await session.refresh(settlement)
             await session.refresh(payment)
 
-            async def _boom(session, payment, reviewer_tg=0):
+            async def _boom(session, payment, reviewer_tg=0, **_kwargs):
                 raise ValueError("تحویل ناموفق تست")
 
             orig = ps.approve_payment
@@ -546,7 +535,7 @@ class SettlementFlowDbTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payment.status, PaymentStatus.PENDING.value)
 
             # Retry after fix succeeds and settles.
-            async def _ok(session, payment, reviewer_tg=0):
+            async def _ok(session, payment, reviewer_tg=0, **_kwargs):
                 payment.status = PaymentStatus.APPROVED.value
                 await session.commit()
                 return None
@@ -611,7 +600,7 @@ class SettlementFlowDbTests(unittest.IsolatedAsyncioTestCase):
             sig = sign_payload("dup-secret-16chars", body)
             calls = {"n": 0}
 
-            async def _ok(session, payment, reviewer_tg=0):
+            async def _ok(session, payment, reviewer_tg=0, **_kwargs):
                 calls["n"] += 1
                 if payment.status != PaymentStatus.APPROVED.value:
                     payment.status = PaymentStatus.APPROVED.value
@@ -829,7 +818,7 @@ class SettlementFlowDbTests(unittest.IsolatedAsyncioTestCase):
         approve_calls = {"n": 0}
         gate = asyncio.Event()
 
-        async def _counting_approve(session, payment, reviewer_tg=0):
+        async def _counting_approve(session, payment, reviewer_tg=0, **_kwargs):
             approve_calls["n"] += 1
             # Hold claim so the peer session can attempt settle concurrently.
             await gate.wait()

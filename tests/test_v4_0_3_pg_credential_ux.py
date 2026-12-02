@@ -112,13 +112,6 @@ class HumanizeApiErrorTests(unittest.TestCase):
 
 
 class SourceGuardTests(unittest.TestCase):
-    def test_create_admin_uses_validate_credentials(self):
-        from pathlib import Path
-
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def pg_admins_create") : src.find("async def pg_admins_web_access")]
-        self.assertIn("validate_credentials", fn)
-        self.assertIn("_pg_err", fn)
 
     def test_version_file(self):
         from pathlib import Path

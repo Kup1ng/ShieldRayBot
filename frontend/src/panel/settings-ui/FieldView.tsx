@@ -5,10 +5,13 @@
 import { Chip } from "@heroui/react";
 
 import { SelectInput, SwitchInput, TextAreaInput, TextInput } from "../ui/Fields";
+import { WithHeavyTag } from "../ui/HeavyTag";
 import { ChannelsField } from "./ChannelsField";
 import { GuidesField } from "./GuidesField";
 import { ImageField } from "./ImageField";
 import { ListField } from "./ListField";
+import { PlanScopeField } from "./PlanScopeField";
+import { ThresholdField } from "./ThresholdField";
 import { fieldVisible, isWideField, type FormState } from "./logic";
 import { TokenHints } from "./TokenHints";
 import type { GuidesExtra, SettingField, SettingGroup, StyleOption } from "./types";
@@ -23,6 +26,26 @@ export type FieldEnv = {
   onFocus?: (key: string) => void;
 };
 
+/** A heavy switch's help: its own help, then what runs in the background while it is on. */
+function HeavyHelp({ help, note }: { help?: string; note: string }) {
+  return (
+    <>
+      {help ? <span className="block">{help}</span> : null}
+      <span className="block">{note}</span>
+    </>
+  );
+}
+
+/** A switch whose «on» accepts a security risk: its own help, then the risk in danger text. */
+function RiskHelp({ help, note }: { help?: string; note: string }) {
+  return (
+    <>
+      {help ? <span className="block">{help}</span> : null}
+      <span className="block text-danger">{note}</span>
+    </>
+  );
+}
+
 function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const { form } = env;
   const value = form.state[field.key];
@@ -31,7 +54,14 @@ function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const set = (next: string | boolean) => form.set(field.key, next);
   switch (field.kind) {
     case "toggle":
-      return <SwitchInput label={field.label} help={help} checked={value === true} onChange={set} />;
+      if (field.risk_note) {
+        return <SwitchInput label={field.label} help={<RiskHelp help={help} note={field.risk_note} />} checked={value === true} onChange={set} />;
+      }
+      return field.heavy ? (
+        <SwitchInput label={<WithHeavyTag>{field.label}</WithHeavyTag>} help={<HeavyHelp help={help} note={field.heavy} />} checked={value === true} onChange={set} />
+      ) : (
+        <SwitchInput label={field.label} help={help} checked={value === true} onChange={set} />
+      );
     case "select":
     case "btn_color":
       return <SelectInput label={field.label} help={help} value={text} onChange={set} options={field.options.map((o) => ({ id: o.value, label: o.label }))} />;
@@ -39,6 +69,24 @@ function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
       return <ListField label={field.label} help={help} value={text} onChange={set} kind={field.list_kind === "money" ? "money" : "text"} placeholder={field.placeholder} />;
     case "force_channels":
       return <ChannelsField label={field.label} help={help} value={text} onChange={set} />;
+    case "threshold": {
+      const unit = field.unit;
+      return unit ? (
+        <ThresholdField
+          label={field.label}
+          help={help}
+          value={text}
+          unit={String(form.state[unit.key] ?? unit.value)}
+          units={unit.options}
+          onValue={set}
+          onUnit={(next) => form.set(unit.key, next)}
+        />
+      ) : (
+        <TextInput label={field.label} help={help} type="number" value={text} onChange={set} />
+      );
+    }
+    case "plans":
+      return <PlanScopeField label={field.label} help={help} value={text} options={field.options} onChange={set} />;
     case "connection_guides":
       return <GuidesField label={field.label} help={help} value={text} onChange={set} guides={env.guides} styleOptions={env.styleOptions} />;
     case "image":

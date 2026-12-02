@@ -16,7 +16,7 @@ const adminMe = () =>
       { id: "ops", label: "میانبرها" },
     ],
     brand: { name: "Nova" },
-    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0, attention: [], recent: [] } },
+    customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0 } },
   });
 
 const ops = (canReview: boolean) => ({
@@ -40,15 +40,44 @@ const button = (name: string | RegExp) => screen.queryByRole("button", { name })
 describe("staff shortcuts", () => {
   it("count receipts on in-app review and open tickets on the panel tile, receipts only once", async () => {
     await mount(true);
-    expect(button("بررسی رسیدها، ۴ مورد")).not.toBeNull();
+    expect(button("رسیدها، ۴ مورد")).not.toBeNull();
     expect(button(`${HOSTILE}، ۲ مورد`)).not.toBeNull();
     expect(button("مالی")).not.toBeNull();
   });
 
   it("count receipts on the finance tile when the account may not review them in the app", async () => {
     await mount(false);
-    expect(button(/بررسی رسیدها/)).toBeNull();
+    expect(button(/^رسیدها($|،)/)).toBeNull();
     expect(button("مالی، ۴ مورد")).not.toBeNull();
+  });
+
+  it("give a tile a short name where the sidebar's label would take two lines", async () => {
+    fakeApi({
+      "GET /api/mini/ops": () => ({
+        json: {
+          ...ops(true),
+          panel_links: [
+            { id: "dashboard", label: "نمای کلی فروشگاه", path: "/dashboard" },
+            { id: "users", label: "کاربران ربات", path: "/users" },
+            { id: "shop", label: "تنظیمات فروشگاه", path: "/shop-settings" },
+          ],
+        },
+      }),
+    });
+    renderMini(<HomeScreen />, { me: adminMe() });
+    await screen.findByText("درآمد پلتفرم");
+    expect(["نمای کلی", "کاربران", "تنظیمات"].map((name) => button(name) !== null)).toEqual([true, true, true]);
+    expect(screen.getByText("رسیدهای معلق")).toBeTruthy();
+  });
+
+  it("show the revenue alone at its size, with the unit named after the label", async () => {
+    fakeApi({ "GET /api/mini/ops": () => ({ json: { ...ops(true), stats: { ...ops(true).stats, revenue: 375301100 } } }) });
+    renderMini(<HomeScreen />, { me: adminMe() });
+    const label = await screen.findByText("درآمد پلتفرم");
+    expect(label.nextElementSibling?.textContent).toBe("(تومان)");
+    const figure = screen.getByText("۳۷۵,۳۰۱,۱۰۰");
+    expect(figure.closest("p")?.textContent).toBe("۳۷۵,۳۰۱,۱۰۰");
+    expect(figure.closest("p")?.className).toContain("whitespace-nowrap");
   });
 
   it("render panel link labels as text and offer no commerce shortcuts", async () => {

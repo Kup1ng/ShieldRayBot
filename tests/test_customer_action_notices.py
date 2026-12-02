@@ -17,8 +17,7 @@ from app.services.customer_action_notices import (
     deliver_notice,
     notice_text,
     notify_customers,
-    pg_user_targets,
-    pg_users_targets_for_shop,
+    pg_user_targets_for_shop,
 )
 from app.services.customer_notice_queue import OUTCOME_FAILED, OUTCOME_RETRY, OUTCOME_SENT, OUTCOME_SKIPPED
 from app.services.staff_audit import ACTION_LABELS
@@ -124,16 +123,13 @@ class NotifyCustomersTests(CustomerServicesWebPermissionTests):
         self.assertEqual((await self.deliver(self.notice(), bot)).kind, OUTCOME_SKIPPED)
         bot.send_message.assert_not_awaited()
 
+
     async def test_a_shop_only_finds_its_own_services_for_a_panel_user(self) -> None:
         async with AsyncSession(bind=self.engine) as session:
-            mine = await pg_user_targets(session, {**SHOP_STAFF}, pg_user_id=SERVICE_ID)
-            other = await pg_user_targets(session, {**SHOP_STAFF, "bot_user_id": SHOP_ID + 1, "reseller_id": SHOP_ID + 1}, pg_user_id=SERVICE_ID)
-            batch = await pg_users_targets_for_shop(session, SHOP_ID, pg_user_ids=[SERVICE_ID, 999])
-            foreign = await pg_users_targets_for_shop(session, SHOP_ID + 1, pg_user_ids=[SERVICE_ID])
+            mine = await pg_user_targets_for_shop(session, SHOP_ID, pg_user_id=SERVICE_ID)
+            other = await pg_user_targets_for_shop(session, SHOP_ID + 1, pg_user_id=SERVICE_ID)
         self.assertEqual([t.user_id for t in mine], [CUSTOMER_ID])
         self.assertEqual(other, [])
-        self.assertEqual(list(batch), [SERVICE_ID])
-        self.assertEqual(foreign, {})
 
     async def test_the_web_operation_notifies_the_customer_with_the_reason(self) -> None:
         await self.set_shop_permissions("dashboard,customer_services")

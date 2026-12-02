@@ -18,17 +18,9 @@ from app.db.models import (
     WalletTransaction,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.payment_method_labels import payment_method_fa
 
 logger = logging.getLogger(__name__)
-
-_METHOD_FA = {
-    PaymentMethod.CARD.value: "کارت",
-    PaymentMethod.GATEWAY.value: "درگاه",
-    PaymentMethod.CRYPTO.value: "رمزارز",
-    PaymentMethod.STARS.value: "استارز",
-    PaymentMethod.WALLET.value: "کیف پول",
-}
-
 
 @dataclass(frozen=True)
 class ActivityLine:
@@ -86,7 +78,7 @@ def normalize_shop_id(shop_id: int | None) -> int | None:
 
 def _payment_activity_reason(payment: Payment) -> str:
     order = payment.order
-    method = _METHOD_FA.get(payment.method, payment.method or "پرداخت")
+    method = payment_method_fa(payment.method, fallback="پرداخت")
     qty = 1
     note = ""
     oid = payment.order_id
@@ -106,12 +98,6 @@ def _payment_activity_reason(payment: Payment) -> str:
         return f"خرید عمده #{oid} ({max(1, qty)} سرویس · {method})"
     if note.startswith("renew:"):
         return f"تمدید سرویس #{oid} ({method})"
-    if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{oid} ({method})"
-    if note.startswith("res_cap:"):
-        return f"ظرفیت نمایندگی #{oid} ({method})"
-    if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{oid} ({method})"
     return f"خرید سفارش #{oid} ({method})"
 
 
@@ -233,6 +219,16 @@ async def _get_or_create_shop_wallet(
     return row
 
 
+def _check_keyed_scope(session: AsyncSession, idempotency_key: str | None, *, commit: bool) -> None:
+    """A keyed change commits itself, or runs inside the caller's savepoint.
+
+    A keyed flush conflict would otherwise ``rollback_quiet`` the caller's open unit of work;
+    inside a savepoint the conflict is raised instead, so only the savepoint rolls back.
+    """
+    if idempotency_key and not commit and not session.in_nested_transaction():
+        raise ValueError("idempotency_key requires commit=True or a savepoint")
+
+
 async def credit_wallet(
     session: AsyncSession,
     user: BotUser,
@@ -250,9 +246,7 @@ async def credit_wallet(
     """
     if amount <= 0:
         raise ValueError("amount must be positive")
-    # A keyed flush conflict would otherwise rollback_quiet the caller's open unit of work.
-    if idempotency_key and not commit:
-        raise ValueError("idempotency_key requires commit=True")
+    _check_keyed_scope(session, idempotency_key, commit=commit)
     sid = normalize_shop_id(shop_id)
     uid = int(user.id)
 
@@ -292,25 +286,6 @@ async def credit_wallet(
         balance_after = int(balance_after)
         row.balance = balance_after
 
-    # PAYG restore before the ledger insert so its queries do not autoflush a
-    # conflicting idempotency_key row mid-flight.
-    if sid is None:
-        try:
-            # Local import: billing_suspend imports wallet helpers (cycle).
-            from app.services.billing_suspend import maybe_restore_after_wallet_credit
-
-            await maybe_restore_after_wallet_credit(
-                session, uid, int(amount), commit=False
-            )
-        except Exception:
-            logger.exception(
-                "PAYG restore-after-wallet-credit failed user=%s", uid
-            )
-        # Local import: credit_lift reaches billing_suspend, which imports this module.
-        from app.services.credit_lift import mark_restricted_shop_paid
-
-        await mark_restricted_shop_paid(session, uid)
-
     session.add(
         WalletTransaction(
             user_id=uid,
@@ -329,7 +304,7 @@ async def credit_wallet(
         else:
             await session.flush()
     except IntegrityError:
-        if not idempotency_key:
+        if not idempotency_key or not commit:
             raise
         restored = await _user_after_idempotent_conflict(
             session, user, uid=uid, sid=sid, idempotency_key=idempotency_key
@@ -353,8 +328,7 @@ async def debit_wallet(
     """Debit platform purse or the matching shop purse. Fail-closed on shortfall."""
     if amount <= 0:
         raise ValueError("amount must be positive")
-    if idempotency_key and not commit:
-        raise ValueError("idempotency_key requires commit=True")
+    _check_keyed_scope(session, idempotency_key, commit=commit)
     sid = normalize_shop_id(shop_id)
     uid = int(user.id)
 
@@ -415,7 +389,7 @@ async def debit_wallet(
         else:
             await session.flush()
     except IntegrityError:
-        if not idempotency_key:
+        if not idempotency_key or not commit:
             raise
         restored = await _user_after_idempotent_conflict(
             session, user, uid=uid, sid=sid, idempotency_key=idempotency_key

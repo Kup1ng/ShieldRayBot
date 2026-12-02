@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_codes import register_miniapp_codes
@@ -108,7 +107,7 @@ class ShopFixture(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_feeds(app, get_db=get_db)
         register_miniapp_guides(app, get_db=get_db)
         self.register_extra_routes(app, get_db)
@@ -138,7 +137,8 @@ class ShopReadOnlyTests(ShopFixture):
         self.assertEqual(me["sections"], ["services", "guides", "activity", "shop", "topup", "support", "codes", "club"])
         self.assertEqual(me["shop"]["name"], "فروشگاه <b>نمونه</b>", "escaped by the page, not the API")
         self.assertEqual((me["customer"]["wallet"], me["user"]["wallet"]), (7_000, 7_000))
-        self.assertEqual([s["id"] for s in me["customer"]["home"]["recent"]], [101])
+        # One service in each of the three scopes: the shop counts its own only.
+        self.assertEqual(me["customer"]["home"]["service_count"], 1)
         self.assertEqual(me["panel_base"], "")
 
     async def test_services_and_details_are_the_shops_only(self) -> None:
@@ -158,7 +158,7 @@ class ShopReadOnlyTests(ShopFixture):
         self.assertEqual(response.status_code, 200, response.text)
         me = response.json()
         self.assertEqual((me["customer"]["wallet"], me["user"]["wallet"]), (999, 999))
-        self.assertEqual([s["id"] for s in me["customer"]["home"]["recent"]], [103])
+        self.assertEqual(me["customer"]["home"]["service_count"], 1)
 
     async def test_activity_lists_the_shop_purse_only(self) -> None:
         items = (await self.shop_get("/api/mini/activity")).json()["items"]
@@ -196,7 +196,7 @@ class ShopReadOnlyTests(ShopFixture):
         me = (await self.client.get("/api/mini/me", headers=headers)).json()
         self.assertEqual(me["customer"]["wallet"], 50_000)
         self.assertNotIn("sections", me)
-        self.assertEqual([s["id"] for s in me["customer"]["home"]["recent"]], [102])
+        self.assertEqual(me["customer"]["home"]["service_count"], 1)
 
 
 class ShopSwitchTests(ShopFixture):

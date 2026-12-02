@@ -11,7 +11,7 @@ id: start
 روی اوبونتو ۲۲٫۰۴ یا جدیدتر (کانال **پایدار / main**، نسخهٔ `0.6`):
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/main/get.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Kup1ng/ShieldRayBot/main/get.sh)
 ```
 
 منوی انگلیسی باز می‌شود. گزینهٔ **`1) Install main`** را بزنید (پیشنهادی) و صبر کنید تا سرویس بالا بیاید. سپس در مرورگر ویزارد اولیه را کامل کنید.
@@ -19,7 +19,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/main/get
 برای پیش‌نسخهٔ آزمایشی از گزینهٔ **`2) Install dev`** یا این یک‌خطی استفاده کنید:
 
 ```bash
-PGCLOCK_CHANNEL=dev bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/dev/get.sh)
+PGCLOCK_CHANNEL=dev bash <(curl -fsSL https://raw.githubusercontent.com/Kup1ng/ShieldRayBot/dev/get.sh)
 ```
 
 

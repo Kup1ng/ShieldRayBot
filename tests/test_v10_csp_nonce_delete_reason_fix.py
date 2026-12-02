@@ -82,15 +82,6 @@ class CspNonceInjectionTests(unittest.TestCase):
         self.assertEqual(r.cookies["csrf"], "tok-a")
         self.assertEqual(r.cookies["setup_gate"], "tok-b")
 
-    def test_no_inline_onclick_in_resellers_template(self):
-        html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertNotIn("onclick=", html)
-        self.assertIn("data-clear-and-submit", html)
-        self.assertIn("data-clear-fields", html)
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("data-clear-and-submit", js)
-
-
 
 class DeleteReasonExtractionTests(unittest.TestCase):
     def test_prefers_reason_then_confirm_reason(self):
@@ -130,28 +121,6 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
         self.assertIn("extract_delete_reason", src)
         self.assertIn("delete_reason_too_short", src)
-
-    def test_panel_js_root_fixes_delete_reason(self):
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        # v9-compatible in-place update + IME-safe validation + native submit after confirm
-        self.assertIn("update existing hidden reason in place", js)
-        self.assertIn("form.id === 'confirm-form'", js)
-        self.assertIn("علت حذف باید حداقل", js)
-        self.assertNotIn('minlength="', js[js.find("setupPanelConfirm") : js.find("Normalize Persian")])
-        self.assertIn("compositionend", js)
-        self.assertIn("confirm_reason", js)
-        self.assertIn("stack: true", js)
-        self.assertIn("novalidate", js)
-
-    def test_templates_may_have_empty_reason_placeholder_updated_in_place(self):
-        """v9 style: empty hidden reason is OK because applyReason updates it in place."""
-        js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
-        self.assertIn("update existing hidden reason in place", js)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        delete = users.split("/users/{{ u.id }}/delete", 1)[1].split("</form>", 1)[0]
-        self.assertIn('name="reason"', delete)
-        self.assertIn('data-confirm-reason="1"', delete)
-
 
 if __name__ == "__main__":
     unittest.main()

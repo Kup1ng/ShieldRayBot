@@ -1,4 +1,4 @@
-"""The panel service worker, run in Node: content-keyed static files come from the cache, the rest as before."""
+"""The panel service worker, run in Node: static files and icons come from the cache, everything else is left alone."""
 
 from __future__ import annotations
 

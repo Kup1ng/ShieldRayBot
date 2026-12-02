@@ -1,4 +1,4 @@
-"""Web panel: upload, order, preview and remove the photos and videos of connection guides.
+"""Web panel: upload, order, caption, preview and remove the photos and videos of connection guides.
 
 The platform owner manages the platform guides under ``/settings``; a shop manages only its own
 guides under ``/shop-settings``. The shop comes from the authenticated session, never the form.
@@ -21,6 +21,7 @@ from app.services.connection_guides import (
     guide_media_files,
     move_guide_media,
     remove_guide_media,
+    set_guide_media_caption,
 )
 from app.services.guide_media import (
     MAX_VIDEO_BYTES,
@@ -28,6 +29,7 @@ from app.services.guide_media import (
     check_upload,
     delete_media_file,
     is_media_missing,
+    media_content_type,
     media_path,
     write_media_file,
 )
@@ -36,7 +38,6 @@ from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 PLATFORM_BASE = "/settings/guides/media"
 SHOP_BASE = "/shop-settings/guides/media"
-_MEDIA_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "mp4": "video/mp4"}
 NO_FILE = "فایلی انتخاب نشده است."
 
 ScopeResolver = Callable[[dict], int | None]
@@ -54,6 +55,7 @@ def media_view(media: list[dict[str, Any]], base: str, *, reseller_id: int | Non
                 "missing": is_media_missing(entry, reseller_id=reseller_id),
                 "preview": f"{base}/file/{name}" if media_path(name, reseller_id=reseller_id) else None,
                 "from_bot": bool(entry.get("tg")) and not name,
+                "caption": str(entry.get("caption") or ""),
             }
         )
     return out
@@ -144,8 +146,27 @@ def _register_scope(
         path = media_path(name, reseller_id=rid)
         if path is None or name not in await guide_media_files(session, reseller_id=rid):
             raise HTTPException(status_code=404, detail="فایل پیدا نشد")
-        media_type = _MEDIA_TYPES.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+        media_type = media_content_type(name) or "application/octet-stream"
         return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, max-age=300"})
+
+    _register_caption_route(app, base, dependency=dependency, scope=scope, get_db=get_db)
+
+
+def _register_caption_route(
+    app: FastAPI, base: str, *, dependency: Callable, scope: ScopeResolver, get_db: Callable
+) -> None:
+    @app.post(f"{base}/caption")
+    async def guide_media_caption(
+        request: Request, staff: dict = Depends(dependency), session: AsyncSession = Depends(get_db)
+    ) -> JSONResponse:
+        rid = scope(staff)
+        form = await request.form()
+        guide_id, media_id = str(form.get("guide_id") or ""), str(form.get("media_id") or "")
+        try:
+            media = await set_guide_media_caption(session, guide_id, media_id, form.get("caption"), reseller_id=rid)
+        except GuideMediaError as exc:
+            return _error(exc)
+        return _ok(guide_id, media, base, rid)
 
 
 def _platform_scope(staff: dict) -> int | None:

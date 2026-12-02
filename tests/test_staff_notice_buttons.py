@@ -8,8 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot.panel_history import panel_history
-from app.db.models import BotUser
-from app.services import backup_telegram, pg_link_alerts, reseller_purchase_notify
+from app.services import backup_telegram, pg_link_alerts
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK, opened_screen
 from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
 from app.services.staff_notice_buttons import (
@@ -17,7 +16,6 @@ from app.services.staff_notice_buttons import (
     platform_report_markup,
     reseller_card_markup,
     shop_panel_markup,
-    subordinate_report_markup,
 )
 from tests.chat_sim import ChatSim
 
@@ -31,7 +29,6 @@ class ButtonTests(unittest.TestCase):
         expected = {
             "adm:dash": platform_report_markup(),
             "nv:res:home": shop_panel_markup(),
-            "nv:adm:resellers": subordinate_report_markup(shop=False),
             "nv:adm:pg": pasarguard_markup(),
             "adm:resellers:view:12": reseller_card_markup(12),
         }
@@ -39,10 +36,6 @@ class ButtonTests(unittest.TestCase):
             with self.subTest(screen=screen):
                 (data,) = _callbacks(markup)
                 self.assertEqual(opened_screen(data), screen)
-
-    def test_a_shops_digest_opens_the_shops_own_panel(self) -> None:
-        (data,) = _callbacks(subordinate_report_markup(shop=True))
-        self.assertEqual(opened_screen(data), "nv:res:home")
 
 
 class SendPathTests(unittest.IsolatedAsyncioTestCase):
@@ -61,14 +54,19 @@ class SendPathTests(unittest.IsolatedAsyncioTestCase):
             await send_replacing_report(MagicMock(), bot, [5], "report", replace_key=DAILY_REPORT_KEY, parse_mode="HTML")
         self.assertNotIn("reply_markup", bot.send_message.await_args.kwargs)
 
-    async def test_the_link_alert_opens_the_pasarguard_hub(self) -> None:
+    async def test_the_link_alert_opens_the_pasarguard_hub_and_the_outage_scenario(self) -> None:
         bot = MagicMock()
         bot.send_message = AsyncMock()
         bot.session.close = AsyncMock()
         settings = MagicMock(admin_ids=[7])
         with patch("app.bot.create_bot", return_value=bot), patch.object(pg_link_alerts, "get_settings", return_value=settings):
-            self.assertEqual(await pg_link_alerts._send_to_owners("down"), 1)
-        self.assertEqual(_callbacks(bot.send_message.await_args.kwargs["reply_markup"]), ["nto:nv:adm:pg"])
+            self.assertEqual(await pg_link_alerts._send_to_owners("down", is_down=True), 1)
+            down = _callbacks(bot.send_message.await_args.kwargs["reply_markup"])
+            await pg_link_alerts._send_to_owners("up", is_down=False)
+            up = _callbacks(bot.send_message.await_args.kwargs["reply_markup"])
+        # Both open under the alert; the scenario only asks for confirmation there.
+        self.assertEqual(down, ["nto:nv:adm:pg", "nto:cmd:sc:down"])
+        self.assertEqual(up, ["nto:nv:adm:pg", "nto:cmd:sc"])
 
     async def test_the_backup_problem_opens_the_backup_screen_under_the_notice(self) -> None:
         destination = backup_telegram.Destination("1:A", [7], custom=False)
@@ -83,17 +81,6 @@ class SendPathTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(backup_telegram, "_send_text", AsyncMock(return_value=1)) as send:
             await backup_telegram.notify_backup_problem(MagicMock(), "failed")
         self.assertIsNone(send.await_args.kwargs["markup"])
-
-    async def test_a_reseller_purchase_opens_the_resellers_card(self) -> None:
-        buyer = BotUser(id=44, telegram_id=440, referral_code="b44", full_name="Reseller", role="reseller")
-        bot = MagicMock()
-        bot.session.close = AsyncMock()
-        with patch("app.bot.create_bot", return_value=bot), \
-                patch.object(reseller_purchase_notify, "_dispatch_dual_notify", AsyncMock(return_value=1)) as dispatch:
-            await reseller_purchase_notify.notify_owner_of_reseller_purchase(
-                MagicMock(), buyer=buyer, title="➕ ظرفیت", detail_lines=[], amount=1000,
-            )
-        self.assertEqual(_callbacks(dispatch.await_args.kwargs["markup"]), ["nto:adm:resellers:view:44"])
 
 
 class ReportFlowTests(unittest.IsolatedAsyncioTestCase):

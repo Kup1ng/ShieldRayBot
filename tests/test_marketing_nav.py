@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-
 
 from fastapi import HTTPException
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.api.catalog_discounts import authorized_scope
 from app.api.customer_features import feature_scope
@@ -18,31 +15,28 @@ from app.services.authz import authz_from_staff, can_shop
 from app.api.shop_broadcast_pages import shop_broadcast_scope
 from app.services.marketing_nav import (
     BROADCAST,
+    CHANNELS,
     CAMPAIGNS,
     CASHBACK,
     CLUB,
     CLUB_TRANSACTIONS,
+    DISCOUNT_RULES,
     DISCOUNTS,
     FUNNEL,
     GIFT_CODES,
     RANDOM_DISCOUNTS,
     SHOP_BROADCAST,
     TRIAL_USERS,
-    MarketingSection,
     marketing_groups,
     marketing_hub_sections,
     marketing_sections,
 )
-
-TEMPLATES = Path(__file__).resolve().parents[1] / "app/web/templates"
+from app.services.panel_nav import build_sidebar, viewer_from_context
 
 OWNER = {
     "role": "admin",
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
+    "web_owner": True,
 }
 LEGACY_ADMIN = {"role": "admin", "permissions": []}
 
@@ -123,7 +117,8 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_owner_sees_every_section_in_order(self):
         self.assertEqual(
             _keys(OWNER),
-            [CLUB, CLUB_TRANSACTIONS, DISCOUNTS, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK, CAMPAIGNS, TRIAL_USERS, FUNNEL, BROADCAST],
+            [CLUB, CLUB_TRANSACTIONS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK, CAMPAIGNS, TRIAL_USERS,
+             FUNNEL, BROADCAST, CHANNELS],
         )
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):
@@ -134,6 +129,7 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
             _keys(_reseller(["loyalty", "campaigns"])),
             [CLUB, CLUB_TRANSACTIONS, CAMPAIGNS],
         )
+        # Group messages need their own permission; campaigns alone do not open them.
         self.assertEqual(_keys(_reseller(["campaigns"])), [CAMPAIGNS])
         self.assertEqual(_keys(_reseller(["loyalty"])), [CLUB, CLUB_TRANSACTIONS])
 
@@ -206,122 +202,66 @@ def _shop_broadcast_route_allows(staff: dict) -> bool:
     return True
 
 
-def _render_list(sections) -> str:
-    env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES)),
-        autoescape=select_autoescape(["html", "xml"]),
-    )
-    template = env.from_string('{% from "_settings_hub.html" import settings_hub %}{{ settings_hub(rows) }}')
-    return template.render(rows=marketing_hub_sections(sections))
-
-
 class MarketingGroupsTests(unittest.TestCase):
     def test_eight_pages_become_five_topics(self):
         groups = marketing_groups(marketing_sections(OWNER))
         self.assertEqual([g.label for g in groups],
-                         ["باشگاه مشتریان", "تخفیف و کد هدیه", "پیام و کمپین", "کاربران تست", "رفتار کاربر"])
+                         ["باشگاه مشتریان", "تخفیف و کد هدیه", "کاربران تست", "رفتار کاربر", "کانال‌ها"])
         keys = [s.key for g in groups for s in g.sections]
-        self.assertEqual(sorted(keys), sorted(s.key for s in marketing_sections(OWNER)))
+        # Group messages (and the campaigns merged into them) have their own sidebar entry, not a list row.
+        expected = [s.key for s in marketing_sections(OWNER) if s.key not in (BROADCAST, SHOP_BROADCAST, CAMPAIGNS)]
+        self.assertEqual(sorted(keys), sorted(expected))
+
+    def test_campaigns_are_listed_only_for_staff_without_group_messages(self):
+        alone = marketing_groups(marketing_sections(_reseller(["campaigns"])))
+        self.assertEqual([s.key for g in alone for s in g.sections], [CAMPAIGNS])
+        with_group_messages = marketing_groups(marketing_sections(_reseller(["campaigns", "broadcast"])))
+        self.assertNotIn(CAMPAIGNS, [s.key for g in with_group_messages for s in g.sections])
 
     def test_a_topic_without_allowed_pages_is_left_out(self):
         groups = marketing_groups(marketing_sections(_reseller(["campaigns", "loyalty"])))
         self.assertNotIn("تخفیف و کد هدیه", [g.label for g in groups])
 
-    def test_missing_sections_render_an_empty_list(self):
-        self.assertNotIn("hub-row", _render_list(()))
+    def test_missing_sections_give_an_empty_list(self):
+        self.assertEqual(marketing_hub_sections(()), ())
 
-    def test_list_labels_are_escaped(self):
-        hostile = (
-            MarketingSection(CLUB, "<script>alert(1)</script>", "/loyalty"),
-            MarketingSection(CLUB_TRANSACTIONS, "<script>alert(2)</script>", "/loyalty?tab=transactions"),
-        )
-        html = _render_list(hostile)
-        self.assertNotIn("<script>", html)
-        self.assertIn("&lt;script&gt;", html)
+
+def _hub_hrefs(staff: dict) -> list[str]:
+    return [row.href for group in marketing_hub_sections(marketing_sections(staff)) for row in group.rows]
+
+
+def _has_sidebar_entry(staff: dict) -> bool:
+    viewer = viewer_from_context(staff, is_owner=staff is OWNER, marketing_sections=marketing_sections(staff))
+    return any(item.key == "marketing" for section in build_sidebar(viewer, path="/home") for item in section.items)
+
+
+class MarketingNavSidebarAndListTests(unittest.TestCase):
+    """The sidebar entry and the list rows follow the role."""
+
+    def test_owner_gets_sidebar_entry_and_the_list(self):
+        self.assertTrue(_has_sidebar_entry(OWNER))
+        # Group messages have their own sidebar entry, so the marketing list leaves them out.
+        self.assertNotIn("/broadcast", _hub_hrefs(OWNER))
+
+    def test_reseller_with_campaigns_only_finds_campaigns_in_the_marketing_list(self):
+        # Group messages need «broadcast»; campaigns alone stay under marketing.
+        staff = _reseller(["campaigns"])
+        hrefs = _hub_hrefs(staff)
+        self.assertIn("/campaigns", hrefs)
+        self.assertNotIn("/broadcast", hrefs)
+        self.assertFalse([href for href in hrefs if href.startswith("/loyalty")])
+        self.assertNotIn("/shop-broadcast", [s.href for s in marketing_sections(staff)])
+
+    def test_reseller_without_marketing_permissions_gets_no_entry(self):
+        staff = _reseller(["dashboard"])
+        self.assertFalse(_has_sidebar_entry(staff))
+        self.assertEqual(_hub_hrefs(staff), [])
+
+    def test_discounts_keep_their_sidebar_entry_without_the_owner_broadcast(self):
+        staff = _reseller(["catalog_discounts", "loyalty"])
+        self.assertTrue(_has_sidebar_entry(staff))
+        self.assertNotIn("/broadcast", _hub_hrefs(staff))
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-def _request(path: str):
-    from starlette.requests import Request
-
-    return Request(
-        {
-            "type": "http",
-            "asgi": {"version": "3"},
-            "http_version": "1.1",
-            "method": "GET",
-            "scheme": "https",
-            "path": path,
-            "raw_path": path.encode(),
-            "query_string": b"",
-            "headers": [(b"host", b"example.test")],
-            "client": ("127.0.0.1", 123),
-            "server": ("example.test", 443),
-            "state": {},
-        }
-    )
-
-
-def _page(name: str, path: str, staff: dict, **extra) -> str:
-    from app.api.app import render
-
-    ctx = {"staff": staff, "history": [], "audience_labels": {}, **extra}
-    return render(_request(path), name, ctx).body.decode("utf-8")
-
-
-class MarketingNavRenderedPageTests(unittest.TestCase):
-    """The real ``render()`` path: the sidebar entry and the way back to the list follow the role."""
-
-    def test_owner_gets_sidebar_entry_and_way_back_on_broadcast(self):
-        html = _page("broadcast.html", "/broadcast", OWNER)
-        self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
-
-    def test_reseller_with_campaigns_only_gets_no_broadcast_or_club_links(self):
-        staff = _reseller(["campaigns"])
-        html = _page(
-            "customer_features.html",
-            "/campaigns",
-            staff,
-            audiences={},
-            audience="trial",
-            days=7,
-            count=0,
-            limit=10,
-            campaigns=[],
-            mode="campaigns",
-        )
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
-        self.assertNotIn('href="/broadcast"', html)
-        self.assertNotIn('href="/loyalty', html)
-
-    def test_reseller_without_marketing_permissions_gets_no_entry(self):
-        html = _page("broadcast.html", "/broadcast", _reseller(["dashboard"]))
-        self.assertNotIn('<a href="/marketing" class="nav-item', html)
-        self.assertNotIn('href="/broadcast"', html)
-        self.assertNotIn('href="/campaigns"', html)
-
-
-class MarketingNavDiscountsPageTests(unittest.TestCase):
-    def test_discounts_page_keeps_its_sidebar_entry_and_way_back(self):
-        staff = _reseller(["catalog_discounts", "loyalty"])
-        html = _page(
-            "catalog_discounts.html",
-            "/catalog-discounts",
-            staff,
-            discounts=[],
-            plans=[],
-            categories=[],
-            announcement_status=None,
-            deadlines={},
-            next_before=None,
-            scopes={},
-            modes={},
-            request_key="k",
-        )
-        self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
-        self.assertNotIn('href="/broadcast"', html)

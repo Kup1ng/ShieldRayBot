@@ -35,8 +35,11 @@ const fastPolling = (limitMs = 400) => {
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function shop(extra: Record<string, FakeReply | FakeHandler> = {}, wallet = 500000) {
-  const me = meWithWallet(wallet);
+type CheckoutOptions = NonNullable<ReturnType<typeof meWithWallet>["customer"]["checkout"]>;
+
+function shop(extra: Record<string, FakeReply | FakeHandler> = {}, wallet = 500000, checkout: CheckoutOptions = {}) {
+  const base = meWithWallet(wallet);
+  const me = { ...base, customer: { ...base.customer, checkout: { ...base.customer.checkout, ...checkout } } };
   const routes: Record<string, FakeHandler> = {
     "GET /api/mini/plans": () => ({ json: PLANS }),
     "GET /api/mini/me": () => ({ json: me }),
@@ -139,7 +142,7 @@ describe("paying an order by card", () => {
     await chooseMethod(user, /ملت/);
     await user.click(payButton());
     expect(await screen.findByText(/لطفاً مبلغ/)).toBeTruthy();
-    expect(screen.getByText("6037 - 9977 - 0000 - 1111")).toBeTruthy();
+    expect(screen.getByText("6037 9977 0000 1111")).toBeTruthy();
     const posts = orderPosts(api);
     expect(posts).toHaveLength(1);
     expect(posts[0].body).toEqual({
@@ -338,6 +341,14 @@ describe("paying an order by card", () => {
     view.unmount();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.callsTo("POST", "/api/mini/checkout/77/cancel")).toHaveLength(0);
+  });
+
+  it("offers no code field when the shop turned discount codes off", async () => {
+    const user = userEvent.setup();
+    shop({}, 500000, { discount_code_enabled: false });
+    await user.click(await screen.findByRole("button", { name: "بعدی" }));
+    await screen.findByRole("radio", { name: /ارز دیجیتال/ });
+    expect(screen.queryByRole("textbox", { name: /کد تخفیف/ })).toBeNull();
   });
 
   it("shows the server's refusal and lets the customer try again with a fresh state", async () => {

@@ -6,7 +6,6 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace as NS
 
-from starlette.requests import Request
 
 from app.services.plans_catalog import (
     CUSTOM_PLAN_LABEL,
@@ -23,10 +22,6 @@ OWNER_PRINCIPAL = {
     "role": "admin",
     "web_owner": True,
     "permissions": [],
-    "org_principal_id": 1,
-    "org_depth": 0,
-    "org_parent_id": None,
-    "org_status": "active",
 }
 
 
@@ -92,45 +87,6 @@ class BlockedGroupPlansTests(unittest.TestCase):
         self.assertEqual(group_plans_blocked_by_role(_limited_owner(), self.PLANS), [])
         owner = dict(OWNER_PRINCIPAL, pg_is_owner=True, pg_access={"require_template": True})
         self.assertEqual(group_plans_blocked_by_role(owner, self.PLANS), [])
-
-
-# The group / template switch of the PasarGuard build method.
-PG_MODE_CHOICE = 'aria-label="روش ساخت در پاسارگارد"'
-
-
-class PlansPageTemplateOnlyTests(unittest.TestCase):
-    def _html(self, *, template_only: bool, blocked: list[str]) -> str:
-        from app.api.app import render
-
-        request = Request({
-            "type": "http", "asgi": {"version": "3"}, "http_version": "1.1", "method": "GET", "scheme": "https",
-            "path": "/plans", "raw_path": b"/plans", "query_string": b"", "headers": [(b"host", b"x.test")],
-            "client": ("127.0.0.1", 1), "server": ("x.test", 443), "state": {},
-        })
-        ctx = {
-            "staff": OWNER_PRINCIPAL, "plans": [], "plan_categories": [], "plan_category_map": {},
-            "service_addon_packs": [], "category_linked_plans": {}, "values": {}, "reseller_plans": [],
-            "templates": [{"id": 10, "name": "Monthly"}], "groups": [{"id": 1, "name": "<b>Main</b>"}],
-            "gift_codes": [], "is_platform_admin": True,
-            "pg_template_only": template_only, "role_blocked_plans": blocked,
-        }
-        return render(request, "plans.html", ctx).body.decode("utf-8")
-
-    def test_template_only_role_is_not_offered_group_mode(self):
-        html = self._html(template_only=True, blocked=[])
-        self.assertNotIn('<option value="custom"', html)
-        self.assertNotIn(PG_MODE_CHOICE, html)
-        self.assertIn("فقط ساخت سرویس با تمپلیت", html)
-
-    def test_other_roles_keep_both_modes(self):
-        html = self._html(template_only=False, blocked=[])
-        self.assertIn('<option value="custom"', html)
-        self.assertIn(PG_MODE_CHOICE, html)
-
-    def test_blocked_plans_are_named_and_escaped(self):
-        html = self._html(template_only=True, blocked=["<i>VIP</i>", "Monthly"])
-        self.assertIn("&lt;i&gt;VIP&lt;/i&gt;، Monthly", html)
-        self.assertNotIn("<i>VIP</i>", html)
 
 
 class PlanImportTemplateTests(unittest.IsolatedAsyncioTestCase):

@@ -8,7 +8,7 @@ import secrets
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +43,7 @@ class PaymentRaceSourceTests(unittest.TestCase):
         self.assertIn("order already delivered", src)
         self.assertIn("order already paid", src)
 
-    def test_apply_renewal_has_mutex_and_reseller_pg(self):
+    def test_apply_renewal_has_mutex_and_shop_check(self):
         import ast
 
         src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
@@ -52,10 +52,10 @@ class PaymentRaceSourceTests(unittest.TestCase):
             for node in ast.walk(ast.parse(src))
             if isinstance(node, ast.AsyncFunctionDef)
         }
-        # The atomic PAID -> DELIVERING claim and the reseller panel client are
+        # The atomic PAID -> DELIVERING claim and the shop-checked panel client are
         # separate steps of the renewal; the orchestrator must call both.
         self.assertIn("DELIVERING", functions["_claim_renewal_order"])
-        self.assertIn("get_pg_for_reseller", functions["_renewal_panel_client"])
+        self.assertIn("assert_service_in_shop", functions["_renewal_panel_client"])
         self.assertIn("_claim_renewal_order", functions["apply_renewal"])
         self.assertIn("_release_failed_renewal", functions["apply_renewal"])
         self.assertIn("PAID", functions["_release_renewal_claim"])
@@ -108,13 +108,6 @@ class SecurityHardeningSourceTests(unittest.TestCase):
     def test_ensure_web_secret_uses_full_placeholder_set(self):
         src = (ROOT / "app/services/setup_wizard.py").read_text(encoding="utf-8")
         self.assertIn("PLACEHOLDER_SECRETS", src)
-
-    def test_pg_hosts_use_staff_pg(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("await _staff_pg(session, staff)", src)
-        # Host create must not call bare get_pg().create_host
-        self.assertNotIn("await get_pg().create_host(", src)
-        self.assertNotIn("await get_pg().delete_host(", src)
 
 
 class BotHardeningSourceTests(unittest.TestCase):

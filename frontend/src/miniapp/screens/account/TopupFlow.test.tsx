@@ -1,8 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { Icon } from "@/icons/Icon";
+
 import { fakeApi, renderMini, type FakeHandler } from "../../test/harness";
+import { methodIcon } from "../shop/orderPay";
 import { RouteProbe, currentView, meWithWallet } from "../shop/shopTestKit";
 import { AccountScreen } from "./AccountScreen";
 
@@ -77,6 +80,15 @@ async function startCard(user: User, extra: Record<string, FakeHandler> = {}) {
 }
 
 describe("add balance (amount step)", () => {
+  it("draws each method with the checkout's icon, so crypto never looks like the wallet", async () => {
+    topup({}, { ...OPTIONS, methods: [{ key: "crypto", label: "رمزارز", needs_receipt: false, choices: [] }] });
+    await ready();
+    const drawn = screen.getByRole("radio", { name: /رمزارز/ }).querySelector("svg")?.innerHTML;
+    const { container } = render(<Icon name={methodIcon("crypto")} size={22} />);
+    expect(drawn).toBe(container.querySelector("svg")?.innerHTML);
+    expect(methodIcon("crypto")).not.toBe("solar:wallet-bold");
+  });
+
   it("starts with the badge, the amount pill, the invoice and the methods as text", async () => {
     topup();
     await ready();
@@ -90,16 +102,45 @@ describe("add balance (amount step)", () => {
     expect(screen.getByRole("button", { name: "پرداخت" })).toBeTruthy();
   });
 
-  it("shows the typed amount on the invoice and fills the field from a preset chip", async () => {
+  it("shows the typed amount on the invoice and the limits, and suggests no amounts", async () => {
     const user = userEvent.setup();
     topup();
     await ready();
     const invoice = screen.getByRole("region", { name: "فاکتور نهایی" });
     await typeAmount(user, "۱۵۰٬۰۰۰");
     expect(within(invoice).getByText("۱۵۰,۰۰۰ تومان")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /۲۵۰,۰۰۰ تومان/ }));
-    expect(within(invoice).getByText("۲۵۰,۰۰۰ تومان")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /۲۵۰,۰۰۰ تومان/ }).getAttribute("aria-pressed")).toBe("true");
+    // The server still sends its presets (for the bot); the Mini App shows none of them.
+    expect(screen.queryByRole("button", { name: /۲۵۰,۰۰۰ تومان/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "مبلغ‌های پیشنهادی" })).toBeNull();
+    expect(screen.getByText("این فیلد الزامی است")).toBeTruthy();
+    expect(screen.getByText("فقط عدد مجاز است")).toBeTruthy();
+    expect(screen.getByText(/^حداقل/).textContent).toBe("حداقل ۱,۰۰۰ و حداکثر ۵۰۰,۰۰۰,۰۰۰ تومان");
+  });
+
+  it("asks for an amount when the field is empty and marks the field until the amount is valid", async () => {
+    const user = userEvent.setup();
+    const api = topup();
+    await ready();
+    expect(amountField().getAttribute("aria-invalid")).toBeNull();
+    await user.click(payButton());
+    expect((await screen.findAllByText("مبلغ را وارد کنید")).length).toBeGreaterThan(0);
+    expect(amountField().getAttribute("aria-invalid")).toBe("true");
+    await typeAmount(user, "999");
+    expect(amountField().getAttribute("aria-invalid")).toBe("true");
+    await typeAmount(user, "150000");
+    expect(amountField().getAttribute("aria-invalid")).toBeNull();
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  it("shows the amount in Persian digits and sends English digits, whichever script was typed", async () => {
+    const user = userEvent.setup();
+    const api = topup({ "POST /api/mini/topup": () => CARD_START() });
+    await ready();
+    await typeAmount(user, "150000");
+    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰۰۰۰");
+    await user.click(payButton());
+    await screen.findByText("بارگذاری رسید کارت به کارت");
+    expect(posts(api)[0].body).toMatchObject({ amount: 150000 });
   });
 
   it("asks the server again for the methods and limits every time the flow opens", async () => {
@@ -135,7 +176,7 @@ describe("add balance (amount step)", () => {
     expect(posts(api)).toHaveLength(1);
     expect(posts(api)[0].body).toEqual({ amount: 150000, method: "card", dest_id: "c1" });
     expect(screen.getByRole("heading", { name: "پرداخت" })).toBeTruthy();
-    expect(screen.getByText("6037 - 9911 - 1111 - 1111")).toBeTruthy();
+    expect(screen.getByText("6037 9911 1111 1111")).toBeTruthy();
     expect(screen.getByText("علی رضایی")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "کارت مقصد" })).getByText("۱۵۰,۰۰۰ تومان")).toBeTruthy();
     expect(screen.getByRole("button", { name: "قبلی" })).toBeTruthy();
@@ -149,7 +190,7 @@ describe("add balance (amount step)", () => {
       { ...OPTIONS, methods: [{ key: "card", label: "کارت", needs_receipt: true, choices: [{ id: "c1", label: "کارت اول" }, { id: "c2", label: "کارت دوم" }] }] },
     );
     await ready();
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(screen.getByRole("radio", { name: /کارت دوم/ }));
     await user.click(payButton());
     await screen.findByText("بارگذاری رسید کارت به کارت");
@@ -160,7 +201,7 @@ describe("add balance (amount step)", () => {
     const user = userEvent.setup();
     topup({ "POST /api/mini/topup": () => ({ status: 409, json: { detail: "روش شارژ فعلاً در دسترس نیست." } }) });
     await ready();
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(payButton());
     expect((await screen.findAllByText("روش شارژ فعلاً در دسترس نیست.")).length).toBeGreaterThan(0);
     expect(screen.getByRole("textbox", { name: "مبلغ" })).toBeTruthy();
@@ -194,7 +235,7 @@ describe("going back and forth", () => {
     const user = userEvent.setup();
     const api = await startCard(user);
     await user.click(screen.getByRole("button", { name: "قبلی" }));
-    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰٬۰۰۰");
+    expect((amountField() as HTMLInputElement).value).toBe("۱۵۰۰۰۰");
     await user.click(payButton());
     await screen.findByText("بارگذاری رسید کارت به کارت");
     expect(posts(api)).toHaveLength(1);
@@ -237,7 +278,7 @@ describe("receipt (payment step, loading and ticket)", () => {
     });
     const file = photo();
     pickFile(file);
-    expect(screen.getByText("receipt.jpg")).toBeTruthy();
+    expect(await screen.findByText("receipt.jpg")).toBeTruthy();
     const submit = screen.getByRole("button", { name: "ثبت" });
     fireEvent.click(submit);
     fireEvent.click(submit);
@@ -300,7 +341,7 @@ describe("online payment", () => {
   async function startPsp(user: User) {
     await ready();
     await user.click(screen.getByRole("radio", { name: /پرداخت آنلاین/ }));
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     await user.click(payButton());
     await screen.findByText(/پس از پرداخت، کیف پول خودکار شارژ می‌شود/);
   }
@@ -319,7 +360,7 @@ describe("online payment", () => {
     });
     await ready();
     await user.click(screen.getByRole("radio", { name: /پرداخت آنلاین/ }));
-    await user.click(screen.getByRole("button", { name: /۱۰۰,۰۰۰ تومان/ }));
+    await user.type(screen.getByRole("textbox", { name: "مبلغ" }), "100000");
     const next = payButton();
     fireEvent.click(next);
     fireEvent.click(next);

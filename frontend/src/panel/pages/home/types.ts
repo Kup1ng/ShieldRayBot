@@ -3,7 +3,8 @@
 export type TileState = "ok" | "warn" | "err" | "neutral";
 export type Tone = "default" | "accent" | "success" | "warning" | "danger";
 
-export type StatusTile = { id: string; name: string; detail: string; state: TileState; href: string };
+/** `href` is null when the viewer has no page to open for that connection (a shop's PasarGuard tile). */
+export type StatusTile = { id: string; name: string; detail: string; state: TileState; href: string | null };
 
 export type TrendDay = { date: string; weekday: string; revenue: number; orders: number };
 export type SalesTrend = {
@@ -60,13 +61,23 @@ export type LinkHealth = {
   budget_exhaustion: { label: string; count: number } | null;
   /** Set when the figures come from before the last restart. */
   prior_boot_note: string | null;
+  /** Where this hour's request time went; null before any request. */
+  timing?: LinkTiming | null;
+};
+
+export type LinkTimingRow = { p50_ms: number | null; p95_ms: number | null };
+export type LinkTiming = {
+  requests: number;
+  new_connection_pct: number | null;
+  phases: Array<LinkTimingRow & { key: string; label: string }>;
+  endpoints: Array<LinkTimingRow & { endpoint: string }>;
 };
 
 export type Redirect = { redirect: string };
 
 export type HomeShell = {
   variant: "owner" | "shop";
-  portals: { bot: boolean; pg: boolean };
+  portals: { bot: boolean };
   show_pg_nodes: boolean;
   bot_setup_needed: boolean;
   kpi_links: { payments: boolean; tickets: boolean };
@@ -78,7 +89,6 @@ export type HomeWidgets = {
   notice: { kind: "stale" | "unavailable"; minutes: number } | null;
   update: { remote_version: string } | null;
   bot_setup_needed: boolean;
-  billing: { balance: number; suspended: boolean } | null;
   kpi: {
     sales_today: number;
     sales_compare: boolean;
@@ -91,8 +101,9 @@ export type HomeWidgets = {
   };
   tiles: StatusTile[];
   link_health: LinkHealth | null;
+  /** Only the platform owner gets it. */
   pg_limits: PgLimits | null;
-  portals: { bot: boolean; pg: boolean };
+  portals: { bot: boolean };
   trend: SalesTrend | null;
   queue: ActionCenter;
   periods: Periods;
@@ -117,6 +128,8 @@ export type Overview = {
   compare_label: string;
   bot_setup_needed: boolean;
   host: HostGauges | null;
+  /** The busiest background jobs since the last start; sent only to the server owner, beside the meters. */
+  jobs: JobUsage[] | null;
   figures: {
     stats: Record<"users" | "orders" | "plans" | "resellers" | "revenue" | "services" | "pending" | "tickets", number>;
     kpis: {
@@ -129,6 +142,18 @@ export type Overview = {
     recent_orders: OverviewRow[] | null;
     bot: { state: TileState; username: string | null; detail: string };
   } | null;
+};
+
+/** One scheduled job's run figures since the last start (``resource_cost.JobUsageRow``). */
+export type JobUsage = {
+  job_id: string;
+  label: string;
+  runs: number;
+  average_ms: number;
+  max_ms: number;
+  failures: number;
+  overlaps: number;
+  is_heavy: boolean;
 };
 
 export type HostGauges = {
@@ -148,15 +173,8 @@ export type InboxData = {
   update: { version: string; remote_version: string } | null;
   ticket_alert: { title: string; detail: string; href: string; entity_id: string } | null;
   shop_maintenance: boolean;
-  capacity_warn: boolean;
-  payg: {
-    suspended: { label: string; balance: number }[];
-    low: { label: string; balance: number }[];
-    threshold: number;
-    /** Charges whose panel outcome is unknown; the Owner decides each one. */
-    review: number;
-    max_names: number;
-  };
+  /** Settings page that switches customer usage alerts on, while they are off and the viewer may edit them. */
+  customer_alerts_off: string | null;
   action_center: ActionCenter;
 };
 

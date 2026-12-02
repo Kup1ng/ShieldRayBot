@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("redirectTarget", () => {
   it("follows same-site paths only", () => {
-    expect(redirectTarget({ redirect: "/pg" })).toBe("/pg");
+    expect(redirectTarget({ redirect: "/home" })).toBe("/home");
     expect(redirectTarget({ redirect: "//evil.test" })).toBeNull();
     expect(redirectTarget({ redirect: "https://evil.test" })).toBeNull();
     expect(redirectTarget({})).toBeNull();

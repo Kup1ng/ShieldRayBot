@@ -21,7 +21,7 @@ from app.db.models import (
     ChargeCode,
     Plan,
     PlanCategory,
-    ResellerPlan,
+    ResellerProfile,
     ServiceAddonPack,
     Setting,
 )
@@ -31,7 +31,8 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import _SETTINGS_CACHE
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
+OWNER = {"role": "admin", "permissions": [], "web_owner": True}
+# "plans" is a retired shop permission: a session that still carries it must not manage the catalog.
 SHOP2 = {"role": "reseller", "permissions": ["plans", "catalog_discounts", "shop_settings"], "bot_user_id": 2}
 SHOP3 = {"role": "reseller", "permissions": ["plans", "catalog_discounts"], "bot_user_id": 3}
 SHOP_NO_PLANS = {"role": "reseller", "permissions": ["orders"], "bot_user_id": 2}
@@ -39,10 +40,6 @@ SHOP_NO_PLANS = {"role": "reseller", "permissions": ["orders"], "bot_user_id": 2
 PLAN_ROW_KEYS = {
     "id", "name", "price", "duration_days", "data_limit_gb", "pg_template_id", "pg_group_ids", "category_id",
     "category_name", "is_active", "template_missing", "source_empty", "limit_issue",
-}
-RESELLER_ROW_KEYS = {
-    "id", "group", "name", "description", "price", "plan_kind", "billing_mode", "price_per_gb", "pg_group_ids",
-    "addon_gb", "addon_users", "is_system", "is_active", "category_id", "category_name",
 }
 
 
@@ -81,14 +78,12 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
             require_staff=lambda: self.staff,
             require_admin=require_admin,
             require_perm=require_perm,
-            require_pg_perm=require_perm,
             get_db=get_db,
         )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
         pg = MagicMock()
         pg.get_groups_simple = AsyncMock(return_value=[{"id": 1, "name": "G1", "secret": "x"}])
-        pg.get_admin_roles = AsyncMock(return_value=[{"id": 4, "name": "R4", "token": "y"}])
         for target, value in (
             ("app.services.panel_catalog_plans.load_pg_plan_options", AsyncMock(return_value=([{"id": 5, "name": "T5", "extra": "z"}], [{"id": 1, "name": "G1"}], None))),
             ("app.services.panel_catalog_plans.load_staff_limit_snapshot", AsyncMock(return_value={"restricted": False})),
@@ -114,26 +109,24 @@ class CatalogApiCase(unittest.IsolatedAsyncioTestCase):
                 ]
             )
             await session.flush()
-            session.add_all(
-                [
-                    PlanCategory(id=1, name="PlatformCat", owner_reseller_id=None),
-                    PlanCategory(id=2, name="Shop2Cat", owner_reseller_id=2),
-                ]
-            )
+            session.add(PlanCategory(id=1, name="PlatformCat"))
             await session.flush()
             session.add_all(
                 [
-                    Plan(id=1, name="PlatformPlan", price=100, duration_days=30, owner_reseller_id=None, pg_template_id=99),
-                    Plan(id=2, name="Shop2Plan", price=200, duration_days=30, owner_reseller_id=2, category_id=2, pg_group_ids="1,2"),
-                    Plan(id=3, name="Shop3Plan", price=300, duration_days=30, owner_reseller_id=3),
-                    ResellerPlan(id=1, name="ResellerPackage", price=500, plan_kind="subscription", billing_mode="payg", price_per_gb=7, pg_group_ids="1"),
-                    ResellerPlan(id=2, name="ResellerPack", price=50, plan_kind="addon_volume", addon_gb=5),
-                    ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10, owner_reseller_id=None),
-                    ServiceAddonPack(id=2, name="Shop2Pack", kind="duration", amount=7, price=20, owner_reseller_id=2, category_id=2, is_general=False),
+                    Plan(id=1, name="PlatformPlan", price=100, duration_days=30, pg_template_id=99),
+                    ServiceAddonPack(id=1, name="PlatformPack", kind="volume", amount=10, price=10),
                     Setting(key="bot_token", value="SECRET-TOKEN-VALUE"),
                     Setting(key="trial_enabled", value="1"),
+                    # Shop 2 sells every Owner plan; shop 3 sells only the ones the Owner selects (none).
+                    ResellerProfile(user_id=2, plan_scope="all"),
+                    ResellerProfile(user_id=3, plan_scope="selected"),
                 ]
             )
+            await session.commit()
+
+    async def add_owner_plan(self, **fields) -> None:
+        async with self.Session() as session:
+            session.add(Plan(duration_days=30, **fields))
             await session.commit()
 
     async def get(self, staff: dict, path: str) -> httpx.Response:
@@ -154,26 +147,16 @@ class PlansOverviewTests(CatalogApiCase):
             self.assertEqual(set(row), PLAN_ROW_KEYS)
         self.assertEqual([c["name"] for c in body["categories"]], ["PlatformCat"])
         self.assertEqual([a["name"] for a in body["addon_packs"]], ["PlatformPack"])
-        # The reseller plans, PasarGuard roles and permission list are Owner-only data.
-        self.assertTrue(body["reseller_plans"])
-        for row in body["reseller_plans"]:
-            self.assertEqual(set(row), RESELLER_ROW_KEYS)
-        self.assertEqual(body["pg_roles"], [{"id": 4, "name": "R4"}])
+        for gone in ("reseller_plans", "pg_roles", "feature_perms"):
+            self.assertNotIn(gone, body)
         self.assertEqual(body["templates"], [{"id": 5, "name": "T5"}])
 
-    async def test_a_shop_never_sees_another_shop_or_the_platform(self) -> None:
-        body = (await self.get(SHOP2, "/api/panel/plans")).json()
-        self.assertFalse(body["is_platform_admin"])
-        self.assertEqual([p["name"] for p in body["plans"]], ["Shop2Plan"])
-        self.assertEqual([c["name"] for c in body["categories"]], ["Shop2Cat"])
-        self.assertEqual([a["name"] for a in body["addon_packs"]], ["Shop2Pack"])
-        self.assertEqual(body["plans"][0]["category_name"], "Shop2Cat")
-        self.assertEqual(body["categories"][0]["linked_plans"], ["Shop2Plan"])
-        self.assertEqual(body["categories"][0]["linked_packs"], ["Shop2Pack"])
-        self.assertEqual((body["reseller_plans"], body["pg_roles"], body["feature_perms"]), ([], [], []))
-        other = (await self.get(SHOP3, "/api/panel/plans")).json()
-        self.assertEqual([p["name"] for p in other["plans"]], ["Shop3Plan"])
-        self.assertEqual(other["categories"], [])
+    async def test_a_shop_manages_no_catalog(self) -> None:
+        for staff in (SHOP2, SHOP3):
+            response = await self.get(staff, "/api/panel/plans")
+            self.assertEqual(response.status_code, 403, staff["bot_user_id"])
+            for name in ("PlatformPlan", "PlatformCat", "PlatformPack"):
+                self.assertNotIn(name, response.text)
 
     async def test_settings_and_secrets_do_not_leak(self) -> None:
         for staff in (OWNER, SHOP2):
@@ -195,48 +178,30 @@ class PlansOverviewTests(CatalogApiCase):
         self.assertEqual(body["naming_defaults"]["pattern"], "{prefix}_{random}{suffix}")
 
     async def test_a_plan_whose_template_is_gone_or_has_no_source_is_flagged(self) -> None:
+        await self.add_owner_plan(id=4, name="PlatformBare", price=400)
         body = (await self.get(OWNER, "/api/panel/plans")).json()
-        row = body["plans"][0]
-        self.assertTrue(row["template_missing"])
-        self.assertFalse(row["source_empty"])
-        shop = (await self.get(SHOP3, "/api/panel/plans")).json()["plans"][0]
-        self.assertTrue(shop["source_empty"])
+        rows = {row["name"]: row for row in body["plans"]}
+        self.assertTrue(rows["PlatformPlan"]["template_missing"])
+        self.assertFalse(rows["PlatformPlan"]["source_empty"])
+        self.assertTrue(rows["PlatformBare"]["source_empty"])
 
 
 class PlanEditTests(CatalogApiCase):
-    async def test_a_plan_of_another_shop_or_the_platform_is_not_found(self) -> None:
-        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/1")).status_code, 404)
-        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/3")).status_code, 404)
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/2")).status_code, 404)
+    async def test_a_shop_gets_no_plan_form_and_the_owner_none_of_a_missing_plan(self) -> None:
+        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/1")).status_code, 403)
         self.assertEqual((await self.get(OWNER, "/api/panel/plans/404")).status_code, 404)
 
-    async def test_the_owner_of_a_plan_gets_its_form_data(self) -> None:
-        body = (await self.get(SHOP2, "/api/panel/plans/2")).json()
-        self.assertEqual(body["plan"]["name"], "Shop2Plan")
+    async def test_the_owner_gets_the_form_data_of_an_owner_plan(self) -> None:
+        await self.add_owner_plan(id=5, name="PlatformGrouped", price=500, category_id=1, pg_group_ids="1,2")
+        body = (await self.get(OWNER, "/api/panel/plans/5")).json()
+        self.assertEqual(body["plan"]["name"], "PlatformGrouped")
         self.assertEqual(body["plan"]["pg_group_ids"], ["1", "2"])
         self.assertEqual(body["plan"]["button_style"], "inherit")
-        self.assertEqual([c["name"] for c in body["categories"]], ["Shop2Cat"])
+        self.assertEqual([c["name"] for c in body["categories"]], ["PlatformCat"])
         self.assertEqual(body["templates"], [{"id": 5, "name": "T5"}])
 
     async def test_permission_is_checked(self) -> None:
-        self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/plans/2")).status_code, 403)
-
-
-class ResellerPlanEditTests(CatalogApiCase):
-    async def test_only_the_owner_reads_reseller_plans(self) -> None:
-        self.assertEqual((await self.get(SHOP2, "/api/panel/plans/reseller/1")).status_code, 403)
-        response = await self.get(OWNER, "/api/panel/plans/reseller/1")
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["plan"]["billing_mode"], "payg")
-        self.assertEqual(body["groups"], [{"id": 1, "name": "G1"}])
-        self.assertEqual(body["pg_roles"], [{"id": 4, "name": "R4"}])
-        self.assertIn(["plans", "پلن‌های فروش"], body["feature_perms"])
-        self.assertNotIn("secret", response.text)
-        self.assertNotIn('"token"', response.text)
-
-    async def test_unknown_plan_is_not_found(self) -> None:
-        self.assertEqual((await self.get(OWNER, "/api/panel/plans/reseller/999")).status_code, 404)
+        self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/plans/1")).status_code, 403)
 
 
 class DiscountsApiTests(CatalogApiCase):
@@ -269,10 +234,12 @@ class DiscountsApiTests(CatalogApiCase):
         self.assertEqual((await self.get(SHOP2, "/api/panel/catalog-discounts?before=0")).status_code, 400)
         self.assertEqual((await self.get(SHOP_NO_PLANS, "/api/panel/catalog-discounts")).status_code, 403)
 
-    async def test_plan_targets_are_the_shop_plans_only(self) -> None:
+    async def test_plan_targets_are_the_owner_plans_the_shop_sells(self) -> None:
         body = (await self.get(SHOP2, "/api/panel/catalog-discounts")).json()
-        self.assertEqual([p["name"] for p in body["plans"]], ["Shop2Plan"])
-        self.assertEqual([c["name"] for c in body["categories"]], ["Shop2Cat"])
+        self.assertEqual([p["name"] for p in body["plans"]], ["PlatformPlan"])
+        self.assertEqual([c["name"] for c in body["categories"]], ["PlatformCat"])
+        other = (await self.get(SHOP3, "/api/panel/catalog-discounts")).json()
+        self.assertEqual(other["plans"], [])
 
 
 class GiftCodeListTests(CatalogApiCase):
@@ -314,7 +281,7 @@ class PageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         spa = Path(self.tmp.name)
-        for page in ("plans", "plans/edit", "resellers/plans/edit", "gift-codes", "catalog-discounts", "message-variables"):
+        for page in ("plans", "plans/edit", "gift-codes", "catalog-discounts", "message-variables"):
             (spa / page).mkdir(parents=True, exist_ok=True)
             (spa / page / "index.html").write_text(f"<html>shell:{page}</html>", encoding="utf-8")
         patcher = patch.object(spa_pages, "SPA_DIR", spa)
@@ -353,7 +320,7 @@ class PageRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_staff_without_the_permission_never_get_the_shell_or_the_data(self) -> None:
         from tests.test_update_owner_only import PG_STAFF_SESSION
 
-        for path in ("/plans", "/api/panel/plans", "/api/panel/plans/reseller/1"):
+        for path in ("/plans", "/api/panel/plans"):
             response = await self.harness.call(PG_STAFF_SESSION, "GET", path)
             self.assertNotEqual(response.status_code, 200, path)
             self.assertNotIn("shell:", response.text)

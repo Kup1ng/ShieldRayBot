@@ -11,7 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from app.bot import _RequireBotOwnerPrincipal
+from app.bot import _RequireBotOwner
 from app.bot.handlers import admin_settings
 
 READ_ONLY_HANDLERS = {"settings_noop", "settings_hub"}
@@ -76,7 +76,7 @@ class SettingsAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             mock.assert_not_awaited()
 
     async def test_middleware_denies_non_owner_outside_settings_flow(self):
-        gate = _RequireBotOwnerPrincipal()
+        gate = _RequireBotOwner()
         handler = AsyncMock()
         event = MagicMock()
         event.data = "adm:st:tog:shop_title"
@@ -86,7 +86,7 @@ class SettingsAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             "db_user": SimpleNamespace(role="user"),
             "state": await _state(),
         }
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False)):
+        with patch("app.bot.auth.is_bot_owner", return_value=False):
             result = await gate(handler, event, data)
         self.assertIsNone(result)
         handler.assert_not_awaited()

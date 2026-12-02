@@ -1,16 +1,12 @@
-"""Field-specific template feedback, role filtering and safe panel metadata."""
+"""Field-specific template variables and role filtering."""
 
 from __future__ import annotations
 
-import json
 import re
 import unittest
-from html.parser import HTMLParser
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-from jinja2 import Environment, FileSystemLoader
 
 from app.services import message_variables as variables
 from app.services.daily_report import ACTOR_OWNER, ACTOR_SHOP, metrics_for_actor
@@ -19,28 +15,6 @@ from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS
 
 ROOT = Path(__file__).resolve().parents[1]
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
-
-
-class MetadataParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.metadata = ""
-        self.script_attrs = {}
-        self.in_metadata = False
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "script" and attrs.get("id") == "template-variable-specs":
-            self.in_metadata = True
-            self.script_attrs = attrs
-
-    def handle_data(self, data):
-        if self.in_metadata:
-            self.metadata += data
-
-    def handle_endtag(self, tag):
-        if tag == "script":
-            self.in_metadata = False
 
 
 class TemplateVariableSpecsTests(unittest.TestCase):
@@ -141,65 +115,6 @@ class TemplateVariableSpecsTests(unittest.TestCase):
             html=False,
         )
         self.assertEqual(built, "ali_30GB_1024")
-
-
-class TemplateVariablePanelTests(unittest.TestCase):
-    def setUp(self):
-        self.env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=True)
-        self.env.globals["template_variable_specs"] = variables.template_variable_specs
-        self.context = {
-            "staff": {"role": "admin"},
-            "request": SimpleNamespace(url=SimpleNamespace(path="/settings"), query_params={}),
-            "app_version": "test", "csp_nonce": "test-nonce",
-        }
-
-    def metadata(self, **context):
-        rendered = self.env.get_template("base.html").render({**self.context, **context})
-        parser = MetadataParser()
-        parser.feed(rendered)
-        return rendered, parser
-
-    def test_base_includes_nonce_protected_metadata_and_shared_script(self):
-        rendered, parser = self.metadata()
-        self.assertEqual(parser.script_attrs["type"], "application/json")
-        self.assertEqual(parser.script_attrs["nonce"], "test-nonce")
-        self.assertEqual(json.loads(parser.metadata), variables.template_variable_specs())
-        self.assertIn('/static/template-variables.js?v=test" nonce="test-nonce"', rendered)
-
-    def test_shop_context_and_explicit_report_actor(self):
-        for context in ({"shop_mode": True}, {"daily_report_actor": ACTOR_SHOP}):
-            with self.subTest(context=context):
-                _, parser = self.metadata(**context)
-                self.assertNotIn("resellers_active", json.loads(parser.metadata)["admin_daily_report_template"])
-
-    def test_metadata_cannot_close_script_or_inject_html(self):
-        value = '</script><img src=x onerror="alert(1)">'
-        self.env.globals["template_variable_specs"] = lambda actor: {"welcome_text": {"name": value}}
-        rendered, parser = self.metadata()
-        self.assertNotIn(value, rendered)
-        self.assertEqual(json.loads(parser.metadata)["welcome_text"]["name"], value)
-
-    def test_auth_pages_do_not_load_field_validation(self):
-        rendered, parser = self.metadata(staff=None)
-        self.assertEqual(parser.metadata, "")
-        self.assertNotIn("/static/template-variables.js", rendered)
-
-    def test_feedback_uses_safe_dom_and_handles_dynamic_fields(self):
-        script = (ROOT / "app/web/static/template-variables.js").read_text(encoding="utf-8")
-        self.assertNotIn("innerHTML", script)
-        self.assertNotIn("setCustomValidity", script)
-        self.assertNotIn("preventDefault", script)
-        self.assertIn("pay-dest-gw-link", script)
-        self.assertIn("MutationObserver", script)
-        self.assertIn("panel:dom-ready", script)
-        self.assertIn("aria-describedby", script)
-        self.assertIn("aria-live", script)
-
-    def test_variable_tokens_are_capsule_chips(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        token = css.split(".template-variable-token {", 1)[1].split("}", 1)[0]
-        self.assertIn("border-radius: var(--control-radius);", token)
-        self.assertNotIn("border-radius: 4px;", token)
 
 
 if __name__ == "__main__":

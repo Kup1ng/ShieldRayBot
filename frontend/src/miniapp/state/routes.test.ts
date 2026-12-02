@@ -31,8 +31,7 @@ describe("parentOf", () => {
     expect(parentOf("home", "user")).toBeNull();
   });
 
-  it("opens the owner's subscription from the services list", () => {
-    expect(routeFromHash("#subscription").view).toBe("subscription");
-    expect(parentOf("subscription", "reseller")?.parent).toBe("services");
+  it("no longer knows the removed reseller subscription screen", () => {
+    expect(routeFromHash("#subscription").view).toBe("home");
   });
 });

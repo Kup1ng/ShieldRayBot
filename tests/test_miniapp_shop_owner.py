@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_feeds import register_miniapp_feeds
@@ -131,7 +130,7 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_feeds(app, get_db=get_db)
         register_miniapp_review(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
@@ -215,14 +214,13 @@ class OwnerCredsMenuTests(unittest.TestCase):
         from app.bot.reply_keyboards import REPLY_ACTION_CREDS, _reseller_submenu_entries
         from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 
-        profile = sample_reseller_profile(billing_mode="fixed")
-        with patch("app.bot.reply_keyboards._reseller_capacity_entries", return_value=[]):
-            plain = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
-            owner = {
-                key
-                for key, _
-                in _reseller_submenu_entries(profile, show_owner_creds=True, ui={})
-            }
+        profile = sample_reseller_profile()
+        plain = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
+        owner = {
+            key
+            for key, _
+            in _reseller_submenu_entries(profile, show_owner_creds=True, ui={})
+        }
         self.assertNotIn(REPLY_ACTION_CREDS, plain)
         self.assertIn(REPLY_ACTION_CREDS, owner)
 

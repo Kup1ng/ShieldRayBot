@@ -1,25 +1,14 @@
-"""Phase 6A — production-readiness fixes (Owner bootstrap, index, secrets)."""
+"""Phase 6A — production-readiness fixes (migration head, stamp guard, secrets)."""
 
 from __future__ import annotations
 
 import os
 import unittest
-from datetime import datetime, timezone
 from unittest.mock import patch
 
-from sqlalchemy import inspect, select, text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import inspect, text
 
-from app.db import Base
-import app.db.models  # noqa: F401
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
-from app.services.org_principals import (
-    OrgPrincipalError,
-    bind_reseller_profile_principal,
-    ensure_owner_principal,
-)
-from tests.pgtest import ensure_schema, new_schema, pg_engine, pg_sync_engine, sync_url
+from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 
 def _plans_ddl(conn) -> None:
@@ -40,129 +29,32 @@ def _plans_ddl(conn) -> None:
     )
 
 
-class OwnerBootstrapTests(unittest.IsolatedAsyncioTestCase):
-    async def test_duplicate_depth0_still_fail_closed(self) -> None:
-        engine = pg_engine()
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-        async with Session() as session:
-            session.add(
-                OrgPrincipal(parent_id=None, depth=0, status="active")
-            )
-            await session.commit()
-            session.add(
-                OrgPrincipal(parent_id=None, depth=0, status="active")
-            )
-            with self.assertRaises(IntegrityError):
-                await session.flush()
-            await session.rollback()
-            n = (
-                await session.execute(
-                    select(OrgPrincipal).where(OrgPrincipal.depth == 0)
-                )
-            ).scalars().all()
-            self.assertEqual(len(n), 1)
-            n[0].status = "disabled"
-            await session.commit()
-            with self.assertRaises(OrgPrincipalError):
-                await ensure_owner_principal(session)
-        await engine.dispose()
-
-
-class BotUserIdUniqueIndexTests(unittest.TestCase):
-    def test_alembic_head_is_single_and_descends_from_0018(self) -> None:
-        # The exact head migration moves forward over time (0019, 0020, ...);
-        # what this test actually guards against is a *branched* migration
-        # history (multiple heads) and the org-principal unique-index
-        # migration (0018) being dropped or reordered out of the chain.
-        from app.db.alembic_runner import alembic_config, heads
+class AlembicHeadTests(unittest.TestCase):
+    def test_alembic_head_is_single_and_includes_principal_removal(self) -> None:
         from alembic.script import ScriptDirectory
+
+        from app.db.alembic_runner import alembic_config, heads
 
         current_heads = heads()
         self.assertEqual(len(current_heads), 1, f"expected a single alembic head, got {current_heads}")
 
         script = ScriptDirectory.from_config(alembic_config())
-        ancestor_revisions = {
-            rev.revision for rev in script.iterate_revisions(current_heads[0], None)
-        }
-        self.assertIn("0018_org_principal_single_owner", ancestor_revisions)
+        ancestors = {rev.revision for rev in script.iterate_revisions(current_heads[0], None)}
+        self.assertIn("0119_drop_principals", ancestors)
 
-    def test_migration_creates_partial_unique_index(self) -> None:
+    def test_upgrade_leaves_no_principal_tables(self) -> None:
         from app.db.alembic_runner import upgrade_head
 
         schema = ensure_schema(new_schema())
         upgrade_head(sync_url(schema))
         sync_eng = pg_sync_engine(schema=schema)
         try:
-            insp = inspect(sync_eng)
-            names = {ix["name"] for ix in insp.get_indexes("org_principals")}
-            self.assertIn("uq_org_principals_bot_user_id", names)
-            with sync_eng.begin() as conn:
-                conn.execute(
-                    text(
-                        "INSERT INTO org_principals (parent_id, depth, status, bot_user_id) "
-                        "VALUES (NULL, 0, 'active', NULL)"
-                    )
-                )
-                conn.execute(
-                    text(
-                        "INSERT INTO org_principals (parent_id, depth, status, bot_user_id) "
-                        "VALUES (NULL, 1, 'active', NULL)"
-                    )
-                )
-                uid = conn.execute(
-                    text(
-                        "INSERT INTO bot_users (telegram_id, role, wallet_balance, "
-                        "points_balance, referral_code, is_blocked) "
-                        "VALUES (9001, 'user', 0, 0, 'r9001', false) RETURNING id"
-                    )
-                ).scalar()
-                insert_principal = text(
-                    "INSERT INTO org_principals (parent_id, depth, status, bot_user_id) "
-                    "VALUES (1, 1, 'active', :uid)"
-                )
-                conn.execute(insert_principal, {"uid": uid})
-                with self.assertRaises(IntegrityError), conn.begin_nested():
-                    conn.execute(insert_principal, {"uid": uid})
+            tables = set(inspect(sync_eng).get_table_names())
         finally:
             sync_eng.dispose()
-
-    def test_duplicate_non_null_fails_index_create(self) -> None:
-        index_sql = (
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_org_principals_bot_user_id "
-            "ON org_principals (bot_user_id) "
-            "WHERE bot_user_id IS NOT NULL"
-        )
-
-        eng = pg_sync_engine()
-        try:
-            Base.metadata.create_all(eng)
-            with eng.begin() as conn:
-                conn.execute(text("DROP INDEX IF EXISTS uq_org_principals_bot_user_id"))
-                uid = conn.execute(
-                    text(
-                        "INSERT INTO bot_users (telegram_id, role, wallet_balance, "
-                        "points_balance, referral_code, is_blocked) "
-                        "VALUES (8001, 'user', 0, 0, 'r8001', false) RETURNING id"
-                    )
-                ).scalar()
-                conn.execute(
-                    text(
-                        "INSERT INTO org_principals (parent_id, depth, status, bot_user_id) "
-                        "VALUES (NULL, 0, 'active', NULL)"
-                    )
-                )
-                insert_principal = text(
-                    "INSERT INTO org_principals (parent_id, depth, status, bot_user_id) "
-                    "VALUES (1, 1, 'active', :uid)"
-                )
-                conn.execute(insert_principal, {"uid": uid})
-                conn.execute(insert_principal, {"uid": uid})
-                with self.assertRaises(IntegrityError), conn.begin_nested():
-                    conn.execute(text(index_sql))
-        finally:
-            eng.dispose()
+        self.assertIn("reseller_profiles", tables)
+        for removed in ("org_principals", "org_principal_provisions", "org_principal_web_identities", "pg_staff_access"):
+            self.assertNotIn(removed, tables)
 
 
 class PreAlembicStampTests(unittest.TestCase):
@@ -173,11 +65,11 @@ class PreAlembicStampTests(unittest.TestCase):
         with eng.begin() as conn:
             _plans_ddl(conn)
             missing = _missing_alembic_head_schema(conn)
-            self.assertIn("org_principals", missing)
+            self.assertIn("reseller_profiles", missing)
             with self.assertRaises(RuntimeError) as ctx:
                 _assert_ready_to_stamp_head(conn)
             self.assertIn("Refusing to stamp", str(ctx.exception))
-            self.assertIn("org_principals", str(ctx.exception))
+            self.assertIn("reseller_profiles", str(ctx.exception))
         eng.dispose()
 
 class WebSecretTests(unittest.TestCase):
@@ -217,49 +109,3 @@ class WebSecretTests(unittest.TestCase):
         self.assertFalse(setup_wizard._is_usable_web_secret("change-me"))
         self.assertFalse(setup_wizard._is_usable_web_secret(""))
         self.assertTrue(setup_wizard._is_usable_web_secret("a" * 32))
-
-
-class AdapterCredentialPathTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
-        self.engine = pg_engine()
-        async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        self.Session = async_sessionmaker(
-            self.engine, expire_on_commit=False, class_=AsyncSession
-        )
-
-    async def asyncTearDown(self) -> None:
-        await self.engine.dispose()
-
-    async def test_adapter_bind_does_not_copy_ciphertext(self) -> None:
-        from app.services.pasarguard import PasarGuardError, get_pg_for_principal
-
-        async with self.Session() as session:
-            await ensure_owner_principal(session)
-            user = BotUser(
-                telegram_id=7101,
-                role=Role.RESELLER.value,
-                referral_code="adp1",
-            )
-            session.add(user)
-            await session.flush()
-            profile = ResellerProfile(
-                user_id=user.id,
-                is_active=True,
-                web_username="shop_adp",
-                web_password_hash="h" * 24,
-                setup_completed_at=datetime.now(timezone.utc),
-                pg_admin_username="pg_shop_adp",
-                pg_admin_password_enc="gAAAA-not-copied-ciphertext",
-            )
-            session.add(profile)
-            await session.flush()
-            principal = await bind_reseller_profile_principal(session, profile)
-            await session.commit()
-            self.assertIsNotNone(principal)
-            assert principal is not None
-            self.assertEqual(int(principal.depth), 1)
-            self.assertTrue(profile.pg_admin_password_enc)
-            self.assertFalse((principal.pg_password_enc or "").strip())
-            with self.assertRaises(PasarGuardError):
-                await get_pg_for_principal(session, principal_id=int(principal.id))

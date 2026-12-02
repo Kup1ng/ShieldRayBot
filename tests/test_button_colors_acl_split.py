@@ -17,9 +17,6 @@ class ButtonColorsCatalogSplitTests(unittest.TestCase):
         for bid in (
             "res_orders",
             "res_payments",
-            "res_renew",
-            "res_buy_gb",
-            "res_buy_users",
             "res_dash",
         ):
             self.assertEqual(by_id[bid]["group"], "منوی نماینده", bid)
@@ -52,7 +49,7 @@ class ButtonColorsCatalogSplitTests(unittest.TestCase):
         from app.services.button_styles import grouped_catalog
 
         ids = {item["id"] for _, items in grouped_catalog(for_reseller=True) for item in items}
-        for bid in ("res_orders", "res_payments", "res_renew", "res_buy_gb", "res_buy_users"):
+        for bid in ("res_orders", "res_payments", "res_dash"):
             self.assertIn(bid, ids)
         for bid in ("adm_dash", "adm_orders", "pg_stats", "backup_create", "plan_res_fixed"):
             self.assertNotIn(bid, ids)
@@ -70,7 +67,7 @@ class ButtonColorsAclTests(unittest.TestCase):
         self.assertNotIn("btn_style_adm_dash", shop)
         self.assertIn("btn_style_res_orders", shop)
         self.assertIn("btn_style_shop_kind_fixed", shop)
-        self.assertNotIn("btn_style_plan_res_payg", shop)
+        self.assertNotIn("btn_style_plan_res_fixed", shop)
         self.assertTrue(shop.issubset(owner))
 
     def test_shop_colors_page_lists_only_reseller_allowed_keys(self):
@@ -90,42 +87,14 @@ class ButtonColorsAclTests(unittest.TestCase):
         self.assertTrue(shown_keys)
         self.assertTrue(shown_keys <= allowed_style_setting_keys(for_reseller=True))
 
-    def test_admin_colors_page_renders_every_section_tab(self):
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-
-        from app.services.button_styles import STYLE_OPTIONS, colors_page_grouped_sections
-
-        sections = colors_page_grouped_sections()
-        self.assertEqual([s[0] for s in sections], ["user", "payment", "admin", "reseller"])
-        env = Environment(
-            loader=FileSystemLoader(str(ROOT / "app/web/templates")),
-            autoescape=select_autoescape(["html"]),
-        )
-        html = env.get_template("_settings_colors.html").render(
-            colors_page_sections=sections,
-            values={},
-            style_options=STYLE_OPTIONS,
-        )
-        for tab_id, tab_label, _caption, _groups in sections:
-            self.assertIn(f'data-colors-tab="{tab_id}"', html)
-            self.assertIn(tab_label, html)
-        self.assertIn('name="s_btn_style_adm_dash"', html)
-        self.assertIn('name="s_btn_style_res_orders"', html)
-
-
 class PlanKindInheritanceTests(unittest.TestCase):
     def test_plan_kind_style_id(self):
         from app.services.button_styles import plan_kind_style_id
 
         self.assertEqual(plan_kind_style_id("fixed"), "shop_kind_fixed")
         self.assertEqual(plan_kind_style_id("wholesale"), "shop_kind_wholesale")
-        self.assertEqual(plan_kind_style_id("payg"), "plan_res_payg")
-        self.assertEqual(plan_kind_style_id("res_fixed"), "plan_res_fixed")
-        self.assertEqual(plan_kind_style_id("addon_volume"), "plan_res_addon_vol")
-        self.assertEqual(plan_kind_style_id("addon_users"), "plan_res_addon_users")
-        self.assertEqual(
-            plan_kind_style_id("resellers:addon_volume"), "plan_res_addon_vol"
-        )
+        for retired in ("res_fixed", "addon_volume", "addon_users", "resellers:addon_volume"):
+            self.assertIsNone(plan_kind_style_id(retired), retired)
         self.assertIsNone(plan_kind_style_id("nope"))
 
     def test_recent_reply_actions_in_catalog(self):
@@ -140,21 +109,15 @@ class PlanKindInheritanceTests(unittest.TestCase):
             "adm_reports": "منوی ادمین",
             "adm_plans_categories": "منوی ادمین",
             "adm_plans_addons": "منوی ادمین",
-            "plan_res_addon_vol": "پلن نمایندگی",
-            "plan_res_addon_users": "پلن نمایندگی",
-            "res_add_rep": "منوی نماینده",
             "res_reports": "منوی نماینده",
-            "res_plan_categories": "منوی نماینده",
-            "res_plan_addons": "منوی نماینده",
-            "res_addon_packs": "منوی نماینده",
+            "res_my_prices": "منوی نماینده",
+            "adm_charge_review": "منوی ادمین",
         }
         for bid, group in expected.items():
             self.assertIn(bid, by_id, bid)
             self.assertEqual(by_id[bid]["group"], group, bid)
-        self.assertEqual(STYLE_ALIASES.get("adm_plans_kind_res_addon_vol"), "plan_res_addon_vol")
-        self.assertEqual(
-            STYLE_ALIASES.get("adm_plans_kind_res_addon_users"), "plan_res_addon_users"
-        )
+        for retired in ("adm_plans_kind_res_fixed", "adm_plans_kind_res_addon_vol", "adm_plans_kind_res_addon_users"):
+            self.assertNotIn(retired, STYLE_ALIASES)
         self.assertEqual(by_id["svc_delete"]["default"], "danger")
 
     def test_shop_plans_keyboard_inherits_kind_color(self):
@@ -169,7 +132,7 @@ class PlanKindInheritanceTests(unittest.TestCase):
         self.assertEqual(wkb.inline_keyboard[0][0].style, "success")
 
     def test_admin_kind_submenu_inherits(self):
-        from app.bot.keyboards import admin_plans_list_keyboard, admin_reseller_plans_list_keyboard
+        from app.bot.keyboards import admin_plans_list_keyboard
         from app.services.button_styles import setting_key
 
         plan = SimpleNamespace(
@@ -179,16 +142,10 @@ class PlanKindInheritanceTests(unittest.TestCase):
             is_trial=False,
             pg_template_id=1,
             pg_group_ids="",
-            price_per_gb=0,
         )
-        ui = {
-            setting_key("shop_kind_fixed"): "danger",
-            setting_key("plan_res_payg"): "success",
-        }
+        ui = {setting_key("shop_kind_fixed"): "danger"}
         fixed = admin_plans_list_keyboard([plan], ui, kind="fixed")
         self.assertEqual(fixed.inline_keyboard[0][0].style, "danger")
-        payg = admin_reseller_plans_list_keyboard([plan], ui, mode="payg")
-        self.assertEqual(payg.inline_keyboard[0][0].style, "success")
 
 
 class PlanButtonStyleOverrideTests(unittest.TestCase):
@@ -216,16 +173,16 @@ class PlanButtonStyleOverrideTests(unittest.TestCase):
         ui = {setting_key("shop_kind_fixed"): "primary"}
         inherited = SimpleNamespace(id=1, button_style=None, is_trial=False)
         self.assertEqual(
-            resolve_plan_button_style(ui, inherited, kind="fixed", audience="users"),
+            resolve_plan_button_style(ui, inherited, kind="fixed"),
             "primary",
         )
         override = SimpleNamespace(id=2, button_style="danger", is_trial=False)
         self.assertEqual(
-            resolve_plan_button_style(ui, override, kind="fixed", audience="users"),
+            resolve_plan_button_style(ui, override, kind="fixed"),
             "danger",
         )
         white = SimpleNamespace(id=3, button_style="", is_trial=False)
-        self.assertIsNone(resolve_plan_button_style(ui, white, kind="fixed", audience="users"))
+        self.assertIsNone(resolve_plan_button_style(ui, white, kind="fixed"))
 
     def test_plans_keyboard_uses_per_plan_override(self):
         from app.bot.keyboards import plans_keyboard
@@ -235,11 +192,6 @@ class PlanButtonStyleOverrideTests(unittest.TestCase):
         ui = {setting_key("shop_kind_fixed"): "danger"}
         kb = plans_keyboard([plan], ui, kind="fixed", back_callback="shop:list")
         self.assertEqual(kb.inline_keyboard[0][0].style, "success")
-
-    def test_reseller_api_persists_button_style(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        self.assertIn("parse_plan_button_style_form", src)
-        self.assertIn("plan.button_style = button_style", src)
 
 
 class SecurityLeakRegressionTests(unittest.TestCase):

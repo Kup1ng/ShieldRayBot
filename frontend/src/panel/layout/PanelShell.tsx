@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar, Button, Chip, Dropdown, Label, Separator, Spinner, Tooltip } from "@heroui/react";
+import { Avatar, Badge, Button, Chip, Dropdown, Label, Separator, Spinner, Tooltip } from "@heroui/react";
 import { AppLayout, Navbar, Sidebar } from "@heroui-pro/react";
 import type { ReactNode } from "react";
 
@@ -15,16 +15,14 @@ import { useLocation } from "@/lib/location";
 import { panelAction } from "../core/api";
 import { setConfirmPresenter } from "../core/confirm";
 import { PanelSessionProvider, usePanelSession, type NavItem, type NavSection, type SessionState } from "../core/session";
-
-function isCurrent(item: NavItem, path: string, search: string): boolean {
-  const [hrefPath, hrefQuery] = item.href.split("?");
-  if (hrefQuery && path === hrefPath) return search.includes(hrefQuery);
-  if (path === hrefPath) return true;
-  return item.match.some((prefix) => prefix !== "/" && (path === prefix || path.startsWith(`${prefix}/`)));
-}
+import { useKeepSelectedTabVisible } from "../ui/tabScroll";
+import { PanelSearch } from "./CommandPalette";
+import { inboxCountLabel } from "./inboxCount";
+import { isCurrentNavItem } from "./navCurrent";
 
 function NavDot({ item }: { item: NavItem }) {
   const { session } = usePanelSession();
+  const inboxCount = session.alerts.inbox_count ?? 0;
   const on =
     (item.dot === "inbox" && session.alerts.inbox) ||
     (item.dot === "cancellations" && session.alerts.cancellations) ||
@@ -35,6 +33,10 @@ function NavDot({ item }: { item: NavItem }) {
       {item.dot === "tickets" ? (
         <Chip size="sm" color="danger" variant="soft">
           <Chip.Label className="num">{session.alerts.tickets.toLocaleString("fa-IR")}</Chip.Label>
+        </Chip>
+      ) : item.dot === "inbox" && inboxCount > 0 ? (
+        <Chip size="sm" color="danger" variant="soft">
+          <Chip.Label className="num">{inboxCountLabel(inboxCount)}</Chip.Label>
         </Chip>
       ) : (
         <span aria-label="مورد تازه" className="inline-block size-2 rounded-full bg-danger" />
@@ -52,7 +54,7 @@ function NavMenu({ sections }: { sections: NavSection[] }) {
           <Sidebar.GroupLabel>{section.label}</Sidebar.GroupLabel>
           <Sidebar.Menu aria-label={section.label} showGuideLines={false}>
             {section.items.map((item) => (
-              <Sidebar.MenuItem key={item.id} id={`${section.id}:${item.id}`} href={item.href} textValue={item.label} isCurrent={isCurrent(item, where.path, where.search)}>
+              <Sidebar.MenuItem key={item.id} id={`${section.id}:${item.id}`} href={item.href} textValue={item.label} isCurrent={isCurrentNavItem(item, where.path, where.search)}>
                 <Sidebar.MenuIcon>
                   <Icon name={item.icon} size={20} />
                 </Sidebar.MenuIcon>
@@ -71,7 +73,7 @@ function SidebarBrand() {
   const { session } = usePanelSession();
   return (
     <a href="/home" className="flex items-center gap-2.5 rounded-lg px-1 py-2 outline-none focus-visible:ring-2 focus-visible:ring-focus">
-      <BrandMark logoUrl={session.brand.logo_url} name={session.brand.name} size={34} />
+      <BrandMark logoUrl={session.brand.logo_url} darkLogoUrl={session.brand.logo_url_dark} name={session.brand.name} size={34} />
       <span className="flex min-w-0 flex-col" data-sidebar="label">
         <bdi className="truncate text-base font-semibold text-foreground">{session.brand.name}</bdi>
         {session.version ? (
@@ -110,17 +112,49 @@ async function logout() {
   }
 }
 
+/** The action center with its count, in the phone's top bar: there the sidebar is a closed drawer. */
+function InboxButton() {
+  const { session } = usePanelSession();
+  const where = useLocation();
+  const count = session.alerts.inbox_count ?? 0;
+  const label = count > 0 ? `مرکز اقدام، ${inboxCountLabel(count)} مورد` : "مرکز اقدام";
+  return (
+    <Badge.Anchor className="md:hidden">
+      <Button
+        isIconOnly
+        variant={where.path.startsWith("/inbox") ? "secondary" : "ghost"}
+        aria-label={label}
+        onPress={() => window.location.assign("/inbox")}
+      >
+        <Icon name="solar:inbox-linear" size={22} />
+      </Button>
+      {count > 0 ? (
+        <Badge color="danger" size="sm" aria-hidden>
+          <Badge.Label className="num">{inboxCountLabel(count)}</Badge.Label>
+        </Badge>
+      ) : null}
+    </Badge.Anchor>
+  );
+}
+
 function TopBar({ title }: { title: ReactNode }) {
   const { session } = usePanelSession();
   return (
     // The navbar is width:100% by default; auto width lets the side margins come out of the column instead of overflowing it.
     <Navbar maxWidth="full" className="glass !mx-3 !mt-3 !h-[64px] !w-auto !rounded-xl md:!mx-4 md:!mt-4">
       <Navbar.Header className="gap-2 px-3">
-        <AppLayout.MenuToggle aria-label="منو" />
-        <Sidebar.Trigger aria-label="جمع و باز کردن منو" />
-        <h1 className="min-w-0 truncate text-base font-semibold text-foreground">{title}</h1>
+        <AppLayout.MenuToggle aria-label="منو">
+          <Icon name="solar:hamburger-menu-linear" size={22} />
+        </AppLayout.MenuToggle>
+        <Sidebar.Trigger aria-label="جمع و باز کردن منو">
+          <Icon name="solar:sidebar-minimalistic-linear" size={22} />
+        </Sidebar.Trigger>
+        {/* The page's own header (icon, name, description) already names it; this stays for screen readers. */}
+        <h1 className="sr-only">{title}</h1>
         <Navbar.Spacer />
         <Navbar.Content className="gap-1">
+          <InboxButton />
+          <PanelSearch />
           <Tooltip delay={600}>
             <Button isIconOnly variant="ghost" aria-label="راهنما" onPress={() => window.open("/help/", "_blank", "noopener")}>
               <Icon name="solar:question-circle-linear" size={22} />
@@ -233,6 +267,7 @@ function SessionFallback({ state }: { state: SessionState }) {
  * bar with help, theme switch and account menu, and the page content column.
  */
 export function PanelShell({ title, children }: { title: ReactNode; children: ReactNode }) {
+  useKeepSelectedTabVisible();
   return (
     <>
       <CrystalBackdrop />

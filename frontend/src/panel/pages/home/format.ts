@@ -16,6 +16,12 @@ export function describeChange(pct: number | null | undefined, suffix: string, n
 }
 
 /** Whole percent clamped to a bar's width. */
+/** A same-site panel path (``/settings?...``); anything else, such as ``//host`` or ``javascript:``, is refused. */
+export function panelPath(href: string | null | undefined): string | null {
+  if (!href || !href.startsWith("/") || href.startsWith("//") || href.startsWith("/\\")) return null;
+  return href;
+}
+
 export function clampPercent(value: number | null | undefined): number {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;

@@ -31,18 +31,16 @@ SERVER_LOCAL_KEYS = (
 )
 # Columns encrypted with WEB_SECRET (fixed allow-list: the names go into SQL).
 ENCRYPTED_COLUMNS = (
-    ("reseller_profiles", "pg_admin_password_enc"),
-    ("reseller_profiles", "pg_api_key_enc"),
-    ("pg_staff_access", "pg_admin_password_enc"),
-    ("pg_staff_access", "pg_api_key_enc"),
-    ("org_principals", "pg_password_enc"),
-    ("org_principals", "pg_api_key_enc"),
+    ("reseller_profiles", "bot_token"),
+    ("connection_monitor_states", "subscription_token_enc"),
 )
 SAMPLE_PER_COLUMN = 5
+# Fernet tokens start with this prefix (see ``secret_box.looks_encrypted_secret``).
+ENCRYPTED_PREFIX = "gAAAA"
 UNREADABLE_SECRETS_WARNING = (
-    "رمزها و کلیدهای پاسارگارد ذخیره‌شده با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
+    "توکن‌های ذخیره‌شده (ربات نمایندگان و کاربر تست وضعیت اتصال) با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
     "اگر بکاپ از سرور دیگری است، همان بکاپ را با گزینهٔ «بازیابی .env» دوباره ریستور کنید؛ "
-    "وگرنه رمز یا کلید API نماینده‌ها را دوباره ثبت کنید."
+    "وگرنه توکن ربات هر نماینده و کاربر تست وضعیت اتصال را دوباره ثبت کنید."
 )
 
 _ASSIGNMENT = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
@@ -89,21 +87,28 @@ def merge_restored_env(backup_text: str, current_text: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_private_file(path: Path, text: str) -> None:
-    """Never leave a half-written file: write a private temp file, then rename it."""
+def write_private_bytes(path: Path, content: bytes) -> None:
+    """Never leave a half-written file: write a private (0600) temp file, then rename it."""
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
         tmp.chmod(0o600)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
 
+def write_private_file(path: Path, text: str) -> None:
+    write_private_bytes(path, text.encode("utf-8"))
+
+
 def stored_secrets_readable(database_url: str, web_secret: str) -> bool | None:
-    """True if stored secrets decrypt with ``web_secret``, False if none do, None if there are none."""
+    """True if stored secrets decrypt with ``web_secret``, False if none do, None if there are none.
+
+    Only values that look encrypted are sampled: a legacy plaintext bot token says nothing about the key.
+    """
     from sqlalchemy import create_engine, inspect, text
 
     from app.db.engine_url import to_sync_url
@@ -118,8 +123,8 @@ def stored_secrets_readable(database_url: str, web_secret: str) -> bool | None:
                 if table not in tables:
                     continue
                 rows = conn.execute(
-                    text(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL AND "{column}" <> \'\' LIMIT :n'),
-                    {"n": SAMPLE_PER_COLUMN},
+                    text(f'SELECT "{column}" FROM "{table}" WHERE "{column}" LIKE :prefix LIMIT :n'),
+                    {"prefix": f"{ENCRYPTED_PREFIX}%", "n": SAMPLE_PER_COLUMN},
                 )
                 samples += [str(value) for (value,) in rows]
     finally:

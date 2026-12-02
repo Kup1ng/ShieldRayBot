@@ -7,15 +7,19 @@ wording lives here so the screens stay presentation only.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
+from app.services.identity_chrome import HOME_OWNER
 from app.services.pg_link_reconnect import owner_may_reconnect
+from app.services.resource_cost import JobUsageRow
 
 UNCHECKED_DETAIL = "بررسی نشده"
 OWNER_BOT_HREF = "/settings?tab=bot"
 SHOP_BOT_HREF = "/shop-settings?tab=bot"
+# PasarGuard tile: the owner's panel connection settings; a shop has no panel page to open.
+OWNER_PG_HREF = "/settings?tab=bot"
 PERIOD_KEYS = ("day", "week", "month")
 PERIOD_FIELDS = ("orders", "delivered", "revenue", "new_users")
 WAITING_ORDER_STATUSES = frozenset({"pending", "awaiting_receipt", "awaiting_approval"})
@@ -31,7 +35,6 @@ PAYMENT_STATUS_LABELS = {
     "rejected": ("ردشده", "danger"),
     "voided": ("ابطال‌شده", "danger"),
 }
-MAX_PAYG_NAMES = 3
 
 
 def _int(value: Any) -> int:
@@ -117,6 +120,42 @@ def pg_limits_payload(limits: Any) -> dict[str, Any] | None:
     }
 
 
+# The phases of one panel request, in the order they happen (pg_link_timing).
+TIMING_PHASES = (
+    ("pool", "انتظار در صف"),
+    ("connect", "اتصال TCP و DNS"),
+    ("tls", "دست‌دادن TLS"),
+    ("first_byte", "تا اولین پاسخ"),
+)
+
+
+def _ms(value: Any) -> int | None:
+    return None if value is None else _int(value)
+
+
+def timing_payload(timing: Any) -> dict[str, Any] | None:
+    """Where this hour's panel request time went: per phase and for the slowest requests; None without requests."""
+    source = _mapping(timing)
+    if not _int(source.get("requests")):
+        return None
+    phases = []
+    for key, label in TIMING_PHASES:
+        phase = _mapping(source.get(key))
+        if _int(phase.get("count")):
+            phases.append({"key": key, "label": label, "p50_ms": _ms(phase.get("p50_ms")), "p95_ms": _ms(phase.get("p95_ms"))})
+    endpoints = [
+        {"endpoint": _text(row.get("endpoint")), "p50_ms": _ms(row.get("p50_ms")), "p95_ms": _ms(row.get("p95_ms"))}
+        for row in source.get("endpoints") or []
+        if isinstance(row, Mapping)
+    ]
+    return {
+        "requests": _int(source.get("requests")),
+        "new_connection_pct": _ms(source.get("new_connection_pct")),
+        "phases": phases,
+        "endpoints": endpoints,
+    }
+
+
 def link_health_payload(health: Any, *, can_reconnect: bool = False) -> dict[str, Any] | None:
     """How the link to PasarGuard behaved this hour (owner only).
 
@@ -156,6 +195,7 @@ def link_health_payload(health: Any, *, can_reconnect: bool = False) -> dict[str
         if source.get("budget_exhaustion_count")
         else None,
         "prior_boot_note": _text(source.get("prior_boot_note")) if source.get("from_prior_boot") else None,
+        "timing": timing_payload(source.get("timing")),
     }
 
 
@@ -171,7 +211,7 @@ def _bot_tile(bot: Any, *, href: str) -> dict[str, Any]:
     return {"id": "bot", "name": "ربات تلگرام", "detail": detail, "state": state, "href": href}
 
 
-def _pg_tile(pg_health: Any) -> dict[str, Any]:
+def _pg_tile(pg_health: Any, *, href: str | None) -> dict[str, Any]:
     source = _mapping(pg_health)
     if source.get("unchecked"):
         state, detail = "neutral", UNCHECKED_DETAIL
@@ -180,7 +220,7 @@ def _pg_tile(pg_health: Any) -> dict[str, Any]:
         state, detail = "ok", f"نسخه {version}" if version else "آنلاین"
     else:
         state, detail = "err", _text(source.get("error")) or "قطع"
-    return {"id": "pg", "name": "پاسارگارد", "detail": detail, "state": state, "href": "/pg"}
+    return {"id": "pg", "name": "پاسارگارد", "detail": detail, "state": state, "href": href}
 
 
 def _nodes_tile(nodes: Any) -> dict[str, Any]:
@@ -201,7 +241,7 @@ def _nodes_tile(nodes: Any) -> dict[str, Any]:
             detail = f"{_int(source.get('connected'))}/{_int(source.get('total'))} متصل"
         else:
             detail = _text(source.get("error")) or "ثبت‌نشده"
-    return {"id": "nodes", "name": "نود", "detail": detail, "state": state, "href": "/pg/nodes"}
+    return {"id": "nodes", "name": "نود", "detail": detail, "state": state, "href": OWNER_PG_HREF}
 
 
 def connection_notice(request_state: Any) -> dict[str, Any] | None:
@@ -250,23 +290,15 @@ def _account_payload(wallet_card: Any) -> dict[str, Any] | None:
 def home_portals(staff: Mapping[str, Any], *, owner: bool) -> dict[str, Any]:
     """Which overview shortcuts the dashboard offers this staff member."""
     if owner:
-        return {"bot": True, "pg": True}
-    role = staff.get("role")
-    return {
-        "bot": "dashboard" in (staff.get("permissions") or []) or role == "reseller",
-        "pg": (
-            "pg_overview" in (staff.get("pg_permissions") or [])
-            or role == "reseller"
-            or bool(staff.get("pg_admin_username"))
-        ),
-    }
+        return {"bot": True}
+    return {"bot": "dashboard" in (staff.get("permissions") or []) or staff.get("role") == "reseller"}
 
 
 def home_shell_payload(
-    staff: Mapping[str, Any], template: str, ctx: Mapping[str, Any], links: Mapping[str, bool]
+    staff: Mapping[str, Any], variant: str, ctx: Mapping[str, Any], links: Mapping[str, bool]
 ) -> dict[str, Any]:
     """What the dashboard frame needs before the slow widgets arrive."""
-    owner = template == "home.html"
+    owner = variant == HOME_OWNER
     return {
         "variant": "owner" if owner else "shop",
         "portals": home_portals(staff, owner=owner),
@@ -276,24 +308,31 @@ def home_shell_payload(
     }
 
 
+# The settings pages the inbox's «customer alerts are off» item may open (alerts_off_settings_page).
+ALERT_SETTINGS_PAGES = frozenset({"/settings?tab=notifications", "/shop-settings?tab=notifications"})
+
+
+def _alerts_off_href(page: Any) -> str | None:
+    return page if page in ALERT_SETTINGS_PAGES else None
+
+
 def home_widgets_payload(
     staff: Mapping[str, Any],
-    template: str,
+    variant: str,
     ctx: Mapping[str, Any],
     links: Mapping[str, bool],
     *,
     update: Any = None,
     notice: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The dashboard body of the platform owner (``home.html``) or of a shop."""
-    owner = template == "home.html"
+    """The dashboard body of the platform owner or of a shop."""
+    owner = variant == HOME_OWNER
     periods = periods_payload(ctx.get("periods"))
     action_center = action_center_payload(ctx.get("action_center"))
     tiles = [_bot_tile(_mapping(ctx.get("overview")).get("bot") if owner else ctx.get("bot"), href=OWNER_BOT_HREF if owner else SHOP_BOT_HREF)]
-    tiles.append(_pg_tile(ctx.get("pg_health")))
+    tiles.append(_pg_tile(ctx.get("pg_health"), href=OWNER_PG_HREF if owner else None))
     if owner and ctx.get("show_pg_nodes"):
         tiles.append(_nodes_tile(_mapping(ctx.get("overview")).get("nodes")))
-    billing = _mapping(ctx.get("billing_card"))
     update_info = _mapping(update)
     return {
         "variant": "owner" if owner else "shop",
@@ -303,7 +342,6 @@ def home_widgets_payload(
         if owner and update_info.get("update_available")
         else None,
         "bot_setup_needed": bool(ctx.get("bot_setup_needed")),
-        "billing": {"balance": _int(billing.get("balance")), "suspended": bool(billing.get("suspended"))} if billing else None,
         "kpi": _kpi_payload(periods, action_center, ctx.get("trend"), links),
         "tiles": tiles,
         "link_health": link_health_payload(ctx.get("pg_link_health"), can_reconnect=owner_may_reconnect(staff)) if owner else None,
@@ -316,15 +354,10 @@ def home_widgets_payload(
     }
 
 
-def _payg_rows(rows: Any) -> list[dict[str, Any]]:
-    return [{"label": _text(row.get("label")), "balance": _int(row.get("balance"))} for row in rows or [] if isinstance(row, Mapping)]
-
-
 def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
     """The notifications and work queue of one staff member, dismissals already applied."""
     update = _mapping(ctx.get("update"))
     ticket = _mapping(ctx.get("ticket_alert"))
-    payg = _mapping(ctx.get("payg_risk"))
     return {
         "has_items": bool(ctx.get("inbox_has")),
         "hidden_count": _int(ctx.get("inbox_hidden_by_dismiss")),
@@ -340,14 +373,7 @@ def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
         if ticket
         else None,
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
-        "capacity_warn": bool(ctx.get("capacity_warn")),
-        "payg": {
-            "suspended": _payg_rows(payg.get("suspended")),
-            "low": _payg_rows(payg.get("low")),
-            "threshold": _int(payg.get("threshold")),
-            "review": _int(payg.get("review")),
-            "max_names": MAX_PAYG_NAMES,
-        },
+        "customer_alerts_off": _alerts_off_href(ctx.get("customer_alerts_off")),
         "action_center": action_center_payload(ctx.get("action_center")),
     }
 
@@ -386,8 +412,12 @@ def overview_payload(
     bot_setup_needed: bool,
     figures: Mapping[str, Any] | None,
     host: Mapping[str, Any] | None,
+    jobs: Sequence[JobUsageRow] | None = None,
 ) -> dict[str, Any]:
-    """The bot overview (/dashboard) of one shop; ``figures`` is None when it has no bot or no shop."""
+    """The bot overview (/dashboard) of one shop; ``figures`` is None when it has no bot or no shop.
+
+    ``jobs`` (the busiest background jobs of this process) is sent only beside the server meters.
+    """
     payload: dict[str, Any] = {
         "viewer": {
             "has_shop": bool(viewer.has_shop),
@@ -403,6 +433,7 @@ def overview_payload(
         "compare_label": compare_label,
         "bot_setup_needed": bot_setup_needed,
         "host": dict(host) if host else None,
+        "jobs": [asdict(row) for row in jobs] if jobs is not None else None,
         "figures": None,
     }
     if figures is None:

@@ -1,14 +1,14 @@
-"""Phase D4 — thin cross-channel identity helpers (no ACL widening).
+"""Thin cross-channel identity helpers (no ACL widening).
 
 Web Owner credentials (``data/web_admin.json``) and Telegram platform admin
 (``ADMIN_IDS`` / ``BotUser.role=admin``) are **independent** stores. Matching
-them is an ops concern, not automatic linking (Q1 deferred).
+them is an ops concern, not automatic linking.
 
-Shop ACL for resellers is already unified via ``authz`` / ``web_permissions``
-(C4). ``bot_permissions`` remains a write-only mirror (Q3).
+Shop ACL for resellers is unified via ``authz`` / ``web_permissions``.
+``bot_permissions`` remains a write-only mirror.
 
-PasarGuard management on Bot stays platform-admin-only; reseller/pg_staff use
-Web (Q2). See ``docs/PHASE_D4_IDENTITY_MATRIX.md``.
+PasarGuard management on Bot stays platform-admin-only. See
+``docs/PHASE_D4_IDENTITY_MATRIX.md``.
 """
 
 from __future__ import annotations
@@ -19,11 +19,9 @@ from typing import Any, Collection, Iterable
 def is_web_platform_admin(staff: dict | None) -> bool:
     """True when the Web session role string is ``admin`` (legacy shop label).
 
-    SAFE LEGACY identity label only — does **not** grant platform-catalog or
-    cross-tenant authority. Shop/tenant security paths use
-    ``shop_scope.is_platform_admin`` → ``is_explicit_owner_staff`` (Phase 1G).
-    Hierarchy-global authority: ``is_explicit_owner_staff`` /
-    ``authz.is_explicit_org_owner``.
+    Identity label only — does **not** grant platform-catalog or cross-tenant
+    authority. Shop/tenant security paths use ``shop_scope.is_platform_admin``
+    → ``is_explicit_owner_staff``.
     """
     if not staff:
         return False
@@ -31,30 +29,17 @@ def is_web_platform_admin(staff: dict | None) -> bool:
 
 
 def is_explicit_owner_staff(staff: dict | None) -> bool:
-    """True only for an explicit Org Owner principal on the staff dict.
+    """True only for the Owner: an admin session the server marked ``web_owner``.
 
-    ``role=admin`` alone is insufficient. Requires server-attached
-    ``org_principal_id`` depth 0 (optionally flagged ``web_owner=True``).
+    ``role=admin`` alone is insufficient. The marker is attached server-side
+    only after the web-admin credential check (web) or the ``ADMIN_IDS`` check on
+    the main bot (Telegram). ``require_staff`` derives it again on every request
+    from the checked admin cookie and strips it from shop sessions, so a cookie
+    value is never what grants it.
     """
     if not staff:
         return False
-    try:
-        depth = staff.get("org_depth")
-        depth_i = int(depth) if depth is not None else None
-    except (TypeError, ValueError):
-        return False
-    if depth_i != 0:
-        return False
-    if staff.get("org_parent_id") is not None:
-        return False
-    status = str(staff.get("org_status") or "").strip() or "active"
-    if status != "active":
-        return False
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        return False
-    return pid > 0
+    return (staff.get("role") or "").strip() == "admin" and staff.get("web_owner") is True
 
 
 def is_bot_platform_admin(
@@ -86,6 +71,47 @@ def is_bot_platform_admin(
     return tid in set(ids or ())
 
 
+def is_bot_owner(
+    user: Any | None,
+    *,
+    is_reseller_bot: bool = False,
+    admin_ids: Collection[int] | None = None,
+) -> bool:
+    """True when the Telegram user is the Owner of the main bot.
+
+    Shop bots never have an Owner. A sticky ``BotUser.role=admin`` alone is not
+    enough: the Telegram id must be in ``ADMIN_IDS``.
+    """
+    if is_reseller_bot or user is None:
+        return False
+    try:
+        tid = int(getattr(user, "telegram_id", 0) or 0)
+    except (TypeError, ValueError):
+        return False
+    if tid <= 0:
+        return False
+    ids = admin_ids
+    if ids is None:
+        from app.config import get_settings
+
+        ids = get_settings().admin_ids
+    return tid in set(ids or ())
+
+
+def bot_owner_staff(user: Any) -> dict[str, Any]:
+    """Web-shaped staff dict for the main-bot Owner (callers check ``is_bot_owner`` first)."""
+    staff: dict[str, Any] = {
+        "role": "admin",
+        "web_owner": True,
+        "username": getattr(user, "username", None) or str(getattr(user, "telegram_id", "") or "owner"),
+    }
+    try:
+        staff["bot_user_id"] = int(user.id)
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return staff
+
+
 def is_synthetic_telegram_id(telegram_id: int | None) -> bool:
     """True for missing or non-positive Telegram ids (internal / provisioned)."""
     try:
@@ -109,19 +135,10 @@ def identity_help_fa(role: str | None) -> dict[str, Any]:
             "title": "هویت ادمین وب و تلگرام",
             "lines": [
                 "ورود وب‌پنل از حساب ادمین وب است؛ ابزارهای ادمین در تلگرام از شناسه‌های ادمین ربات (ADMIN_IDS) — این دو به‌صورت خودکار یکی نیستند.",
-                "چک‌لیست مالک: ۱) ورود وب با نقش Owner/Principal مالک ۲) همان انسان در ADMIN_IDS تلگرام ۳) پس از اتصال، منوی Owner فقط با Principal مالک دیده می‌شود (نه فقط role=admin).",
-                "مدیریت پاسارگارد در ربات فقط برای ادمین اصلی است. نماینده و ادمین فرعی پاسارگارد را از وب‌پنل مدیریت می‌کنند.",
+                "چک‌لیست مالک: ۱) ورود وب با حساب ادمین وب ۲) همان انسان در ADMIN_IDS تلگرام ۳) منوی مالک فقط برای ورود وب مالک یا شناسه‌های ADMIN_IDS در ربات اصلی دیده می‌شود.",
+                "مدیریت پاسارگارد در ربات فقط برای ادمین اصلی است. نمایندگان را از وب‌پنل مدیریت می‌کنید.",
                 "فروشگاه نماینده در وب و ربات از یک مجموعه دسترسی مشترک استفاده می‌کند.",
                 "رمز ورود وب‌پنل با رمز اتصال پاسارگارد (در تنظیمات سرور) یکی نیست مگر خودتان عمداً یکی کنید.",
-            ],
-        }
-    if r == "pg_staff":
-        return {
-            "title": "ادمین فرعی پاسارگارد (فقط وب)",
-            "lines": [
-                "این حساب فقط وب‌پنل پاسارگارد دارد — فروشگاه و منوی نماینده در ربات برای شما فعال نیست.",
-                "نام کاربری وب باید با ادمین پاسارگارد یکی باشد؛ تغییر رمز از همین صفحه رمز پاسارگارد را هم همگام می‌کند (در صورت آماده‌بودن).",
-                "اگر منوها محدودند، از ادمین اصلی بخواهید اعتبارنامه را در «ادمین‌ها» تکمیل کند.",
             ],
         }
     if r == "reseller":
@@ -129,8 +146,8 @@ def identity_help_fa(role: str | None) -> dict[str, Any]:
             "title": "نماینده — وب و ربات",
             "lines": [
                 "دسترسی فروشگاه در وب‌پنل و ربات فروشگاه یکی است (همان مجوزهای ذخیره‌شده).",
-                "مدیریت کاربران/منابع پاسارگارد از وب‌پنل انجام می‌شود؛ ربات فروشگاه ابزارهای پاسارگارد ادمین اصلی را ندارد.",
-                "اگر به ادمین پاسارگارد وصل هستید، نام کاربری وب باید همان نام پاسارگارد بماند.",
+                "حساب وب‌پنل فروشگاه از پاسارگارد جداست؛ نام کاربری و رمز آن را مالک می‌سازد.",
+                "سرویس‌های مشتری‌های فروشگاه روی پنل مالک ساخته می‌شوند و از همین وب‌پنل و ربات فروشگاه مدیریت می‌شوند.",
             ],
         }
     return {

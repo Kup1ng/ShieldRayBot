@@ -17,7 +17,7 @@ import asyncio
 import base64
 import logging
 from datetime import timezone
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -26,6 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_pricing import displayed_quote, quote_product, sale_price
+from app.services.service_period import period_view
 from app.config import get_settings
 from app.db.models import BotUser, Order, ResellerProfile, UserService
 from app.api.miniapp_shell import miniapp_shell_response
@@ -35,8 +36,9 @@ from app.api.miniapp_buy_extras import (
     deliver_free,
     is_staff_free_request,
     service_name_field,
+    service_name_refusal,
 )
-from app.services.custom_service_name import name_order_at_checkout
+from app.services.custom_service_name import ServiceNameError, name_order_at_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.panel_nav import MINIAPP_OWNER_SHORTCUTS, MINIAPP_RESELLER_SHORTCUTS, miniapp_shortcuts
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
@@ -65,6 +67,8 @@ from app.services.miniapp_branding import platform_brand, shop_brand
 from app.services.miniapp_badges import home_badges
 from app.services.miniapp_home import customer_home_summary
 from app.services.miniapp_main_app import platform_bot_username
+from app.services.miniapp_service_plan import purchased_plan
+from app.services.miniapp_support_link import support_payload, takes_tickets
 from app.services.miniapp_shop import (
     KEY_PATTERN,
     PLATFORM_SCOPE,
@@ -81,6 +85,9 @@ from app.services.miniapp_shop import (
 from app.services.pasarguard import get_pg
 from app.services.service_automation import renew_switch_state
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
+from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
+from app.services.service_link_reset import link_reset_button
+from app.services.shop_maintenance import maintenance_plain_text
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import get_wallet_balance
 
@@ -152,6 +159,13 @@ async def _require_commerce_ready(session: AsyncSession, user: BotUser) -> str:
 async def _scope_ui(session: AsyncSession, request: Request) -> dict:
     """Settings of this Mini App's shop (the platform's outside a shop)."""
     return await get_all_settings(session, reseller_id=mini_scope(request).shop_id)
+
+
+async def _require_shop_open(session: AsyncSession, request: Request) -> None:
+    """Refuse a new purchase while this Mini App's shop is in maintenance, as the bot does."""
+    closed = maintenance_plain_text(await _scope_ui(session, request))
+    if closed is not None:
+        raise HTTPException(403, closed)
 
 
 async def _scope_wallet(session: AsyncSession, user: BotUser, request: Request) -> int:
@@ -253,7 +267,7 @@ def _iso_time(value: object) -> str | None:
 
 
 def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
-    info = validate_service_info(info)
+    info = period_view(validate_service_info(info), svc)
     # Only our sentinel may appear as ``error`` — never raw upstream strings.
     upstream_err = not info or info.get("error") == "upstream_unavailable"
     used = info.get("used_traffic")
@@ -405,8 +419,9 @@ async def _customer_summary(session: AsyncSession, user: BotUser, *, scope: Mini
         "qr_enabled": on(ui.get("qr_enabled", "1")),
         "commerce_allowed": True,
         "home": home,
-        "badges": (await home_badges(session, user, shop_id=scope.shop_id)).payload(),
-        "checkout": await checkout_options(session, user, scope),
+        "badges": (await home_badges(session, user, shop_id=scope.shop_id, takes_tickets=takes_tickets(ui))).payload(),
+        "checkout": await checkout_options(session, user, scope, ui=ui),
+        **support_payload(ui),
     }
     shop_id = scope.shop_id
     if on(ui.get("loyalty_enabled")):
@@ -455,7 +470,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
 
 
 def _empty_home() -> dict:
-    return {"service_count": 0, "attention": [], "recent": []}
+    return {"service_count": 0}
 
 
 def _mini_panel_base() -> str:
@@ -540,18 +555,11 @@ async def _reseller_ops_payload(
         except Exception:
             await rollback_quiet(session)
     base = (await get_reseller_panel_base_url(session) or "").rstrip("/") or _mini_panel_base()
-    billing = None
-    if profile is not None and (profile.billing_mode or "") == "payg":
-        billing = {
-            "balance": int(profile.billing_balance or 0),
-            "suspended": bool(getattr(profile, "billing_suspended_at", None)),
-        }
     return {
         "stats": stats,
         "shop": {
             "bot_username": (profile.bot_username if profile else None) or "",
             "active": bool(profile.is_active) if profile else False,
-            "billing": billing,
         },
         "panel_links": miniapp_shortcuts(MINIAPP_RESELLER_SHORTCUTS) if base else [],
         "panel_base": base,
@@ -584,29 +592,51 @@ async def _addon_already_ordered(session: AsyncSession, user: BotUser, preview: 
     return order_id is not None
 
 
-def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
+def _cancellation_offer_payload(offer: CancellationOffer) -> dict[str, Any]:
+    """Only what the Mini App cancellation sheet shows."""
+    quote = offer.quote
+    return {
+        "can_request": offer.can_request,
+        "blocked_reason": offer.blocked_reason,
+        "auto": offer.policy.is_auto,
+        "refund": offer.policy.refund,
+        "fee_percent": offer.policy.fee_percent,
+        "quote": None if quote is None else {
+            "amount": quote.amount, "paid_amount": quote.paid_amount, "remaining_percent": quote.remaining_percent,
+        },
+    }
+
+
+def register_miniapp_pages(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/service/{service_id}/cancellation")
     async def mini_cancellation(request: Request, service_id: int, session: AsyncSession = Depends(get_db)):
-        from app.services.service_cancellations import cancellation_status
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
-        await _owned_service_or_404(session, await session.get(UserService, service_id), user)
+        # The shop comes from the verified Mini App context, never from the request body.
+        shop_id = mini_scope(request).shop_id
+        await _owned_service_or_404(session, await session.get(UserService, service_id), user, shop_id=shop_id)
         try:
-            return _no_store({"request": await cancellation_status(session, user, service_id, shop_id=None)})
+            offer = await cancellation_offer(
+                session, user, service_id, shop_id=shop_id, ui=await get_all_settings(session, reseller_id=shop_id)
+            )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+        return _no_store({"request": offer.status, "offer": _cancellation_offer_payload(offer)})
 
     @app.post("/api/mini/service/{service_id}/cancellation")
     async def mini_request_cancellation(request: Request, service_id: int, session: AsyncSession = Depends(get_db)):
-        from app.services.service_cancellations import request_cancellation
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
-        await _owned_service_or_404(session, await session.get(UserService, service_id), user)
+        shop_id = mini_scope(request).shop_id
+        await _owned_service_or_404(session, await session.get(UserService, service_id), user, shop_id=shop_id)
         try:
             data = await request.json()
             if not isinstance(data, dict) or not isinstance(data.get("reason"), str):
                 raise ValueError("دلیل لغو را بنویسید")
-            row = await request_cancellation(session, user, service_id, shop_id=None, reason=data["reason"])
+            row = await request_cancellation(
+                session, user, service_id, shop_id=shop_id, reason=data["reason"],
+                ui=await get_all_settings(session, reseller_id=shop_id),
+            )
             return _no_store({"request": row})
         except ValueError:
             await rollback_quiet(session)
@@ -673,6 +703,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         row = _serialize_service(svc, info)
         row["addons_allowed"] = _addons_allowed(user, svc)
         row["auto_renew"] = await renew_switch_state(session, svc.id)
+        plan = await purchased_plan(session, svc.plan_id)
+        row["plan"] = plan.payload() if plan else None
+        row["link_reset_allowed"] = await link_reset_button(session, svc, await _scope_ui(session, request))
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")
@@ -700,7 +733,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             buf = await asyncio.to_thread(make_subscription_qr, url, background=bg, box_size=8, border=2)
         except Exception:
             log.exception("miniapp qr failed service=%s", service_id)
-            raise HTTPException(500, "qr failed")
+            raise HTTPException(500, "qr failed") from None
         data = buf.getvalue()
         if request.query_params.get("format") == "png":
             return Response(
@@ -793,7 +826,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             pack_id = int(body.get("pack_id"))
             kind = body.get("kind")
         except (AttributeError, TypeError, ValueError):
-            raise HTTPException(400, "سرویس و بسته را انتخاب کنید")
+            raise HTTPException(400, "سرویس و بسته را انتخاب کنید") from None
         if kind is not None and kind not in ("volume", "duration"):
             raise HTTPException(400, "نوع بسته نامعتبر است")
         shop_id = mini_scope(request).shop_id
@@ -802,7 +835,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
         svc = await _addon_service(session, user, service_id, shop_id=shop_id)
         pack = await session.get(ServiceAddonPack, pack_id)
-        if not pack_matches_shop(pack, shop_id):
+        if not pack_matches_shop(pack):
             raise HTTPException(400, "بسته یافت نشد")
         if kind is not None and pack.kind != kind:
             raise HTTPException(400, "نوع بسته با بخش انتخاب‌شده مطابقت ندارد")
@@ -840,7 +873,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         except Exception:
             await rollback_quiet(session)
             log.exception("mini addon failed user=%s svc=%s", user_id, service_id)
-            raise HTTPException(500, "افزایش حجم یا زمان ناموفق")
+            raise HTTPException(500, "افزایش حجم یا زمان ناموفق") from None
         order_id = int(order.id)
         response = _no_store(
             {
@@ -859,14 +892,15 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
 
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
+        await _require_shop_open(session, request)
         try:
             body = await request.json()
         except Exception:
-            raise HTTPException(400, "bad json")
+            raise HTTPException(400, "bad json") from None
         try:
             plan_id = int(body.get("plan_id"))
         except (TypeError, ValueError):
-            raise HTTPException(400, "plan_id required")
+            raise HTTPException(400, "plan_id required") from None
         staff_free = is_staff_free_request(body)
         service_name = service_name_field(body)
         await check_buy_extras(
@@ -895,6 +929,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             await session.refresh(user)
         except HTTPException:
             raise
+        except ServiceNameError as exc:
+            await rollback_quiet(session)
+            raise service_name_refusal(str(exc)) from None
         except ValueError as exc:
             await rollback_quiet(session)
             raise HTTPException(
@@ -903,7 +940,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         except Exception:
             await rollback_quiet(session)
             log.exception("mini buy failed user=%s plan=%s", user.id, plan_id)
-            raise HTTPException(500, "خرید ناموفق")
+            raise HTTPException(500, "خرید ناموفق") from None
         response = _no_store(
             {
                 "ok": True,
@@ -979,12 +1016,12 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             if not isinstance(body, dict):
                 raise ValueError("bad json")
         except Exception:
-            raise HTTPException(400, "bad json")
+            raise HTTPException(400, "bad json") from None
         try:
             service_id = int(body.get("service_id"))
             plan_id = int(body.get("plan_id"))
         except (TypeError, ValueError):
-            raise HTTPException(400, "service_id and plan_id required")
+            raise HTTPException(400, "service_id and plan_id required") from None
         ui = await _scope_ui(session, request)
         if not on(ui.get("pay_wallet_enabled")):
             raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
@@ -1027,7 +1064,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         except Exception:
             await rollback_quiet(session)
             log.exception("mini renew failed user=%s svc=%s", user.id, service_id)
-            raise HTTPException(500, "تمدید ناموفق")
+            raise HTTPException(500, "تمدید ناموفق") from None
         response = _no_store(
             {
                 "ok": True,

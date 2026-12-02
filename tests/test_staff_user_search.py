@@ -131,7 +131,7 @@ class PlatformStepTests(SearchCase):
         message = AsyncMock()
         message.text = text
         state = AsyncMock()
-        with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)), \
+        with patch("app.bot.auth.is_bot_owner", return_value=True), \
                 patch.object(admin, "_is_admin", return_value=True), \
                 patch.object(admin, "finish_text_step", AsyncMock()) as finish:
             await admin.adm_users_search(message, state, self.session, SimpleNamespace(id=1, telegram_id=1, role="admin", is_blocked=False), is_reseller_bot=False)

@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from connection_monitor_support import MonitorDatabaseCase, monitor_access, subscription_fixture_key
 
 from app.bot.connection_status_ui import admin_page_keyboard, admin_page_text, target_text
-from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal
+from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget
 from app.services.connection_monitor_actions import edit_monitor_target, select_monitor_config
 from app.services.connection_monitor_admin import monitor_config_choices, set_monitor_enabled
 from app.services.connection_monitor_subscription import subscription_entries
@@ -105,19 +105,6 @@ class MonitorAdminTests(MonitorDatabaseCase):
         async with self.Session() as session:
             self.assertIsNone(await session.scalar(select(ConnectionMonitorTarget.id).limit(1)))
 
-    async def test_owner_revoked_during_panel_read_cannot_select_or_publish(self) -> None:
-        async def revoke(account: object) -> MonitorCatalog:
-            async with self.Session() as other:
-                owner = await other.get(OrgPrincipal, 1)
-                owner.status = "disabled"
-                await other.commit()
-            return self.catalog
-        self.catalog_reader.side_effect = revoke
-        with self.assertRaises(ValueError):
-            await self.select_host()
-        async with self.Session() as session:
-            self.assertIsNone(await session.scalar(select(ConnectionMonitorTarget.id).limit(1)))
-
     async def test_pause_works_without_panel_and_reselect_never_republishes(self) -> None:
         target_id = await self.select_host()
         async with self.Session() as session:
@@ -165,7 +152,7 @@ class MonitorAdminTests(MonitorDatabaseCase):
                     await pause_monitor_target(session, self.access, target_id=invalid_id)
                 with self.subTest(delete_id=invalid_id), self.assertRaises(ValueError):
                     await delete_monitor_target(session, self.access, target_id=invalid_id)
-            customer = monitor_access(role="customer", org_principal_id=None)
+            customer = monitor_access(role="customer")
             with self.assertRaises(ValueError):
                 await monitor_target_view(session, customer, target_id=target_id, now=self.now)
             with self.assertRaises(ValueError):

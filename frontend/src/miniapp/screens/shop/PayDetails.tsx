@@ -2,9 +2,9 @@
 
 import { Button, Tooltip } from "@heroui/react";
 
-import { Icon } from "@/icons/Icon";
+import { CopyGlyph, useCopyFeedback } from "@/components/ui/CopyFeedback";
 
-import { copyText, money } from "../../core/format";
+import { money } from "../../core/format";
 import { haptic, openExternal } from "../../core/telegram";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
@@ -12,10 +12,11 @@ import type { OrderPayment } from "./orderPay";
 
 function CopyRow({ label, value }: { label: string; value: string }) {
   const { notify } = useMini();
-  const copy = async () => {
-    const ok = await copyText(value);
+  const { copied, copy } = useCopyFeedback();
+  const onCopy = async () => {
+    const ok = await copy(value);
     if (ok) haptic("ok");
-    notify(ok ? `${label} کپی شد` : "کپی نشد", ok ? "ok" : "err");
+    else notify("کپی نشد", "err");
   };
   return (
     <div className="flex flex-col gap-1.5">
@@ -25,11 +26,11 @@ function CopyRow({ label, value }: { label: string; value: string }) {
           {value}
         </strong>
         <Tooltip delay={600}>
-          <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void copy()}>
-            <Icon name="solar:copy-linear" size={20} />
+          <Button isIconOnly size="sm" variant="ghost" aria-label={`کپی ${label}`} onPress={() => void onCopy()}>
+            <CopyGlyph copied={copied} size={20} />
           </Button>
           <Tooltip.Content>
-            <p>کپی {label}</p>
+            <p>{copied ? "کپی شد" : `کپی ${label}`}</p>
           </Tooltip.Content>
         </Tooltip>
       </div>

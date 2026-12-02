@@ -15,15 +15,16 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.catalog_pricing import annotate_prices, assert_expected_price, quote_product
 from app.db.models import (
     BotUser,
     Order,
     OrderStatus,
+    delivered_stamp,
     Plan,
     ServiceAddonPack,
     UserService,
-    ResellerCharge,
 )
 from app.services.formatting import (
     format_bytes,
@@ -33,29 +34,24 @@ from app.services.formatting import (
     parse_expire,
 )
 from app.services.numbers import to_fa_digits
-from app.services.plans_catalog import require_catalog_owner_id
+from app.services.pasarguard import is_hard_panel_rejection
+from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
+from app.services.account_hold_guard import assert_service_not_held
+from app.services.service_freeze_guard import assert_not_frozen
 from app.services.cashback import grant_after_delivery
-from app.services.payg_charges import new_request_key
-from app.services.payg_gate import (
-    SHORTFALL_FOR_CUSTOMER,
-    assert_shop_can_afford,
-    charge_shop_change,
-    finish_charge,
-    settle_failed_charge,
-    shop_charges_at_creation,
+from app.services.discount_rules import apply_automatic_discounts
+from app.services.reseller_catalog import in_scope_plan_ids, is_sellable_pack
+from app.services.reseller_charge_gate import (
+    addon_subject,
+    finish_failed_delivery,
+    precheck_shop_sale,
+    reserve_for_delivery,
+    settle_for_delivery,
 )
-from app.services.payg_pricing import ChargeEvent, ServiceChange
-from app.services.provision_gate import ProvisionError, hold_limit_change, new_hold_key
-from app.services.random_discounts import apply_random_discount
+from app.services.service_addon_eligibility import addon_refusal, ended_from_cache, ended_from_panel
 from app.services.service_live_info import validate_service_info
-from app.services.volume_allocation import (
-    HeldVolume,
-    VolumeAllocationError,
-    assert_volume_delta_allowed,
-    is_hard_panel_rejection,
-    release_volume_hold,
-)
-from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
+from app.services.service_scope import assert_service_in_shop
+from app.services.shop_scope import ShopScopeError
 
 log = logging.getLogger(__name__)
 
@@ -91,19 +87,12 @@ class AddonPendingReview(ValueError):
 
 @dataclass(slots=True)
 class _PackTarget:
-    """A pack's absolute panel payload and the change it makes (for the shop's PAYG charge)."""
+    """A pack's absolute panel payload, frozen on the order before the panel write."""
 
     payload: dict[str, Any]
-    previous_limit: int | None = None
-    days: int = 0
 
     def snapshot(self) -> str:
-        return json.dumps({
-            "kind": ADDON_SNAPSHOT_KIND,
-            "target": self.payload,
-            "previous_limit": self.previous_limit,
-            "days": self.days,
-        })
+        return json.dumps({"kind": ADDON_SNAPSHOT_KIND, "target": self.payload})
 
 
 @dataclass(slots=True)
@@ -128,13 +117,7 @@ def _saved_addon_target(order: Order) -> _PackTarget | None:
     target = snapshot.get("target")
     if not isinstance(target, dict):
         return None
-    previous_limit = snapshot.get("previous_limit")
-    days = snapshot.get("days")
-    return _PackTarget(
-        payload=dict(target),
-        previous_limit=previous_limit if isinstance(previous_limit, int) and not isinstance(previous_limit, bool) else None,
-        days=days if isinstance(days, int) and not isinstance(days, bool) and days > 0 else 0,
-    )
+    return _PackTarget(payload=dict(target))
 
 
 def format_addon_note(
@@ -179,35 +162,24 @@ def parse_addon_note(
 
 
 def apply_pack_owner_filter(query, staff: dict | None):
-    if is_platform_admin(staff):
-        return query.where(ServiceAddonPack.owner_reseller_id.is_(None))
-    if not staff:
-        return query.where(ServiceAddonPack.owner_reseller_id.is_(None))
-    rid = shop_owner_id(staff)
-    if not rid:
-        return query.where(ServiceAddonPack.id < 0)
-    return query.where(ServiceAddonPack.owner_reseller_id == rid)
+    """Packs a staff member manages: the Owner's for the Owner and internal callers, else none."""
+    if not staff or is_catalog_manager(staff):
+        return query
+    return query.where(ServiceAddonPack.id < 0)
 
 
 def pack_belongs_to_staff(pack: ServiceAddonPack | None, staff: dict | None) -> bool:
     if not pack:
         return False
-    if is_platform_admin(staff):
-        return pack.owner_reseller_id is None
-    if not staff:
-        return pack.owner_reseller_id is None
-    rid = shop_owner_id(staff)
-    if not rid:
-        return False
-    return int(pack.owner_reseller_id or 0) == int(rid)
+    return not staff or is_catalog_manager(staff)
 
 
-def pack_matches_shop(pack: ServiceAddonPack | None, shop_rid: int | None) -> bool:
-    if not pack or not pack.is_active:
-        return False
-    if shop_rid:
-        return int(pack.owner_reseller_id or 0) == int(shop_rid)
-    return pack.owner_reseller_id is None
+def pack_matches_shop(pack: ServiceAddonPack | None) -> bool:
+    """An active Owner pack; every shop sells the Owner's packs.
+
+    Whether a plan-bound pack is in a shop's scope is checked by ``validate_addon_selection``.
+    """
+    return bool(pack and pack.is_active)
 
 
 def category_ids_equal(a: int | None, b: int | None) -> bool:
@@ -362,6 +334,17 @@ async def list_packs(
     return list((await session.execute(q)).scalars().all())
 
 
+async def _in_shop_scope(
+    session: AsyncSession, packs: list[ServiceAddonPack], shop_id: int | None
+) -> list[ServiceAddonPack]:
+    """Drop packs bound to a plan outside this shop's scope (the platform keeps all)."""
+    if not shop_id:
+        return packs
+    bound = {int(pack.plan_id) for pack in packs if pack.plan_id is not None}
+    allowed = await in_scope_plan_ids(session, int(shop_id), bound)
+    return [pack for pack in packs if pack.plan_id is None or int(pack.plan_id) in allowed]
+
+
 async def list_shop_packs(
     session: AsyncSession,
     *,
@@ -382,10 +365,6 @@ async def list_shop_packs(
     q = select(ServiceAddonPack).order_by(
         ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id
     )
-    if rid:
-        q = q.where(ServiceAddonPack.owner_reseller_id == int(rid))
-    else:
-        q = q.where(ServiceAddonPack.owner_reseller_id.is_(None))
     if active_only:
         q = q.where(ServiceAddonPack.is_active.is_(True))
     if kind:
@@ -397,7 +376,7 @@ async def list_shop_packs(
         if service_category_id is not None:
             fits = or_(fits, ServiceAddonPack.category_id == int(service_category_id))
         q = q.where(fits)
-    packs = list((await session.execute(q)).scalars().all())
+    packs = await _in_shop_scope(session, list((await session.execute(q)).scalars().all()), rid)
     if service_category_id is not ...:
         packs = prefer_category_packs(packs)
     await annotate_prices(session, packs, shop_id=rid)
@@ -419,15 +398,11 @@ async def list_packs_for_plan(
     q = select(ServiceAddonPack).where(ServiceAddonPack.plan_id == int(plan_id)).order_by(
         ServiceAddonPack.kind, ServiceAddonPack.sort_order, ServiceAddonPack.id
     )
-    if rid:
-        q = q.where(ServiceAddonPack.owner_reseller_id == int(rid))
-    else:
-        q = q.where(ServiceAddonPack.owner_reseller_id.is_(None))
     if active_only:
         q = q.where(ServiceAddonPack.is_active.is_(True))
     if kind:
         q = q.where(ServiceAddonPack.kind == kind)
-    packs = list((await session.execute(q)).scalars().all())
+    packs = await _in_shop_scope(session, list((await session.execute(q)).scalars().all()), rid)
     await annotate_prices(session, packs, shop_id=rid)
     return packs
 
@@ -436,26 +411,19 @@ async def plan_has_scoped_packs(
     session: AsyncSession,
     *,
     plan_id: int,
-    reseller_id: int | None = None,
     kind: str | None = None,
 ) -> bool:
     """True when the plan has at least one plan-scoped pack row (active or not).
 
     Pass ``kind`` (volume/duration) to scope the check to that kind only — exclusivity
-    is per kind so a plan with only volume rows still offers general duration packs.
+    is per kind so a plan with only volume rows still offers general duration packs. Every
+    shop sells the Owner's packs, so the answer is the same in every shop.
     """
-    from app.services.users import current_shop_reseller_id
-
-    rid = reseller_id if reseller_id is not None else current_shop_reseller_id()
     q = select(ServiceAddonPack.id).where(ServiceAddonPack.plan_id == int(plan_id)).limit(1)
     if kind is not None:
         if kind not in VALID_KINDS:
             raise ValueError("نوع بسته نامعتبر است")
         q = q.where(ServiceAddonPack.kind == kind)
-    if rid:
-        q = q.where(ServiceAddonPack.owner_reseller_id == int(rid))
-    else:
-        q = q.where(ServiceAddonPack.owner_reseller_id.is_(None))
     return (await session.scalar(q)) is not None
 
 
@@ -480,7 +448,7 @@ async def list_packs_for_service(
 
     async def _for_kind(k: str) -> list[ServiceAddonPack]:
         if plan_id and await plan_has_scoped_packs(
-            session, plan_id=plan_id, reseller_id=shop_rid, kind=k
+            session, plan_id=plan_id, kind=k
         ):
             return await list_packs_for_plan(
                 session,
@@ -602,23 +570,17 @@ def _pack_style(button_style: str | None | object) -> str | None:
 async def _resolve_pack_scope(
     session: AsyncSession,
     staff: dict | None,
-    owner_id: int | None,
     *,
     plan_id: int | None,
     category_id: int | None | object,
 ) -> tuple[int | None, int | None]:
-    """(plan id, category id) a new pack is tied to, checked against the caller's shop."""
+    """(plan id, category id) a new pack is tied to; the plan must be one of the Owner's."""
     from app.services.plan_categories import AUDIENCE_USERS, resolve_category_for_plan_write
 
     if plan_id is not None:
         plan = await session.get(Plan, int(plan_id))
         if plan is None:
             raise ValueError("پلن یافت نشد")
-        plan_owner = getattr(plan, "owner_reseller_id", None)
-        if owner_id is None and plan_owner is not None:
-            raise ValueError("پلن متعلق به این فروشگاه نیست")
-        if owner_id is not None and int(plan_owner or 0) != int(owner_id):
-            raise ValueError("پلن متعلق به این فروشگاه نیست")
         return int(plan.id), None
     if category_id is ...:
         return None, None
@@ -651,7 +613,7 @@ async def create_packs(
     typed_name = (name or "").strip()
     if typed_name and len(rows) > 1:
         raise ValueError("برای چند بسته نام را خالی بگذارید؛ نام هر بسته از مقدارش ساخته می‌شود")
-    owner_id = require_catalog_owner_id(staff)
+    assert_catalog_manager(staff)
     validated = [
         _validate_pack_fields(
             name=typed_name or default_pack_name((kind or "").strip().lower(), row.amount),
@@ -663,7 +625,7 @@ async def create_packs(
         for row in rows
     ]
     resolved_plan, resolved_cat = await _resolve_pack_scope(
-        session, staff, owner_id, plan_id=plan_id, category_id=category_id
+        session, staff, plan_id=plan_id, category_id=category_id
     )
     packs = [
         ServiceAddonPack(
@@ -672,7 +634,6 @@ async def create_packs(
             amount=amt,
             price=price_i,
             description=desc,
-            owner_reseller_id=owner_id,
             category_id=resolved_cat,
             plan_id=resolved_plan,
             button_style=_pack_style(row.button_style),
@@ -858,22 +819,12 @@ async def replace_plan_scoped_packs_from_form(
     entered as months and stored as days (months × 30) for delivery. When
     ``allow_buy_extra`` is off, all plan-scoped packs are cleared. Does not commit.
     """
-    from app.services.users import current_shop_reseller_id
-
-    owner_id = require_catalog_owner_id(staff)
+    assert_catalog_manager(staff)
     plan = await session.get(Plan, int(plan_id))
     if plan is None:
         raise ValueError("پلن یافت نشد")
-    plan_owner = getattr(plan, "owner_reseller_id", None)
-    if owner_id is None and plan_owner is not None:
-        raise ValueError("پلن متعلق به این فروشگاه نیست")
-    if owner_id is not None and int(plan_owner or 0) != int(owner_id):
-        raise ValueError("پلن متعلق به این فروشگاه نیست")
 
-    rid = owner_id if owner_id is not None else current_shop_reseller_id()
-    existing = await list_packs_for_plan(
-        session, plan_id=int(plan_id), reseller_id=rid, active_only=False
-    )
+    existing = await list_packs_for_plan(session, plan_id=int(plan_id), active_only=False)
     for pack in existing:
         await session.delete(pack)
 
@@ -914,7 +865,6 @@ async def replace_plan_scoped_packs_from_form(
                 amount=amt,
                 price=price_i,
                 description=None,
-                owner_reseller_id=owner_id,
                 category_id=None,
                 plan_id=int(plan_id),
                 button_style=style,
@@ -956,7 +906,6 @@ async def replace_plan_scoped_packs_from_form(
                 amount=amt,
                 price=price_ok,
                 description=None,
-                owner_reseller_id=owner_id,
                 category_id=None,
                 plan_id=int(plan_id),
                 button_style=style,
@@ -1080,6 +1029,21 @@ def calculate_addon_preview(
     }
 
 
+def _assert_pack_fits_cached_quota(
+    service: UserService, pack: ServiceAddonPack, *, check_reactivation: bool
+) -> None:
+    """Refuse a pack the last synced quota shows cannot apply or cannot bring the service back."""
+    if service.quota_synced_at is not None:
+        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
+            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
+        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
+            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
+    if check_reactivation:
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_cache(service))
+        if refusal:
+            raise ValueError(refusal)
+
+
 async def validate_addon_selection(
     session: AsyncSession,
     *,
@@ -1087,13 +1051,17 @@ async def validate_addon_selection(
     service: UserService,
     pack: ServiceAddonPack,
     shop_id: int | None,
+    check_reactivation: bool = True,
 ) -> dict[str, Any]:
-    """Shared ownership / shop / plan-scope / quota gates for preview and pay."""
+    """Shared ownership / shop / plan-scope / quota gates for preview and pay.
+
+    ``check_reactivation=False`` is for automation, which buys every due pack in one pass.
+    """
     if not pack or not pack.is_active:
         raise ValueError("بسته یافت نشد")
     if pack.kind not in VALID_KINDS:
         raise ValueError("نوع بسته نامعتبر است")
-    if not pack_matches_shop(pack, shop_id):
+    if not pack_matches_shop(pack) or not await is_sellable_pack(session, shop_id, pack):
         raise ValueError("این بسته در این فروشگاه موجود نیست")
     if int(service.bot_user_id) != int(user_id):
         raise ValueError("سرویس متعلق به شما نیست")
@@ -1105,7 +1073,9 @@ async def validate_addon_selection(
     if not user:
         raise ValueError("کاربر یافت نشد")
     from app.services.service_automation import service_shop_id
-    from app.services.service_renewals import assert_service_quota_available
+    from app.services.service_renewals import assert_service_on_panel, assert_service_quota_available
+
+    assert_service_on_panel(service)
 
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
@@ -1118,7 +1088,6 @@ async def validate_addon_selection(
         and await plan_has_scoped_packs(
             session,
             plan_id=svc_plan,
-            reseller_id=shop_id,
             kind=pack.kind,
         )
     )
@@ -1132,13 +1101,7 @@ async def validate_addon_selection(
             "این بسته برای پلن این سرویس نیست — بسته متناسب با همان سرویس را انتخاب کنید"
         )
     await assert_service_quota_available(session, service.id)
-    if service.quota_synced_at is not None:
-        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
-            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
-        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
-            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
-    if pack.kind == KIND_VOLUME:
-        await _assert_pack_volume_available(session, shop_id, pack)
+    _assert_pack_fits_cached_quota(service, pack, check_reactivation=check_reactivation)
     return addon_terms(pack)
 
 
@@ -1151,18 +1114,21 @@ async def preview_addon(
 ) -> dict[str, Any]:
     """Live before/after preview for Mini App confirmation — no financial writes."""
     from app.services.orders import _shop_reseller_id
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
 
     shop_id = _shop_reseller_id()
+    # Checks the service is this buyer's and this shop's before the panel is read.
     terms = await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_id,
     )
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
-    result = calculate_addon_preview(
-        await pg.get_user_by_id(service.pg_user_id),
-        kind=pack.kind,
-        amount=float(pack.amount),
-    )
+    pg = get_pg()
+    info = await pg.get_user_by_id(service.pg_user_id)
+    live = validate_service_info(info)
+    if not live.get("error"):
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_panel(live))
+        if refusal:
+            raise ValueError(refusal)
+    result = calculate_addon_preview(info, kind=pack.kind, amount=float(pack.amount))
     quote = await quote_product(session, pack, shop_id=shop_id)
     return {
         **result,
@@ -1173,18 +1139,6 @@ async def preview_addon(
         "amount_label": amount_label(pack),
         "request_key": secrets.token_hex(16),
     }
-
-
-async def _assert_pack_volume_available(
-    session: AsyncSession, shop_rid: int | None, pack: ServiceAddonPack
-) -> None:
-    """Refuse a volume pack the shop cannot apply within its ceiling; delivery holds it again."""
-    try:
-        await assert_volume_delta_allowed(
-            session, shop_id=shop_rid, delta_bytes=pack_volume_bytes(pack.amount), audience="customer",
-        )
-    except VolumeAllocationError as e:
-        raise ValueError(e.user_message()) from e
 
 
 def _parse_addon_request_key(request_key: str | None) -> str | None:
@@ -1208,6 +1162,7 @@ async def create_addon_order(
     commit: bool = True,
     expected_price: int | None = None,
     request_key: str | None = None,
+    check_reactivation: bool = True,
 ) -> Order:
     """Create a pending addon order. Price is snapshotted from the pack."""
     from app.services.orders import _shop_reseller_id
@@ -1230,9 +1185,14 @@ async def create_addon_order(
 
     await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_rid,
+        check_reactivation=check_reactivation,
     )
-    await _assert_pack_affordable(session, shop_rid, service, pack)
+    await assert_not_frozen(session, service.id)
+    await assert_service_not_held(session, service.id)
 
+    cost_floor = 0
+    if shop_rid:
+        cost_floor = await precheck_shop_sale(session, shop_rid, await addon_subject(session, shop_rid, pack))
     quote = await quote_product(session, pack, shop_id=shop_rid)
     assert_expected_price(quote, expected_price)
     order = Order(
@@ -1271,7 +1231,7 @@ async def create_addon_order(
             ) != (user_id, service.id, int(pack.id), shop_rid):
                 raise ValueError("درخواست افزایش نامعتبر است") from None
             return existing
-    await apply_random_discount(session, order)
+    await apply_automatic_discounts(session, order, cost_floor=cost_floor)
     if commit:
         await session.commit()
         await session.refresh(order)
@@ -1280,6 +1240,7 @@ async def create_addon_order(
     return order
 
 
+@outside_web_read_budget
 async def apply_service_addon(
     session: AsyncSession, order: Order
 ) -> Order:
@@ -1318,6 +1279,7 @@ async def apply_service_addon(
 
     run = _AddonRun(saved_target=_saved_addon_target(order))
     pg_applied = False
+    charged_order_id: int | None = None
     try:
         pack = await session.get(ServiceAddonPack, pack_id)
         service = await session.get(UserService, service_id)
@@ -1327,12 +1289,6 @@ async def apply_service_addon(
             raise ValueError("سرویس سفارش با یادداشت همخوان نیست")
         if int(service.bot_user_id) != int(order.user_id):
             raise ValueError("سرویس متعلق به خریدار نیست")
-        # Shop isolation: pack + order must match
-        if order.reseller_id:
-            if int(pack.owner_reseller_id or 0) != int(order.reseller_id):
-                raise ValueError("بسته متعلق به این فروشگاه نیست")
-        elif pack.owner_reseller_id is not None:
-            raise ValueError("بسته متعلق به این فروشگاه نیست")
 
         # Prefer snapshotted kind/amount from the order note; fall back to live pack
         # only for legacy notes written before snapshotting.
@@ -1341,6 +1297,10 @@ async def apply_service_addon(
         if apply_kind not in VALID_KINDS:
             raise ValueError("نوع بسته نامعتبر است")
 
+        # The shop's cost is debited and committed before the panel call.
+        charged_order_id = await reserve_for_delivery(
+            session, order, lambda shop_id: addon_subject(session, shop_id, pack)
+        )
         # PG mutate first. After it succeeds we must not release the claim —
         # releasing would let a retry double-apply capacity.
         await _apply_pack_to_service(
@@ -1349,7 +1309,6 @@ async def apply_service_addon(
             kind=apply_kind,
             amount=apply_amount,
             order_reseller_id=order.reseller_id,
-            order_id=order_id,
             order=order,
             run=run,
         )
@@ -1362,9 +1321,10 @@ async def apply_service_addon(
                     Order.id == order_id,
                     Order.status == OrderStatus.DELIVERING.value,
                 )
-                .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False)
+                .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False, **delivered_stamp(OrderStatus.DELIVERED.value))
                 .execution_options(synchronize_session=False)
             )
+        await settle_for_delivery(session, charged_order_id, commit=False)
         if done.rowcount != 1:
             # PG already mutated — do not release; seal below in except path.
             log.error(
@@ -1380,7 +1340,9 @@ async def apply_service_addon(
         return order
     except Exception as exc:
         if not pg_applied:
-            if await _release_failed_addon(session, order_id, run, exc):
+            pending = await _release_failed_addon(session, order_id, run, exc)
+            await finish_failed_delivery(session, charged_order_id, panel_may_hold=pending)
+            if pending:
                 raise AddonPendingReview() from exc
         else:
             # Capacity already on PG — leave order DELIVERED so retries do not
@@ -1392,11 +1354,12 @@ async def apply_service_addon(
                         Order.id == order_id,
                         Order.status == OrderStatus.DELIVERING.value,
                     )
-                    .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False)
+                    .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False, **delivered_stamp(OrderStatus.DELIVERED.value))
                     .execution_options(synchronize_session=False)
                 )
                 from app.services.loyalty import consume_loyalty_discount_for_order
 
+                await settle_for_delivery(session, charged_order_id, commit=False)
                 await consume_loyalty_discount_for_order(session, order)
                 await session.commit()
             except Exception:
@@ -1435,102 +1398,6 @@ async def _on_hold_activation_expire_ts(
     return now + plan_days * 86400
 
 
-async def _hold_pack_volume(
-    session: AsyncSession, service: UserService, *, shop_id: int | None, new_limit: int | None, key: str
-) -> HeldVolume | None:
-    """Hold a volume pack's increase in the shop's ceiling before the panel write."""
-    if new_limit is None or not shop_id:
-        return None
-    try:
-        return await hold_limit_change(
-            session, shop_id=int(shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(new_limit), key=key, audience="customer",
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _charge_pack(
-    session: AsyncSession,
-    service: UserService,
-    *,
-    shop_id: int | None,
-    change: ServiceChange,
-    order_id: int | None,
-    hold: HeldVolume | None,
-) -> ResellerCharge | None:
-    """Take the shop's PAYG charge for a pack before the panel write; frees the hold on refusal."""
-    if not shop_id or not await shop_charges_at_creation(session, int(shop_id)):
-        return None
-    try:
-        return await charge_shop_change(
-            session,
-            shop_id=int(shop_id),
-            change=change,
-            request_key=f"addon:{int(order_id)}" if order_id else f"addon:{new_request_key()}",
-            pg_username=str(service.pg_username or ""),
-            panel_target={"service_id": int(service.id), "order_id": order_id},
-            created_by="addon",
-        )
-    except ProvisionError as e:
-        log.warning("payg pack charge refused service=%s: %s", service.id, e.message)
-        await release_volume_hold(session, hold)
-        await session.commit()
-        raise ValueError(SHORTFALL_FOR_CUSTOMER) from e
-
-
-async def _assert_pack_affordable(session: AsyncSession, shop_id: int | None, service: UserService, pack) -> None:
-    """Refuse a pack order its PAYG shop cannot pay for, before the buyer pays (cached limits)."""
-    if not shop_id:
-        return
-    current = int(service.quota_data_limit_bytes or 0)
-    if pack.kind == KIND_VOLUME:
-        new_limit = current + pack_volume_bytes(float(pack.amount))
-        change = _pack_change(KIND_VOLUME, current_limit=current, new_limit=new_limit, days=0)
-    else:
-        change = _pack_change(pack.kind, current_limit=current, new_limit=None, days=int(float(pack.amount)))
-    try:
-        await assert_shop_can_afford(session, int(shop_id), change)
-    except ProvisionError as e:
-        log.warning("payg pack checkout refused shop=%s: %s", shop_id, e.message)
-        raise ValueError(SHORTFALL_FOR_CUSTOMER) from e
-
-
-def _pack_change(kind: str, *, current_limit: int | None, new_limit: int | None, days: int) -> ServiceChange:
-    if kind == KIND_VOLUME:
-        return ServiceChange(
-            ChargeEvent.ADD_VOLUME, data_limit_bytes=int(new_limit or 0), previous_limit_bytes=int(current_limit or 0)
-        )
-    return ServiceChange(ChargeEvent.ADD_DAYS, days=days)
-
-
-async def _write_pack(
-    session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any], hold: HeldVolume | None
-) -> None:
-    """Write the pack to the panel; the hold is dropped in the caller's commit of the new limit."""
-    try:
-        await pg.modify_user_by_id(int(service.pg_user_id), payload)
-    except Exception as exc:
-        # Refused by the panel: nothing was granted. Any other failure keeps the hold until it expires.
-        if is_hard_panel_rejection(exc):
-            await release_volume_hold(session, hold)
-        raise
-    await release_volume_hold(session, hold)
-
-
-async def _write_charged_pack(
-    session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any],
-    hold: HeldVolume | None, charge: ResellerCharge | None,
-) -> None:
-    """Write the pack; its charge settles in the caller's commit of the new limit, like the hold."""
-    try:
-        await _write_pack(session, pg, service, payload, hold)
-    except Exception as exc:
-        await settle_failed_charge(session, charge, exc, panel_touched=True)
-        raise
-    await finish_charge(session, charge, commit=False)
-
-
 async def _release_failed_addon(
     session: AsyncSession, order_id: int, run: _AddonRun, exc: Exception
 ) -> bool:
@@ -1560,20 +1427,6 @@ async def _release_failed_addon(
     return pending
 
 
-async def _addon_panel_client(session: AsyncSession, order_reseller_id: int | None) -> Any:
-    """The shop's own panel credentials; never falls back across shops."""
-    # Local import: pasarguard pulls in the order services that import this module.
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
-
-    if order_reseller_id:
-        return await get_pg_for_reseller(session, int(order_reseller_id))
-    from app.services.users import current_shop_reseller_id
-
-    if current_shop_reseller_id():
-        raise ValueError("فروشگاه بدون اعتبار پاسارگارد معتبر است")
-    return get_pg()
-
-
 async def _pack_target(
     session: AsyncSession, pg: Any, service: UserService, *, kind: str, amount: float
 ) -> _PackTarget:
@@ -1588,8 +1441,6 @@ async def _pack_target(
         raise ValueError("کاربر پاسارگارد یافت نشد")
 
     payload: dict[str, Any] = {"status": "active"}
-    current_limit: int | None = None
-    pack_days = 0
     if kind == KIND_VOLUME:
         add_bytes = pack_volume_bytes(amount)
         if add_bytes <= 0:
@@ -1600,7 +1451,6 @@ async def _pack_target(
             current = 0
         if current <= 0:
             raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل اعمال نیست")
-        current_limit = current
         payload["data_limit"] = current + add_bytes
         if is_on_hold_status(info.get("status")):
             # Switching to active does not start PG's pending expiration timer.
@@ -1611,7 +1461,6 @@ async def _pack_target(
         days = int(float(amount))
         if days <= 0:
             raise ValueError("مدت نامعتبر است")
-        pack_days = days
         now = int(time.time())
         cur = parse_expire(info.get("expire") or info.get("expire_date"))
         if cur is None and is_on_hold_status(info.get("status")):
@@ -1635,7 +1484,7 @@ async def _pack_target(
             payload["data_limit"] = data_limit_bytes
     else:
         raise ValueError("نوع بسته پشتیبانی نمی‌شود")
-    return _PackTarget(payload=payload, previous_limit=current_limit, days=pack_days)
+    return _PackTarget(payload=payload)
 
 
 async def _apply_pack_to_service(
@@ -1645,7 +1494,6 @@ async def _apply_pack_to_service(
     kind: str,
     amount: float,
     order_reseller_id: int | None,
-    order_id: int | None = None,
     order: Order | None = None,
     run: _AddonRun | None = None,
 ) -> None:
@@ -1659,26 +1507,20 @@ async def _apply_pack_to_service(
     run = run or _AddonRun(saved_target=None)
     if not service.pg_user_id:
         raise ValueError("سرویس به پنل متصل نیست")
-    pg = await _addon_panel_client(session, order_reseller_id)
+    await assert_service_in_shop(session, service, int(order_reseller_id) if order_reseller_id else None)
+    # Looked up at call time so the panel client can be swapped (tests, credential reload).
+    from app.services.pasarguard import get_pg
+
+    pg = get_pg()
     target = run.saved_target or await _pack_target(session, pg, service, kind=kind, amount=amount)
     payload = target.payload
     data_limit_bytes = payload.get("data_limit")
     expire_ts = payload.get("expire")
-    hold = await _hold_pack_volume(
-        session, service, shop_id=order_reseller_id,
-        new_limit=data_limit_bytes if kind == KIND_VOLUME else None,
-        key=f"addon:{int(order_id)}" if order_id else new_hold_key("addon"),
-    )
-    # A retry reuses the charge of the same order key, so the saved change prices it the same way.
-    charge = await _charge_pack(
-        session, service, shop_id=order_reseller_id, order_id=order_id, hold=hold,
-        change=_pack_change(kind, current_limit=target.previous_limit, new_limit=data_limit_bytes, days=target.days),
-    )
     if order is not None and run.saved_target is None:
         order.renewal_snapshot = target.snapshot()
         await session.commit()
     run.write_attempted = True
-    await _write_charged_pack(session, pg, service, payload, hold, charge)
+    await pg.modify_user_by_id(int(service.pg_user_id), payload)
     # Cache sync is best-effort — PG already mutated. Never fail the delivery
     # claim here or a retry would double-apply the same addon.
     try:

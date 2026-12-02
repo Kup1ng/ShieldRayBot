@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 
 import { api } from "../../core/api";
-import { faDigits, formatDateTime, money, num, safeUrl } from "../../core/format";
+import { faDigits, formatDateTime, formatDayTime, money, num, safeUrl } from "../../core/format";
 import { openTelegramLink } from "../../core/telegram";
 import { invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
@@ -78,15 +78,17 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
   const amount = Number(entry.amount) || 0;
   const sign = amount > 0 ? "+" : amount < 0 ? "−" : "";
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg bg-surface/70 p-3">
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-sm text-foreground">{entry.label || "—"}</span>
-        <span className="text-xs text-muted">{faDigits(formatDateTime(entry.created_at))}</span>
-      </span>
-      <span className={`num shrink-0 text-sm font-semibold ${amount < 0 ? "text-danger" : "text-success"}`}>
-        <span className="sr-only">{amount < 0 ? "مصرف" : "دریافت"}</span>
-        <span aria-hidden>{sign}</span>
-        <bdi>{num(Math.abs(amount))}</bdi>
+    // Like a transaction: the reason has the whole first line («خرید موفق (به‌ازای هر گیگ)» was cut beside
+    // the points), and the date and the points share the second.
+    <li className="flex flex-col gap-0.5 rounded-lg bg-surface/70 p-3">
+      <span className="min-w-0 truncate text-sm text-foreground">{entry.label || "—"}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xs text-muted">{formatDayTime(entry.created_at)}</span>
+        <span className={`num shrink-0 text-sm font-semibold ${amount < 0 ? "text-danger" : "text-success"}`}>
+          <span className="sr-only">{amount < 0 ? "مصرف" : "دریافت"}</span>
+          <span aria-hidden>{sign}</span>
+          <bdi>{num(Math.abs(amount))}</bdi>
+        </span>
       </span>
     </li>
   );
@@ -170,8 +172,8 @@ export function ClubScreen() {
   const resource = useResource<{ club: Club }>("club");
   return (
     <>
-      <SectionBadge icon="solar:gift-bold" tone="pink" title="دعوت و جوایز" />
-      <Settled resource={resource} rows={4} onRetry={() => invalidateResource("club")}>
+      <ScreenTitle title="دعوت و جوایز" />
+      <Settled resource={resource} onRetry={() => invalidateResource("club")}>
         {(data) => <ClubBody club={data.club} />}
       </Settled>
     </>

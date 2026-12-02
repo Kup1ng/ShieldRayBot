@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,12 +19,6 @@ class JinjaDictKeyContract(unittest.TestCase):
         "action_center.items",
     )
 
-    def test_home_templates_use_entries_not_items(self):
-        for name in ("home.html", "reseller_home.html", "inbox.html"):
-            tpl = (ROOT / "app/web/templates" / name).read_text(encoding="utf-8")
-            self.assertNotIn("ac.items", tpl, msg=name)
-        inbox = (ROOT / "app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertIn("ac.entries", inbox)
 
     def test_action_center_payload_key_is_entries(self):
         src = (ROOT / "app/services/ux20.py").read_text(encoding="utf-8")
@@ -51,14 +44,6 @@ class HomeDegradedNoFakeDisconnect(unittest.TestCase):
         widgets = api[api.find("async def panel_home_widgets") : api.find("async def panel_dashboard")]
         self.assertIn("degraded_home_context(staff)", widgets)
         self.assertGreater(widgets.find("home_widgets_payload("), widgets.find("except Exception:"))
-
-    def test_templates_handle_unchecked_conn(self):
-        # Markup lives in dash body partials (home.html only includes them).
-        for name in ("_home_dash_body.html", "_reseller_home_dash_body.html"):
-            tpl = (ROOT / "app/web/templates" / name).read_text(encoding="utf-8")
-            self.assertIn("unchecked", tpl, msg=name)
-            self.assertIn("dashboard_degraded", tpl, msg=name)
-            self.assertIn("بررسی نشده", tpl, msg=name)
 
 
 class RestoreStatusContract(unittest.TestCase):

@@ -3,15 +3,16 @@
 import { Button, Chip } from "@heroui/react";
 
 import { IconTile } from "@/components/ui/IconTile";
-import { SectionBadge } from "@/components/ui/SectionBadge";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { Icon } from "@/icons/Icon";
 
-import { formatDateTime, money, num } from "../../core/format";
+import { faId, formatDayTime, money, num } from "../../core/format";
 import { ACTIVITY_MAX, currentActivityLimit, growActivity, invalidateResource, useResource } from "../../state/resources";
 import { useMini } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, Settled } from "../../ui/ScreenState";
 import { badgeText } from "../../ui/countBadge";
+import { useSupportAction } from "../support/useSupportAction";
 import { openGiftCode } from "./gift";
 import { openReceipt } from "./receipt";
 import { TopupFlow } from "./TopupFlow";
@@ -45,13 +46,18 @@ function WalletCard() {
       {features.topup || features.gift ? (
         <div className="relative flex gap-3">
           {features.topup ? (
-            <Button className="!h-11 flex-1 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)]" onPress={() => openTopup(mini)}>
+            // «افزایش» alone: the card already says «موجودی», and both buttons must fit side by side on a small phone.
+            <Button
+              aria-label="افزایش موجودی"
+              className="!h-11 min-w-0 flex-1 !rounded-lg !border-transparent !bg-white !text-[var(--eclipse)]"
+              onPress={() => openTopup(mini)}
+            >
               <Icon name="solar:add-circle-linear" size={20} />
-              افزایش موجودی
+              افزایش
             </Button>
           ) : null}
           {features.gift ? (
-            <Button className="!h-11 flex-1 !rounded-lg !border-white/30 !bg-white/12 !text-white" variant="secondary" onPress={() => openGiftCode(mini)}>
+            <Button className="!h-11 min-w-0 flex-1 !rounded-lg !border-white/30 !bg-white/12 !text-white" variant="secondary" onPress={() => openGiftCode(mini)}>
               <Icon name="solar:ticket-sale-bold" size={20} />
               کد هدیه
             </Button>
@@ -102,7 +108,7 @@ function RecentTopups() {
             <p className="num text-sm font-semibold text-foreground">
               <bdi>{money(row.amount)}</bdi>
             </p>
-            <p className="text-xs text-muted">{formatDateTime(row.created_at)}</p>
+            <p className="text-xs text-muted">{formatDayTime(row.created_at)}</p>
           </div>
           {row.waiting_receipt ? (
             <Button size="sm" className="!rounded-lg" onPress={() => openReceipt(mini, Number(row.id) || 0)}>
@@ -119,21 +125,29 @@ function RecentTopups() {
   );
 }
 
+/** The server writes order and payment numbers with English digits («خرید سفارش #1342»); they read as numbers. */
+function reasonText(reason: string | undefined): string {
+  return (reason || "").replace(/#(\d+)/g, (_, id: string) => `#${faId(id)}`) || "—";
+}
+
 function ActivityRow({ item }: { item: ActivityItem }) {
   const amount = Number(item.amount) || 0;
   const plus = amount >= 0;
   return (
     <div className="inset-tile flex min-h-12 items-center gap-2 rounded-lg p-2 pe-3">
       <IconTile icon={plus ? "solar:arrow-down-linear" : "solar:arrow-up-linear"} tone={plus ? "green" : "red"} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-foreground">{item.reason || "—"}</p>
-        <p className="text-xs text-muted">{formatDateTime(item.created_at)}</p>
+      {/* The reason has the whole first line (beside the amount it was cut to «خرید سفارش #42…»); the date and the amount share the second. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="min-w-0 truncate text-sm text-foreground">{reasonText(item.reason)}</p>
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-xs text-muted">{formatDayTime(item.created_at)}</span>
+          <span className={`num shrink-0 text-sm font-semibold ${plus ? "text-success" : "text-danger"}`}>
+            <span className="sr-only">{amount < 0 ? "برداشت" : "واریز"} </span>
+            <span aria-hidden>{amount > 0 ? "+" : amount < 0 ? "−" : ""}</span>
+            <bdi>{money(Math.abs(amount))}</bdi>
+          </span>
+        </div>
       </div>
-      <span className={`num shrink-0 text-sm font-semibold ${plus ? "text-success" : "text-danger"}`}>
-        <span className="sr-only">{amount < 0 ? "برداشت" : "واریز"} </span>
-        <span aria-hidden>{amount > 0 ? "+" : amount < 0 ? "−" : ""}</span>
-        <bdi>{money(Math.abs(amount))}</bdi>
-      </span>
     </div>
   );
 }
@@ -145,7 +159,7 @@ function ActivityList() {
       <h2 id="account-activity" className="text-base font-semibold text-foreground">
         تراکنش‌ها
       </h2>
-      <Settled resource={activity} rows={3} onRetry={() => invalidateResource("activity")}>
+      <Settled resource={activity} onRetry={() => invalidateResource("activity")}>
         {(data) => {
           const items = data.items ?? [];
           if (!items.length) return <EmptyState icon="solar:bill-list-linear" title="هنوز تراکنشی ندارید." />;
@@ -174,11 +188,12 @@ type AccountLink = { key: string; icon: string; tone: "blue" | "pink" | "green";
 /** Support, the club (each with its unread count) and the home-screen shortcut: the account's shortcuts. */
 function AccountLinks() {
   const { can, go, customer } = useMini();
+  const openSupport = useSupportAction();
   const shortcut = useHomeScreenShortcut();
   const badges = customer?.badges ?? {};
   const links = [
-    can("support") ? { key: "support", icon: "solar:headphones-round-linear", tone: "blue" as const, label: "پشتیبانی و تیکت‌ها", badge: badgeText(badges.support), onPress: () => go("support") } : null,
-    can("club") ? { key: "club", icon: "solar:gift-bold", tone: "pink" as const, label: "امتیاز، جوایز و دعوت دوستان", badge: badgeText(badges.club), onPress: () => go("club") } : null,
+    can("support") ? { key: "support", icon: "solar:headphones-round-linear", tone: "blue" as const, label: customer?.support_mode === "link" ? "پشتیبانی" : "پشتیبانی و تیکت‌ها", badge: badgeText(badges.support), onPress: openSupport } : null,
+    can("club") ? { key: "club", icon: "solar:gift-bold", tone: "pink" as const, label: "امتیاز، دعوت و جوایز", badge: badgeText(badges.club), onPress: () => go("club") } : null,
     shortcut.available ? { key: "home-screen", icon: "solar:smartphone-2-linear", tone: "green" as const, label: "افزودن به صفحهٔ اصلی", badge: "", onPress: shortcut.add } : null,
   ].filter((item): item is AccountLink => Boolean(item));
   if (!links.length) return null;
@@ -213,7 +228,7 @@ export function AccountScreen() {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <SectionBadge icon="solar:wallet-bold" tone="green" title="حساب و کیف پول" />
+        <ScreenTitle title="حساب و کیف پول" />
         {me.user?.name ? <span className="truncate text-sm text-muted">{me.user.name}</span> : null}
       </div>
       <WalletCard />

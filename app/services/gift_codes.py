@@ -8,13 +8,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     BotUser,
     ChargeCode,
+    ChargeCodeRedemption,
     ChargeCodeUse,
     DiscountCode,
     Order,
@@ -23,6 +24,7 @@ from app.db.models import (
     RandomDiscount,
 )
 from app.services.authz import authz_from_staff, can_shop
+from app.services.reseller_catalog import sellable_plan_clause
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
 
@@ -181,18 +183,16 @@ def validate_rules(
     )
 
 
-def _shop_plans(shop_id: int | None):
-    return Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
 
 
 async def check_code_plans(session: AsyncSession, plan_ids: str | None, *, shop_id: int | None) -> None:
-    """Refuse plans that are not this shop's own sellable plans (another shop's, or a trial)."""
+    """Refuse plans this shop does not sell (out of its scope, or a trial)."""
     wanted = _plan_id_list(plan_ids)
     if not wanted:
         return
     found = await session.scalar(
         select(func.count(Plan.id)).where(
-            Plan.id.in_(wanted), _shop_plans(shop_id), Plan.is_trial.is_(False)
+            Plan.id.in_(wanted), await sellable_plan_clause(session, shop_id), Plan.is_trial.is_(False)
         )
     )
     if int(found or 0) != len(wanted):
@@ -203,7 +203,7 @@ async def gift_code_plan_options(session: AsyncSession, *, shop_id: int | None) 
     """``(id, name, is_active)`` of the shop's plans a discount code can be limited to; bounded."""
     rows = await session.execute(
         select(Plan.id, Plan.name, Plan.is_active)
-        .where(_shop_plans(shop_id), Plan.is_trial.is_(False))
+        .where(await sellable_plan_clause(session, shop_id), Plan.is_trial.is_(False))
         .order_by(Plan.is_active.desc(), Plan.id)
         .limit(PLAN_OPTION_LIMIT)
     )
@@ -346,7 +346,7 @@ async def order_purchase_type(session: AsyncSession, order: Order) -> str | None
             return parsed[2]
         pack = await session.get(ServiceAddonPack, parsed[0])
         return pack.kind if pack else None
-    if note.startswith("reseller_app:") or not order.plan_id:
+    if not order.plan_id:
         return None
     plan = await session.get(Plan, order.plan_id)
     return "new" if plan and not plan.is_trial else None
@@ -609,3 +609,41 @@ async def set_gift_code_active(
     )
     await session.commit()
     return result.rowcount == 1
+
+
+async def delete_gift_code(
+    session: AsyncSession, code_id: int, *, shop_id: int | None, actor: StaffActor
+) -> str:
+    """Delete one shop's code and its usage history; returns the deleted code text.
+
+    The row lock serializes the delete with ``claim_use``, so no checkout can
+    reserve the code between the check and the delete. A code still reserved by
+    an unpaid order is kept: releasing that order must find the code to give the
+    use back, and a later code with the same text must not inherit it.
+    """
+    owner = ChargeCode.reseller_id.is_(None) if shop_id is None else ChargeCode.reseller_id == int(shop_id)
+    row = (
+        await session.execute(
+            select(ChargeCode).where(ChargeCode.id == int(code_id), owner).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise ValueError("کد پیدا نشد یا قبلاً حذف شده است")
+    reserved = await session.scalar(
+        select(exists().where(
+            ChargeCodeUse.charge_code_id == row.id, ChargeCodeUse.status == "reserved"
+        ))
+    )
+    if reserved:
+        raise ValueError(
+            "این کد روی سفارش پرداخت‌نشده‌ای رزرو شده است؛ فعلاً خاموشش کنید و بعد از تعیین تکلیف سفارش حذف کنید"
+        )
+    code = row.code
+    await session.execute(delete(ChargeCodeUse).where(ChargeCodeUse.charge_code_id == row.id))
+    await session.execute(delete(ChargeCodeRedemption).where(ChargeCodeRedemption.code_id == row.id))
+    await session.execute(delete(ChargeCode).where(ChargeCode.id == row.id))
+    add_staff_action(
+        session, actor, action="gift_code_delete", target_type="gift_code", target_id=int(code_id),
+    )
+    await session.commit()
+    return code

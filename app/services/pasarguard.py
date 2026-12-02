@@ -24,6 +24,7 @@ from app.services.pg_http_rebuild import (
     note_http_transport_failure,
 )
 from app.services.pg_link_health import failure_kind
+from app.services.pg_link_timing import attach_trace
 from app.services.pg_read_resilience import (
     DNS_CACHE_TTL_SEC,
     note_successful_panel_contact,
@@ -80,6 +81,7 @@ def new_panel_http_client(base_url: str, *, timeout: httpx.Timeout = PG_HTTP_TIM
         # Never follow redirects with Bearer tokens (SSRF / credential forwarding)
         follow_redirects=False,
         transport=httpx.AsyncHTTPTransport(retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        event_hooks={"request": [attach_trace]},
     )
 
 
@@ -140,13 +142,6 @@ def _retire_http_client(client: httpx.AsyncClient) -> None:
     _schedule_close(client.aclose)
 
 
-async def _close_unshared_client(client: PasarGuardClient) -> None:
-    try:
-        await client.close()
-    except (httpx.HTTPError, OSError, RuntimeError):
-        logger.debug("closing an unused PasarGuard client failed", exc_info=True)
-
-
 @dataclass(frozen=True, slots=True)
 class WireGuardResponse:
     """What the panel answered for a subscription's WireGuard files."""
@@ -174,6 +169,33 @@ class PasarGuardError(Exception):
         return friendly_pg_error(base, status_code=self.status_code)[:500]
 
 
+def _panel_error(exc: BaseException) -> PasarGuardError | None:
+    """The PasarGuard error itself, or the one a service re-raised it from."""
+    for candidate in (exc, exc.__cause__):
+        if isinstance(candidate, PasarGuardError):
+            return candidate
+    return None
+
+
+def failure_text(exc: BaseException) -> str:
+    """``str(exc)`` plus the panel's own reason for a PasarGuard refusal, for staff failure records.
+
+    «POST /api/user/from_template failed (422)» alone does not say which field the panel refused.
+    """
+    text = str(exc)
+    panel = _panel_error(exc)
+    detail = panel.detail() if panel is not None else None
+    if detail and detail not in text:
+        return f"{text}: {detail}"
+    return text
+
+
+def is_panel_rejection(exc: BaseException) -> bool:
+    """True when PasarGuard refused the request body (HTTP 422): sending it again fails the same way."""
+    panel = _panel_error(exc)
+    return panel is not None and panel.status_code == 422
+
+
 def is_pg_not_found(exc: BaseException) -> bool:
     """True when PasarGuard reports the target resource is missing (HTTP 404).
 
@@ -181,6 +203,15 @@ def is_pg_not_found(exc: BaseException) -> bool:
     (resource gone) is already true — not a transport/outage failure.
     """
     return isinstance(exc, PasarGuardError) and exc.status_code == 404
+
+
+# Answers that mean the panel definitely did not apply a mutation.
+_HARD_REJECTION_STATUSES = frozenset({400, 401, 403, 404, 409, 422})
+
+
+def is_hard_panel_rejection(exc: BaseException) -> bool:
+    """True when the panel definitely refused the mutation (nothing was applied)."""
+    return isinstance(exc, PasarGuardError) and exc.status_code in _HARD_REJECTION_STATUSES
 
 
 def is_panel_outage(exc: BaseException) -> bool:
@@ -325,6 +356,43 @@ def build_user_create_payload(
     return payload
 
 
+def explain_missing_group(exc: PasarGuardError, group_ids: list[int]) -> PasarGuardError:
+    """Name the plan's group ids when the panel answers 404 «Group not found».
+
+    The status code and body are kept so callers still see a definite refusal.
+    Any other error is returned unchanged.
+    """
+    text = f"{exc.detail() or ''} {exc}".lower()
+    if exc.status_code != 404 or "group" not in text:
+        return exc
+    ids = ", ".join(str(g) for g in group_ids)
+    return PasarGuardError(
+        f"گروه پلن در پاسارگارد پیدا نشد (شناسه‌ها: {ids}) — پلن را با گروه‌های فعلی پنل دوباره ذخیره کنید",
+        exc.status_code,
+        exc.body,
+    )
+
+
+# PasarGuard reports five user statuses but accepts only these three on a modify request;
+# ``expired`` and ``limited`` are computed by the panel from the expiry and the used volume.
+WRITABLE_USER_STATUSES = frozenset({"active", "disabled", "on_hold"})
+
+
+def writable_user_status(status: str | None, *, quota_changed: bool) -> str | None:
+    """The status to send back on a modify request, given the user's current status.
+
+    A panel-computed status (``expired``, ``limited``) is never written back: when the edit
+    changes the volume or the expiry the user is re-activated, otherwise the field is left out
+    so the panel keeps its own value.
+    """
+    normalized = str(status or "").strip().lower()
+    if normalized in WRITABLE_USER_STATUSES:
+        return normalized
+    if normalized in {"expired", "limited"} and quota_changed:
+        return "active"
+    return None
+
+
 def build_user_modify_payload(
     *,
     username: str | None = None,
@@ -334,6 +402,7 @@ def build_user_modify_payload(
     hwid_limit: int | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
+    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel."""
     from datetime import datetime, timezone
 
     payload: dict[str, Any] = {}
@@ -355,6 +424,7 @@ def build_user_modify_payload(
             )
     if hwid_limit is not None:
         payload["hwid_limit"] = int(hwid_limit) if int(hwid_limit) > 0 else None
+    status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
     if status:
         payload["status"] = status
     return payload
@@ -381,7 +451,7 @@ class PasarGuardClient:
                 # Keep empty so ensure_token fails closed instead of dialing SSRF targets
                 logger.error("Refusing unsafe PasarGuard base URL")
                 self.base_url = ""
-        # Optional per-admin credentials (reseller shop) — never fall back to owner silently
+        # Optional per-admin credentials (staff or principal) — never fall back to owner silently
         self._login_username = (username or "").strip() or None
         self._login_password = (password or "").replace("\r", "").strip() or None
         # Admin API key (X-Api-Key). Mutually exclusive with Bearer/password on this client.
@@ -512,6 +582,7 @@ class PasarGuardClient:
                         _remember_api_base(configured, base)
                         return
             except Exception:
+                logger.debug("panel API base probe failed base=%s", base, exc_info=True)
                 continue
 
     async def ensure_token(self) -> str:
@@ -730,11 +801,17 @@ class PasarGuardClient:
             "/api/users", params=params, cache_max_age=cache_max_age, last_good_ok=last_good_ok
         )
 
+    async def list_users_by_ids(self, ids: list[int]) -> Any:
+        """Users with these panel ids, read fresh for background jobs and kept out of the read cache."""
+        return await self.request(
+            "GET", "/api/users", params={"ids": list(ids), "limit": len(ids), "offset": 0}, use_cache=False,
+        )
+
     async def get_user_by_username(self, username: str) -> dict:
         return await self.request("GET", f"/api/user/by-username/{username}")
 
-    async def get_user_by_id(self, user_id: int) -> dict:
-        return await self.request("GET", f"/api/user/by-id/{user_id}")
+    async def get_user_by_id(self, user_id: int, *, use_cache: bool = True) -> dict:
+        return await self.request("GET", f"/api/user/by-id/{user_id}", use_cache=use_cache)
 
     async def create_user(self, payload: dict) -> dict:
         return await self.request("POST", "/api/user", json=payload)
@@ -907,9 +984,9 @@ class PasarGuardClient:
         404 from every lookup path) from *unreachable* (any network/timeout/
         5xx error along the way).
 
-        Callers (e.g. the pg_staff web-access gate) must never treat a
+        Callers must never treat a
         temporary PasarGuard outage as proof the admin was deleted — doing so
-        would permanently revoke a legitimate staff member's web access just
+        would wrongly act on a legitimate admin just
         because PasarGuard was briefly down. Returns ``(gate, admin)`` where
         ``gate`` is one of ``"ok"``, ``"missing"``, ``"unreachable"``.
 
@@ -1275,23 +1352,6 @@ def as_list(data: Any, *keys: str) -> list[dict]:
 
 
 _pg: Optional[PasarGuardClient] = None
-_pg_reseller_cache: dict[tuple[int, str], PasarGuardClient] = {}
-# staff cache: (staff_row_id, pg_username) — never username alone (sibling isolation)
-_pg_staff_cache: dict[tuple[int, str], PasarGuardClient] = {}
-# Level-1 OrgPrincipal cache: (principal_id, pg_username) — never share with Owner
-_pg_principal_cache: dict[tuple[int, str], PasarGuardClient] = {}
-
-
-def _cached_client_ready(client: Any) -> bool:
-    """True when a cached client can authorize (API key or Bearer).
-
-    Accepts real ``PasarGuardClient`` and test doubles that only expose ``_token``.
-    """
-    if client is None:
-        return False
-    if hasattr(client, "is_auth_ready"):
-        return bool(client.is_auth_ready)
-    return bool(getattr(client, "_token", None) or getattr(client, "_api_key", None))
 
 
 def get_pg() -> PasarGuardClient:
@@ -1304,15 +1364,11 @@ def get_pg() -> PasarGuardClient:
 
 def reset_pg() -> None:
     """Drop cached clients (after PG_BASE_URL / credentials change)."""
-    global _pg, _pg_reseller_cache, _pg_staff_cache, _pg_principal_cache
-    for client in (_pg, *_pg_reseller_cache.values(), *_pg_staff_cache.values(), *_pg_principal_cache.values()):
-        _retire_client(client)
+    global _pg
+    _retire_client(_pg)
     _validated_targets.clear()
     _discovered_api_bases.clear()
     _pg = None
-    _pg_reseller_cache = {}
-    _pg_staff_cache = {}
-    _pg_principal_cache = {}
     reset_read_circuits()
     try:
         from app.services.pg_access import clear_platform_pg_capability_cache
@@ -1320,303 +1376,6 @@ def reset_pg() -> None:
         clear_platform_pg_capability_cache()
     except Exception:
         logger.debug("reset_pg: capability cache clear failed", exc_info=True)
-
-
-def invalidate_pg_principal_cache(principal_id: int | None) -> None:
-    """Drop cached PG clients for one OrgPrincipal (e.g. after disable).
-
-    Does not touch Owner env client or sibling Principal caches.
-    """
-    if principal_id is None:
-        return
-    try:
-        pid = int(principal_id)
-    except (TypeError, ValueError):
-        return
-    if pid <= 0:
-        return
-    for stale_key in [k for k in _pg_principal_cache if k[0] == pid]:
-        _retire_client(_pg_principal_cache.pop(stale_key, None))
-
-
-def invalidate_pg_reseller_cache(reseller_user_id: int | None) -> None:
-    """Drop cached PG clients for one shop (e.g. after password rotate).
-
-    Does not touch Owner env client or other shops.
-    """
-    if reseller_user_id is None:
-        return
-    try:
-        rid = int(reseller_user_id)
-    except (TypeError, ValueError):
-        return
-    if rid <= 0:
-        return
-    for stale_key in [k for k in _pg_reseller_cache if k[0] == rid]:
-        _retire_client(_pg_reseller_cache.pop(stale_key, None))
-
-
-def invalidate_pg_staff_cache(
-    *,
-    staff_id: int | None = None,
-    pg_username: str | None = None,
-) -> None:
-    """Drop cached PG clients for one pg_staff row (e.g. after API key rotate)."""
-    if staff_id is not None:
-        try:
-            sid = int(staff_id)
-        except (TypeError, ValueError):
-            sid = 0
-        if sid > 0:
-            for stale_key in [k for k in _pg_staff_cache if k[0] == sid]:
-                _retire_client(_pg_staff_cache.pop(stale_key, None))
-            return
-    uname = (pg_username or "").strip().lower()
-    if not uname:
-        return
-    for stale_key in [k for k in _pg_staff_cache if k[1] == uname]:
-        _retire_client(_pg_staff_cache.pop(stale_key, None))
-
-
-async def _authenticate_and_cache(
-    cache: dict[tuple[int, str], PasarGuardClient],
-    cache_key: tuple[int, str],
-    client: PasarGuardClient,
-) -> PasarGuardClient:
-    """Log the new client in, then make it the only cached client for its owner row.
-
-    Entries of the same row under another PasarGuard username are dropped so a
-    re-linked shop or staff member can never act under the previous identity.
-    """
-    try:
-        await client.ensure_token()
-    except BaseException:
-        # A client that never authenticated is not shared yet; free its sockets now.
-        await _close_unshared_client(client)
-        raise
-    for stale_key in [key for key in cache if key[0] == cache_key[0] and key != cache_key]:
-        _retire_client(cache.pop(stale_key, None))
-    previous = cache.get(cache_key)
-    if previous is not None and previous is not client:
-        _retire_client(previous)
-    cache[cache_key] = client
-    return client
-
-
-async def get_pg_for_reseller(session, reseller_user_id: int) -> PasarGuardClient:
-    """PasarGuard client authenticated as the shop's PG admin — never owner token.
-
-    Requires ``pg_admin_username`` plus a stored encrypted API key or password.
-    Priority: API key (X-Api-Key) → password (Bearer via /api/admin/token).
-    """
-    from sqlalchemy import select
-
-    from app.db.models import ResellerProfile
-    from app.services.secret_box import decrypt_secret
-
-    rid = int(reseller_user_id)
-
-    profile = (
-        await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == rid))
-    ).scalar_one_or_none()
-    if not profile or not profile.pg_admin_username:
-        raise PasarGuardError(
-            "ادمین پاسارگارد برای این نماینده تعریف نشده — عملیات فروشگاه ممکن نیست"
-        )
-
-    # Cache key includes the PG admin username: if an operator re-links this
-    # reseller to a different PasarGuard admin, the old cached client (still
-    # authenticated as the previous admin) must never be reused — it would
-    # silently keep acting under the wrong PasarGuard identity/permissions.
-    uname = str(profile.pg_admin_username).strip().lower()
-    cache_key = (rid, uname)
-    cached = _pg_reseller_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-
-    from app.services.org_principals import get_principal_by_reseller_profile
-
-    linked = await get_principal_by_reseller_profile(session, int(profile.id))
-    if (
-        linked is not None
-        and str(linked.status) == "active"
-        and int(getattr(linked, "depth", -1) or -1) in (1, 2)
-        and (
-            (getattr(linked, "pg_api_key_enc", None) or "").strip()
-            or (linked.pg_password_enc or "").strip()
-        )
-        and (linked.pg_username or "").strip()
-    ):
-        return await get_pg_for_principal(session, principal_id=int(linked.id))
-
-    api_key = decrypt_secret(getattr(profile, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(
-            username=profile.pg_admin_username,
-            api_key=api_key,
-        )
-        api_key = ""
-        return await _authenticate_and_cache(_pg_reseller_cache, cache_key, client)
-
-    password = decrypt_secret(profile.pg_admin_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد نماینده ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: راه‌اندازی ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی از بخش نمایندگان کلید API یا رمز را ثبت/بازنشانی کند."
-        )
-    client = PasarGuardClient(
-        username=profile.pg_admin_username,
-        password=password,
-    )
-    password = ""
-    return await _authenticate_and_cache(_pg_reseller_cache, cache_key, client)
-
-
-async def get_pg_for_staff(
-    session, *, pg_username: str | None = None, staff_id: int | None = None
-) -> PasarGuardClient:
-    """PasarGuard client for a pg_staff row — never owner token (Phase C5 / 1F).
-
-    Requires encrypted API key or password on ``PgStaffAccess``.
-    Priority: API key → password.
-    Cache key is ``(staff_id, username)`` so sibling principals never share a
-    client even if usernames collide after re-grant.
-    """
-    from sqlalchemy import select
-
-    from app.db.models import PgStaffAccess
-    from app.services.secret_box import decrypt_secret
-
-    row: PgStaffAccess | None = None
-    if staff_id is not None:
-        row = await session.get(PgStaffAccess, int(staff_id))
-    elif pg_username:
-        from sqlalchemy import func
-
-        uname = str(pg_username).strip().lower()
-        row = (
-            await session.execute(
-                select(PgStaffAccess).where(
-                    func.lower(PgStaffAccess.pg_username) == uname
-                )
-            )
-        ).scalar_one_or_none()
-    if not row or not row.is_active:
-        raise PasarGuardError(
-            "دسترسی ادمین پاسارگارد فعال نیست. "
-            "علت محتمل: حساب غیرفعال شده یا ردیف دسترسی حذف شده. "
-            "راه حل: ادمین اصلی از «ادمین‌ها» وضعیت را بررسی و در صورت نیاز دوباره اعطا کند."
-        )
-    uname = (row.pg_username or "").strip().lower()
-    sid = int(row.id)
-    cache_key = (sid, uname)
-    cached = _pg_staff_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-    api_key = decrypt_secret(getattr(row, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(username=row.pg_username, api_key=api_key)
-        api_key = ""
-        return await _authenticate_and_cache(_pg_staff_cache, cache_key, client)
-    password = decrypt_secret(row.pg_admin_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد برای این حساب ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: اعطای ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی از «ادمین‌ها» کلید API یا رمز ادمین فرعی را ثبت کند."
-        )
-    client = PasarGuardClient(username=row.pg_username, password=password)
-    password = ""
-    return await _authenticate_and_cache(_pg_staff_cache, cache_key, client)
-
-
-async def get_pg_for_principal(
-    session,
-    *,
-    principal_id: int | None = None,
-    pg_username: str | None = None,
-) -> PasarGuardClient:
-    """PasarGuard client for a Level-1 or Level-2 OrgPrincipal — never Owner env token.
-
-    Requires ``OrgPrincipal.pg_username`` plus ``pg_api_key_enc`` or ``pg_password_enc``
-    on *this* row. Priority: API key → password.
-    Selector is ``principal_id`` only. ``pg_username`` is ignored and must not
-    choose a sibling/parent row.
-
-    Cache key is ``(principal_id, username)`` so parent/siblings never share clients.
-
-    Level-2 uses its own stored credential only. Missing identity, inactive parent,
-    or decrypt failure → fail closed. Never falls back to Owner env credentials,
-    parent Level-1 credentials, or sibling caches.
-    """
-    from app.db.models import OrgPrincipal
-    from app.services.secret_box import decrypt_secret
-
-    _ = pg_username  # not a selector — principal_id is required
-    row: OrgPrincipal | None = None
-    if principal_id is not None:
-        try:
-            pid = int(principal_id)
-        except (TypeError, ValueError):
-            pid = 0
-        if pid > 0:
-            row = await session.get(OrgPrincipal, pid)
-    if row is None or str(row.status) != "active":
-        raise PasarGuardError(
-            "Principal فعال با هویت پاسارگارد یافت نشد. "
-            "علت محتمل: Principal حذف/غیرفعال شده. "
-            "راه حل: با ادمین اصلی تماس بگیرید."
-        )
-    try:
-        depth = int(row.depth)
-    except (TypeError, ValueError):
-        depth = -1
-    if depth not in (1, 2):
-        raise PasarGuardError(
-            "فقط Principal سطح ۱ یا ۲ می‌تواند کلاینت اختصاصی پاسارگارد داشته باشد"
-        )
-    if depth == 2:
-        parent_id = getattr(row, "parent_id", None)
-        if parent_id is None:
-            raise PasarGuardError(
-                "والد Principal سطح ۲ نامعتبر است — دسترسی رد شد"
-            )
-        parent = await session.get(OrgPrincipal, int(parent_id))
-        if (
-            parent is None
-            or str(parent.status) != "active"
-            or int(getattr(parent, "depth", -1) or -1) != 1
-        ):
-            raise PasarGuardError(
-                "والد Principal سطح ۲ غیرفعال است — دسترسی رد شد"
-            )
-    uname = (row.pg_username or "").strip()
-    if not uname:
-        raise PasarGuardError(
-            "هویت پاسارگارد برای این Principal تعریف نشده — دسترسی رد شد"
-        )
-    pid = int(row.id)
-    cache_key = (pid, uname.lower())
-    cached = _pg_principal_cache.get(cache_key)
-    if _cached_client_ready(cached):
-        return cached
-    api_key = decrypt_secret(getattr(row, "pg_api_key_enc", None))
-    if api_key:
-        client = PasarGuardClient(username=uname, api_key=api_key)
-        api_key = ""
-        return await _authenticate_and_cache(_pg_principal_cache, cache_key, client)
-    password = decrypt_secret(row.pg_password_enc)
-    if not password:
-        raise PasarGuardError(
-            "اعتبارنامه پاسارگارد Principal ذخیره نشده (کلید API یا رمز). "
-            "علت محتمل: provisioning ناقص یا کلید رمزنگاری تغییر کرده. "
-            "راه حل: ادمین اصلی کلید API یا رمز Principal را ثبت کند."
-        )
-    client = PasarGuardClient(username=uname, password=password)
-    # Local plaintext reference must not outlive token acquisition.
-    password = ""
-    return await _authenticate_and_cache(_pg_principal_cache, cache_key, client)
 
 
 def public_pg_api_base() -> str:

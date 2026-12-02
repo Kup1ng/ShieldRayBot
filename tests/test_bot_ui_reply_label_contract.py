@@ -93,12 +93,7 @@ SCENARIOS: tuple[NavScenario, ...] = (
     NavScenario("admin.preview", "admin", nav.NAV_USER_PREVIEW, ("reply.main.admin_preview",)),
     NavScenario("admin.hub", "admin", nav.NAV_ADMIN, ("reply.admin.hub",)),
     NavScenario("admin.ops", "admin", nav.NAV_ADMIN_OPS, ("reply.admin.ops",)),
-    NavScenario(
-        "admin.people",
-        "admin",
-        nav.NAV_ADMIN_PEOPLE,
-        ("reply.admin.people", "reply.admin.people_without_representatives"),
-    ),
+    NavScenario("admin.people", "admin", nav.NAV_ADMIN_PEOPLE, ("reply.admin.people",)),
     NavScenario("admin.product", "admin", nav.NAV_ADMIN_PRODUCT, ("reply.admin.product",)),
     NavScenario("admin.marketing", "admin", nav.NAV_ADMIN_MARKETING, ("reply.admin.marketing",)),
     NavScenario("admin.system", "admin", nav.NAV_ADMIN_SYSTEM, ("reply.admin.system",)),
@@ -125,25 +120,11 @@ SCENARIOS: tuple[NavScenario, ...] = (
         state_data={"_adm_plans_aud": "users"},
     ),
     NavScenario(
-        "admin.plans_kind_resellers",
-        "admin",
-        nav.NAV_ADMIN_PLANS_KIND,
-        ("reply.admin.plans_kind_resellers",),
-        state_data={"_adm_plans_aud": "resellers"},
-    ),
-    NavScenario(
         "admin.plans_add_users",
         "admin",
         nav.NAV_ADMIN_PLANS_ADD_TYPE,
         ("reply.admin.plans_add_users",),
         state_data={"_adm_plans_aud": "users"},
-    ),
-    NavScenario(
-        "admin.plans_add_resellers",
-        "admin",
-        nav.NAV_ADMIN_PLANS_ADD_TYPE,
-        ("reply.admin.plans_add_resellers",),
-        state_data={"_adm_plans_aud": "resellers"},
     ),
     NavScenario("admin.review", "admin", nav.NAV_REVIEW, ("reply.review",)),
     NavScenario(
@@ -151,13 +132,6 @@ SCENARIOS: tuple[NavScenario, ...] = (
     ),
     NavScenario(
         "reseller.hub", "reseller", nav.NAV_RESELLER, ("reply.reseller.hub",), is_reseller_bot=True
-    ),
-    NavScenario(
-        "reseller.plans",
-        "reseller",
-        nav.NAV_RESELLER_PLANS,
-        ("reply.reseller.plans",),
-        is_reseller_bot=True,
     ),
     NavScenario(
         "reseller.settings",
@@ -192,12 +166,6 @@ async def _press(scenario: NavScenario, text: str) -> str | None:
         )
         stack.enter_context(
             patch("app.services.resellers.get_reseller_profile", AsyncMock(return_value=profile))
-        )
-        stack.enter_context(
-            patch(
-                "app.services.representative_unification.shop_bot_can_manage_representatives",
-                AsyncMock(return_value=True),
-            )
         )
         result = await reply_nav.ReplyMenuTextFilter()(
             message,

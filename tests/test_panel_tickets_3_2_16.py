@@ -43,9 +43,9 @@ class ServiceRulesTests(unittest.TestCase):
         self.assertTrue(res["is_opener"])
         self.assertEqual(res["reseller_user_id"], 9)
 
-        staff = actor_from_staff({"role": "pg_staff", "pg_staff_id": 3, "username": "sub"})
-        self.assertTrue(staff["is_opener"])
-        self.assertEqual(staff["pg_staff_id"], 3)
+        for removed_role in ("pg_staff", "principal"):
+            with self.subTest(role=removed_role), self.assertRaises(PermissionError):
+                actor_from_staff({"role": removed_role, "username": "sub"})
 
     def test_normalize_priority_status(self):
         from app.services.panel_tickets import normalize_priority, normalize_status
@@ -96,57 +96,6 @@ class RouteWiringTests(unittest.TestCase):
         self.assertIn('"/tickets"', pages)
         self.assertIn("/tickets/panel/create", pages)
         self.assertIn("panel_ticket_dashboard_alert", pages)
-
-
-class TemplateNavTests(unittest.TestCase):
-    def test_tickets_template_modals(self):
-        src = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
-        self.assertIn('id="modal-ticket-new"', src)
-        self.assertIn('id="modal-ticket-view"', src)
-        self.assertIn("/tickets/panel/create", src)
-        self.assertIn("panel_tickets", src)
-        self.assertIn("بستن تیکت", src)
-
-    def test_pg_staff_nav_has_support(self):
-        from tests.sidebar_view import sidebar
-
-        # Support link for pg_staff in the account section
-        self.assertIn(("پشتیبانی", "/tickets"), sidebar("pg_staff", pg=frozenset({"pg_users"}))["system"])
-
-    def test_dashboard_answered_banner(self):
-        # pg_home.html (PasarGuard-only dashboard) still has its own dedicated
-        # ticket_alert banner. reseller_home.html / home.html later folded the
-        # same "you have an answered ticket" nudge into the generic Action
-        # Center work-queue card (_home_ops.html) alongside receipts/expiring
-        # services/failed deliveries — same underlying open-ticket count
-        # (see ux20.build_action_center), different presentation.
-        pg = (ROOT / "app/web/templates/pg_home.html").read_text(encoding="utf-8")
-        self.assertIn("ticket_alert", pg)
-        self.assertIn("flash warn home-update-banner", pg)
-        self.assertIn(">مشاهده</a>", pg)
-
-        rh = (ROOT / "app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
-        home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        home_ops = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        for src in (rh, home):
-            self.assertIn('{% include "_home_ops.html" %}', src)
-        self.assertIn("ac.entries", home_ops)
-        self.assertIn("item.href", home_ops)
-
-    def test_macros_panel_labels(self):
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertIn("panel_tkt_status", macros)
-        self.assertIn("in_progress", macros)
-        self.assertIn("panel_tkt_priority", macros)
-        self.assertIn("فوری", macros)
-
-
-class CssTests(unittest.TestCase):
-    def test_ticket_thread_styles(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".ticket-thread", css)
-        self.assertIn(".ticket-msg--owner", css)
-        self.assertIn(".ui-modal-actions", css)
 
 
 if __name__ == "__main__":

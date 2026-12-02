@@ -69,7 +69,7 @@ function PwaForm({ pwa, onSaved }: { pwa: PwaPayload["pwa"]; onSaved: () => void
         <TextInput label="توضیح کوتاه" value={description} onChange={setDescription} maxLength={160} placeholder="مثلاً پنل مدیریت فروشگاه" help="اختیاری" />
       </FormGrid>
       <div className="flex flex-wrap items-start gap-4">
-        <img src={pwa.icon_preview} alt="آیکن فعلی وب‌اپ" width={64} height={64} className="size-16 shrink-0 rounded-[18px] bg-surface object-cover" />
+        <img src={pwa.icon_preview} alt="آیکن فعلی وب‌اپ" width={64} height={64} className="size-16 shrink-0 rounded-lg bg-surface object-cover" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <FilePicker key={pickerKey} label="آیکن وب‌اپ" accept={ICON_ACCEPT} file={icon} onFile={setIcon} help="PNG یا JPG مربعی، حداکثر ۲٫۵ مگابایت. خالی = لوگوی پنل" />
           {pwa.has_custom_icon ? (

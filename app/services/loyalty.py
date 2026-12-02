@@ -35,11 +35,7 @@ from app.services.demo_users import non_demo_customer
 from app.services.formatting import bot_user_panel_label
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
 from app.services.service_scope import customer_may_use_service, service_shop_id
-from app.services.volume_allocation import (
-    VolumeAllocationError,
-    assert_volume_delta_allowed,
-    is_hard_panel_rejection,
-)
+from app.services.pasarguard import is_hard_panel_rejection
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +175,8 @@ SETTING_POINTS_TO_WALLET_RATE = "points_to_wallet_rate"  # toman per 1 point whe
 # Idempotency prefixes of the points a referrer earns from their invites (see on_user_referred
 # and on_order_delivered); "_" is escaped so the pattern matches the literal prefix.
 REFERRAL_POINTS_KEY_PATTERN = "ref\\_%"
+# A second tap on the same reward this soon after a redemption is the same request.
+REPEAT_TAP_SECONDS = 10
 
 
 def _settings_scope(reseller_id: int | None) -> int:
@@ -838,9 +836,9 @@ async def on_user_referred(
 
 
 async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> bool:
-    """True when this is the buyer's first non-trial delivered purchase in the order's shop (not renew/app fee)."""
+    """True when this is the buyer's first non-trial delivered purchase in the order's shop (not a renewal)."""
     note = (order.note or "").strip()
-    if note.startswith(("renew:", "reseller_app:", "res_cap:", "res_pkg:")):
+    if note.startswith("renew:"):
         return False
     prior = (
         await session.execute(
@@ -862,8 +860,6 @@ async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> b
 async def on_order_delivered(session: AsyncSession, order: Order) -> None:
     """Award purchase / referral points after successful delivery. Idempotent."""
     note = (order.note or "").strip()
-    if note.startswith(("reseller_app:", "res_cap:", "res_pkg:")):
-        return
     # Prefer already-loaded relationships; never trigger async lazy-load (xd2s).
     user = order.__dict__.get("user")
     if user is None:
@@ -1129,16 +1125,28 @@ async def next_redemption_key(
 
     Derived from the redemptions already recorded (not from the request), so a double
     tap or a retried request shares the key and the unique index keeps it to one spend.
+    A tap that only arrives after the first one committed would count one more
+    redemption, so a redemption of the same reward and service made in the last
+    ``REPEAT_TAP_SECONDS`` lends its key and the repeat is answered with it instead.
+    Both are read in one statement, so the repeat sees either the first redemption
+    or none of it, never a count that moved on without it.
     """
-    used = int(
-        await session.scalar(
-            select(func.count()).select_from(RewardRedemption).where(
-                RewardRedemption.user_id == int(user_id), RewardRedemption.reward_id == int(reward_id),
-            )
+    prefix = f"tg:redeem:{int(user_id)}:{int(reward_id)}:{int(service_id or 0)}:"
+    mine = (RewardRedemption.user_id == int(user_id)) & (RewardRedemption.reward_id == int(reward_id))
+    used = select(func.count()).select_from(RewardRedemption).where(mine).scalar_subquery()
+    recent = (
+        select(RewardRedemption.idempotency_key)
+        .where(
+            mine,
+            RewardRedemption.idempotency_key.startswith(prefix, autoescape=True),
+            RewardRedemption.created_at >= func.now() - timedelta(seconds=REPEAT_TAP_SECONDS),
         )
-        or 0
+        .order_by(RewardRedemption.id.desc())
+        .limit(1)
+        .scalar_subquery()
     )
-    return f"tg:redeem:{int(user_id)}:{int(reward_id)}:{int(service_id or 0)}:{used}"
+    count, recent_key = (await session.execute(select(used, recent))).one()
+    return recent_key or f"{prefix}{int(count or 0)}"
 
 
 async def redeem_reward(
@@ -1438,8 +1446,13 @@ async def reserve_loyalty_discount(
     code: str,
     order: Order,
     base_amount: int,
+    coupon_cap: int | None = None,
 ) -> tuple[int, str]:
-    """Atomically reserve a personal loyalty discount onto a pending order."""
+    """Atomically reserve a personal loyalty discount onto a pending order.
+
+    ``coupon_cap`` bounds an automatic coupon (an entitlement with an ``issue_key``) so a shop's
+    order stays at or above the shop's cost; club rewards are not bounded by it.
+    """
     normalized = (code or "").upper().strip()
     if not normalized:
         raise ValueError("کد تخفیف نامعتبر است")
@@ -1475,6 +1488,8 @@ async def reserve_loyalty_discount(
         await session.flush()
         raise ValueError("مهلت این تخفیف تمام شده")
     discount = compute_loyalty_discount_amount(ent, base_amount)
+    if coupon_cap is not None and ent.issue_key:
+        discount = min(discount, max(0, int(coupon_cap)))
     if discount <= 0:
         if int(ent.min_purchase_toman or 0) > base_amount:
             raise ValueError(
@@ -1603,17 +1618,14 @@ async def apply_service_reward(
     from app.services.service_cancellations import lock_service_mutation
     await lock_service_mutation(session, service.id)
 
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
     from app.services.users import current_shop_reseller_id
 
+    # The service must be sold by the bot the reward is claimed in, before the panel is touched.
     service_shop = await service_shop_id(session, service)
     if service_shop != (current_shop_reseller_id() or None):
         raise ValueError("سرویس متعلق به این فروشگاه نیست")
-    if service_shop:
-        # Shop path: never fall back to Owner/platform PG credentials
-        pg = await get_pg_for_reseller(session, int(service_shop))
-    else:
-        pg = get_pg()
+    pg = get_pg()
 
     info = await pg.get_user_by_id(int(service.pg_user_id))
     payload: dict[str, Any] = {"status": "active"}
@@ -1622,8 +1634,6 @@ async def apply_service_reward(
         current = info.get("data_limit")
         if current is None or int(current or 0) <= 0:
             raise ValueError("سرویس نامحدود است؛ جایزه ترافیک قابل اعمال نیست")
-        if service_shop:
-            await _assert_reward_volume_fits(session, int(service_shop), add_bytes)
         payload["data_limit"] = int(current) + add_bytes
     elif reward_type == "time_days":
         add_sec = int(reward_value) * 86400
@@ -1649,22 +1659,7 @@ async def apply_service_reward(
             raise
         raise RewardOutcomeUnknown() from exc
     if "data_limit" in payload:
-        # Counted in the shop's allocation from the caller's commit on.
         service.quota_data_limit_bytes = int(payload["data_limit"])
-
-
-async def _assert_reward_volume_fits(session: AsyncSession, shop_id: int, add_bytes: int) -> None:
-    """Check a traffic reward against the shop's ceiling under the profile lock.
-
-    The caller keeps one transaction (the points debit rolls back with a failed grant), so no
-    separate hold is committed here: the lock serialises grants until the new limit is written.
-    """
-    try:
-        await assert_volume_delta_allowed(
-            session, shop_id=shop_id, delta_bytes=add_bytes, audience="customer", lock=True,
-        )
-    except VolumeAllocationError as e:
-        raise ValueError(e.user_message()) from e
 
 
 async def overview_metrics(

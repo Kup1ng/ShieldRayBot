@@ -5,26 +5,22 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import re
 import time
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_brand_pages import register_miniapp_brand_pages
 from app.api.miniapp_pages import register_miniapp_pages
 from app.db.models import Base, BotUser, ResellerProfile, Ticket
+from app.services import panel_brand
 from app.services.miniapp_branding import (
-    ACCENT_PRESETS,
     ACCENT_SETTING,
     NOTICE_MAX,
     NOTICE_SETTING,
@@ -34,11 +30,11 @@ from app.services.miniapp_branding import (
     save_mini_brand,
 )
 from app.services.miniapp_shop import PLATFORM_SWITCH, SHOP_SWITCH, new_shop_key
+from app.services.panel_brand import DARK_LOGO_KEY, LOGO_KEY
 from app.services.secret_box import seal_bot_token
 from app.services.users import clear_settings_cache, get_all_settings, set_settings_bulk
 from tests.pgtest import pg_engine
 
-ROOT = Path(__file__).resolve().parents[1]
 MAIN_TOKEN = "111111:main-bot-token"
 SHOP_TOKEN = "222222:shop-bot-token"
 OTHER_SHOP_TOKEN = "333333:other-shop-token"
@@ -109,39 +105,6 @@ class MiniAppTabTests(unittest.TestCase):
             self.assertTrue(groups["look"].is_active)
 
 
-class BrandFormTemplateTests(unittest.TestCase):
-    def render(self, values: dict[str, str]) -> str:
-        env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
-        env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
-        return env.get_template("_settings_miniapp.html").render(
-            values=values, miniapp_brand_action="/shop-settings/miniapp-brand", csrf_token="tok",
-            settings_base="/shop-settings", shop_mode=False, miniapp_url="https://panel.example.com/miniapp/",
-        )
-
-    def test_form_shows_saved_values_escaped_with_csrf(self) -> None:
-        html = self.render({ACCENT_SETTING: "#2563eb", NOTICE_SETTING: "<script>x</script>"})
-        self.assertIn('action="/shop-settings/miniapp-brand"', html)
-        self.assertIn('name="csrf_token" value="tok"', html)
-        self.assertRegex(html, r'name="miniapp_accent_color" value="#2563eb" data-accent="#2563eb" checked')
-        self.assertIn("&lt;script&gt;x&lt;/script&gt;", html)
-        self.assertNotIn("<script>x", html)
-
-    def test_default_pill_is_chosen_without_a_saved_colour(self) -> None:
-        html = self.render({})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#f97316" checked')
-        self.assertIn("--preview: #f97316", html)
-
-    def test_only_presets_are_offered_and_an_old_custom_colour_shows_the_default(self) -> None:
-        html = self.render({ACCENT_SETTING: "#123456"})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#f97316" checked')
-        self.assertIn("--preview: #f97316", html)
-        self.assertNotIn('type="color"', html)
-        self.assertNotIn('value="custom"', html)
-        self.assertNotIn("#123456", html)
-        offered = set(re.findall(r'name="miniapp_accent_color" value="([^"]*)"', html))
-        self.assertEqual(offered, {""} | {colour for colour, _ in ACCENT_PRESETS})
-
-
 class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         clear_settings_cache()
@@ -186,7 +149,7 @@ class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
             return self.staff
 
         app = FastAPI()
-        register_miniapp_pages(app, render=lambda *_a, **_k: HTMLResponse("page"), get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_brand_pages(app, require_admin=current_staff, require_shop_settings=current_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -219,6 +182,66 @@ class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
             "name": "Nova", "tagline": "always on",
             "logo_url": "/media/uploads/r5_bot_tg_photo_bbbb.jpg", "accent": "#2563eb", "notice": "shop sale",
         })
+
+    async def _save_logos(self, shop_id: int | None, *, light: str = "", dark: str = "") -> None:
+        panel_brand.invalidate_brand_cache()
+        values = {key: value for key, value in ((LOGO_KEY, light), (DARK_LOGO_KEY, dark)) if value}
+        async with self.Session() as session:
+            await set_settings_bulk(session, values, reseller_id=shop_id)
+        panel_brand.invalidate_brand_cache()
+        clear_settings_cache()
+
+    async def test_a_shops_brand_logos_replace_its_photo_in_both_themes(self) -> None:
+        light, dark = f"uploads/brand_r{SHOP}_aaaaaaaaaaaa.png", f"uploads/brand_r{SHOP}_bbbbbbbbbbbb.png"
+        await self._save_logos(SHOP, light=light, dark=dark)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual((brand["logo_url"], brand["logo_url_dark"]), (f"/media/{light}", f"/media/{dark}"))
+        self.assertEqual(brand["name"], "Nova")
+
+    async def test_a_light_brand_logo_alone_sends_no_dark_logo(self) -> None:
+        light = f"uploads/brand_r{SHOP}_aaaaaaaaaaaa.png"
+        await self._save_logos(SHOP, light=light)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(brand["logo_url"], f"/media/{light}")
+        self.assertNotIn("logo_url_dark", brand)
+
+    async def test_a_dark_brand_logo_alone_keeps_the_photo_for_light_mode(self) -> None:
+        dark = f"uploads/brand_r{SHOP}_bbbbbbbbbbbb.png"
+        await self._save_logos(SHOP, dark=dark)
+        brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(brand["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertEqual(brand["logo_url_dark"], f"/media/{dark}")
+
+    async def test_the_platform_mini_app_shows_the_platform_brand_logos(self) -> None:
+        await self._save_logos(None, light="uploads/brand_p_aaaaaaaaaaaa.png", dark="uploads/brand_p_bbbbbbbbbbbb.png")
+        brand = await self.me(MAIN_TOKEN, PLATFORM_CUSTOMER)
+        self.assertEqual(brand["logo_url"], "/media/uploads/brand_p_aaaaaaaaaaaa.png")
+        self.assertEqual(brand["logo_url_dark"], "/media/uploads/brand_p_bbbbbbbbbbbb.png")
+
+    async def test_platform_brand_logos_never_reach_a_shop_mini_app(self) -> None:
+        await self._save_logos(None, light="uploads/brand_p_aaaaaaaaaaaa.png", dark="uploads/brand_p_bbbbbbbbbbbb.png")
+        brand = await self.me(OTHER_SHOP_TOKEN, OTHER_CUSTOMER, OTHER_KEY)
+        self.assertEqual(brand, {"name": "other_shop_bot", "tagline": "", "logo_url": "", "accent": "", "notice": ""})
+        shop = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(shop["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertNotIn("logo_url_dark", shop)
+
+    async def test_another_shops_brand_logo_never_reaches_this_shop_mini_app(self) -> None:
+        await self._save_logos(OTHER_SHOP, light=f"uploads/brand_r{OTHER_SHOP}_aaaaaaaaaaaa.png", dark=f"uploads/brand_r{OTHER_SHOP}_bbbbbbbbbbbb.png")
+        shop = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+        self.assertEqual(shop["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+        self.assertNotIn("logo_url_dark", shop)
+
+    async def test_a_brand_logo_path_that_is_not_the_scopes_own_is_never_sent(self) -> None:
+        for tampered in (
+            f"uploads/brand_r{OTHER_SHOP}_aaaaaaaaaaaa.png", "uploads/brand_p_aaaaaaaaaaaa.png", "uploads/../bot.db",
+            "https://evil.example/x.png", "/etc/passwd", "uploads/brand_r5_aaaaaaaaaaaa.svg",
+        ):
+            with self.subTest(tampered=tampered):
+                await self._save_logos(SHOP, light=tampered, dark=tampered)
+                brand = await self.me(SHOP_TOKEN, CUSTOMER, KEY)
+                self.assertEqual(brand["logo_url"], "/media/uploads/r5_bot_tg_photo_bbbb.jpg")
+                self.assertNotIn("logo_url_dark", brand)
 
     async def test_launch_badges_count_only_this_shops_tickets(self) -> None:
         async with self.Session() as session:

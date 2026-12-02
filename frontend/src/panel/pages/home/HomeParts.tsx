@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Tooltip } from "@heroui/react";
+import { Button, Tooltip } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { IconTile, type TileTone } from "@/components/ui/IconTile";
@@ -8,10 +8,10 @@ import { Icon } from "@/icons/Icon";
 
 import { GlassSection } from "../../ui/Page";
 import { run, usePending } from "../../core/actions";
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { StatusChip, Ltr } from "../../ui/Data";
 import { describeChange } from "./format";
-import type { ActionCenter, HomeWidgets, LinkHealth, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
+import type { ActionCenter, HomeWidgets, LinkHealth, LinkTiming, LinkTimingRow, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
 
 /* ---------- KPI strip ---------- */
@@ -19,7 +19,9 @@ import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
 function Kpi({ label, value, footer, href, warn }: { label: string; value: ReactNode; footer?: ReactNode; href?: string; warn?: boolean }) {
   const body = (
     <>
-      <span className="text-xs text-muted">{label}</span>
+      <span className="truncate text-xs text-muted" title={label}>
+        {label}
+      </span>
       <strong className={`num text-2xl leading-8 font-bold ${warn ? "text-warning" : "text-foreground"}`}>{value}</strong>
       {footer ? <span className="min-h-4 text-xs">{footer}</span> : <span className="min-h-4" />}
     </>
@@ -75,27 +77,38 @@ const TILE_ICON: Record<string, { icon: string; tone: TileTone }> = {
   nodes: { icon: "solar:server-bold", tone: "teal" },
 };
 
+const TILE_CLASS = "inset-tile flex items-center gap-3 rounded-lg p-3";
+
+/** A tile without a page to open (a shop's PasarGuard status) is plain text, not a link. */
 export function StatusTiles({ tiles }: { tiles: StatusTile[] }) {
   return (
     <GlassSection title="وضعیت اتصال">
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="وضعیت اتصال">
         {tiles.map((tile) => {
           const look = TILE_ICON[tile.id] ?? { icon: "solar:server-bold", tone: "gray" as TileTone };
+          const body = (
+            <>
+              <IconTile icon={look.icon} tone={look.tone} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-semibold text-foreground" title={tile.name}>
+                  {tile.name}
+                </span>
+                <span dir="auto" className="truncate text-xs text-muted">
+                  {tile.detail}
+                </span>
+              </span>
+              <StateDot state={tile.state} />
+            </>
+          );
           return (
             <li key={tile.id} data-state={tile.state}>
-              <a
-                href={tile.href}
-                className="inset-tile flex items-center gap-3 rounded-lg p-3 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <IconTile icon={look.icon} tone={look.tone} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-semibold text-foreground">{tile.name}</span>
-                  <span dir="auto" className="truncate text-xs text-muted">
-                    {tile.detail}
-                  </span>
-                </span>
-                <StateDot state={tile.state} />
-              </a>
+              {tile.href ? (
+                <a href={tile.href} className={`${TILE_CLASS} outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus`}>
+                  {body}
+                </a>
+              ) : (
+                <div className={TILE_CLASS}>{body}</div>
+              )}
             </li>
           );
         })}
@@ -109,7 +122,7 @@ export function StatusTiles({ tiles }: { tiles: StatusTile[] }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
-      <dt className="text-muted">{label}</dt>
+      <dt className="shrink-0 whitespace-nowrap text-muted">{label}</dt>
       <dd className="num font-semibold text-foreground">{children}</dd>
     </div>
   );
@@ -117,6 +130,53 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function ms(value: number | null) {
   return value === null ? "—" : <Ltr>{fa(value)} ms</Ltr>;
+}
+
+/** «median · 95th percentile» of one timing row. */
+function Spread({ row }: { row: LinkTimingRow }) {
+  return (
+    <>
+      {ms(row.p50_ms)}
+      <span className="font-normal text-muted"> · ۹۵٪ </span>
+      {ms(row.p95_ms)}
+    </>
+  );
+}
+
+/** Where the hour's panel request time went: each phase, then the slowest requests. */
+function LinkTimingTiles({ timing }: { timing: LinkTiming }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <dl className="inset-tile flex flex-col gap-2 rounded-lg p-4">
+        <dt className="text-xs font-semibold text-muted">مراحل هر درخواست (میانه · ۹۵٪)</dt>
+        {timing.phases.map((phase) => (
+          <Fact key={phase.key} label={phase.label}>
+            <Spread row={phase} />
+          </Fact>
+        ))}
+        {timing.new_connection_pct !== null ? (
+          <p className="text-xs text-muted">
+            {fa(timing.new_connection_pct)}٪ از {fa(timing.requests)} درخواست با اتصال تازه
+          </p>
+        ) : null}
+      </dl>
+      {timing.endpoints.length ? (
+        <dl className="inset-tile flex flex-col gap-2 rounded-lg p-4">
+          <dt className="text-xs font-semibold text-muted">کندترین درخواست‌ها</dt>
+          {timing.endpoints.map((row) => (
+            <div key={row.endpoint} className="flex items-baseline justify-between gap-3 text-sm">
+              <dt className="min-w-0 truncate text-muted">
+                <Ltr>{row.endpoint}</Ltr>
+              </dt>
+              <dd className="num shrink-0 font-semibold text-foreground">
+                <Spread row={row} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
 }
 
 export const RECONNECT_PATH = "/pg-link/reconnect";
@@ -180,6 +240,7 @@ export function LinkHealthCard({ health, onReconnected = () => undefined }: { he
           {health.budget_exhaustion ? <Fact label={health.budget_exhaustion.label}>{fa(health.budget_exhaustion.count)}</Fact> : null}
         </dl>
       </div>
+      {health.timing ? <LinkTimingTiles timing={health.timing} /> : null}
       <p className="text-xs text-muted">{health.prior_boot_note ?? STATS_NOTE}</p>
     </GlassSection>
   );
@@ -193,10 +254,10 @@ function QuotaMeter({ meter, label }: { meter: Meter; label: string }) {
     <div className="inset-tile rounded-lg p-4">
       <MeterBar
         label={label}
-        value={meter.has_limit ? <Ltr>{meter.ratio_text}</Ltr> : <Ltr>{meter.used_text}</Ltr>}
+        value={meter.has_limit ? <Ltr>{faText(meter.ratio_text)}</Ltr> : <Ltr>{faText(meter.used_text)}</Ltr>}
         percent={meter.has_limit ? meter.pct : 0}
         tone={tone}
-        hint={meter.has_limit ? `باقی‌مانده ${meter.remain_text}` : "بدون سقف"}
+        hint={meter.has_limit ? `باقی‌مانده ${faText(meter.remain_text)}` : "بدون سقف"}
       />
     </div>
   );
@@ -219,15 +280,19 @@ export function PgLimitsCard({ limits }: { limits: PgLimits }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {limits.constraints.map((box) => (
             <div key={box.label} className="inset-tile flex flex-col gap-0.5 rounded-lg p-3">
-              <span className="text-xs text-muted">{box.label}</span>
-              <span className="text-sm font-semibold text-foreground">{box.value_text}</span>
+              <span className="truncate text-xs text-muted" title={box.label}>
+                {box.label}
+              </span>
+              <span className="truncate text-sm font-semibold text-foreground" title={faText(box.value_text)}>
+                {faText(box.value_text)}
+              </span>
             </div>
           ))}
         </div>
       ) : null}
       {limits.lifetime_text ? (
         <p className="text-sm text-muted">
-          مصرف lifetime: <Ltr className="font-semibold text-foreground">{limits.lifetime_text}</Ltr>
+          مصرف lifetime: <Ltr className="font-semibold text-foreground">{faText(limits.lifetime_text)}</Ltr>
         </p>
       ) : null}
     </GlassSection>
@@ -244,7 +309,9 @@ function Portal({ href, icon, tone, title, caption }: { href: string; icon: stri
     >
       <IconTile icon={icon} tone={tone} size="lg" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <strong className="text-sm text-foreground">{title}</strong>
+        <strong className="truncate text-sm text-foreground" title={title}>
+          {title}
+        </strong>
         <span className="text-xs text-muted">{caption}</span>
       </span>
       <Icon name="solar:alt-arrow-left-linear" size={20} className="text-muted" />
@@ -252,12 +319,11 @@ function Portal({ href, icon, tone, title, caption }: { href: string; icon: stri
   );
 }
 
-export function Portals({ portals }: { portals: { bot: boolean; pg: boolean } }) {
-  if (!portals.bot && !portals.pg) return null;
+export function Portals({ portals }: { portals: { bot: boolean } }) {
+  if (!portals.bot) return null;
   return (
     <nav aria-label="نمای کلی" className="grid gap-3 sm:grid-cols-2">
-      {portals.bot ? <Portal href="/dashboard" icon="solar:bot-bold" tone="blue" title="نمای کلی ربات" caption="فروشگاه، کاربران و مالی" /> : null}
-      {portals.pg ? <Portal href="/pg" icon="solar:server-square-bold" tone="purple" title="نمای کلی پاسارگارد" caption="نود، کاربر پنل و ظرفیت" /> : null}
+      <Portal href="/dashboard" icon="solar:bot-bold" tone="blue" title="نمای کلی ربات" caption="فروشگاه، کاربران و مالی" />
     </nav>
   );
 }
@@ -286,7 +352,7 @@ export function QueueRow({ entry, onDismiss }: { entry: QueueEntry; onDismiss: (
             {entry.detail}
           </span>
         </span>
-        <span className="text-xs font-medium text-accent">برو</span>
+        <span className="shrink-0 text-xs font-medium whitespace-nowrap text-accent">برو</span>
       </a>
       <Tooltip delay={500}>
         <Button isIconOnly size="sm" variant="ghost" aria-label={`حذف اعلان: ${entry.title}`} onPress={() => onDismiss(entry)}>
@@ -320,7 +386,7 @@ export function WorkQueue({ queue, onDismiss }: { queue: ActionCenter; onDismiss
   );
 }
 
-/* ---------- Period sales, account, billing ---------- */
+/* ---------- Period sales, account ---------- */
 
 const PERIOD_ROWS: { key: keyof Periods; label: string }[] = [
   { key: "day", label: "امروز" },
@@ -361,11 +427,11 @@ export function AccountCard({ account }: { account: NonNullable<HomeWidgets["acc
       </p>
       <dl className="grid grid-cols-2 gap-3">
         <div className="inset-tile rounded-lg p-3">
-          <dt className="text-xs text-muted">سرویس فعال</dt>
+          <dt className="truncate text-xs text-muted">سرویس فعال</dt>
           <dd className="num text-base font-bold text-foreground">{fa(account.services)}</dd>
         </div>
         <div className="inset-tile rounded-lg p-3">
-          <dt className="text-xs text-muted">نزدیک‌ترین انقضا</dt>
+          <dt className="truncate text-xs text-muted">نزدیک‌ترین انقضا</dt>
           <dd className="num text-base font-bold text-foreground">{account.nearest_expiry_days === null ? "—" : `${fa(account.nearest_expiry_days)} روز`}</dd>
         </div>
       </dl>
@@ -376,24 +442,6 @@ export function AccountCard({ account }: { account: NonNullable<HomeWidgets["acc
           </LinkButton>
           <LinkButton href={`/users/${account.user_id}/edit#user-services`}>سرویس‌های من</LinkButton>
         </div>
-      ) : null}
-    </GlassSection>
-  );
-}
-
-export function BillingCard({ billing }: { billing: NonNullable<HomeWidgets["billing"]> }) {
-  return (
-    <GlassSection title="کیف پول (PAYG)" description="مصرف ترافیک از همین کیف پول فروشگاهی کسر می‌شود">
-      <p className="num text-2xl font-bold text-foreground">
-        <Ltr>{fa(billing.balance)}</Ltr> <span className="text-sm font-medium text-muted">تومان</span>
-      </p>
-      {billing.suspended ? (
-        <Alert status="danger">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>حساب به‌خاطر موجودی صفر مسدود است</Alert.Title>
-          </Alert.Content>
-        </Alert>
       ) : null}
     </GlassSection>
   );

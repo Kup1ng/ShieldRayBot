@@ -30,11 +30,14 @@ from app.db.models import (
 )
 from app.services.formatting import format_toman
 from app.services.cashback import reverse_after_refund
+from app.services.cashback_topup import reverse_after_topup_void
+from app.services.service_transfer_guard import order_service_was_transferred
 from app.services.loyalty import reverse_order_points
 from app.services.orders import _order_note, _wallet_topup_already_credited, is_mutation_order_note
-from app.services.pasarguard import get_pg, get_pg_for_reseller, is_pg_not_found
+from app.services.pasarguard import get_pg, is_pg_not_found
 from app.services.payer_notify import notify_payer
 from app.services.support_button import support_markup
+from app.services.service_scope import assert_service_in_shop
 from app.services.shop_scope import payment_shop_id
 from app.services.wallet import credit_wallet, debit_wallet
 
@@ -121,6 +124,9 @@ async def _resolve_plan(session: AsyncSession, payment: Payment, order: Order | 
         raise ValueError("ابطال پرداخت تمدید، افزونه یا نمایندگی از این بخش ممکن نیست؛ سرویس را دستی ویرایش کنید")
     if order.status not in VOIDABLE_ORDER_STATUSES:
         raise ValueError("سفارش این پرداخت در وضعیتی نیست که بتوان ابطال کرد")
+    if await order_service_was_transferred(session, order_id=int(order.id), service_id=order.service_id):
+        # Voiding would disable the service of a customer who did not make this payment.
+        raise ValueError("سرویس این پرداخت به مشتری دیگری منتقل شده است؛ ابطال را دستی بررسی کنید")
     service_ids = await _order_service_ids(session, order)
     if order.status == OrderStatus.DELIVERED.value and not service_ids:
         raise ValueError("سرویس تحویل‌شدهٔ این سفارش پیدا نشد؛ ابتدا سفارش را بررسی کنید")
@@ -200,6 +206,7 @@ async def _void_topup(session: AsyncSession, plan: VoidPlan, *, actor: str, reas
         await session.rollback()
         raise ValueError("موجودی کیف پول مشتری کمتر از مبلغ شارژ است؛ پیش از ابطال، اعتبار را دستی تعدیل کنید") from None
     await session.commit()
+    await reverse_after_topup_void(session, int(payment.id), reason=f"ابطال شارژ #{int(payment.id)}")
     return row
 
 
@@ -208,11 +215,12 @@ async def _disable_panel_services(session: AsyncSession, void: PaymentVoid, orde
     service_ids = json.loads(void.service_ids)
     if not service_ids:
         return
-    pg = await get_pg_for_reseller(session, void.shop_id) if void.shop_id else get_pg()
+    pg = get_pg()
     services = list(await session.scalars(select(UserService).where(UserService.id.in_(service_ids))))
     for service in services:
         if service.bot_user_id != order.user_id or not service.pg_user_id:
             raise ValueError("مالکیت یا شناسهٔ پنل سرویس تغییر کرده است")
+        await assert_service_in_shop(session, service, int(void.shop_id) if void.shop_id else None)
         try:
             info = await pg.get_user_by_id(service.pg_user_id)
             if int(info.get("id") or 0) != service.pg_user_id:

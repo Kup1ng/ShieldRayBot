@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { TONE_TILE, TONE_TITLE, TONE_WASH, type FeedbackTone } from "@/components/feedback/tones";
 import { Icon } from "@/icons/Icon";
+import { AlertDialogClose } from "@/components/ui/Glyphs";
 
 
 
@@ -69,7 +70,7 @@ export function ConfirmHost({ register }: { register: (presenter: ConfirmPresent
         <AlertDialog.Dialog className={`!rounded-xl !p-5 ${TONE_WASH[tone]}`}>
           {pending ? (
             <>
-              <AlertDialog.CloseTrigger aria-label="بستن" className="!start-auto !end-4 !top-4" />
+              <AlertDialogClose className="!start-auto !end-4 !top-4" />
               <AlertDialog.Header className="!flex-row !items-start gap-3 pe-8">
                 <span aria-hidden className={`inline-flex size-12 shrink-0 items-center justify-center rounded-lg ${TONE_TILE[tone]}`}>
                   <Icon name={TONE_ICON[tone]} size={24} />

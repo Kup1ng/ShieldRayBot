@@ -1,9 +1,8 @@
 """Daily charts for the finance reports tab: orders and new users per Tehran day.
 
-Drawn by the dashboard's sales chart (``sales-chart.js``) in the same style, each with a
-7 / 30 day switch and the change against the period before. One pass of two aggregate
-queries (conditional sums per day, like ``dashboard_trend``) covers 60 days, scoped to one
-shop; both ranges are cut from it.
+Drawn like the dashboard's sales chart, each with a 7 / 30 day switch and the change against
+the period before. One pass of two aggregate queries (conditional sums per day, like
+``dashboard_trend``) covers 60 days, scoped to one shop; both ranges are cut from it.
 """
 
 from __future__ import annotations
@@ -38,7 +37,7 @@ class SeriesDay(TypedDict):
 
 
 class Series(TypedDict):
-    """One chart range in the shape ``sales-chart.js`` reads (metric ``value``)."""
+    """One chart range: a day list with a ``value`` metric, its total and the change against the period before."""
 
     days: list[SeriesDay]
     total: int

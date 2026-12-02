@@ -5,16 +5,20 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
+import { faId, faText } from "../../core/format";
+import { holdMenuEntry } from "../accountHold/accountHold";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
 import { expireToneClass, money, roleLabel, selectedIds, sortRows, type SortColumn } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { ServiceSummary, UserRow, UsersList } from "./types";
+import { CheckboxMark, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
-export type RowAction = "message" | "renew" | "edit" | "block" | "delete";
+export type RowAction = "message" | "renew" | "edit" | "block" | "delete" | "hold_disable" | "hold_enable";
 
 const SELECT_BOX = (
   <Checkbox.Content>
     <Checkbox.Control>
-      <Checkbox.Indicator />
+      <CheckboxMark />
     </Checkbox.Control>
   </Checkbox.Content>
 );
@@ -30,7 +34,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
     const only = row.services[0];
     return (
       <span className="inline-flex items-center gap-1.5" title={only?.label}>
-        <span className="truncate">{only?.label}</span>
+        <span className="max-w-56 truncate">{only?.label}</span>
         {only?.has_alert ? <AlertDot /> : null}
       </span>
     );
@@ -39,7 +43,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
     <Select aria-label="سرویس‌های کاربر" value={String(active.id)} onChange={(key) => key !== null && onPick(Number(key))} variant="secondary" className="min-w-44">
       <Select.Trigger>
         <Select.Value />
-        <Select.Indicator />
+        <SelectChevron />
       </Select.Trigger>
       <Select.Popover>
         <ListBox>
@@ -47,7 +51,7 @@ function ServiceCell({ row, active, onPick }: { row: UserRow; active: ServiceSum
             <ListBox.Item key={service.id} id={String(service.id)} textValue={service.label}>
               {service.label}
               {service.has_alert ? " ●" : ""}
-              <ListBox.ItemIndicator />
+              <OptionCheck />
             </ListBox.Item>
           ))}
         </ListBox>
@@ -63,6 +67,7 @@ function RowMenu({ row, can, onAction }: { row: UserRow; can: UsersList["can"]; 
   // The edit screen opens for anyone working in the shop; each change inside it checks its own right.
   if (can.edit_services || can.provision) items.push({ id: "edit", label: "ویرایش", icon: "solar:pen-linear" });
   if (can.manage) items.push({ id: "block", label: row.is_blocked ? "رفع مسدودی" : "مسدود", icon: row.is_blocked ? "solar:lock-unlocked-linear" : "solar:lock-linear" });
+  for (const op of row.account_hold_ops ?? []) items.push(holdMenuEntry(op));
   if (can.manage && row.role !== "admin") items.push({ id: "delete", label: "حذف", icon: "solar:trash-bin-trash-linear", danger: true });
   if (items.length === 0) return null;
   return (
@@ -95,7 +100,8 @@ type UsersTableProps = {
   selected: ReadonlySet<number>;
   onSelect: (next: Set<number>) => void;
   onOpenCard: (id: number) => void;
-  onRowAction: (row: UserRow, action: RowAction) => void;
+  /** ``service`` is the one the row shows (its only one, or the one picked in the service column). */
+  onRowAction: (row: UserRow, action: RowAction, service?: ServiceSummary) => void;
 };
 
 export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard, onRowAction }: UsersTableProps) {
@@ -162,19 +168,19 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell">
                     <bdi dir="ltr" className="num text-muted">
-                      {row.id}
+                      {faId(row.id)}
                     </bdi>
                   </Table.Cell>
                   <Table.Cell className="hidden lg:table-cell">
                     <bdi dir="ltr" className="num text-muted">
-                      {row.telegram_id}
+                      {faId(row.telegram_id)}
                     </bdi>
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex min-w-0 flex-col gap-1">
                       <span className="flex items-center gap-1.5">
-                        <Button variant="ghost" className="!h-auto !min-w-0 !justify-start !p-0 font-medium text-foreground hover:underline" onPress={() => onOpenCard(row.id)} aria-label={`اطلاعات ${row.name}`}>
-                          <span className="truncate" dir="auto">
+                        <Button variant="ghost" className="!h-auto !max-w-56 !min-w-0 !justify-start !p-0 font-medium text-foreground hover:underline" onPress={() => onOpenCard(row.id)} aria-label={`اطلاعات ${row.name}`}>
+                          <span className="truncate" dir="auto" title={row.name}>
                             {row.name}
                           </span>
                         </Button>
@@ -196,9 +202,9 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                   <Table.Cell>
                     <ServiceCell row={row} active={active} onPick={(serviceId) => setPicked((prev) => ({ ...prev, [row.id]: serviceId }))} />
                   </Table.Cell>
-                  <Table.Cell className="hidden sm:table-cell">{volume}</Table.Cell>
+                  <Table.Cell className="hidden sm:table-cell">{faText(volume)}</Table.Cell>
                   <Table.Cell>
-                    <span className={expireToneClass(tone)}>{expire}</span>
+                    <span className={expireToneClass(tone)}>{faText(expire)}</span>
                   </Table.Cell>
                   <Table.Cell className="hidden sm:table-cell">
                     <bdi dir="ltr" className="num">
@@ -206,12 +212,15 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                     </bdi>
                   </Table.Cell>
                   <Table.Cell>
-                    <Chip size="sm" variant="soft" color={row.is_blocked ? "danger" : "success"}>
-                      {row.is_blocked ? "مسدود" : "فعال"}
-                    </Chip>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Chip size="sm" variant="soft" color={row.is_blocked ? "danger" : "success"}>
+                        {row.is_blocked ? "مسدود" : "فعال"}
+                      </Chip>
+                      <AccountHoldChip hold={row.account_hold} />
+                    </div>
                   </Table.Cell>
                   <Table.Cell>
-                    <RowMenu row={row} can={can} onAction={(action) => onRowAction(row, action)} />
+                    <RowMenu row={row} can={can} onAction={(action) => onRowAction(row, action, active ?? row.services[0])} />
                   </Table.Cell>
                 </Table.Row>
               );

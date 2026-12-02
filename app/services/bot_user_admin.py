@@ -21,7 +21,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import BotUser, BotUserShop, Plan, ResellerCharge, Role, UserService, WalletTransaction
+from app.db.models import BotUser, BotUserShop, Plan, Role, UserService, WalletTransaction
+from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import (
@@ -39,6 +40,7 @@ from app.services.formatting import (
     time_remaining_label,
 )
 from app.services.numbers import normalize_number_text
+from app.services.service_period import clear_period_start
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -51,28 +53,9 @@ from app.services.pg_access import staff_user_actions
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
 from app.services.service_scope import assert_service_in_shop, service_shop_id, shop_services_clause
+from app.services.shop_scope import shop_owner_id
 from app.services.shop_membership import ensure_member
-from app.services.provision_gate import (
-    ProvisionError,
-    hold_limit_change,
-    hold_plan_create,
-    new_hold_key,
-    settle_failed_hold,
-)
-from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
-from app.services.payg_charges import new_request_key
-from app.services.payg_gate import (
-    charge_shop_change,
-    charge_shop_changes,
-    finish_charge,
-    finish_charges,
-    read_template_volume,
-    service_edit_changes,
-    settle_failed_charge,
-    settle_failed_charges,
-    shop_charges_at_creation,
-)
-from app.services.payg_pricing import ChargeEvent, ServiceChange
+from app.services.provision_gate import ProvisionError
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +78,12 @@ PANEL_READ_ERRORS = (asyncio.TimeoutError, PasarGuardError, httpx.HTTPError, Val
 MAX_TELEGRAM_ID = 9_007_199_254_740_991  # signed int64 safe upper bound
 # Shop feature key for viewing and changing a customer's services (bot and web).
 CUSTOMER_SERVICES_PERMISSION = "customer_services"
+# A shop's staff never give volume or time for free: those only come from a paid, charged order.
+SHOP_SERVICE_ACTIONS = ("read", "delete", "revoke_sub", "disable", "enable")
+SHOP_DENIED_ACTIONS = ("create", "update", "reset_usage")
+SHOP_FREE_CHANGE_REFUSED = (
+    "فروشگاه نمی‌تواند حجم، زمان یا سرویس رایگان بدهد؛ مشتری باید از فروشگاه خرید یا تمدید کند"
+)
 
 
 def may_manage_customer_services(staff: dict | None) -> bool:
@@ -102,13 +91,30 @@ def may_manage_customer_services(staff: dict | None) -> bool:
     return can_shop(authz_from_staff(staff), CUSTOMER_SERVICES_PERMISSION)
 
 
+def staff_service_actions(staff: dict) -> dict[str, bool]:
+    """Actions ``staff`` may take on customer services in their own scope.
+
+    A shop has no PasarGuard role: its staff act on the services their shop sold (checked on the
+    service row) with ``SHOP_SERVICE_ACTIONS`` only. Everyone else follows their panel role.
+    """
+    if shop_owner_id(staff) is not None:
+        return {action: action in SHOP_SERVICE_ACTIONS for action in (*SHOP_SERVICE_ACTIONS, *SHOP_DENIED_ACTIONS)}
+    return staff_user_actions(staff)
+
+
+def assert_not_shop_staff(staff: dict | None) -> None:
+    """Refuse a free volume, time or service change made by a shop's staff."""
+    if staff is not None and shop_owner_id(staff) is not None:
+        raise ValueError(SHOP_FREE_CHANGE_REFUSED)
+
+
 def customer_service_actions(staff: dict) -> dict[str, bool]:
     """PasarGuard users.* actions offered on the customer screens.
 
-    The panel role decides which actions exist. Reading or changing an existing
-    service also needs ``customer_services``; assigning a new plan does not.
+    Reading or changing an existing service also needs ``customer_services``; assigning a new
+    plan does not.
     """
-    actions = staff_user_actions(staff)
+    actions = staff_service_actions(staff)
     if may_manage_customer_services(staff):
         return actions
     limited = dict.fromkeys(actions, False)
@@ -188,9 +194,7 @@ def assert_staff_pg_user_action(staff: dict | None, action: str) -> None:
     """
     if staff is None:
         return
-    from app.services.pg_access import staff_user_actions
-
-    acts = staff_user_actions(staff)
+    acts = staff_service_actions(staff)
     if acts.get(action):
         return
     labels = {
@@ -208,15 +212,12 @@ def assert_staff_pg_user_action(staff: dict | None, action: str) -> None:
 async def _pg_client_for_bot_service(
     session: AsyncSession, service: UserService
 ):
-    """PG client for a shop service — reseller shop uses that shop's PG admin.
+    """The main panel client for a service whose shop is known.
 
-    Never fall through to the Owner env token for tenant services (isolation).
+    Callers check the acting shop owns the service; a service waiting for an owner decision
+    has no known shop and is refused here before any panel call.
     """
-    rid = await service_shop_id(session, service)
-    if rid:
-        from app.services.pasarguard import get_pg_for_reseller
-
-        return await get_pg_for_reseller(session, rid)
+    await service_shop_id(session, service)
     return get_pg()
 
 
@@ -364,14 +365,6 @@ async def list_service_snapshots(
     return out
 
 
-def _plan_matches_shop(plan: Plan, shop_id: int | None) -> bool:
-    """Plan catalog tenant must match the shop that provisions the service."""
-    plan_rid = plan.owner_reseller_id
-    if shop_id is None:
-        return plan_rid is None
-    return plan_rid is not None and int(plan_rid) == int(shop_id)
-
-
 def _normalize_telegram_username(raw: str | None) -> str | None:
     if not raw:
         return None
@@ -478,14 +471,14 @@ async def admin_provision_service(
     staff: dict | None = None,
     actor: str | None = None,
 ) -> UserService:
-    """Assign a new VPN service (PG user + UserService) without an order.
+    """Assign a new platform VPN service (PG user + UserService) without an order.
 
-    ``shop_id`` is the acting shop (None = platform): the plan, the panel admin and the
-    stored service all belong to it, whatever shop the customer is attributed to.
+    ``shop_id`` is the acting shop (None = platform). Only the platform assigns for free; a shop
+    is refused, since its customers get services only through orders that charge the shop.
     """
     import time
 
-    from app.services.orders import _reseller_pg_link, generate_pg_username
+    from app.services.orders import generate_pg_username
     from app.services.pasarguard import (
         build_user_create_payload,
         extract_sub_token,
@@ -494,28 +487,21 @@ async def admin_provision_service(
     from app.services.plans_catalog import plan_belongs_to_staff
     from app.services.provision_gate import assert_provision_create
 
+    if shop_id is not None:
+        # A shop's customer gets a service only through a paid order, which charges the shop.
+        raise ValueError(SHOP_FREE_CHANGE_REFUSED)
+    assert_not_shop_staff(staff)
     if not plan.is_active:
         raise ValueError("پلن غیرفعال است")
     if plan.is_trial:
         raise ValueError("پلن تست برای اختصاص دستی مجاز نیست")
-    if not _plan_matches_shop(plan, shop_id):
-        raise ValueError("این پلن متعلق به فروشگاه شما نیست")
     if staff is not None and not plan_belongs_to_staff(plan, staff):
         raise ValueError("دسترسی به این پلن ندارید")
     # Shop isolation ∧ PasarGuard ACL (same axis as /pg/users create).
     assert_staff_pg_user_action(staff, "create")
 
-    shop_rid = int(shop_id) if shop_id else None
-    if shop_rid:
-        from app.services.pasarguard import get_pg_for_reseller
+    pg = get_pg()
 
-        pg = await get_pg_for_reseller(session, shop_rid)
-    else:
-        from app.services.pasarguard import get_pg
-
-        pg = get_pg()
-
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
     data_limit = None
     expire = None
     if plan.data_limit_gb is not None:
@@ -523,16 +509,12 @@ async def admin_provision_service(
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
 
-    # Always run provision gate when staff is present (Owner Hybrid limited role too).
-    # Reseller shop also passes username/role for quota ownership checks.
-    if staff is not None or shop_rid:
+    # Platform staff with a limited panel role (Hybrid Owner too) are held to its quota.
+    if staff is not None:
         try:
             await assert_provision_create(
                 session,
                 staff=staff,
-                reseller_user_id=shop_rid,
-                pg_admin_username=pg_owner,
-                pg_role_id=pg_role_id,
                 data_limit=data_limit,
                 expire_ts=expire,
                 from_template=bool(plan.pg_template_id),
@@ -556,11 +538,9 @@ async def admin_provision_service(
         session,
         user_id=int(user.id),
         plan=plan,
-        reseller_id=shop_rid,
+        reseller_id=None,
     )
 
-    hold = await _hold_assign_volume(session, shop_rid, pg, plan, data_limit)
-    assign_charge = await _charge_assign(session, shop_rid, pg, plan, data_limit, hold, username)
     pg_uid: int | None = None
     try:
         if plan.pg_template_id:
@@ -585,16 +565,6 @@ async def admin_provision_service(
         if raw_uid:
             pg_uid = int(raw_uid)
 
-        if shop_rid and getattr(pg, "_login_username", None) is None:
-            owner_name = (pg_owner or "").strip()
-            if not owner_name or not pg_uid:
-                raise ValueError(
-                    "کاربر ساخته شد ولی مالکیت قابل تنظیم نیست — اختصاص لغو شد"
-                )
-            await pg.set_owner_by_id(int(pg_uid), owner_name)
-        elif shop_rid and not pg_uid:
-            raise ValueError("ساخت کاربر پاسارگارد شناسه برنگرداند — اختصاص لغو شد")
-
         sub_url = user_subscription_url(pg_user if isinstance(pg_user, dict) else None)
         service = UserService(
             bot_user_id=int(user.id),
@@ -604,7 +574,7 @@ async def admin_provision_service(
             subscription_url=sub_url,
             subscription_token=extract_sub_token(sub_url),
             remark=f"manual:{actor_label}",
-            shop_id=shop_rid,
+            shop_id=None,
         )
         plan_days = int(getattr(plan, "duration_days", 0) or 0) or None
         if isinstance(pg_user, dict):
@@ -619,9 +589,7 @@ async def admin_provision_service(
                 fallback_duration_days=plan_days,
             )
         session.add(service)
-        await ensure_member(session, int(user.id), shop_rid)
-        await release_volume_hold(session, hold)
-        await finish_charge(session, assign_charge, commit=False)
+        await ensure_member(session, int(user.id), None)
         await session.commit()
         await session.refresh(service)
         return service
@@ -634,8 +602,6 @@ async def admin_provision_service(
                     "rollback PG user failed uid=%s", pg_uid, exc_info=True
                 )
         await session.rollback()
-        await settle_failed_hold(session, hold, exc, panel_touched=True)
-        await settle_failed_charge(session, assign_charge, exc, panel_touched=True)
         from app.services.pasarguard import PasarGuardError
 
         if isinstance(exc, PasarGuardError):
@@ -987,112 +953,14 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
         service.cleanup_warn_stage = 0
 
 
-async def _hold_assign_volume(
-    session: AsyncSession, shop_rid: int | None, pg: Any, plan: Plan, data_limit: int | None
-) -> HeldVolume | None:
-    """Hold a manual assignment's volume in the shop's ceiling before the panel create."""
+async def _reset_usage(pg: Any, service: UserService) -> bool:
+    """Reset the panel usage; a failure keeps the quota edit going."""
     try:
-        return await hold_plan_create(
-            session, shop_id=shop_rid, pg=pg, template_id=plan.pg_template_id,
-            data_limit=data_limit, key=new_hold_key("assign"),
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _charge_assign(
-    session: AsyncSession, shop_rid: int | None, pg: Any, plan: Plan, data_limit: int | None,
-    hold: HeldVolume | None, username: str,
-) -> ResellerCharge | None:
-    """Take the shop's PAYG charge for a manual assignment; frees the hold when refused."""
-    if not shop_rid or not await shop_charges_at_creation(session, int(shop_rid)):
-        return None
-    try:
-        limit, days = int(data_limit or 0), int(plan.duration_days or 0)
-        if plan.pg_template_id:
-            limit, days = await read_template_volume(pg, int(plan.pg_template_id))
-        return await charge_shop_change(
-            session, shop_id=int(shop_rid),
-            change=ServiceChange(ChargeEvent.CREATE, data_limit_bytes=limit, days=days),
-            request_key=f"assign:{new_request_key()}", pg_username=username,
-            panel_target={"plan_id": int(plan.id), "username": username}, created_by="assign",
-        )
-    except ProvisionError as e:
-        await release_volume_hold(session, hold)
-        await session.commit()
-        raise ValueError(e.message) from e
-
-
-async def _charge_quota_edit(
-    session: AsyncSession, pg: Any, service: UserService, hold: HeldVolume | None,
-    *, renew: bool, data_limit_bytes: int | None, expire_ts: int | None, reset: bool,
-) -> list[ResellerCharge]:
-    """Charge a staff edit of a shop user from its live panel values; frees the hold when refused."""
-    shop_rid = service.shop_id
-    if not shop_rid or not await shop_charges_at_creation(session, int(shop_rid)):
-        return []
-    from app.services.formatting import parse_expire
-
-    info = await pg.get_user_by_id(int(service.pg_user_id))
-    if not isinstance(info, dict):
-        raise ValueError("کاربر پاسارگارد یافت نشد")
-    current_expire = parse_expire(info.get("expire") or info.get("expire_date"))
-    changes = service_edit_changes(
-        renew=renew,
-        current_limit=int(info.get("data_limit") or 0),
-        new_limit=data_limit_bytes,
-        current_expire=int(current_expire.timestamp()) if current_expire else None,
-        new_expire=expire_ts,
-        reset=reset,
-        now_ts=int(time.time()),
-    )
-    try:
-        return await charge_shop_changes(
-            session, shop_id=int(shop_rid), changes=changes, request_key=f"svc-edit:{new_request_key()}",
-            pg_username=str(service.pg_username or ""), panel_target={"service_id": int(service.id)},
-            created_by="staff-edit",
-        )
-    except ProvisionError as e:
-        await release_volume_hold(session, hold)
-        await session.commit()
-        raise ValueError(e.message) from e
-
-
-async def _settle_failed_reset(
-    session: AsyncSession, charges: list[ResellerCharge], exc: BaseException
-) -> list[ResellerCharge]:
-    """A failed reset is not sold: settle its charge as failed and keep the others."""
-    resets = [c for c in charges if c.event == ChargeEvent.RESET]
-    await settle_failed_charges(session, resets, exc, panel_touched=True)
-    return [c for c in charges if c.event != ChargeEvent.RESET]
-
-
-async def _hold_quota_change(
-    session: AsyncSession, service: UserService, data_limit_bytes: int | None
-) -> HeldVolume | None:
-    """Hold a staff quota increase in the shop's volume ceiling before the panel write."""
-    if data_limit_bytes is None or service.shop_id is None:
-        return None
-    try:
-        return await hold_limit_change(
-            session, shop_id=int(service.shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(data_limit_bytes), key=new_hold_key("svc-quota"),
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _modify_with_hold(
-    session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any], hold: HeldVolume | None
-) -> Any:
-    try:
-        return await pg.modify_user_by_id(int(service.pg_user_id), payload)
-    except Exception as exc:
-        # A refused write granted nothing; an unknown outcome keeps the hold until it expires.
-        if is_hard_panel_rejection(exc):
-            await release_volume_hold(session, hold)
-            await session.commit()
-        raise
+        await pg.reset_user_by_id(int(service.pg_user_id))
+    except Exception:
+        logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
+        return False
+    return True
 
 
 async def admin_set_service_quota(
@@ -1106,33 +974,23 @@ async def admin_set_service_quota(
     staff: dict | None = None,
     renew: bool = False,
 ) -> ServiceSnapshot:
-    """Set absolute quota on the linked PG user and refresh local link + list cache.
-
-    ``renew`` prices a PAYG shop's edit as a new period instead of as its parts.
-    """
+    """Set absolute quota on the linked PG user and refresh local link + list cache."""
+    assert_not_shop_staff(staff)
     if not service.pg_user_id:
         raise ValueError("سرویس به پاسارگارد وصل نیست")
     assert_staff_pg_user_action(staff, "update")
     pg = await _pg_client_for_bot_service(session, service)
-    hold = await _hold_quota_change(session, service, data_limit_bytes)
     # Reset is a separate PG ACL (users.reset_usage). Without it, still allow
     # quota update — never use Owner token to bypass a missing reset right.
     do_reset = bool(reset_traffic)
     if do_reset and staff is not None:
-        from app.services.pg_access import staff_user_actions
-
-        if not staff_user_actions(staff).get("reset_usage"):
+        if not staff_service_actions(staff).get("reset_usage"):
             do_reset = False
-    charges = await _charge_quota_edit(
-        session, pg, service, hold, renew=renew, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
-        reset=do_reset,
-    )
-    if do_reset:
-        try:
-            await pg.reset_user_by_id(int(service.pg_user_id))
-        except Exception as exc:
-            logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
-            charges = await _settle_failed_reset(session, charges, exc)
+    reset_done = await _reset_usage(pg, service) if do_reset else False
+    # A held account keeps the user off; the hold's release turns it on with the new quota.
+    if activate and await defer_reenable_to_holds(session, [int(service.pg_user_id)]):
+        activate = False
+        await session.commit()  # release the hold rows before the panel call
     payload = build_user_modify_payload(
         data_limit=data_limit_bytes,
         expire_ts=expire_ts,
@@ -1142,11 +1000,7 @@ async def admin_set_service_quota(
         raise ValueError("تغییری برای اعمال نیست")
     info: dict | None = None
     if payload:
-        try:
-            info = await _modify_with_hold(session, pg, service, payload, hold)
-        except Exception as exc:
-            await settle_failed_charges(session, charges, exc, panel_touched=True)
-            raise
+        info = await pg.modify_user_by_id(int(service.pg_user_id), payload)
         if isinstance(info, dict):
             live = user_subscription_url(info)
             if live:
@@ -1172,10 +1026,11 @@ async def admin_set_service_quota(
                 sync_service_quota_cache(service, live_info)
         except Exception:
             logger.debug("quota cache refresh failed uid=%s", service.pg_user_id, exc_info=True)
+    if renew or reset_done:
+        # A staff renewal writes absolute numbers and a reset zeroes usage: raw is the period now.
+        clear_period_start(service)
     service.notified_expire = False
     service.notified_traffic = False
-    await release_volume_hold(session, hold)
-    await finish_charges(session, charges, commit=False)
     await session.commit()
     snap = await service_snapshot(session, service)
     # Persist any cache refresh from the live snapshot read
@@ -1224,9 +1079,8 @@ async def admin_renew_service(
     else:
         data_limit_bytes = None
 
-    # Apply plan_id only after the panel write succeeds. ``_modify_with_hold`` may
-    # commit on a hard rejection; mutating beforehand could persist a plan change
-    # without the renew.
+    # Apply plan_id only after the panel write succeeds, so a refused renew never
+    # persists a plan change.
     snap = await admin_set_service_quota(
         session,
         service,
@@ -1253,6 +1107,7 @@ async def admin_extend_service(
     staff: dict | None = None,
 ) -> ServiceSnapshot:
     """Adjust days/GB on current PG remaining (admin). Signed deltas allowed (±MAX)."""
+    assert_not_shop_staff(staff)
     days_n = int(extra_days or 0)
     gb_n = float(extra_gb or 0)
     if days_n == 0 and gb_n == 0:
@@ -1311,12 +1166,20 @@ async def admin_extend_service(
     )
 
 
-async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
-    """Probe whether a PasarGuard user still exists.
+@dataclass(frozen=True, slots=True)
+class PanelLookup:
+    """One user lookup: ``present`` / ``absent`` / ``unknown``, and the panel record when present."""
 
-    Returns ``absent`` (clean GET HTTP 404), ``present`` (GET returned a user),
-    or ``unknown`` (403/5xx/network/odd body). Only ``absent`` may authorize
-    wiping a local shop row after a DELETE 404 — never treat uncertainty as gone.
+    presence: str
+    record: dict[str, Any] | None = None
+
+
+async def _pg_user_lookup(pg: Any, pg_uid: int) -> PanelLookup:
+    """Probe whether a PasarGuard user still exists, keeping the record it returned.
+
+    ``absent`` is a clean GET HTTP 404, ``present`` a returned user, ``unknown`` anything else
+    (403/5xx/network/odd body). Only ``absent`` may authorize wiping a local shop row after a
+    DELETE 404 — never treat uncertainty as gone.
     """
     from app.services.pasarguard import is_pg_not_found
 
@@ -1324,16 +1187,21 @@ async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
         info = await pg.get_user_by_id(int(pg_uid))
     except Exception as exc:
         if is_pg_not_found(exc):
-            return "absent"
-        return "unknown"
+            return PanelLookup("absent")
+        return PanelLookup("unknown")
     if isinstance(info, dict) and info.get("id") is not None:
-        return "present"
+        return PanelLookup("present", info)
     # Empty / unexpected body — do not guess.
-    return "unknown"
+    return PanelLookup("unknown")
+
+
+async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
+    """``absent`` / ``present`` / ``unknown`` of one PasarGuard user (see ``_pg_user_lookup``)."""
+    return (await _pg_user_lookup(pg, pg_uid)).presence
 
 
 async def panel_client_for_service(session: AsyncSession, service: UserService) -> Any | None:
-    """The shop's own panel client for ``service``; ``None`` when it has no panel user or none can be built."""
+    """The panel client for ``service``; ``None`` when it has no panel user or its shop is unknown."""
     if not service.pg_user_id:
         return None
     try:
@@ -1352,22 +1220,27 @@ async def _panel_login_is_valid(pg: Any) -> bool:
     return isinstance(admin, dict)
 
 
-async def probe_panel_presence(pg: Any | None, pg_user_id: int | None) -> str:
-    """``present``, ``absent`` or ``unknown`` (no client, outage, timeout, refusal, unverified login).
+async def lookup_panel_user(pg: Any | None, pg_user_id: int | None) -> PanelLookup:
+    """Presence of one panel user (no client, outage, timeout, refusal, unverified login = ``unknown``).
 
     A 404 only counts as ``absent`` when the same client can still read its own admin account: a
     panel role that cannot see a user may answer 404 instead of 403, and an expired login must not
-    mark services as removed.
+    mark services as removed. A ``present`` answer carries the record the panel returned.
     """
     if pg is None or not pg_user_id:
-        return "unknown"
+        return PanelLookup("unknown")
     try:
-        presence = await asyncio.wait_for(_pg_user_presence(pg, int(pg_user_id)), timeout=SNAPSHOT_TIMEOUT_SECONDS)
+        lookup = await asyncio.wait_for(_pg_user_lookup(pg, int(pg_user_id)), timeout=SNAPSHOT_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
-        return "unknown"
-    if presence == "absent" and not await _panel_login_is_valid(pg):
-        return "unknown"
-    return presence
+        return PanelLookup("unknown")
+    if lookup.presence == "absent" and not await _panel_login_is_valid(pg):
+        return PanelLookup("unknown")
+    return lookup
+
+
+async def probe_panel_presence(pg: Any | None, pg_user_id: int | None) -> str:
+    """``present``, ``absent`` or ``unknown`` of one panel user (see ``lookup_panel_user``)."""
+    return (await lookup_panel_user(pg, pg_user_id)).presence
 
 
 def _raise_pg_not_removed(presence: str, *, cause: BaseException) -> None:

@@ -198,11 +198,9 @@ class PollingPathTests(unittest.IsolatedAsyncioTestCase):
         await middleware({"type": "http", "path": path}, None, None)
         return seen["budget"]
 
-    async def test_metrics_polling_is_a_background_read(self) -> None:
-        self.assertTrue((await self._budget_for("/pg/metrics")).background)
-
     async def test_pages_are_foreground_reads(self) -> None:
-        self.assertFalse((await self._budget_for("/pg")).background)
+        for path in ("/home", "/api/panel/home/widgets"):
+            self.assertFalse((await self._budget_for(path)).background, path)
 
 
 if __name__ == "__main__":

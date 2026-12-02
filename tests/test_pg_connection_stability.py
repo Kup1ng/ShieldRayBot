@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -105,31 +104,6 @@ class InterruptedReadRetryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ClientLifecycleTests(unittest.IsolatedAsyncioTestCase):
-    async def test_failed_login_closes_the_unshared_client(self) -> None:
-        client = PasarGuardClient(username="shop", password="secret")
-        client.ensure_token = AsyncMock(side_effect=PasarGuardError("login failed", 401))
-        cache: dict[tuple[int, str], PasarGuardClient] = {}
-        with self.assertRaises(PasarGuardError):
-            await pasarguard._authenticate_and_cache(cache, (7, "shop"), client)
-        self.assertEqual(cache, {})
-        self.assertTrue(client._client.is_closed)
-
-    async def test_replaced_clients_are_closed_after_the_grace_period(self) -> None:
-        old = PasarGuardClient(username="old-admin", api_key="k1")
-        same_key_old = PasarGuardClient(username="shop", api_key="k2")
-        new = PasarGuardClient(username="shop", api_key="k3")
-        new.ensure_token = AsyncMock(return_value="__apikey__")
-        cache = {(7, "old-admin"): old, (7, "shop"): same_key_old, (8, "other"): None}
-        with patch.object(pasarguard, "RETIRED_CLIENT_GRACE_SEC", 0):
-            result = await pasarguard._authenticate_and_cache(cache, (7, "shop"), new)
-            await asyncio.sleep(0.05)
-        self.assertIs(result, new)
-        self.assertEqual(set(cache), {(7, "shop"), (8, "other")})
-        self.assertTrue(old._client.is_closed)
-        self.assertTrue(same_key_old._client.is_closed)
-        self.assertFalse(new._client.is_closed)
-        await new.close()
-
     async def test_retired_client_still_held_by_a_caller_reopens(self) -> None:
         client = PasarGuardClient(username="shop", api_key="k")
         await client.close()
@@ -137,15 +111,6 @@ class ClientLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(reopened.is_closed)
         self.assertIs(reopened, client._client)
         await client.close()
-
-    async def test_invalidating_a_shop_retires_its_clients(self) -> None:
-        client = PasarGuardClient(username="shop", api_key="k")
-        pasarguard._pg_reseller_cache[(41, "shop")] = client
-        with patch.object(pasarguard, "RETIRED_CLIENT_GRACE_SEC", 0):
-            pasarguard.invalidate_pg_reseller_cache(41)
-            await asyncio.sleep(0.05)
-        self.assertNotIn((41, "shop"), pasarguard._pg_reseller_cache)
-        self.assertTrue(client._client.is_closed)
 
 
 class LoginConnectionReuseTests(unittest.IsolatedAsyncioTestCase):

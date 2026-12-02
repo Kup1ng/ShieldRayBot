@@ -51,7 +51,7 @@ async def review_scope(
         return has_bot_perm(profile, PERMISSION), owner_id
     if is_reseller_bot:
         return False, None
-    return await require_bot_owner(session, db_user, is_reseller_bot=False, notify=False), None
+    return await require_bot_owner(db_user, is_reseller_bot=False, notify=False), None
 
 
 def review_button() -> InlineKeyboardButton:

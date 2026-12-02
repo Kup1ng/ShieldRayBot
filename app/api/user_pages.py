@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import html
 from urllib.parse import quote
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
@@ -18,8 +17,8 @@ from app.services.action_reasons import ReasonRequired, log_reasoned_action, rea
 from app.services.adjust_mode import signed_adjustment
 from app.services.bot_user_admin import (
     CUSTOMER_SERVICES_PERMISSION,
+    staff_service_actions,
 )
-from app.services.pg_access import staff_user_actions
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_membership import assert_customer_in_staff_scope
 from app.services.shop_scope import (
@@ -28,6 +27,9 @@ from app.services.shop_scope import (
 )
 from app.services.user_card import DEFAULT_CARD_PAGE, USER_CARD_PAGES
 from app.services.user_photo import photo_bot, user_photo
+from app.services.telegram_target import find_target_user, parse_telegram_target
+
+EXISTING_USER_OPENED = "این کاربر از قبل در ربات هست؛ پروفایلش باز شد."
 
 
 def _q(msg: str) -> str:
@@ -84,35 +86,35 @@ def _redirect_list_form(
     return RedirectResponse(href, status_code=303)
 
 
-async def _require_scoped_user(
-    session: AsyncSession,
-    staff: dict,
-    user_id: int,
-    *,
-    fragment: bool = False,
-) -> BotUser | RedirectResponse | HTMLResponse:
+class ScopedUserError(Exception):
+    """The customer does not exist or belongs to another shop; ``status_code`` is the HTTP answer for it."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+async def _scoped_user(session: AsyncSession, staff: dict, user_id: int) -> BotUser:
     user = await session.get(BotUser, int(user_id))
     if not user:
-        if fragment:
-            return HTMLResponse(
-                '<div class="flash err">کاربر یافت نشد</div>', status_code=404
-            )
-        return RedirectResponse(f"/users?err={_q('کاربر یافت نشد')}", status_code=303)
+        raise ScopedUserError("کاربر یافت نشد", 404)
     try:
         await assert_customer_in_staff_scope(session, staff, user)
     except ShopScopeError as e:
-        if fragment:
-            return HTMLResponse(
-                f'<div class="flash err">{html.escape(e.message)}</div>',
-                status_code=403,
-            )
-        return RedirectResponse(f"/users?err={_q(e.message)}", status_code=303)
+        raise ScopedUserError(e.message, 403) from e
     return user
 
 
-def register_user_pages(app, *, render=None, require_admin, get_db, require_perm=None) -> None:
-    # ``render`` is no longer used (the screens are the React export); the parameter keeps the
-    # registration call unchanged.
+async def _require_scoped_user(session: AsyncSession, staff: dict, user_id: int) -> BotUser | RedirectResponse:
+    """The customer, or the redirect back to the users list that says why not."""
+    try:
+        return await _scoped_user(session, staff, user_id)
+    except ScopedUserError as e:
+        return RedirectResponse(f"/users?err={_q(e.message)}", status_code=303)
+
+
+def register_user_pages(app, *, require_admin, get_db, require_perm=None) -> None:
     require_ops = require_perm("dashboard") if require_perm else require_admin
     require_service_ops = (
         require_perm(CUSTOMER_SERVICES_PERMISSION) if require_perm else require_admin
@@ -134,6 +136,22 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         except (PermissionError, ValueError, ShopScopeError) as exc:
             return _redirect_user(user_id, err=str(exc))
         return _redirect_user(user_id, ok="وضعیت کاربر دمو ذخیره شد")
+
+    async def _open_existing_by_username(
+        session: AsyncSession, form: object, raw: str, *, owner: bool, scope: int | None
+    ) -> RedirectResponse:
+        from app.services.users_ops import users_list_href
+
+        clause = true() if owner else BotUser.reseller_id == int(scope or 0)
+        try:
+            user = await find_target_user(session, raw, scope=clause)
+        except ValueError as exc:
+            return _redirect_list_form(form, err=str(exc))
+        fk, q = _list_return_from_form(form)
+        href = users_list_href(filter_key=fk, uid=int(user.id), q=q)
+        return RedirectResponse(
+            href + ("&" if "?" in href else "?") + f"ok={_q(EXISTING_USER_OPENED)}&edit={int(user.id)}", status_code=303
+        )
 
     @app.post("/users/create")
     async def user_create(
@@ -164,9 +182,13 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         full_name = str(form.get("full_name") or "").strip() or None
         color_tag = str(form.get("color_tag") or "").strip() or None
         try:
-            telegram_id = int(raw_tid)
-        except (TypeError, ValueError):
-            return _redirect_list_form(form, err="شناسه تلگرام نامعتبر است")
+            target = parse_telegram_target(raw_tid)
+        except ValueError as exc:
+            return _redirect_list_form(form, err=str(exc))
+        if target.telegram_id is None:
+            # A username cannot create anyone (Telegram never gives its id); it can only open who is already here.
+            return await _open_existing_by_username(session, form, raw_tid, owner=is_explicit_owner_staff(staff), scope=scope)
+        telegram_id = target.telegram_id
 
         try:
             user = await admin_create_bot_user(
@@ -239,7 +261,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         # The screen is a React page fed by /api/panel/users/{id}/edit; an unknown or foreign
         # customer is turned away here, before the shell is served.
         loaded = await _require_scoped_user(session, staff, user_id)
-        if isinstance(loaded, (RedirectResponse, HTMLResponse)):
+        if isinstance(loaded, RedirectResponse):
             return loaded
         return spa_response("users/edit")
 
@@ -250,14 +272,15 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         session: AsyncSession = Depends(get_db),
     ):
         """The customer's Telegram photo as the viewer's own bot sees it; 404 shows the initial."""
-        loaded = await _require_scoped_user(session, staff, user_id, fragment=True)
-        if isinstance(loaded, (RedirectResponse, HTMLResponse)):
-            return Response(status_code=loaded.status_code)
+        try:
+            customer = await _scoped_user(session, staff, user_id)
+        except ScopedUserError as e:
+            return Response(status_code=e.status_code)
         try:
             bot = await photo_bot(session, shop_id=resolve_shop_scope_id(staff))
         except ShopScopeError:
             return Response(status_code=403)
-        bot_user_id, telegram_id = int(loaded.id), int(loaded.telegram_id)
+        bot_user_id, telegram_id = int(customer.id), int(customer.telegram_id)
         # End the read transaction: a cache miss waits on Telegram.
         await session.rollback()
         data = await user_photo(bot, bot_user_id=bot_user_id, telegram_id=telegram_id) if bot else None
@@ -303,7 +326,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
             return _redirect_user(user_id, err=str(e) or "مبلغ نامعتبر است")
         try:
             if await load_reseller_profile(session, int(user.id)) is not None:
-                # A reseller's wallet is also their PAYG shop wallet: same path as the reseller page.
+                # A reseller is told about the change: same path as the reseller page.
                 nonce = str(form.get("nonce") or "").strip()
                 key = f"user-page:{mode}:{user_id}:{amount}:{nonce}" if len(nonce) >= 8 else None
                 change = await adjust_reseller_wallet(
@@ -456,6 +479,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.notifications import actor_label_from_staff
+        from app.services.message_buttons import form_inputs
         from app.services.users_quick import send_staff_dm
 
         loaded = await _require_scoped_user(session, staff, user_id)
@@ -472,6 +496,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
                 shop_id=resolve_shop_scope_id(staff),
                 actor=actor_label_from_staff(staff),
                 sender_tg=int(staff.get("telegram_id") or 0),
+                buttons=form_inputs(form),
             )
             await session.commit()
         except ValueError as e:
@@ -490,7 +515,7 @@ def register_user_pages(app, *, render=None, require_admin, get_db, require_perm
         from app.services.users_quick import quick_renew_user
 
         form = await request.form()
-        if not staff_user_actions(staff).get("update"):
+        if not staff_service_actions(staff).get("update"):
             return _redirect_list_form(
                 form, err="نقش پاسارگارد شما اجازه تمدید ندارد", uid=user_id
             )

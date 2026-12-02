@@ -59,7 +59,6 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
             DeliveryFailure,
             Order,
             OrderStatus,
-            OrgPrincipal,
             Payment,
             PaymentStatus,
             Plan,
@@ -75,9 +74,6 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
                 referral_code="OWN1001",
             )
             session.add(owner)
-            await session.flush()
-            op = OrgPrincipal(depth=0, status="active", bot_user_id=owner.id)
-            session.add(op)
             await session.flush()
             buyer = BotUser(
                 telegram_id=2002,
@@ -120,7 +116,6 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             await session.commit()
-            self.org_principal_id = int(op.id)
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -136,10 +131,7 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
             "bot_user_id": 1,
             "username": "owner",
             "full_name": "Owner",
-            "org_principal_id": self.org_principal_id,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
+            "web_owner": True,
         }
         app = FastAPI()
 
@@ -159,7 +151,6 @@ class FinanceOrdersPaymentsLiveTests(unittest.IsolatedAsyncioTestCase):
             require_staff=require_staff,
             require_admin=require_staff,
             require_perm=lambda _perm: require_staff,
-            require_pg_perm=lambda _perm: require_staff,
             get_db=get_db,
         )
         return app

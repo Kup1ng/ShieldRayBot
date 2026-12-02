@@ -42,6 +42,16 @@ class ShopMiniappTabTests(OpsApiCase):
         self.assertEqual(extra["url"], f"{MINIAPP_BASE}s/{KEY_A}/")
         self.assertNotIn(KEY_B, response.text)
 
+    async def test_a_shop_sees_only_its_own_support_choice(self) -> None:
+        await set_setting(self.session, "miniapp_support_mode", "link", reseller_id=SHOP_A)
+        await set_setting(self.session, "miniapp_support_url", "https://t.me/shop_a_help", reseller_id=SHOP_A)
+        clear_settings_cache()
+        self.addCleanup(clear_settings_cache)
+        mine = await self.extra_for(SHOP_A)
+        other = await self.extra_for(SHOP_B)
+        self.assertEqual((mine["support_mode"], mine["support_url"]), ("link", "https://t.me/shop_a_help"))
+        self.assertEqual((other["support_mode"], other["support_url"]), ("ticket", ""))
+
     async def test_a_shop_that_may_not_open_it_is_told_what_to_do_next(self) -> None:
         extra = await self.extra_for(SHOP_B)
         self.assertFalse(extra["available"])

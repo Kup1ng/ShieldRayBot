@@ -28,8 +28,9 @@ logger = logging.getLogger(__name__)
 router = Router(name="terms")
 
 # Must match shop / reseller buy callback_data exactly.
-_RESUME_EXACT = frozenset({"shop:custom:buy", "shop:wholesale:buy"})
-_RESUME_PREFIXES = ("shop:buy:", "resapply:buy:")
+_RESELLER_APPLY_RESUME = frozenset({"resapply:send", "resapply:note"})
+_RESUME_EXACT = frozenset({"shop:custom:buy", "shop:wholesale:buy"}) | _RESELLER_APPLY_RESUME
+_RESUME_PREFIXES = ("shop:buy:",)
 
 
 def _resume_allowed(data: str | None) -> bool:
@@ -136,7 +137,24 @@ async def terms_accept(
     await callback.answer("پذیرفته شد ✅")
     object.__setattr__(callback, "data", resume)
     try:
-        if resume.startswith("shop:buy:") or resume in _RESUME_EXACT:
+        if resume in _RESELLER_APPLY_RESUME:
+            # Imported here: reseller_apply imports this module for the terms prompt.
+            from app.bot.handlers import reseller_apply
+
+            resume_handler = (
+                reseller_apply.resapply_send
+                if resume == reseller_apply.APPLY_SEND
+                else reseller_apply.resapply_note_ask
+            )
+            await resume_handler(
+                callback,
+                session,
+                db_user,
+                state,
+                is_reseller_bot=is_reseller_bot,
+                reseller_owner_id=reseller_owner_id,
+            )
+        elif resume.startswith("shop:buy:") or resume in _RESUME_EXACT:
             from app.bot.handlers import shop as shop_handlers
 
             if resume.startswith("shop:buy:"):
@@ -145,17 +163,6 @@ async def terms_accept(
                 await shop_handlers.custom_buy(callback, session, db_user, state)
             elif resume == "shop:wholesale:buy":
                 await shop_handlers.wholesale_buy(callback, session, db_user, state)
-        elif resume.startswith("resapply:buy:"):
-            from app.bot.handlers import reseller as reseller_handlers
-
-            await reseller_handlers.resapply_buy(
-                callback,
-                session,
-                db_user,
-                state,
-                is_reseller_bot=is_reseller_bot,
-                reseller_owner_id=reseller_owner_id,
-            )
     except Exception:
         logger.exception("terms resume failed gate=%s resume=%s", gate, resume)
         if callback.message:

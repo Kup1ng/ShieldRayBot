@@ -161,7 +161,7 @@ function ownerLimits(enabled: boolean): TabData {
   };
 }
 
-const hoursWrapper = () => screen.getByRole("spinbutton", { name: /درخواست دوباره/, hidden: true }).closest("[hidden]");
+const hoursWrapper = () => screen.getByRole("textbox", { name: /درخواست دوباره/, hidden: true }).closest("[hidden]");
 const textWrapper = () => screen.getByRole("textbox", { name: "پیام در انتظار تأیید", hidden: true }).closest("[hidden]");
 
 describe("the owner's limits tab", () => {
@@ -229,6 +229,7 @@ function shopLimits(withGate: boolean): ShopSettings {
   return {
     tab: "limits",
     nav: [],
+    area: { key: "customer", title: "مشتری و سرویس", href: "/shop-settings?tab=customer" },
     preview: false,
     shop_title: "فروشگاه",
     reset: { enabled: false, confirm: "" },

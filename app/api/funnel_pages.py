@@ -14,7 +14,7 @@ FUNNEL_PATH = "/funnel"
 
 
 def register_funnel_pages(
-    app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable,
+    app: FastAPI, *, require_staff: Callable, get_db: Callable,
 ) -> None:
     @app.get(FUNNEL_PATH)
     async def funnel_page(staff: dict = Depends(require_staff)) -> Response:

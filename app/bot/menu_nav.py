@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, ReplyKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.edit_mode import with_text_edit_row
 from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
+from app.services.bot_texts import INVOICE
 from app.services.custom_service_name import needs_service_name
 from app.services.service_scope import shop_services_clause
 from app.services.staff_free_checkout import may_take_order_free
+from app.services.trial_offer import TRIAL_MENU_KEY, customer_trial_plans, shows_trial_on_keyboard
 from app.services.users import current_shop_reseller_id, get_all_settings
 import logging
 
@@ -57,7 +60,6 @@ NAV_ADMIN_PLANS_KIND = "admin_plans_kind"
 NAV_ADMIN_PLANS_ADD_TYPE = "admin_plans_add_type"
 NAV_RESELLER = "reseller"
 NAV_RESELLER_SETTINGS = "reseller_settings"
-NAV_RESELLER_PLANS = "reseller_plans"
 NAV_RESELLER_APPLY = "reseller_apply"
 NAV_PAY = "pay"
 NAV_TOPUP_PAY = "topup_pay"
@@ -83,62 +85,43 @@ async def user_has_services(session: AsyncSession, user_id: int) -> bool:
     return result.scalar_one_or_none() is not None
 
 
-async def user_sees_my_services(
-    session: AsyncSession,
-    db_user: BotUser,
-    *,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> bool:
-    """True when My Services should appear (VPN rows, reseller capacity, or the add-existing entry).
+async def user_sees_my_services(session: AsyncSession, db_user: BotUser) -> bool:
+    """True when My Services should appear (VPN rows or the add-existing entry).
 
     While «افزودن سرویس قبلی» is on the button is shown to everybody, because the add button
     lives inside it and a customer without services has no other way to reach it.
     """
     if await user_has_services(session, int(db_user.id)):
         return True
-    from app.bot.service_import_ui import import_enabled
+    from app.bot.service_import_ui import import_in_services
 
-    if import_enabled(await get_all_settings(session)):
-        return True
-    from app.services.reseller_access import load_reseller_my_service_profile
-
-    profile = await load_reseller_my_service_profile(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    return profile is not None
+    return import_in_services(await get_all_settings(session))
 
 
-async def _platform_admin_menu_flags(
-    session: AsyncSession,
+async def keyboard_shows_trial(session: AsyncSession, ui: dict, user_id: int) -> bool:
+    """«دریافت تست» belongs on this customer's main keyboard.
+
+    The cheap setting checks run first, so a shop that keeps the button in the home offer pays
+    no query for it on every menu.
+    """
+    if not shows_trial_on_keyboard(ui) or TRIAL_MENU_KEY not in kb._menu_order(ui):
+        return False
+    return bool(await customer_trial_plans(session, ui, int(user_id)))
+
+
+async def _platform_admin_pg_features(
     db_user: BotUser,
     *,
     is_reseller_bot: bool = False,
-) -> tuple[frozenset[str], bool]:
-    """Live PG menu keys + representative-create flag for platform admin keyboards."""
-    from app.bot.auth import (
-        bot_migrated_pg_features,
-        is_bot_owner_principal,
-        platform_can_manage_representatives,
-    )
+) -> frozenset[str]:
+    """Live PG menu keys of the Owner's main admin for the admin keyboards."""
+    from app.bot.auth import bot_migrated_pg_features
 
-    feats: frozenset[str] = frozenset()
-    can_reps = False
     try:
-        if await is_bot_owner_principal(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        ):
-            feats = await bot_migrated_pg_features(
-                session, db_user, is_reseller_bot=is_reseller_bot
-            )
-            can_reps = await platform_can_manage_representatives()
+        return await bot_migrated_pg_features(db_user, is_reseller_bot=is_reseller_bot)
     except Exception:
-        feats = frozenset()
-        can_reps = False
-    return feats, can_reps
+        logger.warning("platform admin PG menu keys unavailable", exc_info=True)
+        return frozenset()
 
 
 async def admin_hub_reply_keyboard(
@@ -151,12 +134,8 @@ async def admin_hub_reply_keyboard(
     """Live admin hub keyboard — same flags as ``build_main_reply_keyboard``."""
     if ui is None:
         ui = await get_all_settings(session)
-    pg_feats, can_reps = await _platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
-    return kb.admin_reply_keyboard(
-        ui, pg_features=pg_feats, can_manage_representatives=can_reps
-    )
+    pg_feats = await _platform_admin_pg_features(db_user, is_reseller_bot=is_reseller_bot)
+    return kb.admin_reply_keyboard(ui, pg_features=pg_feats)
 
 
 async def build_main_reply_keyboard(
@@ -186,30 +165,10 @@ async def build_main_reply_keyboard(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-        can_add = False
-        if profile is not None:
-            from app.services.representative_unification import (
-                shop_bot_can_manage_representatives,
-            )
-
-            can_add = await shop_bot_can_manage_representatives(
-                session,
-                db_user,
-                is_reseller_bot=True,
-                reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
-            )
-        markup = kb.reseller_hub_main_keyboard(
-            profile, ui, can_add_representative=can_add
-        )
+        markup = kb.reseller_hub_main_keyboard(profile, ui)
         return markup, ui, role
     # Staff who own services see «سرویس‌های من» too, so every path builds the same menu.
-    has = await user_sees_my_services(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
+    has = await user_sees_my_services(session, db_user)
     show_creds = is_shop_owner_on_main_bot(db_user, is_reseller_bot=is_reseller_bot)
     owner_profile = None
     if show_creds and not as_user:
@@ -219,11 +178,8 @@ async def build_main_reply_keyboard(
         if owner_profile is not None and not owner_profile.is_active:
             owner_profile = None
     pg_feats: frozenset[str] | set[str] | None = None
-    can_reps = True
     if role == "admin" and not as_user:
-        pg_feats, can_reps = await _platform_admin_menu_flags(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
+        pg_feats = await _platform_admin_pg_features(db_user, is_reseller_bot=is_reseller_bot)
     from app.services.users import on as _setting_on
 
     # Apply CTA is for normal customers only. Admins/resellers already staff;
@@ -234,6 +190,8 @@ async def build_main_reply_keyboard(
         and "reseller_apply" in set(kb._menu_order(ui))
         and (as_user or role == "user")
     )
+    # Like the home offer: a customer menu only, never the admin's own keyboard.
+    show_trial = (as_user or role != "admin") and await keyboard_shows_trial(session, ui, int(db_user.id))
     markup = kb.main_reply_keyboard(
         role,
         has_services=has,
@@ -243,7 +201,7 @@ async def build_main_reply_keyboard(
         show_reseller_apply=show_apply,
         profile=owner_profile,
         pg_features=pg_feats,
-        can_manage_representatives=can_reps,
+        show_trial=show_trial,
     )
     return markup, ui, role
 
@@ -512,9 +470,9 @@ async def show_nav_keyboard(
         # Customer keyboard only — never leak admin/reseller hub buttons
         from app.db.models import Role as _Role
 
-        from app.bot.service_import_ui import import_enabled
+        from app.bot.service_import_ui import import_in_services
 
-        has = await user_has_services(session, db_user.id) or import_enabled(ui)
+        has = await user_has_services(session, db_user.id) or import_in_services(ui)
         exit_action = (
             kb.REPLY_ACTION_RESELLER if is_reseller_bot else kb.REPLY_ACTION_ADMIN
         )
@@ -532,6 +490,7 @@ async def show_nav_keyboard(
             as_user=True,
             show_reseller_apply=preview_apply,
             preview_exit_action=exit_action,
+            show_trial=await keyboard_shows_trial(session, ui, int(db_user.id)),
         )
     elif level == NAV_REVIEW:
         # Approve/reject still uses a dedicated reply keyboard (FSM entity selected)
@@ -583,7 +542,7 @@ async def present_order_pay(
         body = prompt
     order = await session.get(Order, int(order_id))
     if await needs_service_name(session, order):
-        await show_service_name_step(message, state, int(order_id), summary=summary)
+        await show_service_name_step(message, state, int(order_id), summary=summary, ui=ui)
         return
     staff_free = await may_take_order_free(
         session,
@@ -595,5 +554,10 @@ async def present_order_pay(
     await present_inline_only(
         message,
         text=body,
-        inline=kb.pay_methods(int(order_id), ui, staff_free=staff_free),
+        inline=_with_invoice_edit_row(kb.pay_methods(int(order_id), ui, staff_free=staff_free), summary),
     )
+
+
+def _with_invoice_edit_row(markup: InlineKeyboardMarkup, summary: str | None) -> InlineKeyboardMarkup:
+    """While edit mode is on, the payment screen offers its invoice texts for editing."""
+    return with_text_edit_row(markup, INVOICE.id) if summary and summary.strip() else markup

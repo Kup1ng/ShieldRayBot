@@ -5,7 +5,6 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-from tests.template_source import template_with_includes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -144,15 +143,6 @@ class WholesaleLogicTests(unittest.TestCase):
         sflat = [b.text for row in shop.keyboard for b in row]
         self.assertNotIn("فروش عمده", sflat)
 
-    def test_web_modal_and_route_exist(self):
-        html = template_with_includes("plans.html")
-        self.assertIn("panel-user-wholesale", html)
-        self.assertIn("modal-plan-unified", html)
-        self.assertIn("/plans/wholesale", html)
-        self.assertIn("wholesale_tiers", html)
-        api = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('"/plans/wholesale"', api)
-        self.assertIn("plans_wholesale_save", api)
 
     def test_order_has_quantity(self):
         src = (ROOT / "app/db/models.py").read_text(encoding="utf-8")
@@ -221,14 +211,14 @@ class ScopedPgUserStatsTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         with patch(
-            "app.services.pg_read.get_pg_for_reseller",
+            "app.services.pg_read.staff_pg_read_client",
             new=AsyncMock(return_value=pg),
         ):
             out = await build_reseller_pg_overview(
                 {
                     "pg_admin_username": "res1",
-                    "role": "reseller",
-                    "bot_user_id": 42,
+                    "role": "pg_staff",
+                    "pg_staff_id": 7,
                 },
                 session=MagicMock(),
             )
@@ -236,6 +226,16 @@ class ScopedPgUserStatsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(out.get("user_stats"))
         self.assertEqual(out["user_stats"]["active"], 1)
         self.assertEqual(out["user_stats"]["limited"], 1)
+
+    async def test_overview_is_never_ready_for_a_shop(self):
+        from app.services.pg_overview import build_reseller_pg_overview
+
+        out = await build_reseller_pg_overview(
+            {"pg_admin_username": "res1", "role": "reseller", "bot_user_id": 42},
+            session=MagicMock(),
+        )
+        self.assertFalse(out["ready"])
+        self.assertIsNone(out["user_stats"])
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from app.bot.middlewares import force_join_block_message
 from app.services.message_variables import (
-    DOMAIN_FORCE_JOIN,
     DOMAIN_PAYMENT,
     DOMAIN_USER,
     catalog_groups,
@@ -44,17 +43,6 @@ class MessageVariablesCatalogTests(unittest.TestCase):
         self.assertNotIn("/message-variables", hrefs(shop))
         self.assertNotIn("متغیرهای پیام", labels(shop))
 
-    def test_page_template_panel_aligned(self):
-        html = (ROOT / "app/web/templates/message_variables.html").read_text(encoding="utf-8")
-        self.assertIn("card card-flush", html)
-        self.assertIn("table-compact", html)
-        self.assertIn("msg-vars-token-box", html)
-        self.assertIn('data-copy="{{ v.token }}"', html)
-        self.assertIn("data-copy-idle", html)
-        self.assertIn("g.settings_href", html)
-        self.assertNotIn("page-sub", html)
-        self.assertNotIn("msg-vars-intro", html)
-        self.assertNotIn("msg-vars-toast", html)
 
     def test_domain_settings_deep_links(self):
         self.assertEqual(

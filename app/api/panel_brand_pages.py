@@ -9,7 +9,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 
 from app.services.authz import authz_from_staff, can_shop
 from app.services.panel_brand import LOGO_MAX_BYTES, BrandError, editable_scope, save_brand
@@ -20,8 +20,10 @@ PANEL_BRAND_PATH = "/panel-brand"
 OWNER_FORM_PATH = "/settings?tab=pwa"
 SHOP_FORM_PATH = "/shop-settings?tab=brand"
 SHOP_SETTINGS_PERMISSION = "shop_settings"
-# One file plus the short text fields; anything larger is refused before the body is parsed.
-MAX_BODY_BYTES = LOGO_MAX_BYTES + 64 * 1024
+# Two logo files (light and dark) plus the short text fields; anything larger is refused before the body is parsed.
+MAX_BODY_BYTES = 2 * LOGO_MAX_BYTES + 64 * 1024
+LOGO_FIELD = "panel_brand_logo"
+DARK_LOGO_FIELD = "panel_brand_logo_dark"
 TOO_LARGE = "حجم فایل ارسالی بیش از حد مجاز است"
 SAVED = "برند پنل ذخیره شد"
 FAILED = "ذخیرهٔ برند ناموفق بود"
@@ -35,6 +37,17 @@ def _back(path: str, *, ok: str = "", err: str = "") -> RedirectResponse:
 def _body_too_large(request: Request) -> bool:
     raw = request.headers.get("content-length", "")
     return raw.isascii() and raw.isdigit() and int(raw) > MAX_BODY_BYTES
+
+
+async def _read_logo(form: FormData, field: str) -> bytes | None:
+    """The uploaded file of one logo field, None when none was chosen; raises ``ValueError`` when too large."""
+    upload = form.get(field)
+    if not isinstance(upload, UploadFile) or not upload.filename:
+        return None
+    data = await upload.read(LOGO_MAX_BYTES + 1)
+    if len(data) > LOGO_MAX_BYTES:
+        raise ValueError(TOO_LARGE)
+    return data
 
 
 def register_panel_brand_pages(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
@@ -54,12 +67,11 @@ def register_panel_brand_pages(app: FastAPI, *, require_staff: Callable, get_db:
         if _body_too_large(request):
             return _back(back, err=TOO_LARGE)
         form = await request.form()
-        logo = form.get("panel_brand_logo")
-        logo_bytes: bytes | None = None
-        if isinstance(logo, UploadFile) and logo.filename:
-            logo_bytes = await logo.read(LOGO_MAX_BYTES + 1)
-            if len(logo_bytes) > LOGO_MAX_BYTES:
-                return _back(back, err=TOO_LARGE)
+        try:
+            logo_bytes = await _read_logo(form, LOGO_FIELD)
+            dark_logo_bytes = await _read_logo(form, DARK_LOGO_FIELD)
+        except ValueError as exc:
+            return _back(back, err=str(exc))
         try:
             await save_brand(
                 session,
@@ -67,7 +79,9 @@ def register_panel_brand_pages(app: FastAPI, *, require_staff: Callable, get_db:
                 name=form.get("panel_brand_name"),
                 color=form.get("panel_brand_color"),
                 logo_bytes=logo_bytes,
-                clear_logo=bool(form.get("panel_brand_logo_clear")),
+                clear_logo=bool(form.get(f"{LOGO_FIELD}_clear")),
+                dark_logo_bytes=dark_logo_bytes,
+                clear_dark_logo=bool(form.get(f"{DARK_LOGO_FIELD}_clear")),
             )
         except BrandError as exc:
             await session.rollback()

@@ -5,7 +5,6 @@ from __future__ import annotations
 import unittest
 
 
-from app.api.app import templates
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_tab_groups import MESSAGE_VARIABLES_TAB, group_settings_tabs, resolve_merged_tab
 from app.services.users import SETTINGS_TABS
@@ -51,25 +50,6 @@ class MergedTabTests(unittest.TestCase):
         self.assertEqual(resolve_merged_tab("buttons"), "buttons")
         for key in ("colors", "qr", "limits", "general", "nonsense"):
             self.assertEqual(resolve_merged_tab(key), key)
-
-
-class SectionStripTests(unittest.TestCase):
-    def render(self, active: str, base: str = "/settings") -> str:
-        tabs = SETTINGS_TABS if base == "/settings" else RESELLER_SETTINGS_TABS
-        macro = templates.env.get_template("_settings_tab_nav.html").module.grouped_settings_tabs
-        return str(macro(group_settings_tabs(tabs, active), active, base, "tabs"))
-
-    def test_section_strip_shows_only_for_the_active_merged_tab(self) -> None:
-        html = self.render("qr")
-        self.assertEqual(html.count("settings-sections"), 1)
-        self.assertIn('href="/settings?tab=qr" class="active" aria-current="page"', html)
-        self.assertIn('href="/settings?tab=naming" class=""', html)
-        self.assertNotIn("settings-sections", self.render("limits"))
-
-    def test_shop_sections_stay_on_the_shop_base(self) -> None:
-        html = self.render("appearance", "/shop-settings")
-        self.assertIn('href="/shop-settings?tab=welcome"', html)
-        self.assertNotIn('href="/settings?', html)
 
 
 if __name__ == "__main__":

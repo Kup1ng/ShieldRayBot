@@ -229,11 +229,13 @@ class LegacyInlineSendTests(QueueCase):
 
 class HistoryPayloadTests(QueueCase):
     async def history(self, *rows):
-        from app.services.marketing_panel import broadcast_history
+        from app.api.broadcast_pages import HISTORY_LIMIT, history_row
+        from app.services.broadcast import list_broadcast_history
 
         self.session.add_all(rows)
         await self.session.commit()
-        return {row["id"]: row for row in await broadcast_history(self.session)}
+        logs = await list_broadcast_history(self.session, limit=HISTORY_LIMIT)
+        return {row["id"]: row for row in (history_row(log) for log in logs)}
 
     def row(self, status, text="hello"):
         return BroadcastLog(status=status, audience="all", text=text, total=10, ok_count=3, fail_count=1,

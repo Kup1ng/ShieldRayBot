@@ -54,9 +54,9 @@ async def shop_figures(session: AsyncSession, viewer: overview.Viewer, period: s
     }
 
 
-def register_bot_overview_pages(app, *, render, require_perm, require_admin, get_db) -> None:
-    # ``render`` stays in the signature shared by every page registration; the React page needs none.
-    del render, get_db
+def register_bot_overview_pages(app, *, require_perm, require_admin, get_db) -> None:
+    # ``get_db`` stays in the signature shared by every page registration; the React page needs none.
+    del get_db
 
     @app.get("/dashboard", response_class=HTMLResponse)
     async def dashboard(staff: dict = Depends(require_perm("dashboard"))):

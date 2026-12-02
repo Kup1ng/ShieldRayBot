@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.db.models import OrderStatus, PaymentMethod, Plan
+from app.services.catalog_pricing import displayed_quote
 
 
 class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
@@ -20,7 +20,6 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
             is_active=True,
             is_trial=False,
             price=5000,
-            owner_reseller_id=42,
         )
         captured: dict = {}
 
@@ -32,11 +31,13 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.orders.get_catalog_plan", new=AsyncMock(return_value=plan)),
             patch("app.services.orders.apply_discount", new=AsyncMock(return_value=(0, None))),
-            patch("app.services.orders.apply_random_discount", new=AsyncMock(return_value=False)) as random_discount,
+            patch("app.services.orders.apply_automatic_discounts", new=AsyncMock()) as automatic_discounts,
             patch("app.services.orders._shop_reseller_id", return_value=42),
+            # The shop's wallet precheck has its own tests; here it must see the shop context.
+            patch("app.services.orders.new_order_subject", new=AsyncMock(return_value="subject")) as subject,
+            patch("app.services.orders.precheck_shop_sale", new=AsyncMock()) as precheck,
             patch("app.services.orders.require_purchase_contact", new=AsyncMock()),
             # The shop's volume ceiling is covered elsewhere; this test is about attribution.
-            patch("app.services.orders._assert_plan_volume_available", new=AsyncMock()),
             patch(
                 "app.services.orders.Order",
                 side_effect=lambda **kw: SimpleNamespace(**kw),
@@ -52,32 +53,30 @@ class ShopOrderAttributionTests(unittest.IsolatedAsyncioTestCase):
         order = captured["order"]
         self.assertEqual(order.reseller_id, 42)
         self.assertNotEqual(order.reseller_id, 99)
-        self.assertEqual(random_discount.call_args.args[1].reseller_id, 42)
+        self.assertEqual(automatic_discounts.call_args.args[1].reseller_id, 42)
+        self.assertEqual(subject.await_args.args[1], 42)
+        self.assertEqual(precheck.await_args.args[1], 42)
 
-    async def test_get_catalog_plan_hides_other_shop(self):
+    async def test_get_catalog_plan_sells_an_owner_plan_at_the_shop_price(self):
         from app.services.orders import get_catalog_plan
 
-        plan = SimpleNamespace(id=3, owner_reseller_id=7)
+        plan = Plan(id=3, price=5000, category_id=None, is_trial=False)
         session = AsyncMock()
         session.get = AsyncMock(return_value=plan)
-        with patch(
-            "app.services.users.current_shop_reseller_id",
-            return_value=42,
-        ):
-            self.assertIsNone(await get_catalog_plan(session, 3))
-
-    async def test_get_catalog_plan_allows_own_shop(self):
-        from app.services.orders import get_catalog_plan
-
-        plan = Plan(id=3, owner_reseller_id=42, price=5000, category_id=None, is_trial=False)
-        session = AsyncMock()
-        session.get = AsyncMock(return_value=plan)
-        session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: []))
+        session.scalar = AsyncMock(return_value="all")  # the shop's plan scope
+        session.scalars = AsyncMock(
+            side_effect=[
+                SimpleNamespace(all=lambda: [3]),  # in-scope plan ids
+                SimpleNamespace(all=lambda: []),  # active catalog discounts
+            ]
+        )
+        session.execute = AsyncMock(return_value=SimpleNamespace(all=lambda: [(3, 4500)]))
         with patch(
             "app.services.users.current_shop_reseller_id",
             return_value=42,
         ):
             self.assertIs(await get_catalog_plan(session, 3), plan)
+        self.assertEqual(displayed_quote(plan).price, 4500)
 
 
 class WalletClaimTests(unittest.IsolatedAsyncioTestCase):
@@ -125,24 +124,9 @@ class InstallUpdateSpeedTests(unittest.TestCase):
 
 
 class PanelLoadingTests(unittest.TestCase):
-    def test_base_uses_vazirmatn_and_small_logo(self):
-        src = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("/static/fonts.css", src)
-        fonts = Path("app/web/static/fonts.css").read_text(encoding="utf-8")
-        self.assertIn("Vazirmatn", fonts)
-        self.assertIn("Vazirmatn-Variable.woff2", fonts)
-        self.assertNotIn("fonts.googleapis.com", src)
-        self.assertIn("/static/logo-64.png", src)
-        self.assertNotIn('/static/logo.png"', src)
-
     def test_setup_complete_caches_true(self):
         src = Path("app/services/setup_wizard.py").read_text(encoding="utf-8")
         self.assertIn("_SETUP_COMPLETE_CACHED", src)
-
-    def test_pg_gate_ttl_cache(self):
-        src = Path("app/services/pg_staff_access.py").read_text(encoding="utf-8")
-        self.assertIn("_PG_GATE_CACHE", src)
-        self.assertIn("_PG_GATE_TTL_SEC", src)
 
     def test_qr_offloaded_to_thread(self):
         src = Path("app/services/delivery.py").read_text(encoding="utf-8")

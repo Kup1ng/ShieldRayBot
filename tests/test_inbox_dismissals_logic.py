@@ -71,13 +71,12 @@ class InboxDismissalsLogicTests(unittest.TestCase):
             with patch.object(mod, "load_dismissals", AsyncMock(return_value=[row_update, row_ac])):
                 await mod.cleanup_resolved_dismissals(
                     session,
-                    {"role": "admin", "org_principal_id": 1},
+                    {"role": "admin", "web_owner": True},
                     {
                         "action_center_ok": False,
                         "update": {"update_available": False},
                         "shop_maintenance": False,
                         "capacity_warn": False,
-                        "payg_risk": {},
                         "ticket_alert": None,
                         "action_center": {"pending": 3, "entries": []},
                     },
@@ -89,15 +88,6 @@ class InboxDismissalsLogicTests(unittest.TestCase):
 
         asyncio.run(_run())
 
-    def test_dismiss_route_wires_flash_and_dual_cache(self):
-        from pathlib import Path
-
-        src = Path("app/api/home_pages.py").read_text(encoding="utf-8")
-        self.assertIn("redirect_bulk(return_to, ok=", src)
-        self.assertIn("invalidate_sidebar_counts", src)
-        self.assertIn("sidebar_cache_key", src)
-        inbox = Path("app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertIn('name="csrf_token"', inbox.split("form-inbox-dismiss-reset")[1][:400])
 
     def test_forever_dismiss_hides_while_active(self):
         from app.services.inbox_dismissals import MODE_FOREVER, is_dismissed
@@ -142,31 +132,21 @@ class InboxDismissalsLogicTests(unittest.TestCase):
         self.assertEqual(ctx["action_center"]["entries"], [])
         self.assertFalse(ctx["action_center"]["has_items"])
 
-    def test_reset_endpoint_wired(self):
-        from pathlib import Path
-
-        src = Path("app/api/home_pages.py").read_text(encoding="utf-8")
-        inbox = Path("app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertIn("/inbox/dismiss/reset", src)
-        self.assertIn("clear_staff_dismissals", src)
-        self.assertIn("inbox-tools-card", inbox)
-        self.assertIn("بازنشانی اعلان‌های مخفی", inbox)
 
     def test_staff_dismiss_key_candidates(self):
         from app.services.inbox_dismissals import staff_dismiss_key, staff_dismiss_key_candidates
 
-        staff = {"role": "admin", "bot_user_id": 42, "org_principal_id": 7, "username": "owner"}
+        staff = {"role": "admin", "bot_user_id": 42, "username": "owner"}
         keys = staff_dismiss_key_candidates(staff)
-        self.assertEqual(staff_dismiss_key(staff), "op:7")
-        self.assertIn("op:7", keys)
+        self.assertEqual(staff_dismiss_key(staff), "admin:b42")
+        self.assertIn("admin:b42", keys)
         self.assertIn("admin:42", keys)
         self.assertIn("admin:owner", keys)
-        self.assertIn("admin:p7", keys)
 
     def test_staff_dismissal_clause_covers_username(self):
         from app.services.inbox_dismissals import _staff_dismissal_clause
 
-        staff = {"role": "admin", "username": "owner", "org_principal_id": 7}
+        staff = {"role": "admin", "username": "owner"}
         clause = _staff_dismissal_clause(staff)
         self.assertIsNotNone(clause)
 

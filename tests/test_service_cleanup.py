@@ -261,6 +261,20 @@ class CleanupRoutesTests(CleanupCase):
         for other in ("foreign", "platform"):
             self.assertNotIn(other, response.text)
 
+    async def test_the_data_says_why_due_services_wait_for_this_shop_only(self) -> None:
+        await self.set_shop_permissions("dashboard,service_cleanup")
+        async with await self.session() as session:
+            await cleanup.save_policy(session, shop_id=SHOP, policy=cleanup.parse_policy_form(form()), now=NOW - timedelta(days=30))
+        await self.add_service(1, 20, SHOP, quota_expire_at=NOW - timedelta(days=20), cleanup_error="delete_failed",
+                               cleanup_error_at=NOW)
+        await self.add_service(2, 21, OTHER_SHOP, quota_expire_at=NOW - timedelta(days=20), cleanup_error="panel_unreadable",
+                               cleanup_error_at=NOW)
+        response = await self.call_as(SHOP_SESSION, "GET", API_PATH)
+        self.assertEqual(response.status_code, 200)
+        labels = [item["label"] for item in response.json()["reasons"]]
+        self.assertIn("حذف در پنل انجام نشد؛ دوباره تلاش می‌شود", labels)
+        self.assertNotIn("پنل برای این سرویس جواب نداد", response.text)
+
     async def test_the_platform_data_never_shows_a_shops_rule_or_services(self) -> None:
         async with await self.session() as session:
             await cleanup.save_policy(session, shop_id=SHOP, policy=cleanup.parse_policy_form(form(time_days="99")), now=NOW - timedelta(days=30))

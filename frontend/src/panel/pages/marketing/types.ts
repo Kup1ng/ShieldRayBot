@@ -111,6 +111,8 @@ export type WheelSettings = {
   spin_cost: number;
   daily_limit: number;
   cooldown_seconds: number;
+  /** «هر چند روز یکبار»: days between a customer's spins (0 = no interval). */
+  interval_days: number;
   free_spins_daily: number;
   submenu_active: string[];
   submenu_hidden: string[];
@@ -144,6 +146,10 @@ export type CampaignRow = {
 };
 
 export type CampaignsData = {
+  /** The group-message page campaigns were merged into: /broadcast for the owner, /shop-broadcast for a shop. */
+  /** The group-message page the campaigns open from, or "" for staff who may not open it. */
+  group_href: string;
+  /** The marketing tab strip, only when there is no group-message page to go back to. */
   sections: MarketingSection[];
   audiences: Option[];
   audience: string;
@@ -173,9 +179,15 @@ export type BroadcastRow = {
   status_label: string;
   created_by: string;
   is_active: boolean;
+  /** The message carries inline buttons. */
+  has_buttons: boolean;
+  /** When a scheduled message goes out («۵ آذر، ساعت ۰۹:۳۰»), "" for an immediate send. */
+  scheduled_for: string;
+  /** «عکس» or «ویدیو» when the message carries media, else "". */
+  media_label: string;
+  /** The buttons are links to the bot, so they keep working when the message is forwarded. */
+  share_buttons?: boolean;
 };
-
-export type BroadcastData = { sections: MarketingSection[]; history: BroadcastRow[] };
 
 /** /api/panel/random-discounts (app/api/random_discounts.py). */
 export type RandomDiscountRow = {
@@ -197,3 +209,8 @@ export type RandomDiscountsData = {
   next_before: number | null;
   request_key: string;
 };
+
+/** The marketing list (app/api/marketing_pages.py): one group per topic, one row per section the staff member may open. */
+export type MarketingHubRow = { label: string; href: string; description: string; icon: string };
+export type MarketingHubGroup = { key: string; label: string; rows: MarketingHubRow[] };
+export type MarketingHub = { groups: MarketingHubGroup[] };

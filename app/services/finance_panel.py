@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.dashboard_trend import sales_trend_or_empty
-from app.services.db_safe import recover_session, rollback_quiet
+from app.services.db_safe import recover_session
 from app.services.staff_audit import parse_before_id
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_reports import build_finance_report
@@ -31,6 +31,7 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
+from app.services.payment_receipts import extra_receipt_counts
 from app.services.payment_voids import STATUS_REVIEW, list_voids
 from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id, shop_owner_id
 from app.services.stuck_order_resolution import describe_stuck_orders
@@ -58,7 +59,6 @@ class FinanceAccess:
     can_orders: bool
     can_payments: bool
     can_settings: bool
-    can_billing: bool
     can_void_payment: bool
     platform: bool
 
@@ -71,6 +71,7 @@ class FinanceAccess:
         tabs: list[str] = []
         if self.any_list:
             tabs.append("reports")
+            tabs.append("charts")
         if self.can_orders:
             tabs.append("orders")
         if self.can_payments:
@@ -88,7 +89,6 @@ def finance_access(staff: dict) -> FinanceAccess:
         can_orders=can_shop(authz, "orders"),
         can_payments=can_shop(authz, "payments"),
         can_settings=can_settings,
-        can_billing=can_settings and staff.get("role") == "admin" and platform,
         can_void_payment=can_shop(authz, "payment_void") and (platform or bool(shop_owner_id(staff))),
         platform=platform,
     )
@@ -157,6 +157,13 @@ def _user_ref(user: BotUser | None, fallback: object) -> dict[str, Any]:
         "name": _user_name(user, fallback),
         "is_demo": bool(user is not None and user.is_demo),
     }
+
+
+def _receipt_count(payment: Payment | None, extras: dict[int, int]) -> int:
+    """Receipt photos of the payment the viewer can step through (0 without an image receipt)."""
+    if payment is None or not _has_receipt(payment):
+        return 0
+    return 1 + int(extras.get(int(payment.id), 0))
 
 
 def _has_receipt(payment: Payment | None) -> bool:
@@ -241,6 +248,7 @@ async def orders_page(session: AsyncSession, staff: dict, *, q: str | None, page
     )
     pager = build_list_pager(page=page_no, page_size=size, fetched=len(orders), total=total)
     payments = await _latest_payments(session, [int(o.id) for o in orders])
+    extras = await extra_receipt_counts(session, [int(p.id) for p in payments.values()])
     rows = []
     for order in orders:
         payment = payments.get(int(order.id))
@@ -256,6 +264,7 @@ async def orders_page(session: AsyncSession, staff: dict, *, q: str | None, page
                 "created_at": _stamp(order.created_at),
                 "stuck": stuck,
                 "receipt_payment_id": int(payment.id) if payment is not None and _has_receipt(payment) else None,
+                "receipt_count": _receipt_count(payment, extras),
                 "actions": order_actions(order, payment, stuck=stuck),
                 "bulk_ops": order_bulk_ops(order, payment),
             }
@@ -302,11 +311,15 @@ async def _receipt_matches(session: AsyncSession, staff: dict, payments: list[Pa
     for payment in payments:
         if payment.status != "pending" or not payment.receipt_file_id:
             continue
+        payment_id = int(payment.id)
         try:
-            found = await suggest_receipt_matches(session, payment=payment, window_minutes=window, reseller_id=shop_id)
+            # A savepoint: a failed suggestion must not expire the payments the list still shows.
+            async with session.begin_nested():
+                found = await suggest_receipt_matches(
+                    session, payment=payment, window_minutes=window, reseller_id=shop_id
+                )
         except Exception:  # noqa: BLE001 - a hint failing must not blank the list
-            logger.warning("receipt match failed payment=%s", payment.id, exc_info=True)
-            await rollback_quiet(session)
+            logger.warning("receipt match failed payment=%s", payment_id, exc_info=True)
             continue
         if found:
             matches[int(payment.id)] = [int(m["id"]) for m in found[:RECEIPT_MATCH_LIMIT]]
@@ -336,6 +349,7 @@ async def payments_page(
     if payer_ids:
         payers = {int(u.id): u for u in (await session.execute(select(BotUser).where(BotUser.id.in_(payer_ids)))).scalars().all()}
     voids = await list_voids(session, [int(p.id) for p in payments])
+    extras = await extra_receipt_counts(session, [int(p.id) for p in payments])
     matches = await _receipt_matches(session, staff, payments)
     rows = []
     for payment in payments:
@@ -352,6 +366,7 @@ async def payments_page(
                 "status": str(payment.status),
                 "order_id": int(payment.order_id) if payment.order_id else None,
                 "has_receipt": _has_receipt(payment),
+                "receipt_count": _receipt_count(payment, extras),
                 "void_review": bool(void_review),
                 "can_void": bool(can_void),
                 "can_retry_void": bool(can_retry_void),
@@ -388,7 +403,7 @@ def _stuck_payload(reason: Any) -> dict[str, Any] | None:
 
 
 async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
-    from app.services.payment_review_diag import diagnose_order_delivery
+    from app.services.payment_review_diag import diagnose_order_deliveries
     from app.services.ux20 import list_open_delivery_failures, list_stuck_paid_orders
 
     shop_id = _shop_id(staff)
@@ -406,13 +421,8 @@ async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
     for order in stuck:
         orders.setdefault(int(order.id), order)
     payments = await _latest_payments(session, order_ids)
-    diagnoses: dict[int, Any] = {}
-    for oid, order in orders.items():
-        try:
-            diagnoses[oid] = await diagnose_order_delivery(session, order, payment=payments.get(oid))
-        except Exception:  # noqa: BLE001 - one unreadable row must not hide the queue
-            logger.debug("delivery diagnosis failed order=%s", oid, exc_info=True)
-            await rollback_quiet(session)
+    # Open delivery failures of every row are read once; a row that cannot be diagnosed is left out.
+    diagnoses: dict[int, Any] = await diagnose_order_deliveries(session, orders.values(), payments)
     reasons = await describe_stuck_orders(session, stuck)
 
     def row(oid: int, *, failure: Any | None) -> dict[str, Any]:
@@ -441,6 +451,7 @@ async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
 
 
 async def cancellations_page(session: AsyncSession, staff: dict, access: FinanceAccess, *, before: str | None) -> dict[str, Any]:
+    from app.services.service_cancellation_settings import AUTO_ACTOR
     from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
 
     try:
@@ -460,6 +471,11 @@ async def cancellations_page(session: AsyncSession, staff: dict, access: Finance
                 "reason": str(row.reason or ""),
                 "operator_note": str(row.operator_note or ""),
                 "refund_amount": int(row.refund_amount) if row.refund_amount is not None else None,
+                # The shop's refund rule applied when the request was made (None for older requests).
+                "suggested_refund": int(row.suggested_refund) if row.suggested_refund is not None else None,
+                "paid_amount": int(row.paid_amount) if row.paid_amount is not None else None,
+                "remaining_percent": int(row.remaining_percent) if row.remaining_percent is not None else None,
+                "auto_approved": row.processed_by == AUTO_ACTOR,
             }
             for row, username in rows
         ],

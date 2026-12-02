@@ -4,23 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const action = vi.fn();
 const ask = vi.fn();
+const get = vi.fn();
 
 vi.mock("../../core/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../core/api")>();
-  return { ...actual, panelAction: (path: string, fields: unknown) => action(path, fields) };
+  return { ...actual, panelAction: (path: string, fields: unknown) => action(path, fields), panelGet: (path: string) => get(path) };
 });
 vi.mock("../../core/confirm", () => ({ confirm: (message: string, options: unknown) => ask(message, options) }));
+vi.mock("../../layout/PanelShell", () => ({ PanelShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-import { eligibleFor } from "./ApplicationsPage";
-import { renewAsk } from "./MySubscriptionPage";
+import { ApplicationsPage, eligibleFor } from "./ApplicationsPage";
+import { CreateDialog } from "./CreateDialogs";
 import { ReasonDialog } from "./ReasonDialog";
 import { rowActions } from "./ResellersTable";
 import { shopsText } from "./ShopReviewPage";
-import type { ApplicationRow, PackageChoice, ResellerRow } from "./types";
+import type { ApplicationRow, CreateOptions, ResellerRow } from "./types";
 
 beforeEach(() => {
   action.mockReset();
   ask.mockReset();
+  get.mockReset();
   ask.mockResolvedValue(true);
 });
 
@@ -32,25 +35,18 @@ const ROW: ResellerRow = {
   telegram_id: 303,
   role: "reseller",
   tag: { key: "green", title: "مطمئن" },
-  billing_mode: "fixed",
   status: "active",
-  oversold: false,
   bot_username: null,
   web_username: null,
   setup: "none",
-  usage: { users_text: "3/10", traffic_text: "5/50", lifetime_text: null },
   wallet_balance: 0,
 };
 
-const HANDLERS = { onEdit: vi.fn(), onTag: vi.fn(), onDeleteShop: vi.fn(), onDeleteUser: vi.fn() };
+const HANDLERS = { onEdit: vi.fn(), onTag: vi.fn(), onDeleteShop: vi.fn(), onDeleteUser: vi.fn(), onHold: vi.fn() };
 
 describe("reseller row actions", () => {
   it("offers the owner the whole menu", () => {
-    expect(rowActions(ROW, true, HANDLERS).map((a) => a.id)).toEqual(["edit", "tag", "delete_shop", "delete_user"]);
-  });
-
-  it("offers a representative only the risk tag", () => {
-    expect(rowActions(ROW, false, HANDLERS).map((a) => a.id)).toEqual(["tag"]);
+    expect(rowActions(ROW, HANDLERS).map((a) => a.id)).toEqual(["edit", "tag", "delete_shop", "delete_user"]);
   });
 });
 
@@ -79,29 +75,52 @@ describe("reason dialog", () => {
 
 describe("applications", () => {
   const rows: ApplicationRow[] = [
-    { id: 1, user_id: 1, user_name: "a", telegram_id: 1, plan_name: "p", price: 1, status: "awaiting_approval", ops: ["approve", "reject"] },
-    { id: 2, user_id: 2, user_name: "b", telegram_id: 2, plan_name: "p", price: 1, status: "pending_payment", ops: ["reject"] },
-    { id: 3, user_id: 3, user_name: "c", telegram_id: 3, plan_name: "p", price: 1, status: "approved", ops: [] },
+    { id: 1, user_id: 1, user_name: "a", telegram_id: 1, note: "فروش در شهر ما", status: "awaiting_approval", ops: ["approve", "reject"] },
+    { id: 2, user_id: 2, user_name: "b", telegram_id: 2, note: "", status: "rejected", ops: [] },
+    { id: 3, user_id: 3, user_name: "c", telegram_id: 3, note: "", status: "approved", ops: [] },
   ];
 
   it("counts only the rows that accept the operation", () => {
     const all = new Set([1, 2, 3]);
     expect(eligibleFor(rows, all, "approve")).toEqual([1]);
-    expect(eligibleFor(rows, all, "reject")).toEqual([1, 2]);
+    expect(eligibleFor(rows, all, "reject")).toEqual([1]);
+  });
+
+  it("shows the applicant's note and no package or price", async () => {
+    get.mockResolvedValue({ rows });
+    render(<ApplicationsPage />);
+    expect((await screen.findAllByText("فروش در شهر ما")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("columnheader", { name: "یادداشت" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "مبلغ" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "پلن" })).toBeNull();
   });
 });
 
-describe("my subscription", () => {
-  const choice = (relation: PackageChoice["relation"]): PackageChoice => ({ plan_id: 2, name: "طلایی", users: 10, gb: 100, duration_days: 30, price: 200000, relation, label: "ارتقا", blocked: null, warnings: [] });
+describe("owner create dialog", () => {
+  const options: CreateOptions = { feature_perms: [{ key: "orders", label: "سفارش‌ها" }], color_tags: [{ key: "green", title: "مطمئن" }] };
 
-  it("asks with the price before renewing the current package", () => {
-    const ask = renewAsk(choice("current"));
-    expect(ask.title).toBe("تمدید بسته");
-    expect(ask.text).toContain("۲۰۰٬۰۰۰ تومان");
+  it("grants a shop with the telegram id, tag and permissions only", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(options);
+    action.mockResolvedValue({ ok: true, message: "" });
+    render(<CreateDialog open onClose={() => undefined} onDone={() => undefined} />);
+    await user.type(await screen.findByRole("textbox", { name: /آیدی عددی یا یوزرنیم تلگرام/ }), "123456");
+    expect(screen.queryByText("پلن نمایندگی")).toBeNull();
+    expect(screen.queryByText(/پاسارگارد/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "ذخیره و ارسال اطلاعات" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/resellers", { telegram_id: "123456", color_tag: "green", perm_orders: true }));
   });
+});
 
-  it("warns that a new package applies at once", () => {
-    expect(renewAsk(choice("upgrade")).text).toContain("همین حالا اعمال می‌شود");
+describe("owner create dialog telegram id", () => {
+  it("accepts a @username and sends it as typed", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue({ feature_perms: [], color_tags: [{ key: "green", title: "مطمئن" }] } satisfies CreateOptions);
+    action.mockResolvedValue({ ok: true, message: "" });
+    render(<CreateDialog open onClose={() => undefined} onDone={() => undefined} />);
+    await user.type(await screen.findByRole("textbox", { name: /آیدی عددی یا یوزرنیم تلگرام/ }), "@shop_owner");
+    await user.click(screen.getByRole("button", { name: "ذخیره و ارسال اطلاعات" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/resellers", { telegram_id: "@shop_owner", color_tag: "green" }));
   });
 });
 

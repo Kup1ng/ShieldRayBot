@@ -20,12 +20,9 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.miniapp_pages import register_miniapp_pages
-from app.api.customer_features import register_customer_features
 from app.bot.handlers.purchase_contact import PurchaseContactStates, prompt_purchase_contact_if_needed, receive_purchase_contact
 from app.bot.handlers.shop import shop_buy
 from app.db.models import Base, BotUser, Order, Payment, Plan, PurchaseContact, ResellerProfile, ServiceCancellation, UserService
@@ -223,10 +220,10 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         async def db() -> AsyncSession:
             return self.session
 
-        register_miniapp_pages(app, render=None, get_db=db)
+        register_miniapp_pages(app, get_db=db)
         with patch("app.api.miniapp_pages.load_mini_user", AsyncMock(return_value=self.user)), patch("app.api.miniapp_pages._require_commerce_ready", AsyncMock()):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test") as client:
-                response = await client.post("/api/mini/buy", json={"plan_id": 1})
+                response = await client.post("/api/mini/buy", json={"plan_id": 1, "service_name": "buyer1"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("verify_phone", response.json()["detail"])
         self.assertEqual(await self.session.scalar(sa.select(sa.func.count()).select_from(Payment)), 0)
@@ -234,7 +231,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.user.wallet_balance, 1000)
 
     async def request(self, service_id: int = 11, shop_id: int | None = None) -> int:
-        row = await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, reason="<b>دیگر نیاز ندارم</b>")
+        row = await request_cancellation(self.session, self.user, service_id, shop_id=shop_id, ui={}, reason="<b>دیگر نیاز ندارم</b>")
         return row["id"]
 
     async def test_repeated_cancellation_notifies_once_after_committed_claim(self) -> None:
@@ -385,48 +382,9 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
     async def test_wrong_shop_or_customer_cannot_queue_cancellation_notice(self) -> None:
         for user, service_id, shop_id in [(self.other, 11, None), (self.user, 12, 3)]:
             with self.assertRaises(ValueError):
-                await request_cancellation(self.session, user, service_id, shop_id=shop_id, reason="درخواست")
+                await request_cancellation(self.session, user, service_id, shop_id=shop_id, ui={}, reason="درخواست")
         self.assertEqual(await self.session.scalar(sa.select(sa.func.count()).select_from(ServiceCancellation)), 0)
 
-    async def test_notice_review_status_is_visible_in_the_panel(self) -> None:
-        request_id = await self.request()
-        row = await self.session.get(ServiceCancellation, request_id)
-        row.notification_status = "review"
-        row.reason = "<b>xss</b>"
-        await self.session.commit()
-        app = FastAPI()
-
-        async def db() -> AsyncSession:
-            yield self.session
-
-        async def auth() -> dict[str, object]:
-            return {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
-
-        register_customer_features(
-            app, render=lambda *a, **k: HTMLResponse(""), require_staff=auth, get_db=db
-        )
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test") as client:
-            redirected = await client.get("/service-cancellations", follow_redirects=False)
-        self.assertEqual(redirected.status_code, 303)
-        self.assertIn("/finance?tab=cancellations", redirected.headers.get("location", ""))
-
-        from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
-
-        rows, _ = await list_cancellation_requests(self.session, None, limit=50)
-        templates = Environment(
-            loader=FileSystemLoader(str(Path(__file__).resolve().parents[1] / "app/web/templates")),
-            autoescape=select_autoescape(),
-        )
-        html = templates.get_template("_finance_cancellations.html").render(
-            cancel_requests=rows,
-            cancel_labels=STATUS_LABELS,
-            can_approve_cancel=True,
-            cancel_next_before=None,
-            cancel_flash_err=None,
-            csrf_token="test",
-        )
-        self.assertIn("اعلان ربات: نیازمند بررسی", html)
-        self.assertIn("&lt;b&gt;", html)
 
     async def dispatch_notice(self, notice: CancellationNotice) -> NoticeOutcome:
         with patch("app.jobs.cancellation_notifications.SessionLocal", self.Session), patch("app.jobs.cancellation_notifications.get_settings", return_value=self.config), patch("app.jobs.cancellation_notifications.open_notify_bot_for_reseller", AsyncMock(return_value=(self.shop_bot, False))), patch("app.jobs.cancellation_notifications.asyncio.sleep", self.sleep):

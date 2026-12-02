@@ -97,6 +97,36 @@ describe("shop brand", () => {
     expect(defaultLogo()).toBe("/media/uploads/r5_bot_tg_photo_ab12.jpg");
   });
 
+  const LIGHT_LOGO = "/media/uploads/brand_r5_aaaaaaaaaaaa.png";
+  const DARK_LOGO = "/media/uploads/brand_r5_bbbbbbbbbbbb.png";
+  const logos = () => Array.from(document.querySelectorAll("img[width=\"30\"]"));
+
+  it("shows the brand's light and dark logos, the theme class choosing one in CSS", () => {
+    fakeApi({});
+    shell(undefined, customerMe({ brand: { name: "Nova", logo_url: LIGHT_LOGO, logo_url_dark: DARK_LOGO } }));
+    const [light, dark] = logos();
+    expect(logos()).toHaveLength(2);
+    expect([light.getAttribute("src"), dark.getAttribute("src")]).toEqual([LIGHT_LOGO, DARK_LOGO]);
+    expect(light.classList.contains("dark:hidden")).toBe(true);
+    expect(dark.classList.contains("hidden") && dark.classList.contains("dark:block")).toBe(true);
+    expect(screen.getAllByRole("img", { name: "Nova" })).toHaveLength(1);
+  });
+
+  it("draws one logo when the brand has no dark logo", () => {
+    fakeApi({});
+    shell(undefined, customerMe({ brand: { name: "Nova", logo_url: LIGHT_LOGO } }));
+    expect(logos().map((image) => image.getAttribute("src"))).toEqual([LIGHT_LOGO]);
+  });
+
+  it("drops a dark logo that is not a saved upload path and keeps the light one", () => {
+    fakeApi({});
+    for (const hostile of ["https://evil.example/x.png", "//evil.example/x.png", "javascript:alert(1)", "/media/uploads/../x.png", "/media/uploads/x.svg", "/static/logo.png"]) {
+      const { unmount } = shell(undefined, customerMe({ brand: { name: "Nova", logo_url: LIGHT_LOGO, logo_url_dark: hostile } }));
+      expect(logos().map((image) => image.getAttribute("src")), hostile).toEqual([LIGHT_LOGO]);
+      unmount();
+    }
+  });
+
   it("keeps ShieldRay's purple whatever accent the shop saved", () => {
     fakeApi({});
     const before = document.documentElement.getAttribute("style") ?? "";
@@ -124,5 +154,23 @@ describe("theme switch", () => {
     await user.click(screen.getByRole("button", { name: "حالت روشن" }));
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(localStorage.getItem("shieldray-theme")).toBe("light");
+  });
+});
+
+describe("screen height", () => {
+  it("fits the services list to the phone's height so its box scrolls, while other screens grow with their content", async () => {
+    fakeApi({ "GET /api/mini/services": () => ({ json: { items: [SERVICE], next_before_id: null } }) });
+    const { container } = shell({ view: "services" });
+    await screen.findByRole("button", { name: "سرویس svc7" });
+    const frame = container.querySelector("main")?.parentElement as HTMLElement;
+    expect(frame.className).toContain("h-dvh");
+    expect(frame.className).not.toContain("min-h-dvh");
+    expect(container.querySelector("main")?.className).toContain("min-h-0");
+  });
+
+  it("lets the home screen grow and scroll the page", () => {
+    fakeApi({});
+    const { container } = shell();
+    expect((container.querySelector("main")?.parentElement as HTMLElement).className).toContain("min-h-dvh");
   });
 });

@@ -20,6 +20,7 @@ describe("marketing tab strip", () => {
     expect(activeSection("/funnel", "")).toBe("funnel");
     expect(activeSection("/broadcast", "")).toBe("broadcast");
     expect(activeSection("/random-discounts", "")).toBe("random_discounts");
+    expect(activeSection("/discount-rules", "")).toBe("discount_rules");
     expect(activeSection("/cashback", "")).toBe("cashback");
     expect(activeSection("/shop-broadcast", "")).toBe("shop_broadcast");
     expect(activeSection("/users", "")).toBe("");

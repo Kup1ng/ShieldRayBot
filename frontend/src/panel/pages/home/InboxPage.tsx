@@ -1,12 +1,13 @@
 "use client";
 
 import { Alert, Button } from "@heroui/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../core/actions";
 import { useJson } from "../../core/data";
+import { usePanelSession } from "../../core/session";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable } from "../../ui/States";
@@ -15,11 +16,12 @@ import { QueueRow } from "./HomeParts";
 import { hiddenCopy, inboxAlerts, type InboxAlert } from "./inboxAlerts";
 import type { InboxData } from "./types";
 import { LinkButton } from "./ui";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 function AlertRow({ alert, onDismiss }: { alert: InboxAlert; onDismiss: (alert: InboxAlert) => void }) {
   return (
     <Alert status={alert.status}>
-      <Alert.Indicator />
+      <AlertGlyph status={alert.status} />
       <Alert.Content>
         <Alert.Title>{alert.title}</Alert.Title>
         <Alert.Description>{alert.detail}</Alert.Description>
@@ -28,11 +30,9 @@ function AlertRow({ alert, onDismiss }: { alert: InboxAlert; onDismiss: (alert: 
         <LinkButton href={alert.action.href} tone={alert.action.primary ? "ink" : "outline"}>
           {alert.action.label}
         </LinkButton>
-        {alert.undismissable ? null : (
-          <Button size="sm" variant="ghost" aria-label={`حذف اعلان: ${alert.title}`} onPress={() => onDismiss(alert)}>
-            حذف
-          </Button>
-        )}
+        <Button size="sm" variant="ghost" aria-label={`حذف اعلان: ${alert.title}`} onPress={() => onDismiss(alert)}>
+          حذف
+        </Button>
       </div>
     </Alert>
   );
@@ -97,6 +97,12 @@ function InboxBody({ data, onDismiss, onReload }: { data: InboxData; onDismiss: 
 function InboxContent() {
   const inbox = useJson<InboxData>("/api/panel/inbox");
   const [dismiss, setDismiss] = useState<DismissTarget | null>(null);
+  const { refresh } = usePanelSession();
+  const shown = inbox.status === "ready" ? inbox.data : null;
+  // Each load of the list (a dismissal included) brings the header and sidebar counts in step with it.
+  useEffect(() => {
+    if (shown) void refresh();
+  }, [shown, refresh]);
   return (
     <>
       <PageHeader icon="solar:bell-bold" tone="orange" title="اعلان‌ها و مرکز اقدام" description="هشدارهای فروشگاه و کارهایی که امروز منتظر شما هستند" />

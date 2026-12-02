@@ -25,8 +25,8 @@ MAX_ID = 2**31 - 1
 REASON_MAX = 255
 LABEL_MAX = 128
 
-# Web sessions of a shop's own owner (the reseller login, or its Level-1 principal identity).
-SHOP_OWNER_ROLES = frozenset({"reseller", "principal"})
+# Web sessions of a shop's own owner (the reseller login).
+SHOP_OWNER_ROLES = frozenset({"reseller"})
 
 ACTOR_PLATFORM_OWNER = "platform_owner"
 ACTOR_SHOP_OWNER = "shop_owner"
@@ -44,6 +44,7 @@ ACTION_LABELS = {
     "gift_code_create": "ساخت کد هدیه",
     "gift_code_edit": "ویرایش کد هدیه",
     "gift_code_toggle": "روشن یا خاموش کردن کد هدیه",
+    "gift_code_delete": "حذف کد هدیه",
     "wallet_credit": "افزایش دستی کیف پول",
     "wallet_debit": "کاهش دستی کیف پول",
     "points_credit": "افزایش دستی امتیاز",
@@ -64,6 +65,16 @@ ACTION_LABELS = {
     "service_cleanup_exempt": "معاف‌کردن سرویس از پاکسازی",
     "service_cleanup_unexempt": "برگرداندن سرویس به پاکسازی",
     "service_cleanup_hold": "تمدید مهلت حذف سرویس",
+    "trial_reset": "اجازهٔ تست دوباره",
+    "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
+    "maintenance_run": "ابزار نگهداری سرور",
+    "setting_on": "روشن کردن تنظیم",
+    "setting_off": "خاموش کردن تنظیم",
+    "payment_approve": "تأیید رسید پرداخت",
+    "payment_reject": "رد رسید پرداخت",
+    "free_checkout": "تحویل رایگان سفارش",
+    "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
+    "account_enable": "فعال‌سازی دوبارهٔ حساب",
 }
 
 TARGET_LABELS = {
@@ -71,6 +82,11 @@ TARGET_LABELS = {
     "customer": "مشتری",
     "pg_user": "کاربر پاسارگارد",
     "service": "سرویس",
+    "job": "کار پس‌زمینه",
+    "setting": "تنظیم",
+    "payment": "پرداخت",
+    "order": "سفارش",
+    "shop": "فروشگاه",
 }
 
 

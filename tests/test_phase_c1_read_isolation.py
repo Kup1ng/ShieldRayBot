@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import ast
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.pg_read import (
-    PG_READ_ISOLATION_MSG,
     PgReadDenied,
-    effective_pg_menu_keys,
-    staff_has_own_pg_read,
     staff_pg_read_client,
     trust_pg_list_scope,
 )
@@ -25,10 +21,6 @@ class StaffPgReadClientTests(unittest.IsolatedAsyncioTestCase):
             "role": "admin",
             "web_owner": True,
             "pg_is_owner": True,
-            "org_principal_id": 1,
-            "org_depth": 0,
-            "org_parent_id": None,
-            "org_status": "active",
         }
         with patch("app.services.pg_read.get_pg", return_value=fake):
             client = await staff_pg_read_client(None, owner)
@@ -36,50 +28,28 @@ class StaffPgReadClientTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PgReadDenied):
             await staff_pg_read_client(None, {"role": "admin"})
 
-    async def test_reseller_uses_shop_client(self):
-        fake = object()
-        session = MagicMock()
-        with patch(
-            "app.services.pg_read.get_pg_for_reseller",
-            new=AsyncMock(return_value=fake),
-        ) as m:
-            client = await staff_pg_read_client(
-                session, {"role": "reseller", "bot_user_id": 9}
-            )
-        self.assertIs(client, fake)
-        m.assert_awaited_once_with(session, 9)
-
-    async def test_pg_staff_denied_without_credentials(self):
-        from app.services.pasarguard import PasarGuardError
-
-        with patch(
-            "app.services.pg_read.get_pg_for_staff",
-            new=AsyncMock(side_effect=PasarGuardError("رمز ذخیره نشده")),
-        ):
-            with self.assertRaises(PgReadDenied) as ctx:
+    async def test_shop_staff_never_gets_a_panel_client(self):
+        with patch("app.services.pg_read.get_pg") as owner_client:
+            with self.assertRaises(PgReadDenied):
                 await staff_pg_read_client(
-                    MagicMock(),
-                    {"role": "pg_staff", "pg_admin_username": "staff1"},
+                    MagicMock(), {"role": "reseller", "bot_user_id": 9}
                 )
-        self.assertIn("رمز", ctx.exception.message)
+        owner_client.assert_not_called()
 
-    async def test_pg_staff_with_credentials_uses_staff_client(self):
-        fake = object()
-        with patch(
-            "app.services.pg_read.get_pg_for_staff",
-            new=AsyncMock(return_value=fake),
-        ) as m:
-            client = await staff_pg_read_client(
-                MagicMock(),
-                {
-                    "role": "pg_staff",
-                    "pg_admin_username": "staff1",
-                    "pg_staff_id": 4,
-                    "pg_credentials_ready": True,
-                },
-            )
-        self.assertIs(client, fake)
-        m.assert_awaited_once()
+    async def test_removed_roles_never_get_a_panel_client(self):
+        with patch("app.services.pg_read.get_pg") as owner_client:
+            for role in ("pg_staff", "principal"):
+                with self.assertRaises(PgReadDenied):
+                    await staff_pg_read_client(
+                        MagicMock(),
+                        {
+                            "role": role,
+                            "pg_admin_username": "staff1",
+                            "pg_credentials_ready": True,
+                            "pg_is_owner": True,
+                        },
+                    )
+        owner_client.assert_not_called()
 
     async def test_reseller_without_shop_denied(self):
         with self.assertRaises(PgReadDenied):
@@ -87,41 +57,6 @@ class StaffPgReadClientTests(unittest.IsolatedAsyncioTestCase):
                 MagicMock(),
                 {"role": "reseller", "bot_user_id": None},
             )
-
-
-class MenuDataAlignmentTests(unittest.TestCase):
-    def test_reseller_keeps_mapped_keys(self):
-        staff = {
-            "role": "reseller",
-            "bot_user_id": 1,
-            "pg_permissions": ["pg_overview", "pg_users", "pg_hosts"],
-        }
-        self.assertTrue(staff_has_own_pg_read(staff))
-        self.assertEqual(
-            effective_pg_menu_keys(staff),
-            ["pg_overview", "pg_users", "pg_hosts"],
-        )
-
-    def test_pg_staff_menu_overview_only_without_credentials(self):
-        staff = {
-            "role": "pg_staff",
-            "pg_credentials_ready": False,
-            "pg_permissions": ["pg_overview", "pg_users", "pg_hosts", "pg_nodes"],
-        }
-        self.assertFalse(staff_has_own_pg_read(staff))
-        self.assertEqual(effective_pg_menu_keys(staff), ["pg_overview"])
-
-    def test_pg_staff_menu_full_with_credentials(self):
-        staff = {
-            "role": "pg_staff",
-            "pg_credentials_ready": True,
-            "pg_permissions": ["pg_overview", "pg_users", "pg_hosts", "pg_nodes"],
-        }
-        self.assertTrue(staff_has_own_pg_read(staff))
-        self.assertEqual(
-            effective_pg_menu_keys(staff),
-            ["pg_overview", "pg_users", "pg_hosts", "pg_nodes"],
-        )
 
 
 class FilterFailClosedTests(unittest.TestCase):
@@ -137,18 +72,13 @@ class FilterFailClosedTests(unittest.TestCase):
             [],
         )
 
-    def test_none_allow_list_pass_when_trusted_reseller(self):
-        staff = {
-            "role": "reseller",
-            "bot_user_id": 3,
-            "pg_access": {},
-        }
-        self.assertTrue(trust_pg_list_scope(staff))
-        items = [{"id": 1}]
-        self.assertEqual(
-            filter_templates_for_staff(items, staff, trust_client_scope=True),
-            items,
-        )
+    def test_removed_role_scope_is_not_trusted(self):
+        staff = {"role": "pg_staff", "pg_admin_username": "staff1", "pg_credentials_ready": True}
+        self.assertFalse(trust_pg_list_scope(staff))
+
+    def test_shop_staff_scope_is_not_trusted(self):
+        staff = {"role": "reseller", "bot_user_id": 3, "pg_access": {}}
+        self.assertFalse(trust_pg_list_scope(staff))
 
     def test_explicit_allow_list(self):
         staff = {
@@ -164,19 +94,6 @@ class FilterFailClosedTests(unittest.TestCase):
 
 
 class SourceGuardReadPathsTests(unittest.TestCase):
-    def test_list_gets_use_staff_pg_read_client(self):
-        # /pg/users, /pg/templates, /pg/groups and /pg/hosts are React pages; their list reads
-        # moved to these services behind /api/panel/pg/... (tests/test_panel_pg_users_api.py).
-        for path in ("app/services/pg_users_panel.py", "app/services/pg_resources_panel.py"):
-            src = Path(path).read_text(encoding="utf-8")
-            self.assertIn("staff_pg_read_client", src, path)
-            # Must not hardcode owner client for the list fetch
-            self.assertNotIn("get_pg()", src, path)
-
-    def test_writes_still_use_staff_pg(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("async def _staff_pg(", src)
-        self.assertIn("await _staff_pg(session, staff)", src)
 
     def test_overview_no_unscoped_user_fallback(self):
         src = Path("app/services/pg_overview.py").read_text(encoding="utf-8")

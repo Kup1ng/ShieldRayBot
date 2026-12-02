@@ -19,8 +19,7 @@ RENAMED = {
     "finance": ("مالی", "مدیریت مالی"),
     "connection-status": ("تست اتصال سرویس", "وضعیت اتصال"),
 }
-OWNER = NavViewer(role="admin", perms=frozenset(), pg_perms=frozenset({"pg_overview"}), is_owner=True,
-                  can_add_representative=False, can_manage_representatives=True, marketing_hrefs=())
+OWNER = NavViewer(role="admin", perms=frozenset(), is_owner=True, marketing_hrefs=())
 
 
 class GuideGlossaryTests(unittest.TestCase):

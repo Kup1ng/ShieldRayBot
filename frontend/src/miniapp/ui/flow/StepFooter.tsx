@@ -59,7 +59,7 @@ export function StepFooter({
         isPending={primaryPending}
         isDisabled={primaryDisabled}
         fullWidth={alone}
-        className={alone ? "" : price ? "shrink-0 px-6" : "min-w-0 flex-1"}
+        className={alone ? "" : price ? "shrink-0 !px-4" : "min-w-0 flex-1"}
       >
         {primaryLabel}
       </ActionButton>

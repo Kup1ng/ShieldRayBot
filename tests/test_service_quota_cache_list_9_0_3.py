@@ -219,14 +219,6 @@ class AdminExtendCachesQuotaTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ModalStripFlashTests(unittest.TestCase):
-    def test_users_modal_strips_edit_and_flash(self):
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn('id="modal-user-edit"', users)
-        self.assertIn('data-modal-strip-keys="edit,ok,err,_"', users)
-        self.assertIn("data-modal-close-strip", users)
-        self.assertIn("searchParams.delete('ok')", users)
-        self.assertIn("searchParams.delete('err')", users)
-        self.assertIn("replaceState", users)
 
     def test_migration_and_model_columns(self):
         mig = (

@@ -9,11 +9,13 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import TypedDict
 
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import or_, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.pasarguard import failure_text
 from app.db.models import (
     BotUser,
     Order,
@@ -26,7 +28,13 @@ from app.db.models import (
     ServiceAutomation,
     UserService,
 )
+from app.services import auto_renew_timing as timing
+from app.services.reseller_catalog import is_sellable_pack, is_sellable_plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
+from app.services.renewal_carry import CARRY_VOLUME, plan_carries
+from app.services.service_renewals import is_same_plan_type, load_service_plan
+from app.services.account_hold_guard import is_service_held
+from app.services.service_freeze_guard import is_frozen
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
 from app.services.support_button import support_row
@@ -42,6 +50,8 @@ from app.services.chat_records import keeps_sent
 
 log = logging.getLogger(__name__)
 TOPUP_CALLBACK = "nv:w:topup"
+# The wallet's preset-amount callback; the handler validates the amount again.
+TOPUP_AMOUNT_PREFIX = "nv:w:amt:"
 ACTIONS = ("renew", "duration", "volume")
 LABELS = {
     "renew": "تمدید خودکار",
@@ -94,14 +104,16 @@ async def get_automation(
     return row
 
 
-async def automation_choices(session: AsyncSession) -> dict[str, list]:
+async def automation_choices(session: AsyncSession, service: UserService) -> dict[str, list]:
+    """What ``service`` can be set to buy automatically; renewal plans are of the service's own type only."""
     from app.services.orders import list_active_plans
     from app.services.service_addons import list_shop_packs
 
     plans = await list_active_plans(session, include_trial=False)
     packs = await list_shop_packs(session)
+    service_plan = await load_service_plan(session, service)
     return {
-        "renew": [p for p in plans if p.price >= 0],
+        "renew": [p for p in plans if p.price >= 0 and is_same_plan_type(service_plan, p)],
         "duration": [p for p in packs if p.kind == "duration" and valid_pack(p)],
         "volume": [p for p in packs if p.kind == "volume" and valid_pack(p)],
     }
@@ -112,7 +124,7 @@ async def automation_settings(
 ) -> dict:
     service = await owned_automation_service(session, user, service_id)
     row = await get_automation(session, service)
-    choices = await automation_choices(session)
+    choices = await automation_choices(session, service)
     result = {
         "service_id": service_id,
         "needs_review": row.needs_review,
@@ -180,11 +192,25 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
         choice = await session.get(
             Plan if action == "renew" else ServiceAddonPack, choice_id
         )
-    if not choice or not choice.is_active or choice.owner_reseller_id != row.shop_id:
+    if not choice or not choice.is_active:
+        return None
+    sellable = is_sellable_plan if action == "renew" else is_sellable_pack
+    if not await sellable(session, row.shop_id, choice):
         return None
     if action == "renew":
-        return choice if not choice.is_trial and choice.price >= 0 else None
+        return choice if await _is_renewable_choice(session, row, choice) else None
     return choice if choice.kind == action and valid_pack(choice) else None
+
+
+async def _is_renewable_choice(session: AsyncSession, row: ServiceAutomation, plan: Plan) -> bool:
+    """A renewal choice is a paid, non-trial plan of the service's own type (checked again at every run)."""
+    if plan.is_trial or plan.price < 0:
+        return False
+    # The caller may have set the choice on ``row`` without saving it, so nothing may flush here.
+    with session.no_autoflush:
+        service = await session.get(UserService, row.service_id)
+        service_plan = await load_service_plan(session, service)
+    return service is not None and is_same_plan_type(service_plan, plan)
 
 
 async def claim_automation(session: AsyncSession, service_id: int) -> str | None:
@@ -311,6 +337,8 @@ async def notify_once(
     action: str,
     code: str,
     body: str,
+    *,
+    topup_amount: int | None = None,
 ) -> bool:
     if getattr(row, f"{action}_notice") == code:
         return True
@@ -321,7 +349,7 @@ async def notify_once(
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
-                    *([[InlineKeyboardButton(text="➕ شارژ کیف پول", callback_data=TOPUP_CALLBACK)]] if code == "low_wallet" else []),
+                    *_topup_rows(code, topup_amount),
                     [
                         InlineKeyboardButton(
                             text="⚙️ تنظیمات خودکار سرویس",
@@ -340,6 +368,78 @@ async def notify_once(
     setattr(row, f"{action}_notice", code)
     await session.commit()
     return True
+
+
+def _topup_rows(code: str, amount: int | None) -> list[list[InlineKeyboardButton]]:
+    """A top-up of exactly ``amount`` when it is known, else the plain top-up on a short-wallet notice."""
+    if amount:
+        return [[InlineKeyboardButton(text=f"➕ شارژ {format_toman(amount)}", callback_data=f"{TOPUP_AMOUNT_PREFIX}{amount}")]]
+    if code == "low_wallet":
+        return [[InlineKeyboardButton(text="➕ شارژ کیف پول", callback_data=TOPUP_CALLBACK)]]
+    return []
+
+
+async def _clear_short_wallet_notices(session: AsyncSession, row: ServiceAutomation) -> None:
+    """Forget a short-wallet notice once nothing is due, so the next period can send it again."""
+    stale = [a for a in ACTIONS if getattr(row, f"{a}_notice") == "low_wallet"]
+    for action in stale:
+        setattr(row, f"{action}_notice", None)
+    if stale:
+        await session.commit()
+
+
+async def _remind_short_wallet(
+    session: AsyncSession, row: ServiceAutomation, service: UserService, user: BotUser, bot,
+    *, choices: dict, expire: datetime | None, now: datetime, schedule: timing.RenewTiming,
+) -> None:
+    """One reminder per stage before the expiry when the wallet cannot pay the time purchase."""
+    # Deferred: wallet imports the order services that import this module.
+    from app.services.wallet import get_wallet_balance
+
+    action = timing.time_action(
+        renew_enabled=bool(row.renew_enabled), duration_enabled=bool(row.duration_enabled), choices=choices
+    )
+    if action is None or expire is None or expire <= now:
+        return
+    stage = timing.reminder_stage(expire=expire, now=now, timing=schedule)
+    if stage is None:
+        return
+    price = sale_price(choices[action])
+    balance = await get_wallet_balance(session, user, shop_id=row.shop_id)
+    if balance >= price:
+        return
+    body = timing.reminder_text(
+        label=LABELS[action], hours_left=(expire - now).total_seconds() / 3600, price=price, balance=balance
+    )
+    await notify_once(
+        session, row, service, user, bot, action, timing.reminder_code(stage, expire), body,
+        topup_amount=timing.topup_amount(price=price, balance=balance),
+    )
+
+
+async def _due_dimensions(
+    session: AsyncSession, row: ServiceAutomation, service: UserService, user: BotUser, bot,
+    *, choices: dict, info: dict, ui: dict,
+) -> tuple[bool, bool]:
+    """Which quotas are due now: run out, or time within the shop's renew-ahead window."""
+    now = datetime.now(timezone.utc)
+    time_done, volume_done = exhausted_dimensions(info, now)
+    if time_done or not timing.is_active(info):
+        return time_done, volume_done
+    schedule = timing.renew_timing(ui)
+    expire = parse_expire(info.get("expire") or info.get("expire_date"))
+    action = timing.time_action(
+        renew_enabled=bool(row.renew_enabled), duration_enabled=bool(row.duration_enabled), choices=choices
+    )
+    choice = choices.get(action) if action else None
+    if timing.is_due_ahead(action=action, choice=choice, expire=expire, now=now, timing=schedule):
+        return True, volume_done
+    if not volume_done:
+        await _clear_short_wallet_notices(session, row)
+    await _remind_short_wallet(
+        session, row, service, user, bot, choices=choices, expire=expire, now=now, schedule=schedule
+    )
+    return False, volume_done
 
 
 async def _finish_order(session, row, service, user, bot, order) -> None:
@@ -365,6 +465,62 @@ async def _finish_order(session, row, service, user, bot, order) -> None:
         await session.commit()
 
 
+async def _queue_failed_order(session: AsyncSession, order: Order, user: BotUser, bot, *, error: str) -> None:
+    """List the paid order for the retry job (which refunds it if it never applies) and alert its staff."""
+    # Local imports: notifications and ux20 import the order services, which import this module.
+    from app.services.notifications import notify_approved_delivery_stuck
+    from app.services.ux20 import note_delivery_send_failure
+
+    payment = await session.scalar(
+        select(Payment)
+        .where(Payment.order_id == order.id, Payment.status == PaymentStatus.APPROVED.value)
+        .order_by(Payment.id.desc())
+        .limit(1)
+    )
+    await note_delivery_send_failure(session, order=order, payment=payment, error=error)
+    if payment is None:
+        return
+    try:
+        await notify_approved_delivery_stuck(bot, session, payment, user.telegram_id, error=error)
+    except (TelegramAPIError, SQLAlchemyError, ValueError):
+        # The order is listed under failed deliveries either way.
+        log.warning("automation stuck notice failed order=%s", order.id, exc_info=True)
+
+
+async def _settle_pending_order(session, row, service, user, bot) -> None:
+    """The order a previous run paid for: finish it, clear it once cancelled, or hold for review."""
+    order = await session.get(Order, row.pending_order_id)
+    if order and order.status == OrderStatus.DELIVERED.value:
+        await _finish_order(session, row, service, user, bot, order)
+    elif order and order.status == OrderStatus.CANCELLED.value:
+        # Closed after a failed delivery (refunded or settled by staff, who told the
+        # customer); the next due period may buy again.
+        row.pending_order_id = None
+        row.pending_action = None
+        row.needs_review = False
+        await session.commit()
+    elif order:
+        # A restart or network failure after debit is ambiguous. Never buy
+        # again or repeat a remote mutation; the normal admin order flow
+        # can reconcile/retry this paid order.
+        row.needs_review = True
+        await session.commit()
+        await notify_once(
+            session,
+            row,
+            service,
+            user,
+            bot,
+            row.pending_action,
+            "review",
+            f"⚠️ سفارش خودکار #{order.id} نیاز به بررسی پشتیبانی دارد. "
+            "تا تعیین وضعیت سفارش، اجرای خودکار متوقف است و مبلغ دوباره کسر نمی‌شود.",
+        )
+    else:
+        row.needs_review = True
+        await session.commit()
+
+
 async def _process_locked(session, row, service, user, bot) -> None:
     from app.services.orders import (
         _claim_payable_order,
@@ -375,29 +531,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
     from app.services.wallet import debit_wallet, get_wallet_balance
 
     if row.pending_order_id:
-        order = await session.get(Order, row.pending_order_id)
-        if order and order.status == OrderStatus.DELIVERED.value:
-            await _finish_order(session, row, service, user, bot, order)
-        elif order:
-            # A restart or network failure after debit is ambiguous. Never buy
-            # again or repeat a remote mutation; the normal admin order flow
-            # can reconcile/retry this paid order.
-            row.needs_review = True
-            await session.commit()
-            await notify_once(
-                session,
-                row,
-                service,
-                user,
-                bot,
-                row.pending_action,
-                "review",
-                f"⚠️ سفارش خودکار #{order.id} نیاز به بررسی پشتیبانی دارد. "
-                "تا تعیین وضعیت سفارش، اجرای خودکار متوقف است و مبلغ دوباره کسر نمی‌شود.",
-            )
-        else:
-            row.needs_review = True
-            await session.commit()
+        await _settle_pending_order(session, row, service, user, bot)
         return
     if row.needs_review:
         return
@@ -431,7 +565,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 bot,
                 action,
                 "unavailable",
-                "⚠️ پلن یا بسته انتخاب‌شده حذف یا غیرفعال شده است. "
+                "⚠️ پلن یا بسته انتخاب‌شده حذف یا غیرفعال شده است، یا دیگر هم‌نوع این سرویس نیست. "
                 "از تنظیمات خودکار سرویس، پلن یا بسته جدید انتخاب کنید؛ این گزینه تا آن زمان اجرا نمی‌شود.",
             )
         else:
@@ -452,9 +586,10 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 "پرداخت کیف پول فروشگاه غیرفعال است؛ اجرای خودکار متوقف شده است.",
             )
         return
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
+    from app.services.pasarguard import get_pg
 
-    pg = await get_pg_for_reseller(session, row.shop_id) if row.shop_id else get_pg()
+    # process_service_automation already matched the service's shop to this row.
+    pg = get_pg()
     info = await pg.get_user_by_id(service.pg_user_id)
     if not isinstance(info, dict):
         return
@@ -462,8 +597,10 @@ async def _process_locked(session, row, service, user, bot) -> None:
 
     sync_service_quota_cache(service, info)
     await session.commit()
-    time_done, volume_done = exhausted_dimensions(info, datetime.now(timezone.utc))
     await annotate_prices(session, list(choices.values()), shop_id=row.shop_id)
+    time_done, volume_done = await _due_dimensions(
+        session, row, service, user, bot, choices=choices, info=info, ui=ui
+    )
     for action in actions_for_exhaustion(row, time_done, volume_done):
         choice = choices.get(action)
         if choice is None:
@@ -472,7 +609,8 @@ async def _process_locked(session, row, service, user, bot) -> None:
         await session.refresh(user)
         if user.is_blocked:
             return
-        if await get_wallet_balance(session, user, shop_id=row.shop_id) < sale_price(choice):
+        balance = await get_wallet_balance(session, user, shop_id=row.shop_id)
+        if balance < sale_price(choice):
             await notify_once(
                 session,
                 row,
@@ -483,6 +621,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 "low_wallet",
                 f"موجودی کیف پول کافی نیست. هزینه فعلی: <b>{format_toman(sale_price(choice))}</b>. "
                 "کیف پول همین فروشگاه را شارژ کنید؛ اجرای خودکار دوباره تلاش می‌کند.",
+                topup_amount=timing.topup_amount(price=sale_price(choice), balance=balance),
             )
             continue
         # Revalidate immediately before taking money (catalog may change during PG read).
@@ -496,8 +635,9 @@ async def _process_locked(session, row, service, user, bot) -> None:
             # Keep automatic renewal semantics on normal admin delivery recovery.
             order.note = f"renew:{service.id}:auto"
         else:
+            # Every due pack is bought in this pass, so together they bring the service back.
             order = await create_addon_order(
-                session, user_id=user.id, service=service, pack=choice, commit=False
+                session, user_id=user.id, service=service, pack=choice, commit=False, check_reactivation=False
             )
         row.pending_order_id = order.id
         row.pending_action = action
@@ -533,8 +673,6 @@ async def _process_locked(session, row, service, user, bot) -> None:
         # for review, avoiding a refund followed by another capacity purchase.
         try:
             if action == "renew":
-                from app.services.service_renewals import plan_carries_remaining_quota
-
                 # Modern renewals freeze carry in renewal_snapshot and ignore
                 # reset_traffic. Legacy auto orders without a snapshot still
                 # honor the plan flag here.
@@ -543,11 +681,12 @@ async def _process_locked(session, row, service, user, bot) -> None:
                     order,
                     service,
                     choice,
-                    reset_traffic=not plan_carries_remaining_quota(choice),
+                    reset_traffic=not plan_carries(choice, CARRY_VOLUME),
                 )
             else:
                 order = await apply_service_addon(session, order)
-        except Exception:
+        except Exception as exc:
+            delivery_error = failure_text(exc)
             log.exception(
                 "automatic delivery needs review service=%s order=%s",
                 service.id,
@@ -571,6 +710,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
                     "review",
                     f"⚠️ اجرای سفارش خودکار #{order.id} نیاز به بررسی پشتیبانی دارد. تا تعیین وضعیت، خرید خودکار دیگری انجام نمی‌شود.",
                 )
+                await _queue_failed_order(session, order, user, bot, error=delivery_error)
                 return
         await _finish_order(session, row, service, user, bot, order)
         if row.pending_order_id:
@@ -593,6 +733,12 @@ async def process_service_automation(
         if not service.pg_user_id or (service.remark or "").strip() == "linked":
             return
         if await service_shop_id(session, service) != row.shop_id:
+            return
+        # A frozen service keeps its time in the freeze row; buying now would be overwritten on resume.
+        if await is_frozen(session, service_id):
+            return
+        # A held account stays off until the owner releases it; nothing is bought meanwhile.
+        if await is_service_held(session, service_id):
             return
         context_token = set_shop_reseller_id(row.shop_id)
         await _process_locked(session, row, service, user, bot)

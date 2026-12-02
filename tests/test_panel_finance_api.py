@@ -23,6 +23,7 @@ from app.db.models import (
     DeliveryFailure,
     Order,
     Payment,
+    PaymentReceipt,
     Plan,
     ResellerSetting,
     ServiceAutomation,
@@ -34,7 +35,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.list_query import DEFAULT_LIST_PAGE_SIZE
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active", "permissions": []}
+OWNER = {"role": "admin", "web_owner": True, "permissions": []}
 SHOP_A, SHOP_B = 10, 20
 RECEIPT_SECRET = "RECEIPT-FILE-ID-SECRET"
 PLATFORM_CARD = "6037000000000001"
@@ -75,9 +76,9 @@ class FinanceApiCase(unittest.IsolatedAsyncioTestCase):
 
         register_panel_finance_api(
             self.app, require_staff=require_staff, require_admin=require_staff, require_perm=require_perm,
-            require_pg_perm=require_perm, get_db=get_db,
+            get_db=get_db,
         )
-        register_finance_pages(self.app, render=lambda *a, **k: None, require_staff=require_staff, get_db=get_db)
+        register_finance_pages(self.app, require_staff=require_staff, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://panel.test", follow_redirects=False)
 
     async def asyncTearDown(self) -> None:
@@ -175,16 +176,13 @@ class PermissionTests(FinanceApiCase):
 
     async def test_the_overview_lists_only_the_tabs_the_staff_member_may_open(self) -> None:
         owner = (await self.get("/api/panel/finance", dict(OWNER))).json()
-        self.assertEqual(owner["tabs"], ["reports", "orders", "payments", "delivery", "cancellations", "automation"])
+        self.assertEqual(owner["tabs"], ["reports", "charts", "orders", "payments", "delivery", "cancellations", "automation"])
         self.assertTrue(owner["can_settings"])
-        self.assertTrue(owner["can_payg_report"])
+        self.assertNotIn("can_payg_report", owner)
         payments_only = (await self.get("/api/panel/finance", shop_staff(SHOP_A, ["payments"]))).json()
-        self.assertEqual(payments_only["tabs"], ["reports", "payments"])
+        self.assertEqual(payments_only["tabs"], ["reports", "charts", "payments"])
         self.assertFalse(payments_only["can_settings"])
         self.assertFalse(payments_only["can_void_payment"])
-        self.assertFalse(payments_only["can_payg_report"])
-        with_orders = (await self.get("/api/panel/finance", shop_staff(SHOP_A))).json()
-        self.assertFalse(with_orders["can_payg_report"], "the PAYG shops report is the web Owner's only")
 
     async def test_a_shop_member_needs_the_void_permission_and_a_shop_to_void(self) -> None:
         voider = shop_staff(SHOP_A, ["payments", "payment_void"])
@@ -251,6 +249,17 @@ class PaymentsTests(FinanceApiCase):
             self.assertNotIn(RECEIPT_SECRET, response.text)
         row = next(r for r in (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"] if r["id"] == 2)
         self.assertTrue(row["has_receipt"])
+
+    async def test_extra_receipt_photos_are_counted_for_the_viewer(self) -> None:
+        self.session.add_all([
+            PaymentReceipt(payment_id=2, file_id="extra-a", file_unique_id="ua"),
+            PaymentReceipt(payment_id=2, file_id="extra-b", file_unique_id="ub"),
+        ])
+        await self.session.commit()
+        rows = (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"]
+        counts = {r["id"]: r["receipt_count"] for r in rows}
+        self.assertEqual(counts[2], 3)
+        self.assertNotIn("extra-a", str(rows))
 
     async def test_same_amount_hints_never_cross_shops(self) -> None:
         rows = (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"]
@@ -347,10 +356,12 @@ class SettingsTests(FinanceApiCase):
         self.assertNotIn("merchant_id", psp[0])
         self.assertIn(PLATFORM_CARD, self.field(data, "payment", "payment_cards")["value"])
 
-    async def test_the_platform_gets_billing_and_the_tag_cleanup_tab(self) -> None:
+    async def test_the_platform_gets_payment_and_the_tag_cleanup_tab(self) -> None:
         data = (await self.get("/api/panel/finance/settings", dict(OWNER))).json()
         # The automatic cancelling of pending orders is retired: no tab, status or «cancel now» action.
-        self.assertEqual([t["id"] for t in data["tabs"]], ["payment", "billing", "purge"])
+        self.assertEqual([t["id"] for t in data["tabs"]], ["payment", "purge"])
+        self.assertNotIn("billing", data["groups"])
+        self.assertNotIn("billing", data["actions"])
         self.assertEqual(data["actions"]["payment"].split("?")[0], "/settings")
         self.assertIsNone(data["cleanup_status"])
         self.assertEqual((data["actions"]["cleanup"], data["actions"]["pending_orders"]), ("", ""))

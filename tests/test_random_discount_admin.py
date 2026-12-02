@@ -14,10 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.api.random_discounts import API_PATH, register_random_discounts
 from app.db.models import Base, BotUser, RandomDiscount
 from app.services.marketing_nav import RANDOM_DISCOUNTS, marketing_sections
-from app.services.resellers import DEFAULT_FEATURE_PERMS, feature_perm_groups
+from app.services.resellers import DEFAULT_FEATURE_PERMS
 from tests.pgtest import pg_engine
 
-OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
+OWNER = {"role": "admin", "web_owner": True}
 SHOP = {"role": "reseller", "bot_user_id": 2, "permissions": ["random_discounts"]}
 
 
@@ -126,9 +126,6 @@ class RandomDiscountAdminTests(unittest.IsolatedAsyncioTestCase):
 
     def test_navigation_and_permission_defaults_require_explicit_grant(self) -> None:
         self.assertNotIn("random_discounts", DEFAULT_FEATURE_PERMS.split(","))
-        permissions = [p for group in feature_perm_groups() for p in group.perms if p.key == "random_discounts"]
-        self.assertEqual(len(permissions), 1)
-        self.assertFalse(permissions[0].default)
         self.assertEqual([row.key for row in marketing_sections(SHOP)], [RANDOM_DISCOUNTS])
         self.assertNotIn(RANDOM_DISCOUNTS, [row.key for row in marketing_sections({**SHOP, "permissions": ["catalog_discounts"]})])
         self.assertEqual(marketing_sections({**SHOP, "bot_user_id": None}), ())

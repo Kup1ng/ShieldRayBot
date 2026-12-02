@@ -6,7 +6,7 @@ The flow tests drive the real bot through ``tests.chat_sim`` and read the back b
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from app.bot.panel_history import (
     HISTORY_DEPTH,
@@ -88,7 +88,6 @@ class PlatformHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(panel_history.clear)
         for target, value in (
             ("app.bot.middlewares._rate_limited", MagicMock(return_value=False)),
-            ("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=True)),
         ):
             patcher = patch(target, value)
             patcher.start()
@@ -152,6 +151,8 @@ class PlatformHistoryTests(unittest.IsolatedAsyncioTestCase):
         user_id = card.rsplit(":", 1)[-1]
         await self.tap_data(f"adm:users:msg:{user_id}")
         await self.sim.type("سلام")
+        # The panel now asks whether to add buttons under the message; send it without.
+        await self.tap_data("mbp:n")
         # The typed reply showed the card again; what the panel showed before it is no longer known.
         await self.tap_data(f"adm:users:tag:{user_id}")
         await self.tap_data(card)
@@ -169,7 +170,7 @@ class ShopHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.sim = ChatSim(5401)
         await self.sim.start_shop(staff=True)
         self.addAsyncCleanup(self.sim.stop)
-        patcher = patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False))
+        patcher = patch("app.bot.auth.is_bot_owner", return_value=False)
         patcher.start()
         self.addCleanup(patcher.stop)
         async with self.sim.Session() as session:

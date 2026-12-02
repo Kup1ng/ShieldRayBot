@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { run } from "../../core/actions";
 import { fa } from "../../core/format";
-import { FormGrid, FormModal, SelectInput, TextInput } from "../../ui/Fields";
+import { FormGrid, FormModal, TextInput } from "../../ui/Fields";
 import { GlassSection } from "../../ui/Page";
 import { ButtonStyleField, FormActions } from "./PlanParts";
 import { ActiveChip, RowActions, SelectableTable, type Column, type RowAction } from "./Tables";
@@ -15,16 +15,15 @@ import { useFormSubmit } from "./useFormSubmit";
 const STYLE_LABELS: Record<string, string> = { inherit: "ارث", "": "سفید", primary: "آبی", success: "سبز", danger: "قرمز" };
 
 const COLUMNS: Column[] = [
-  { id: "name", label: "نام", rowHeader: true },
-  { id: "audience", label: "مخاطب" },
+  { id: "name", label: "نام", rowHeader: true, className: "min-w-56 whitespace-normal" },
   { id: "color", label: "رنگ دکمه" },
-  { id: "plans", label: "پلن‌ها" },
+  { id: "plans", label: "پلن‌ها", className: "min-w-56 whitespace-normal" },
   { id: "status", label: "وضعیت" },
   { id: "actions", label: <span className="sr-only">عملیات</span> },
 ];
 
-type Draft = { id: number | null; name: string; audience: "users" | "resellers"; description: string; style: string };
-const EMPTY: Draft = { id: null, name: "", audience: "users", description: "", style: "inherit" };
+type Draft = { id: number | null; name: string; description: string; style: string };
+const EMPTY: Draft = { id: null, name: "", description: "", style: "inherit" };
 
 /**
  * How the dialog was opened: `back` is «list» from the grouped plans list (saving returns there) and empty from the
@@ -32,13 +31,13 @@ const EMPTY: Draft = { id: null, name: "", audience: "users", description: "", s
  */
 export type CategoriesRequest = { key: number; back: "list" | ""; editId: number | null };
 
-const draftOf = (c: CategoryRow): Draft => ({ id: c.id, name: c.name, audience: c.audience, description: c.description, style: c.button_style });
+const draftOf = (c: CategoryRow): Draft => ({ id: c.id, name: c.name, description: c.description, style: c.button_style });
 const draftFor = (id: number | null, categories: CategoryRow[]): Draft => {
   const found = id === null ? undefined : categories.find((c) => c.id === id);
   return found ? draftOf(found) : EMPTY;
 };
 
-function CategoryForm({ draft, back, isAdmin, styleOptions, onSaved, onCancelEdit }: { draft: Draft; back: "list" | ""; isAdmin: boolean; styleOptions: StyleOption[]; onSaved: (id: number | null) => void; onCancelEdit: () => void }) {
+function CategoryForm({ draft, back, styleOptions, onSaved, onCancelEdit }: { draft: Draft; back: "list" | ""; styleOptions: StyleOption[]; onSaved: (id: number | null) => void; onCancelEdit: () => void }) {
   const [state, setState] = useState<Draft>(draft);
   const { pending, send } = useFormSubmit(() => onSaved(state.id));
   const editing = state.id !== null;
@@ -47,7 +46,7 @@ function CategoryForm({ draft, back, isAdmin, styleOptions, onSaved, onCancelEdi
     event.preventDefault();
     void send(
       editing ? `/plans/categories/${state.id}/edit` : "/plans/categories",
-      { name: state.name, audience: state.audience, description: state.description, button_style: state.style, back },
+      { name: state.name, audience: "users", description: state.description, button_style: state.style, back },
       "برچسب دسته ذخیره شد",
     );
   };
@@ -55,13 +54,6 @@ function CategoryForm({ draft, back, isAdmin, styleOptions, onSaved, onCancelEdi
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <FormGrid>
         <TextInput label="نام برچسب" value={state.name} onChange={(name) => set({ name })} required maxLength={128} placeholder="مثلاً ویژه / اقتصادی" />
-        <SelectInput
-          label="مخاطب"
-          value={state.audience}
-          onChange={(v) => set({ audience: v === "resellers" ? "resellers" : "users" })}
-          options={[{ id: "users", label: "کاربران" }, ...(isAdmin ? [{ id: "resellers", label: "نمایندگان" }] : [])]}
-          help="در «افزودن پلن» فقط برای همین مخاطب دیده می‌شود"
-        />
         <TextInput label="توضیح (اختیاری)" value={state.description} onChange={(description) => set({ description })} maxLength={255} placeholder="نمایش در ربات" />
       </FormGrid>
       <ButtonStyleField
@@ -80,7 +72,6 @@ type DialogProps = {
   onOpenChange: (open: boolean) => void;
   request: CategoriesRequest;
   categories: CategoryRow[];
-  isAdmin: boolean;
   styleOptions: StyleOption[];
   reload: () => void;
   /** A category was saved; `id` is null for a new one. */
@@ -88,7 +79,7 @@ type DialogProps = {
 };
 
 /** The plan-category labels: create/edit form above the list, as the old modal had them. The order is changed from the plans list. */
-export function CategoriesDialog({ isOpen, onOpenChange, request, categories, isAdmin, styleOptions, reload, onSaved }: DialogProps) {
+export function CategoriesDialog({ isOpen, onOpenChange, request, categories, styleOptions, reload, onSaved }: DialogProps) {
   const [draft, setDraft] = useState<Draft>(() => draftFor(request.editId, categories));
   const [formKey, setFormKey] = useState(0);
   const [seenRequest, setSeenRequest] = useState(request.key);
@@ -132,7 +123,7 @@ export function CategoriesDialog({ isOpen, onOpenChange, request, categories, is
 
   return (
     <FormModal isOpen={isOpen} onOpenChange={onOpenChange} title="برچسب دسته" description="در ربات فروشگاه، به‌جای «ثابت» دکمه‌های دسته نشان داده می‌شوند — رنگ دکمه را اینجا تنظیم کنید" size="lg">
-      <CategoryForm key={formKey} draft={draft} back={request.back} isAdmin={isAdmin} styleOptions={styleOptions} onSaved={saved} onCancelEdit={() => edit(EMPTY)} />
+      <CategoryForm key={formKey} draft={draft} back={request.back} styleOptions={styleOptions} onSaved={saved} onCancelEdit={() => edit(EMPTY)} />
       <GlassSection title="برچسب‌های فعلی" description={`${fa(categories.length)} برچسب`}>
         <SelectableTable
           ariaLabel="برچسب‌های دسته"
@@ -145,7 +136,6 @@ export function CategoriesDialog({ isOpen, onOpenChange, request, categories, is
               <bdi className="font-medium text-foreground">{c.name}</bdi>
               {c.description ? <bdi className="text-xs text-muted">{c.description}</bdi> : null}
             </span>,
-            c.audience === "resellers" ? "نمایندگان" : "کاربران",
             STYLE_LABELS[c.button_style] ?? c.button_style,
             <span key="p" className="flex flex-col text-xs text-muted">
               {c.linked_plans.length ? <bdi>{c.linked_plans.join("، ")}</bdi> : null}

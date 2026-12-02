@@ -90,3 +90,28 @@ describe("LinkHealthCard details", () => {
     expect(screen.getByText(hostile)).toBeTruthy();
   });
 });
+
+describe("request timing on the link health card", () => {
+  it("shows each phase and the slowest requests, the paths left to right", () => {
+    render(
+      <LinkHealthCard
+        health={health({
+          timing: {
+            requests: 40,
+            new_connection_pct: 25,
+            phases: [{ key: "first_byte", label: "تا اولین پاسخ", p50_ms: 120, p95_ms: 480 }],
+            endpoints: [{ endpoint: "GET /api/users", p50_ms: 300, p95_ms: 900 }],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("تا اولین پاسخ")).toBeTruthy();
+    expect(screen.getByText("GET /api/users").getAttribute("dir")).toBe("ltr");
+    expect(screen.getByText(/درخواست با اتصال تازه/)).toBeTruthy();
+  });
+
+  it("shows nothing about timing before any request", () => {
+    render(<LinkHealthCard health={health({ timing: null })} />);
+    expect(screen.queryByText("کندترین درخواست‌ها")).toBeNull();
+  });
+});

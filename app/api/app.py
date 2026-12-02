@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import time
-from functools import partial
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -12,7 +11,6 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, BadTimeSignature, URLSafeTimedSerializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,16 +39,14 @@ from app.services.orders import (
 )
 from app.api.body_limit import BodySizeLimitMiddleware
 from app.api.guide_media_pages import register_guide_media_pages
+from app.api.help_pages import register_help_pages
+from app.api.maintenance_pages import register_maintenance_pages
+from app.api.tools_pages import register_tools_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
-from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
-from app.services.panel_nav import build_dock, sidebar_for_template
-from app.services.resellers import feature_perm_groups
-from app.services.user_card import can_open_user_card
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
-from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.payer_notify import notify_payer
-from app.services.pg_panel_access import apply_pg_panel_access, is_pg_panel_blocked, pg_panel_allowed
+from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.resellers import (
     setup_is_complete,
     DEFAULT_FEATURE_PERMS,
@@ -66,9 +62,6 @@ from app.services.setup_wizard import (
     normalize_webhook_base_url,
     normalize_webhook_path,
     resolve_bot_update_mode,
-    setup_finish_login_url,
-    setup_pg_access_audit,
-    wizard_panel_url_hint,
     parse_admin_ids,
     revoke_setup_gate,
     rotate_setup_gate_token,
@@ -84,37 +77,23 @@ from app.services.security_policy import (
     request_host_allowed,
 )
 from app.services.updates import local_version
-from app.services.message_variables import template_variable_specs
-from app.services.psp_gateways import psp_gateways_form_json
-from app.services.panel_assets import asset_version, get_panel_asset_cache_key
 from app.services.redact import operator_error
-from app.services.shop_scope import is_platform_admin, payment_shop_id
-from app.services.mobile_bar import load_bar_order
-from app.services.panel_brand import (
-    BRAND_PRESET_CSS,
-    DEFAULT_BRAND,
-    DEFAULT_COLOR_HEX,
-    DEFAULT_COLOR_LABEL,
-    PRESETS as BRAND_PRESETS,
-    brand_for_staff,
-)
-from app.services.notifications import SYSTEM_NOTIFY_KEYS
+from app.services.shop_scope import payment_shop_id
+from app.services.panel_brand import brand_for_staff
+from app.services.alert_thresholds import normalize_threshold_form
+from app.services.staff_audit import actor_from_staff
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
-from app.services.settings_hub import (
-    hub_sections,
-    settings_place,
-    system_hub_sections,
-    system_settings_groups,
-)
+from app.services.webhook_watch import verify_main_bot_token
 from app.services.users import (
-    SETTING_VISIBILITY,
     SETTINGS_DOMAIN_REDIRECTS,
     RESETTABLE_SETTINGS_TABS,
     get_all_settings,
     set_setting,
     set_settings_bulk,
 )
+from app.services.plan_scope import normalize_plan_scopes, scope_selection
+from app.services.service_actions_page import normalize_service_action_values
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
@@ -124,6 +103,7 @@ from app.services.web_auth import (
     verify_web_admin,
 )
 from app.api.catalog_discounts import register_catalog_discounts
+from app.api.channel_routes import register_channel_pages
 from app.api.random_discounts import register_random_discounts
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.funnel_pages import register_funnel_pages
@@ -131,30 +111,36 @@ from app.api.marketing_pages import register_marketing_pages
 from app.api.panel_search_pages import register_panel_search_pages
 from app.api.order_purge_pages import register_order_purge_pages
 from app.api.cleanup_settings_pages import register_cleanup_settings_pages
+from app.api.faq_pages import register_faq_pages
+from app.api.webhook_watch_pages import register_webhook_watch_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
-from app.api.pg_panel_access_pages import register_pg_panel_access_pages
-from app.api.payg_charge_pages import register_payg_charge_pages
-from app.api.shop_credit_pages import register_shop_credit_pages
 from app.api.cashback_pages import register_cashback_pages
+from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
-from app.api.billing_report_pages import register_billing_report_pages
-from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
+from app.api.account_hold_pages import register_account_hold_pages
+from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
-from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.panel_brand_pages import register_panel_brand_pages
-from app.api.panel_fetch import STATE_ERROR_ATTR, STATUS_ERRORS, install_panel_fetch, wants_panel_json
+from app.api.notice_page import NoticeGuide, NoticeStep, status_response
+from app.api.panel_fetch import (
+    LOGIN_PATH,
+    STATUS_ERRORS,
+    form_error_response,
+    install_panel_fetch,
+    wants_panel_json,
+)
 from app.api.panel_session import register_panel_session
 from app.api.panel_home_api import register_panel_home_api
 from app.api.panel_users_api import register_panel_users_api
 from app.api.panel_catalog_api import register_panel_catalog_api
 from app.api.panel_resellers_api import register_panel_resellers_api
+from app.api.reseller_terms_api import register_reseller_terms_api
+from app.api.reseller_terms_pages import register_reseller_terms_pages
 from app.api.panel_finance_api import register_panel_finance_api
 from app.api.panel_marketing_api import register_panel_marketing_api
-from app.api.panel_pg_users_api import register_panel_pg_users_api
-from app.api.panel_pg_infra_api import register_panel_pg_infra_api
 from app.api.panel_settings_api import register_panel_settings_api
 from app.api.panel_ops_api import register_panel_ops_api
 from app.api.panel_system_api import register_panel_system_api
@@ -166,7 +152,6 @@ from app.api.dashboard_trend_pages import register_dashboard_trend_pages
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.api.home_pages import register_home_pages
-from app.api.pg_pages import register_pg_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
 from app.api.service_import_pages import register_service_import_pages
 from app.api.entry_approval_pages import register_entry_approval_pages
@@ -182,120 +167,6 @@ from app.api.login_guard import (
 logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
-templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
-
-from app.services.formatting import node_status_fa, order_status_fa, pg_user_status_fa, ticket_status_fa
-from app.services.web_numbers import WEB_NUMBER_FILTERS
-
-templates.env.filters.update(WEB_NUMBER_FILTERS)
-templates.env.filters["order_status"] = order_status_fa
-templates.env.filters["ticket_status"] = ticket_status_fa
-templates.env.filters["node_status"] = node_status_fa
-templates.env.filters["pg_user_status"] = pg_user_status_fa
-templates.env.globals["app_version"] = local_version()
-templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
-templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
-templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
-templates.env.globals["brand_presets"] = BRAND_PRESETS
-templates.env.globals["system_notify_keys"] = SYSTEM_NOTIFY_KEYS
-# Settings areas open on a list and show their place on detail pages (DESIGN_SYSTEM.md §6-2).
-templates.env.globals["hub_sections"] = hub_sections
-templates.env.globals["settings_place"] = settings_place
-templates.env.globals["system_settings_groups"] = system_settings_groups
-templates.env.globals["system_hub_sections"] = system_hub_sections
-# Request context overrides these; they keep templates that render without a signed-in person working.
-templates.env.globals["panel_brand"] = DEFAULT_BRAND
-templates.env.globals["panel_brand_css"] = BRAND_PRESET_CSS
-templates.env.globals["default_brand_color_hex"] = DEFAULT_COLOR_HEX
-templates.env.globals["default_brand_color_label"] = DEFAULT_COLOR_LABEL
-templates.env.globals["panel_script_cache_key"] = get_panel_asset_cache_key("panel.js")
-templates.env.globals["asset_v"] = partial(asset_version, fallback=local_version())
-templates.env.globals["panel_widget_cache_key"] = get_panel_asset_cache_key("panel_widget_request.js")
-templates.env.globals["panel_ok_flash_cache_key"] = get_panel_asset_cache_key("panel_ok_flash.js")
-templates.env.globals["money_inputs_cache_key"] = get_panel_asset_cache_key("money-inputs.js")
-templates.env.globals["list_inputs_cache_key"] = get_panel_asset_cache_key("list-inputs.js")
-templates.env.globals["sales_chart_cache_key"] = get_panel_asset_cache_key("sales-chart.js")
-try:
-    from app.services.update_channel import badge_context as _badge_context_boot
-
-    _badge_boot = _badge_context_boot()
-    templates.env.globals["deployed_channel"] = _badge_boot["deployed_channel"]
-    templates.env.globals["deployed_channel_label"] = _badge_boot["deployed_channel_label"]
-except Exception:
-    templates.env.globals["deployed_channel"] = "main"
-    templates.env.globals["deployed_channel_label"] = "پایدار"
-templates.env.globals["order_status_fa"] = order_status_fa
-templates.env.globals["panel_sidebar"] = sidebar_for_template
-templates.env.globals["panel_dock"] = build_dock
-templates.env.globals["nav_dot_labels"] = NAV_DOT_LABELS
-templates.env.globals["feature_perm_groups"] = feature_perm_groups
-templates.env.globals["can_open_user_card"] = can_open_user_card
-templates.env.globals["ticket_status_fa"] = ticket_status_fa
-templates.env.globals["template_variable_specs"] = template_variable_specs
-
-
-def render_panel_status(
-    request: Request,
-    *,
-    code: int | str,
-    title: str,
-    message: str,
-    ref: str | None = None,
-    primary_href: str | None = "/home",
-    primary_label: str = "بازگشت به داشبورد",
-    secondary_href: str | None = "/logout",
-    secondary_label: str = "خروج",
-    guide_heading: str | None = None,
-    guide_steps: list[dict] | None = None,
-    code_block: str | None = None,
-    guide_note: str | None = None,
-    footer: str | None = None,
-    http_status: int | None = None,
-    watermark: str | None = None,
-    kicker: str | None = None,
-    body_html: str = "",
-    show_close_button: bool = False,
-    close_button_label: str = "بستن",
-):
-    """Shared branded status page (404 / 403 / 500 / setup gate / payment returns)."""
-    from app.api.status_render import render_status_page
-
-    return render_status_page(
-        request,
-        kind=code,
-        title=title,
-        message=message,
-        http_status=http_status,
-        watermark=watermark,
-        kicker=kicker,
-        ref=ref,
-        primary_href=primary_href,
-        primary_label=primary_label,
-        secondary_href=secondary_href,
-        secondary_label=secondary_label,
-        guide_heading=guide_heading,
-        guide_steps=guide_steps,
-        code_block=code_block,
-        guide_note=guide_note,
-        body_html=body_html,
-        footer=footer,
-        show_close_button=show_close_button,
-        close_button_label=close_button_label,
-    )
-
-
-def _load_guide_topics() -> dict:
-    """Populate Jinja globals so macros see help topics without ``with context``."""
-    try:
-        from app.services.guide_catalog import panel_help_payload
-
-        panel_help_payload.cache_clear()
-        return panel_help_payload()
-    except Exception:
-        return {}
-
-
-templates.env.globals["guide_topics"] = _load_guide_topics()
 
 
 class NotAuthenticated(Exception):
@@ -316,116 +187,6 @@ class NotAdmin(Exception):
         self.redirect = redirect
 
 
-def render(request: Request, name: str, context: dict | None = None, status_code: int = 200):
-    ctx = dict(context or {})
-    ctx.setdefault("flash_ok", None)
-    ctx.setdefault("flash_err", None)
-    ctx.setdefault("open_edit", None)
-    ctx.setdefault("app_version", local_version())
-    if "deployed_channel" not in ctx or "deployed_channel_label" not in ctx:
-        try:
-            from app.services.update_channel import badge_context
-
-            badge = badge_context()
-            ctx.setdefault("deployed_channel", badge["deployed_channel"])
-            ctx.setdefault("deployed_channel_label", badge["deployed_channel_label"])
-        except Exception:
-            ctx.setdefault("deployed_channel", "main")
-            ctx.setdefault("deployed_channel_label", "پایدار")
-    try:
-        from app.services.csrf import ensure_csrf_token
-
-        ctx.setdefault("csrf_token", ensure_csrf_token(request))
-    except Exception:
-        ctx.setdefault("csrf_token", "")
-    nonce = getattr(request.state, "csp_nonce", None)
-    if not nonce:
-        import secrets as _secrets
-
-        nonce = _secrets.token_urlsafe(16)
-        request.state.csp_nonce = nonce
-    ctx.setdefault("csp_nonce", nonce)
-    ctx.setdefault("panel_brand", getattr(request.state, "panel_brand", None) or DEFAULT_BRAND)
-    ctx.setdefault("panel_brand_css", BRAND_PRESET_CSS)
-    ctx.setdefault("mobile_bar_order", getattr(request.state, "mobile_bar_order", ()))
-    if "pwa_name" not in ctx:
-        try:
-            from app.services.pwa import panel_display_name
-
-            ctx["pwa_name"] = panel_display_name()
-        except Exception:
-            ctx["pwa_name"] = "ShieldRay"
-    # Update availability is shown to the Owner only, like the update pages themselves.
-    if not is_platform_admin(ctx.get("staff")):
-        ctx["update"] = None
-    # Sidebar update badge — prefer explicit context, else request.state, else cache peek.
-    elif "update" not in ctx:
-        upd = getattr(request.state, "panel_update", None)
-        if upd is None:
-            try:
-                from app.services.updates import peek_update_cache
-
-                upd = peek_update_cache()
-            except Exception:
-                upd = None
-        if upd is not None:
-            ctx["update"] = upd
-    if "tickets_unread" not in ctx:
-        ctx["tickets_unread"] = int(getattr(request.state, "panel_tickets_unread", 0) or 0)
-    if "inbox_alert" not in ctx:
-        ctx["inbox_alert"] = bool(getattr(request.state, "panel_inbox_alert", False))
-    if "cancel_alert" not in ctx:
-        ctx["cancel_alert"] = bool(getattr(request.state, "panel_cancel_alert", False))
-    # Keep env global fresh too — macros import without ``with context``.
-    topics = _load_guide_topics()
-    templates.env.globals["guide_topics"] = topics
-    ctx.setdefault("guide_topics", topics)
-    if ctx.get("staff") and "identity" not in ctx:
-        try:
-            from app.services.identity_chrome import hierarchy_identity
-
-            ctx["identity"] = hierarchy_identity(ctx.get("staff"))
-        except Exception:
-            ctx["identity"] = {}
-    if ctx.get("staff") and "is_owner" not in ctx:
-        try:
-            from app.services.platform_identity import is_explicit_owner_staff
-
-            ctx["is_owner"] = bool(is_explicit_owner_staff(ctx.get("staff")))
-        except Exception:
-            ctx["is_owner"] = False
-    if wants_panel_json(request):
-        # The React panel gets this page's error as JSON (see app/api/panel_fetch.py).
-        setattr(request.state, STATE_ERROR_ATTR, ctx.get("error") or ctx.get("flash_err") or "")
-    if ctx.get("staff") and "marketing_sections" not in ctx:
-        try:
-            from app.services.marketing_nav import marketing_sections
-
-            ctx["marketing_sections"] = marketing_sections(ctx.get("staff"))
-        except Exception:
-            logging.getLogger(__name__).warning("marketing nav resolution failed", exc_info=True)
-            ctx["marketing_sections"] = ()
-    response = templates.TemplateResponse(request, name, ctx, status_code=status_code)
-    try:
-        from app.services.csrf import CSRF_COOKIE, ensure_csrf_token
-
-        token = ensure_csrf_token(request)
-        if getattr(request.state, "csrf_token_set", False) or CSRF_COOKIE not in request.cookies:
-            response.set_cookie(
-                CSRF_COOKIE,
-                token,
-                httponly=False,  # panel.js reads meta/cookie for XHR; value is not a secret session
-                samesite="lax",  # match session cookie; strict dropped csrf after cross-site landings
-                secure=_cookie_secure(request),
-                max_age=60 * 60 * 12,
-                path="/",
-            )
-            request.state.csrf_token_set = False
-    except Exception:
-        logger.debug("render: ignored failure", exc_info=True)
-    return response
-
-
 from app.api.safe_next import safe_internal_next
 
 
@@ -443,6 +204,21 @@ def _redirect_msg(path: str, *, ok: str | None = None, err: str | None = None) -
 
 
 SESSION_MAX_AGE = 60 * 60 * 24 * 7
+# PasarGuard identity and capability fields a shop session must never carry (old cookies included).
+SHOP_SESSION_DROPPED_PG_KEYS = (
+    "pg_admin_username",
+    "pg_role_id",
+    "pg_role",
+    "pg_permissions",
+    "pg_actions",
+    "pg_user_actions",
+    "pg_writes",
+    "pg_access",
+    "pg_is_owner",
+    "pg_capabilities_ok",
+    "pg_credentials_ready",
+    "pg_panel_blocked",
+)
 
 
 
@@ -525,13 +301,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             return await super().get_response(path, scope)
 
     app.mount("/static", _CachedStatic(directory=str(WEB_DIR / "static")), name="static")
-    guide_dir = WEB_DIR / "static" / "guide"
-    if guide_dir.is_dir():
-        app.mount(
-            "/help",
-            _CachedStatic(directory=str(guide_dir), html=True),
-            name="help_docs",
-        )
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
@@ -606,18 +375,14 @@ def create_api_app(lifespan=None) -> FastAPI:
         session: AsyncSession = Depends(get_db),
     ) -> dict:
         user = get_session_user(request)
-        if not user or user.get("role") not in {
-            "admin",
-            "reseller",
-            "pg_staff",
-            "principal",
-        }:
+        # Only the owner and shop resellers sign in to the web panel.
+        if not user or user.get("role") not in {"admin", "reseller"}:
             raise NotAuthenticated()
         if user.get("role") == "reseller":
             from sqlalchemy import select
 
             from app.db.models import ResellerProfile
-            from app.services.resellers import setup_is_complete
+            from app.services.resellers import WEB_ACCESS_DISABLED_MSG, setup_is_complete
 
             bot_user_id = user.get("bot_user_id")
             if not bot_user_id:
@@ -627,22 +392,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
             profile = result.scalar_one_or_none()
             if not profile or not profile.is_active or not setup_is_complete(profile):
-                from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
-
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
+                raise NotAuthenticated(login_error=WEB_ACCESS_DISABLED_MSG)
             # Password change invalidates older cookies
             pwd = (profile.web_password_hash or "")[:24]
             if pwd and user.get("pv") != pwd:
                 raise NotAuthenticated()
-            # Live PasarGuard gate when linked to a PG admin
-            if profile.pg_admin_username:
-                from app.services.pg_staff_access import enforce_pg_admin_web_gate
-
-                allowed, deny_msg = await enforce_pg_admin_web_gate(
-                    session, profile.pg_admin_username, revoke_if_missing=True
-                )
-                if not allowed:
-                    raise NotAuthenticated(login_error=deny_msg)
             # Always re-read ACL from DB — never trust stale cookie permissions.
             # Must match Bot has_bot_perm / authz.resolve_shop_permissions_from_profile
             # (empty string = intentional deny; None = DEFAULT).
@@ -652,158 +406,27 @@ def create_api_app(lifespan=None) -> FastAPI:
             resolved = resolve_shop_permissions_from_profile(profile)
             user["permissions"] = list(resolved or [])
             user["bot_user_id"] = int(bot_user_id)
-            if profile.pg_admin_username:
-                user["pg_admin_username"] = profile.pg_admin_username
-            # Live GET /api/admin nested role — same source as quota boxes.
-            from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
-
-            pg_client = None
-            if profile.pg_admin_username:
-                try:
-                    from app.services.pasarguard import get_pg_for_reseller
-
-                    pg_client = await get_pg_for_reseller(session, int(profile.user_id))
-                except Exception:
-                    pg_client = None
-            user.pop("pg_permissions", None)
-            if pg_client is not None:
-                features, role, _admin = await resolve_acl_from_client(
-                    pg_client, username=profile.pg_admin_username
-                )
-                user = enrich_staff_pg_from_role(user, features, role)
-                if isinstance(role, dict) and role.get("id") is not None:
-                    try:
-                        user["pg_role_id"] = int(role["id"])
-                    except (TypeError, ValueError):
-                        pass
-            elif profile.pg_role_id:
-                user["pg_role_id"] = int(profile.pg_role_id)
-            user = apply_pg_panel_access(user, profile)
-            # Principal from the server-loaded ResellerProfile only.
-            # Cookie org_principal_id / parent / depth / scope are not selectors.
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                bind_reseller_profile_principal,
-            )
-            from app.services.org_scope import visible_principal_ids
-
-            user.pop("org_principal_id", None)
-            user.pop("org_parent_id", None)
-            user.pop("org_depth", None)
-            user.pop("org_visible_principal_ids", None)
+            # A shop has no panel admin: its session never carries PasarGuard capabilities.
+            for key in SHOP_SESSION_DROPPED_PG_KEYS:
+                user.pop(key, None)
+            # The cookie never selects shop scope or Owner status: both come from
+            # the server-loaded profile / credential check.
             user.pop("web_owner", None)
             user["reseller_profile_id"] = int(profile.id)
-            principal = await bind_reseller_profile_principal(session, profile)
-            if principal is None:
-                raise NotAuthenticated()
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
-        elif user.get("role") == "pg_staff":
-            from app.services.pg_access import enrich_staff_pg_from_role, resolve_acl_from_client
-            from app.services.pg_staff_access import (
-                PG_ACCESS_DENIED_MSG,
-                access_by_web_username,
-                enforce_pg_admin_web_gate,
-                staff_has_pg_auth_secret,
-            )
-
-            web_u = (user.get("username") or "").strip().lower()
-            row = await access_by_web_username(session, web_u)
-            if not row or not row.is_active:
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            pwd = (row.web_password_hash or "")[:24]
-            if pwd and user.get("pv") != pwd:
-                raise NotAuthenticated()
-            allowed, deny_msg = await enforce_pg_admin_web_gate(
-                session, row.pg_username, revoke_if_missing=True
-            )
-            if not allowed:
-                # Gate may have revoked the row — deny without a second DB round-trip
-                raise NotAuthenticated(login_error=deny_msg)
-            user = dict(user)
-            user["permissions"] = []
-            user["pg_admin_username"] = row.pg_username
-            user["pg_staff_id"] = int(row.id)
-            # Phase C5: advertise stored PG auth (API key or password)
-            user["pg_credentials_ready"] = staff_has_pg_auth_secret(row)
-            if row.pg_role_id:
-                user["pg_role_id"] = int(row.pg_role_id)
-            pg_client = None
-            try:
-                from app.services.pasarguard import get_pg_for_staff
-
-                pg_client = await get_pg_for_staff(session, staff_id=int(row.id))
-            except Exception:
-                pg_client = None
-            user.pop("pg_permissions", None)
-            features, role = [], None
-            if pg_client is not None:
-                features, role, _admin = await resolve_acl_from_client(
-                    pg_client, username=row.pg_username
-                )
-            user = enrich_staff_pg_from_role(user, features, role)
-            if isinstance(role, dict) and role.get("id") is not None:
-                try:
-                    user["pg_role_id"] = int(role["id"])
-                except (TypeError, ValueError):
-                    pass
-            if not (user.get("pg_permissions") or []):
-                # No mapped features → deny panel use
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            # Phase 1G: pg_staff without an existing OrgPrincipal → DENY (no role fallback).
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                resolve_org_principal_for_staff,
-            )
-            from app.services.org_scope import visible_principal_ids
-
-            principal = await resolve_org_principal_for_staff(session, user)
-            if principal is None:
-                raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
-        elif user.get("role") == "principal":
-            # Phase 2B: Level-1 OrgPrincipal Web identity — resolve server-side only.
-            from app.services.principal_web_identity import (
-                PrincipalWebIdentityError,
-                resolve_principal_web_session,
-            )
-
-            try:
-                user = await resolve_principal_web_session(session, user)
-            except PrincipalWebIdentityError as exc:
-                raise NotAuthenticated(login_error=exc.message) from exc
         elif user.get("role") == "admin":
-            # Hybrid Owner: shop stays full; PG menus/actions follow env PG role.
-            # C2/1G: bind Web Owner session to explicit Org Owner principal (not role alone).
-            from app.services.org_principals import (
-                attach_org_principal_fields,
-                resolve_org_principal_for_staff,
-            )
-            from app.services.org_scope import visible_principal_ids
+            # The Owner: shop stays full; PG menus/actions follow the main admin's PG role.
             from app.services.pg_access import enrich_platform_admin_staff
 
             user = await enrich_platform_admin_staff(dict(user))
-            # Valid admin cookie is always web_admin.json-bound (sv check above).
+            # A valid admin cookie is always web_admin.json-bound (sv check above).
             user["web_owner"] = True
-            principal = await resolve_org_principal_for_staff(session, user)
-            if principal is None:
-                raise NotAuthenticated()
-            visible = await visible_principal_ids(session, principal)
-            user = attach_org_principal_fields(
-                user, principal, visible_principal_ids=visible
-            )
         # Skip unread COUNT on mutations / JSON polls that never render the sidebar.
         try:
             from app.services.panel_tickets import should_skip_unread_count, sidebar_unread_count
 
             if should_skip_unread_count(request.url.path, request.method):
                 request.state.panel_tickets_unread = 0
-                request.state.panel_inbox_alert = False
+                request.state.panel_inbox_count = 0
                 request.state.panel_cancel_alert = False
             else:
                 from app.services.panel_sidebar_cache import (
@@ -816,13 +439,13 @@ def create_api_app(lifespan=None) -> FastAPI:
                 cached = peek_sidebar_counts(cache_key)
                 if cached is not None:
                     request.state.panel_tickets_unread = cached[0]
-                    request.state.panel_inbox_alert = cached[1]
+                    request.state.panel_inbox_count = cached[1]
                     request.state.panel_cancel_alert = cached[2]
                 else:
                     unread = await sidebar_unread_count(session, user)
-                    from app.services.panel_inbox import sidebar_inbox_has_alerts
+                    from app.services.panel_inbox import sidebar_inbox_count
 
-                    alert = await sidebar_inbox_has_alerts(session, request, user)
+                    inbox_count = await sidebar_inbox_count(session, request, user)
                     cancel_alert = False
                     try:
                         from app.services.authz import authz_from_staff, can_shop
@@ -836,24 +459,22 @@ def create_api_app(lifespan=None) -> FastAPI:
                         cancel_alert = False
                     except Exception:
                         cancel_alert = False
-                    store_sidebar_counts(cache_key, unread, alert, cancel_alert)
+                    store_sidebar_counts(cache_key, unread, inbox_count, cancel_alert)
                     request.state.panel_tickets_unread = unread
-                    request.state.panel_inbox_alert = alert
+                    request.state.panel_inbox_count = inbox_count
                     request.state.panel_cancel_alert = cancel_alert
         except Exception:
             from app.services.db_safe import rollback_quiet
 
             await rollback_quiet(session)
             request.state.panel_tickets_unread = 0
-            request.state.panel_inbox_alert = False
+            request.state.panel_inbox_count = 0
             request.state.panel_cancel_alert = False
         from app.services.db_safe import recover_session
 
         await recover_session(session)
         # Header brand of the shop this person works for (default on any failure).
         request.state.panel_brand = await brand_for_staff(session, user)
-        # The owner's page order for the phone bar (cached; the default order on any failure).
-        request.state.mobile_bar_order = await load_bar_order(session)
         finish_panel_authentication(request)
         return user
 
@@ -864,7 +485,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         from app.services.platform_identity import is_explicit_owner_staff
 
         user = await require_staff(request, session)
-        # C2: role=admin alone is not Owner — require attached Owner principal.
+        # role=admin alone is not the Owner — require the server-attached marker.
         if user.get("role") != "admin" or not is_explicit_owner_staff(user):
             raise NotAdmin()
         return user
@@ -879,65 +500,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             user = await require_staff(request, session)
             if not can_shop(authz_from_staff(user), perm):
                 raise NotAdmin()
-            return user
-
-        return _dep
-
-    def _live_pg_home(features: list[str] | tuple[str, ...] | set[str]) -> str:
-        feats = set(features or [])
-        if "pg_overview" in feats:
-            return "/pg"
-        if "pg_users" in feats:
-            return "/pg/users"
-        if "pg_templates" in feats:
-            return "/pg/templates"
-        if "pg_groups" in feats:
-            return "/pg/groups"
-        if "pg_hosts" in feats:
-            return "/pg/hosts"
-        if "pg_nodes" in feats:
-            return "/pg/nodes"
-        if "pg_inbounds" in feats:
-            return "/pg/inbounds"
-        return "/logout"
-
-    def require_pg_perm(perm: str):
-        """Require mapped PG feature (Hybrid: Owner also clamped to env PG role).
-
-        Phase 2C: Level-1 Principals use the same PG page keys + local safety.
-        """
-
-        async def _dep(
-            request: Request,
-            session: AsyncSession = Depends(get_db),
-        ) -> dict:
-            from app.services.authz import authz_from_staff, can_pg_page, is_platform_admin
-            from app.services.pg_read import effective_pg_menu_keys
-            from app.services.principal_pg_authz import (
-                is_level1_principal_staff,
-                staff_may_pg_page,
-            )
-
-            user = await require_staff(request, session)
-            if is_pg_panel_blocked(user):
-                raise NotAdmin(redirect="/home")
-            ctx = authz_from_staff(user)
-            if is_level1_principal_staff(user):
-                if not staff_may_pg_page(user, perm):
-                    features = list(ctx.pg_permissions)
-                    raise NotAdmin(redirect=_live_pg_home(features))
-                return user
-            if not can_pg_page(ctx, perm):
-                features = list(ctx.pg_permissions)
-                # Platform admin without PG features → shop home, not logout
-                if is_platform_admin(ctx) and not features:
-                    raise NotAdmin(redirect="/home")
-                raise NotAdmin(redirect=_live_pg_home(features))
-            # C1: uncredentialed pg_staff may only open overview (menu clamp alone is insufficient)
-            if not is_platform_admin(ctx):
-                allowed = set(effective_pg_menu_keys(user))
-                if perm not in allowed:
-                    raise NotAdmin(redirect="/pg")
             return user
 
         return _dep
@@ -1004,8 +566,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                             path="/",
                         )
                 return response
-            return render_panel_status(
-                request,
+            return status_response(
                 code=403,
                 title="راه‌اندازی اولیه",
                 message=(
@@ -1015,49 +576,48 @@ def create_api_app(lifespan=None) -> FastAPI:
                 ),
                 primary_href="",
                 secondary_href="",
-                guide_heading="چطور توکن / لینک راه‌اندازی بگیرم؟",
-                guide_steps=[
-                    {
-                        "title": "۱. به سرور وصل شوید",
-                        "body": "با SSH به همان سروری که شیلدری روی آن نصب است وارد شوید.",
-                    },
-                    {
-                        "title": "۲. وارد پوشهٔ نصب شوید و وضعیت را چاپ کنید",
-                        "body": (
-                            "<code dir=\"ltr\">pgclock.sh</code> فقط داخل پوشهٔ پروژه کار می‌کند. "
-                            "اول با دستور زیر وارد همان پوشه شوید، بعد وضعیت را بگیرید "
-                            "(لینک یک‌بارمصرف راه‌اندازی را نشان می‌دهد):"
+                guide=NoticeGuide(
+                    heading="چطور توکن / لینک راه‌اندازی بگیرم؟",
+                    steps=(
+                        NoticeStep(
+                            title="۱. به سرور وصل شوید",
+                            body="با SSH به همان سروری که شیلدری روی آن نصب است وارد شوید.",
                         ),
-                    },
-                    {
-                        "title": "۳. لینک را در مرورگر باز کنید",
-                        "body": (
-                            "آدرسی که شامل پارامتر "
-                            "<code dir=\"ltr\">?gate=…</code> "
-                            "است را کپی کنید. همان مقدار "
-                            "<code dir=\"ltr\">gate</code> "
-                            "توکن شماست — آن را در نوار آدرس مرورگر باز کنید."
+                        NoticeStep(
+                            title="۲. وارد پوشهٔ نصب شوید و وضعیت را چاپ کنید",
+                            body=(
+                                "`pgclock.sh` فقط داخل پوشهٔ پروژه کار می‌کند. "
+                                "اول با دستور زیر وارد همان پوشه شوید، بعد وضعیت را بگیرید "
+                                "(لینک یک‌بارمصرف راه‌اندازی را نشان می‌دهد):"
+                            ),
+                            code='cd "$(cat /usr/local/lib/pgclockbot/install_root)"\nbash pgclock.sh status',
                         ),
-                    },
-                ],
-                code_block=(
-                    'cd "$(cat /usr/local/lib/pgclockbot/install_root)"\n'
-                    "bash pgclock.sh status"
-                ),
-                guide_note=(
-                    "اگر مسیر بالا خطا داد، معمولاً "
-                    "<code dir=\"ltr\">cd /root/PGClockBot</code> "
-                    "یا "
-                    "<code dir=\"ltr\">cd ~/PGClockBot</code> "
-                    "است. بدون ورود به پوشه هم می‌توانید از هر جا "
-                    "<code dir=\"ltr\">pgclock status</code> "
-                    "بزنید. از خود سرور با "
-                    "<code dir=\"ltr\">127.0.0.1</code> "
-                    "یا "
-                    "<code dir=\"ltr\">::1</code> "
-                    "بدون لینک هم باز می‌شود. دسترسی از راه دور حتماً به "
-                    "<code dir=\"ltr\">?gate=…</code> "
-                    "نیاز دارد."
+                        NoticeStep(
+                            title="۳. لینک را در مرورگر باز کنید",
+                            body=(
+                                "آدرسی که شامل پارامتر "
+                                "`?gate=…` "
+                                "است را کپی کنید. همان مقدار "
+                                "`gate` "
+                                "توکن شماست — آن را در نوار آدرس مرورگر باز کنید."
+                            ),
+                        ),
+                    ),
+                    note=(
+                        "اگر مسیر بالا خطا داد، معمولاً "
+                        "`cd /root/PGClockBot` "
+                        "یا "
+                        "`cd ~/PGClockBot` "
+                        "است. بدون ورود به پوشه هم می‌توانید از هر جا "
+                        "`pgclock status` "
+                        "بزنید. از خود سرور با "
+                        "`127.0.0.1` "
+                        "یا "
+                        "`::1` "
+                        "بدون لینک هم باز می‌شود. دسترسی از راه دور حتماً به "
+                        "`?gate=…` "
+                        "نیاز دارد."
+                    ),
                 ),
                 footer="بعد از اتمام راه‌اندازی، این لینک و توکن دیگر کار نمی‌کنند.",
             )
@@ -1088,15 +648,14 @@ def create_api_app(lifespan=None) -> FastAPI:
                         or path_now.startswith("/api/")
                         or "application/json" in accept
                         or "application/json" in ctype
-                        or xrw in {"fetch", "xmlhttprequest", "setup-probe"}
+                        or xrw in {"fetch", "xmlhttprequest"}
                     )
                     if wants_json:
                         return JSONResponse(
                             {"ok": False, "error": message},
                             status_code=403,
                         )
-                    return render_panel_status(
-                        request,
+                    return status_response(
                         code=403,
                         title="درخواست امنیتی رد شد",
                         message=message,
@@ -1168,8 +727,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         path = request.url.path
         if request.method == "POST" and path in {"/login", "/setup", "/setup/save", "/"}:
             if not content_length_ok(request.headers.get("content-length"), PUBLIC_FORM_MAX_BODY_BYTES):
-                return render_panel_status(
-                    request,
+                return status_response(
                     code=413,
                     title="درخواست خیلی بزرگ است",
                     message="حجم دادهٔ ارسالی از حد مجاز بیشتر است. صفحه را تازه کنید و دوباره تلاش کنید.",
@@ -1270,8 +828,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.exception_handler(NotAuthenticated)
     async def _unauth(request: Request, exc: NotAuthenticated):
         err = getattr(exc, "login_error", None) or getattr(exc, "message", None)
-        # Always clear the session cookie so stale roles (e.g. pg_staff after
-        # conversion to reseller) cannot loop /login ↔ /dashboard.
+        # Always clear the session cookie so a stale or retired role cannot loop /login ↔ /dashboard.
         target = f"/login?err={quote(str(err), safe='')}" if err else "/login"
         resp = RedirectResponse(target, status_code=303)
         resp.delete_cookie("session", path="/")
@@ -1300,22 +857,13 @@ def create_api_app(lifespan=None) -> FastAPI:
         except Exception:
             user = None
         role = (user or {}).get("role")
-        if role in {"reseller", "pg_staff", "principal"}:
-            pg = (user or {}).get("pg_permissions") or []
-            if role in {"pg_staff", "principal"}:
-                return RedirectResponse("/pg", status_code=303)
-            for path in (
-                "/home",
-                "/pg/users" if "pg_users" in pg else None,
-                "/pg" if pg else None,
-            ):
-                if path and path != request.url.path:
-                    return RedirectResponse(path, status_code=303)
+        if role == "reseller":
+            if request.url.path != "/home":
+                return RedirectResponse("/home", status_code=303)
             perms = (user or {}).get("permissions") or []
             for path, key in (
                 ("/home", "dashboard"),
                 ("/dashboard", "dashboard"),
-                ("/plans", "plans"),
                 ("/finance", "orders"),
                 ("/finance", "payments"),
                 ("/tickets", "tickets"),
@@ -1328,7 +876,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         return RedirectResponse("/home", status_code=303)
 
     def _status_page(
-        request: Request,
         *,
         code: int,
         title: str,
@@ -1339,8 +886,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         secondary_href: str = "/logout",
         secondary_label: str = "خروج",
     ):
-        return render_panel_status(
-            request,
+        return status_response(
             code=code,
             title=title,
             message=message,
@@ -1366,7 +912,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
         if exc.status_code == 404:
             return _status_page(
-                request,
                 code=404,
                 title="صفحه پیدا نشد",
                 message="این آدرس وجود ندارد یا جابه‌جا شده است.",
@@ -1377,7 +922,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
         if exc.status_code in {401, 403}:
             return _status_page(
-                request,
                 code=exc.status_code,
                 title="دسترسی مجاز نیست",
                 message="برای دیدن این بخش وارد شوید یا سطح دسترسی کافی ندارید.",
@@ -1408,7 +952,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 except Exception:
                     safe_back = "/"
             return _status_page(
-                request,
                 code=405,
                 title="این عملیات از این آدرس ممکن نیست",
                 message=(
@@ -1427,7 +970,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             if not any(c in exc.detail for c in ("\n", "Traceback", "/", "\\")):
                 msg = exc.detail
         return _status_page(
-            request,
             code=exc.status_code,
             title="خطا",
             message=msg,
@@ -1452,7 +994,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             "application/json" in accept
             or request.url.path.startswith("/home/metrics")
             or request.url.path.startswith("/dashboard/metrics")
-            or request.url.path.startswith("/pg/metrics")
             or request.url.path.startswith("/api")
             or request.url.path.endswith(".json")
         )
@@ -1461,7 +1002,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 {"detail": "خطای داخلی سرور", "ref": ref}, status_code=500
             )
         return _status_page(
-            request,
             code=500,
             title="خطای داخلی سرور",
             message="مشکلی پیش آمد. چند لحظه دیگر دوباره تلاش کنید.",
@@ -1474,7 +1014,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_home_pages(
         app,
-        render=render,
         require_admin=require_admin,
         require_staff=require_staff,
         get_db=get_db,
@@ -1484,34 +1023,16 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_pg_link_pages(app, require_admin=require_admin)
     register_dashboard_trend_pages(app, require_staff=require_staff, get_db=get_db)
     register_bot_overview_pages(
-        app, render=render, require_perm=require_perm, require_admin=require_admin, get_db=get_db
-    )
-    register_pg_pages(
-        app,
-        render=render,
-        require_pg_perm=require_pg_perm,
-        get_db=get_db,
+        app, require_perm=require_perm, require_admin=require_admin, get_db=get_db
     )
     from app.api.reseller_pages import register_reseller_pages
     from app.api.security import register_security_pages
     from app.api.shop_settings import register_shop_settings
     from app.api.user_pages import register_user_pages
 
-    register_reseller_pages(
-        app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db
-    )
-    from app.api.principal_pages import register_principal_pages
-
-    register_principal_pages(
-        app,
-        render=render,
-        require_admin=require_admin,
-        require_staff=require_staff,
-        get_db=get_db,
-    )
+    register_reseller_pages(app, require_admin=require_admin, get_db=get_db)
     register_user_pages(
         app,
-        render=render,
         require_admin=require_admin,
         require_perm=require_perm,
         get_db=get_db,
@@ -1519,31 +1040,26 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.bulk_pages import register_bulk_pages
     from app.api.plan_catalog_extras import register_plan_catalog_extras
 
-    register_plan_catalog_extras(app, require_perm=require_perm, get_db=get_db)
+    register_plan_catalog_extras(app, require_admin=require_admin, get_db=get_db)
     register_bulk_pages(
         app,
         require_admin=require_admin,
         require_perm=require_perm,
-        require_pg_perm=require_pg_perm,
         require_staff=require_staff,
         get_db=get_db,
     )
     from app.api.finance_pages import register_finance_pages
     register_finance_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
     )
-    from app.api.reseller_subscription_pages import register_reseller_subscription_pages
-    register_reseller_subscription_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     from app.api.settlement_pages import register_settlement_pages
 
     register_settlement_pages(app, get_db=get_db)
     from app.api.ux20_pages import register_ux20_pages
     register_ux20_pages(
         app,
-        render=render,
         require_staff=require_staff,
         require_admin=require_admin,
         get_db=get_db,
@@ -1553,12 +1069,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.user_link_search_pages import register_user_link_search_pages
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
-    register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
-    from app.api.reseller_capacity_repair_pages import register_reseller_capacity_repair_pages
-    register_reseller_capacity_repair_pages(app, require_staff=require_staff, get_db=get_db)
+    register_service_shop_review_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_settings(
         app,
-        render=render,
         require_staff=require_staff,
         require_shop_settings=require_perm("shop_settings"),
         get_db=get_db,
@@ -1566,6 +1079,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_guide_media_pages(
         app, require_admin=require_admin, require_shop_settings=require_perm("shop_settings"), get_db=get_db
     )
+    register_help_pages(app)
     from app.api.miniapp_brand_pages import register_miniapp_brand_pages
 
     register_miniapp_brand_pages(
@@ -1575,7 +1089,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_loyalty_pages(
         app,
-        render=render,
         require_perm=require_perm,
         require_admin=require_admin,
         get_db=get_db,
@@ -1584,17 +1097,19 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_message_variables_pages(
         app,
-        render=render,
         require_perm=require_perm,
         require_admin=require_admin,
         get_db=get_db,
     )
+    register_faq_pages(app, require_perm=require_perm, get_db=get_db)
+    register_webhook_watch_pages(app, require_admin=require_admin)
     from app.api.backup_pages import register_backup_pages
 
-    register_backup_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_backup_pages(app, require_admin=require_admin, get_db=get_db)
+    register_tools_pages(app, require_staff=require_staff, require_admin=require_admin, get_db=get_db)
+    register_maintenance_pages(app, require_admin=require_admin, get_db=get_db)
     register_security_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
         get_signer=get_signer,
@@ -1604,7 +1119,6 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_panel_tickets_pages(
         app,
-        render=render,
         require_staff=require_staff,
         get_db=get_db,
     )
@@ -1615,81 +1129,83 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_order_payments import register_miniapp_order_payments
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_photo import register_miniapp_photo
+    from app.api.miniapp_link_reset import register_miniapp_link_reset
     from app.api.miniapp_renewal import register_miniapp_renewal
-    from app.api.miniapp_reseller import register_miniapp_reseller
     from app.api.miniapp_review import register_miniapp_review
     from app.api.miniapp_service_import import register_miniapp_service_import
     from app.api.miniapp_service_usage import register_miniapp_service_usage
     from app.api.miniapp_support import register_miniapp_support
     from app.api.miniapp_topup import register_miniapp_topup
 
-    register_miniapp_pages(app, render=render, get_db=get_db)
+    register_miniapp_pages(app, get_db=get_db)
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
+    register_miniapp_link_reset(app, get_db=get_db)
     register_miniapp_topup(app, get_db=get_db)
     register_miniapp_support(app, get_db=get_db)
     register_miniapp_codes(app, get_db=get_db)
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
-    register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
     register_miniapp_service_usage(app, get_db=get_db)
     register_miniapp_service_import(app, get_db=get_db)
     register_miniapp_order_payments(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
+    register_miniapp_photo(app, get_db=get_db)
     from app.api.customer_features import register_customer_features
 
-    register_customer_features(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_customer_features(app, require_staff=require_staff, get_db=get_db)
     from app.api.automation_review_pages import register_automation_review_pages
-    from app.api.broadcast_queue_pages import register_broadcast_queue_pages
+    from app.api.broadcast_queue_pages import register_broadcast_queue_pages, register_platform_broadcast_pages
     from app.api.payment_void_pages import register_payment_void_pages
 
     register_automation_review_pages(app, require_staff=require_staff, get_db=get_db)
     register_payment_void_pages(app, require_staff=require_staff, get_db=get_db)
     register_broadcast_queue_pages(app, require_admin=require_admin, get_db=get_db)
+    register_platform_broadcast_pages(app, require_admin=require_admin, get_db=get_db)
+    from app.api.message_button_pages import register_message_button_pages
     from app.api.shop_broadcast_pages import register_shop_broadcast_pages
 
     register_shop_broadcast_pages(app, require_staff=require_staff, get_db=get_db)
-    register_gift_code_pages(app, render=render, require_staff=require_staff, get_db=get_db)
-    register_catalog_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_message_button_pages(app, require_staff=require_staff, get_db=get_db)
+    register_channel_pages(app, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
+    register_gift_code_pages(app, require_staff=require_staff, get_db=get_db)
+    register_catalog_discounts(app, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, require_staff=require_staff, get_db=get_db)
-    register_funnel_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_funnel_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_search_pages(app, require_staff=require_staff)
-    register_marketing_pages(app, render=render, require_staff=require_staff)
+    register_marketing_pages(app, require_staff=require_staff)
     register_order_purge_pages(app, require_staff=require_staff, get_db=get_db)
     register_cleanup_settings_pages(app, require_staff=require_staff, get_db=get_db)
-    register_staff_audit_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_staff_audit_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_cleanup_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_wallet_pages(app, require_staff=require_staff, get_db=get_db)
-    register_pg_panel_access_pages(app, require_admin=require_admin, get_db=get_db)
-    register_payg_charge_pages(app, require_admin=require_admin, get_db=get_db)
-    register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, require_staff=require_staff, get_db=get_db)
+    register_discount_rule_pages(app, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, require_staff=require_staff, get_db=get_db)
-    register_billing_report_pages(app, require_admin=require_admin, get_db=get_db)
-    register_child_pricing_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
-    register_trial_users_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)
+    register_trial_users_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
-    register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_assign_pages(app, require_staff=require_staff, get_db=get_db)
     register_entry_approval_pages(app, require_staff=require_staff, get_db=get_db)
-    register_connection_status_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_connection_status_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_session(app, require_staff=require_staff, cookie_secure=_cookie_secure)
     install_panel_fetch(app)
-    register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_resellers_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_pg_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_pg_infra_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_ops_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
-    register_panel_system_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, require_pg_perm=require_pg_perm, get_db=get_db)
+    register_panel_home_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_users_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_catalog_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_resellers_api(app, require_admin=require_admin, get_db=get_db)
+    register_reseller_terms_api(app, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_reseller_terms_pages(app, require_admin=require_admin, require_perm=require_perm)
+    register_panel_finance_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_marketing_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_settings_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_ops_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
+    register_panel_system_api(app, require_staff=require_staff, require_admin=require_admin, require_perm=require_perm, get_db=get_db)
 
     @app.get("/settings/ssl/progress")
     async def ssl_progress(staff: dict = Depends(require_admin)):
@@ -1709,14 +1225,9 @@ def create_api_app(lifespan=None) -> FastAPI:
             headers={"Access-Control-Allow-Origin": "*"},
         )
 
-    @app.get("/help")
-    async def help_docs_redirect():
-        return RedirectResponse("/help/", status_code=307)
-
     @app.get("/health/detail")
     async def health_detail(staff: dict = Depends(require_admin)):
         from app.runtime import BOOT_AT, BOOT_ID, PID
-        from app.services.updates import local_version
 
         creds = load_web_admin()
         settings = get_settings()
@@ -1783,68 +1294,15 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
 
     # -------- Setup wizard --------
-    def _setup_https_ready() -> bool:
-        try:
-            from app.services.ssl_certs import https_is_active
-
-            return bool(https_is_active())
-        except Exception:
-            return False
-
-    async def _setup_page(
-        request: Request,
-        *,
-        step: int = 0,
-        err: str | None = None,
-        ok: str | None = None,
-        show_done: bool = False,
-        pg_audit: dict | None = None,
-    ):
-        begin_setup()
-        values = current_setup_values()
-        from app.services.security_policy import is_placeholder_bot_token
-
-        has_bot_token = bool((values.get("BOT_TOKEN") or "").strip()) and not is_placeholder_bot_token(
-            values.get("BOT_TOKEN")
-        )
-        has_pg_password = bool((values.get("PG_PASSWORD") or "").strip())
-        has_pg_api_key = bool((values.get("PG_API_KEY") or "").strip())
-        # Never echo live secrets back into the HTML source — a re-run of the
-        # wizard (e.g. to change one unrelated field) must not require
-        # re-typing the bot token / PG password, but it also must not leak
-        # them in the page source. Leave both blank; the empty-field-keeps-
-        # previous-value logic lives in setup_bot()/setup_other().
-        display_values = dict(values)
-        display_values["BOT_TOKEN"] = ""
-        display_values["PG_PASSWORD"] = ""
-        display_values["PG_API_KEY"] = ""
-        if pg_audit is None and (show_done or step >= 4):
-            try:
-                pg_audit = await setup_pg_access_audit()
-            except Exception:
-                pg_audit = None
-        return render(
+    def _setup_refused(request: Request, step: int, message: str):
+        """A refused wizard step: JSON for the React wizard, back to that step with ``?err=`` for a plain post."""
+        return form_error_response(
             request,
-            "setup.html",
-            {
-                "values": display_values,
-                "has_bot_token": has_bot_token,
-                "has_pg_password": has_pg_password,
-                "has_pg_api_key": has_pg_api_key,
-                "initial_step": step,
-                "show_done": show_done,
-                "flash_err": err or request.query_params.get("err"),
-                "flash_ok": ok or request.query_params.get("ok"),
-                "panel_url": wizard_panel_url_hint(values.get("WEB_PORT", "9000")),
-                "finish_login_url": setup_finish_login_url(),
-                "https_ready": _setup_https_ready(),
-                "bot_username": (values.get("BOT_USERNAME") or "").lstrip("@"),
-                "pg_audit": pg_audit,
-            },
+            path="/setup",
+            message=message,
+            status_code=422,
+            params={"step": str(step)},
         )
-
-    def _setup_wants_json(request: Request) -> bool:
-        return (request.headers.get("x-requested-with") or "").strip() == "setup-probe"
 
     @app.get("/setup", response_class=HTMLResponse)
     async def setup_page():
@@ -1867,14 +1325,14 @@ def create_api_app(lifespan=None) -> FastAPI:
         p1 = password or ""
         p2 = password_confirm or ""
         if p1 != p2:
-            return await _setup_page(request, step=1, err="رمز عبور و تکرار آن یکسان نیستند.")
+            return _setup_refused(request, 1, "رمز عبور و تکرار آن یکسان نیستند.")
         ok, msg = validate_password_strength(p1)
         if not ok:
-            return await _setup_page(request, step=1, err=msg)
+            return _setup_refused(request, 1, msg)
         try:
             save_web_admin(user, p1)
         except ValueError as e:
-            return await _setup_page(request, step=1, err=str(e))
+            return _setup_refused(request, 1, str(e))
         ensure_web_secret()
         update_env_keys({"WEB_ADMIN_USER": user})
         return RedirectResponse("/setup?step=2", status_code=303)
@@ -1895,23 +1353,23 @@ def create_api_app(lifespan=None) -> FastAPI:
         uname = (bot_username or "").strip().lstrip("@")
         ids_raw = (admin_ids or "").strip()
         if not token:
-            # Wizard never re-displays the saved token (see _setup_page) — an
+            # The wizard never re-displays the saved token (see setup_wizard_panel) — an
             # empty submit here means "keep the existing one", not "clear it".
             existing = (current_setup_values().get("BOT_TOKEN") or "").strip()
             if existing and not is_placeholder_bot_token(existing):
                 token = existing
             else:
-                return await _setup_page(request, step=2, err="توکن ربات الزامی است.")
+                return _setup_refused(request, 2, "توکن ربات الزامی است.")
         if is_placeholder_bot_token(token):
-            return await _setup_page(request, step=2, err="توکن ربات نامعتبر است — یک توکن واقعی از BotFather وارد کنید.")
+            return _setup_refused(request, 2, "توکن ربات نامعتبر است — یک توکن واقعی از BotFather وارد کنید.")
         if not uname:
-            return await _setup_page(request, step=2, err="نام کاربری ربات الزامی است.")
+            return _setup_refused(request, 2, "نام کاربری ربات الزامی است.")
         try:
             ids = parse_admin_ids(ids_raw)
         except ValueError:
-            return await _setup_page(request, step=2, err="آیدی ادمین‌ها باید عدد باشد (با کاما جدا کنید).")
+            return _setup_refused(request, 2, "آیدی ادمین‌ها باید عدد باشد (با کاما جدا کنید).")
         if not ids:
-            return await _setup_page(request, step=2, err="حداقل یک آیدی ادمین وارد کنید.")
+            return _setup_refused(request, 2, "حداقل یک آیدی ادمین وارد کنید.")
         update_env_keys(
             {
                 "BOT_TOKEN": token,
@@ -1935,29 +1393,25 @@ def create_api_app(lifespan=None) -> FastAPI:
         public_base_url: str = Form(""),
         currency: str = Form("تومان"),
     ):
-        async def fail(err: str):
-            if _setup_wants_json(request):
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return await _setup_page(request, step=3, err=err)
+        def fail(err: str):
+            return _setup_refused(request, 3, err)
 
         if is_setup_complete():
-            if _setup_wants_json(request):
-                return JSONResponse({"ok": False, "error": "راه‌اندازی قبلاً کامل شده است"}, status_code=400)
             return RedirectResponse("/", status_code=303)
         begin_setup()
         try:
             sub_path = normalize_pg_subscription_path(pg_subscription_path)
         except ValueError as exc:
-            return await fail(str(exc))
+            return fail(str(exc))
         base = normalize_pg_base_url((pg_base_url or "").strip())
         if not base:
-            return await fail("آدرس پاسارگارد الزامی است.")
+            return fail("آدرس پاسارگارد الزامی است.")
         try:
             base = await asyncio.to_thread(assert_safe_pg_base_url, base)
         except UnsafePgUrlError as exc:
-            return await fail(str(exc))
+            return fail(str(exc))
         if not (pg_username or "").strip():
-            return await fail("نام کاربری پاسارگارد الزامی است.")
+            return fail("نام کاربری پاسارگارد الزامی است.")
         current_vals = current_setup_values()
         clear_key = str(clear_pg_api_key or "").strip().lower() in {
             "1",
@@ -1970,7 +1424,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             resolved_api_key = ""
         elif raw_key:
             if len(raw_key) < 16:
-                return await fail(
+                return fail(
                     "کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید."
                 )
             resolved_api_key = raw_key
@@ -1978,13 +1432,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Empty = keep previously saved key (never echoed in HTML).
             resolved_api_key = (current_vals.get("PG_API_KEY") or "").strip()
         if not (pg_password or "").strip():
-            # Wizard never re-displays the saved password (see _setup_page) —
+            # The wizard never re-displays the saved password (see setup_wizard_panel) —
             # an empty submit here means "keep the existing one".
             existing_pw = (current_vals.get("PG_PASSWORD") or "").strip()
             if existing_pw:
                 pg_password = existing_pw
             elif not resolved_api_key:
-                return await fail(
+                return fail(
                     "رمز یا کلید API پاسارگارد الزامی است "
                     "(حداقل یکی برای ادمین متصل)."
                 )
@@ -1994,7 +1448,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             if port_n < 1 or port_n > 65535:
                 raise ValueError
         except ValueError:
-            return await fail("پورت وب نامعتبر است.")
+            return fail("پورت وب نامعتبر است.")
         # Hybrid: probe credentials + role before saving (fail closed on bad login).
         from app.services.pg_access import (
             clear_platform_pg_capability_cache,
@@ -2010,7 +1464,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
         if not caps.get("ok"):
             detail = caps.get("error") or "نامعتبر"
-            return await fail(
+            return fail(
                 f"ورود به پاسارگارد ناموفق بود: {detail}. "
                 "علت محتمل: آدرس، نام کاربری، رمز یا کلید API اشتباه. "
                 "راه حل: اعتبارنامه همان ادمین متصل در پاسارگارد را وارد کنید "
@@ -2032,8 +1486,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         }
         update_env_keys(env_update)
         clear_platform_pg_capability_cache()
-        if _setup_wants_json(request):
-            return JSONResponse({"ok": True, "next": "/setup?step=4"})
         return RedirectResponse("/setup?step=4", status_code=303)
 
     @app.post("/setup/finish")
@@ -2065,12 +1517,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         user = get_session_user(request)
         if not user:
             return RedirectResponse("/login", status_code=303)
-        if user.get("role") == "admin":
-            return RedirectResponse("/home", status_code=303)
-        if user.get("role") in {"pg_staff", "principal"}:
-            # Legacy pg_staff / Level-1 Principal → PG home
-            return RedirectResponse("/pg", status_code=303)
-        # Reseller / sub-admin → web dashboard (bot + PG summaries)
         return RedirectResponse("/home", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)
@@ -2083,11 +1529,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         if not err:
             sess = get_session_user(request)
             if sess:
-                if sess.get("role") == "admin":
-                    return _panel_redirect(request, "/home")
-                if sess.get("role") in {"pg_staff", "principal"}:
-                    return _panel_redirect(request, "/pg")
-                # Reseller / sub-admin: web dashboard
                 return _panel_redirect(request, "/home")
             # Cookie present but invalid/expired — drop it so re-login is not CSRF-blocked.
             if request.cookies.get("session"):
@@ -2113,13 +1554,10 @@ def create_api_app(lifespan=None) -> FastAPI:
         typed_user = (username or "").strip()
         limit_keys = login_limit_keys(ip, typed_user)
         if not admitted:
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "تعداد تلاش‌های ناموفق زیاد است. ۱۵ دقیقه دیگر دوباره تلاش کنید.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="تعداد تلاش‌های ناموفق زیاد است. ۱۵ دقیقه دیگر دوباره تلاش کنید.",
                 status_code=429,
             )
 
@@ -2129,26 +1567,15 @@ def create_api_app(lifespan=None) -> FastAPI:
         p = password or ""
         # Autofill / password-managers sometimes omit fields — never return raw 422 JSON.
         if not typed_user or not p:
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "نام کاربری و رمز دسترسی الزامی است.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="نام کاربری و رمز دسترسی الزامی است.",
                 status_code=400,
             )
         permissions: list[str] = []
-        pg_permissions: list[str] = []
-        pg_user_actions: dict = {}
-        pg_access: dict = {}
-        pg_writes: dict = {}
-        pg_admin_username = None
         bot_user_id = None
-        pg_role_id = None
         reseller_pv = ""
-        pg_credentials_ready = False
-        pg_staff_id = None
 
         # Bind the login to the credential version before yielding for hashing;
         # a concurrent password change must not issue a session for the old password.
@@ -2158,14 +1585,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             display = load_web_admin()["username"]
         else:
             # Reseller web credentials (self-serve wizard only — no referral-code login)
-            from app.services.pg_staff_access import (
-                PG_ACCESS_DENIED_MSG,
-                access_by_web_username,
-                enforce_pg_admin_web_gate,
-                login_denial,
-                resolve_pg_role_id_for_admin,
-                staff_has_pg_auth_secret,
-            )
+            from app.services.resellers import WEB_ACCESS_DISABLED_MSG
 
             result = await session.execute(
                 select(BotUser, ResellerProfile)
@@ -2182,50 +1602,21 @@ def create_api_app(lifespan=None) -> FastAPI:
                     if not profile.is_active:
                         for k in limit_keys:
                             _login_fail(k)
-                        return render(
+                        return form_error_response(
                             request,
-                            "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
+                            path=LOGIN_PATH,
+                            message=WEB_ACCESS_DISABLED_MSG,
                             status_code=403,
                         )
                     if not setup_is_complete(profile):
                         for k in limit_keys:
                             _login_fail(k)
-                        return render(
+                        return form_error_response(
                             request,
-                            "login.html",
-                            {
-                                "error": "راه‌اندازی پنل هنوز کامل نشده. از لینک تلگرام استفاده کنید.",
-                                "username": typed_user,
-                            },
+                            path=LOGIN_PATH,
+                            message="راه‌اندازی پنل هنوز کامل نشده. از لینک تلگرام استفاده کنید.",
                             status_code=400,
                         )
-                    if profile.pg_admin_username:
-                        allowed, deny_msg = await enforce_pg_admin_web_gate(
-                            session, profile.pg_admin_username, revoke_if_missing=True
-                        )
-                        if not allowed:
-                            # The password was right; an outage must not count toward lockout.
-                            status_code, counts_as_failure = login_denial(deny_msg)
-                            if counts_as_failure:
-                                for k in limit_keys:
-                                    _login_fail(k)
-                            return render(
-                                request,
-                                "login.html",
-                                {
-                                    "error": deny_msg or PG_ACCESS_DENIED_MSG,
-                                    "username": typed_user,
-                                },
-                                status_code=status_code,
-                            )
-                    from app.services.pg_access import (
-                        map_pg_role_writes,
-                        resolve_reseller_pg_features,
-                        role_access_limits,
-                        role_user_actions,
-                    )
-
                     role = "reseller"
                     display = profile.web_username or ru.full_name or str(ru.telegram_id)
                     # Same ACL resolution as Bot (empty = deny; None = DEFAULT)
@@ -2233,246 +1624,14 @@ def create_api_app(lifespan=None) -> FastAPI:
 
                     permissions = list(resolve_shop_permissions_from_profile(profile) or [])
                     bot_user_id = ru.id
-                    pg_admin_username = profile.pg_admin_username
-                    pg_role_id = int(profile.pg_role_id) if profile.pg_role_id else None
-                    pg_client = None
-                    if profile.pg_admin_username:
-                        try:
-                            from app.services.pasarguard import get_pg_for_reseller
-
-                            pg_client = await get_pg_for_reseller(
-                                session, int(profile.user_id)
-                            )
-                        except Exception:
-                            pg_client = None
-                        if pg_client is not None:
-                            live_role = await resolve_pg_role_id_for_admin(
-                                profile.pg_admin_username, client=pg_client
-                            )
-                            if live_role:
-                                pg_role_id = int(live_role)
-                                if profile.pg_role_id != pg_role_id:
-                                    profile.pg_role_id = pg_role_id
-                                    try:
-                                        await session.commit()
-                                    except Exception:
-                                        await session.rollback()
-                    if pg_client is not None:
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                    else:
-                        pg_permissions, pg_role = [], None
-                    if not pg_panel_allowed(profile):
-                        pg_permissions, pg_role = [], None
-                    pg_user_actions = role_user_actions(pg_role)
-                    pg_access = role_access_limits(pg_role)
-                    pg_writes = map_pg_role_writes(pg_role)
                     reseller_pv = (profile.web_password_hash or "")[:24]
-            if not role:
-                from app.services.pg_access import (
-                    map_pg_role_writes,
-                    resolve_reseller_pg_features,
-                    role_access_limits,
-                    role_user_actions,
-                )
-
-                staff_row = await access_by_web_username(session, u.strip().lower())
-                if staff_row and await asyncio.to_thread(verify_password_hash, p, staff_row.web_password_hash):
-                    if not staff_row.is_active:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
-                            status_code=403,
-                        )
-                    allowed, deny_msg = await enforce_pg_admin_web_gate(
-                        session, staff_row.pg_username, revoke_if_missing=True
-                    )
-                    if not allowed:
-                        # The password was right; an outage must not count toward lockout.
-                        status_code, counts_as_failure = login_denial(deny_msg)
-                        if counts_as_failure:
-                            for k in limit_keys:
-                                _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": deny_msg or PG_ACCESS_DENIED_MSG,
-                                "username": typed_user,
-                            },
-                            status_code=status_code,
-                        )
-                    # Re-load in case revoke removed the row
-                    staff_row = await access_by_web_username(session, u.strip().lower())
-                    if not staff_row or not staff_row.is_active:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
-                            status_code=403,
-                        )
-                    role = "pg_staff"
-                    display = staff_row.web_username
-                    permissions = []
-                    pg_admin_username = staff_row.pg_username
-                    pg_credentials_ready = staff_has_pg_auth_secret(staff_row)
-                    pg_staff_id = int(staff_row.id)
-                    # Prefer stored role; refresh live when reachable
-                    pg_role_id = (
-                        int(staff_row.pg_role_id) if staff_row.pg_role_id else None
-                    )
-                    pg_client = None
-                    try:
-                        from app.services.pasarguard import get_pg_for_staff
-
-                        pg_client = await get_pg_for_staff(
-                            session, staff_id=int(staff_row.id)
-                        )
-                    except Exception:
-                        pg_client = None
-                    if pg_client is not None:
-                        live_role = await resolve_pg_role_id_for_admin(
-                            staff_row.pg_username, client=pg_client
-                        )
-                        if live_role:
-                            pg_role_id = live_role
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                    else:
-                        pg_permissions, pg_role = [], None
-                    pg_user_actions = role_user_actions(pg_role)
-                    pg_access = role_access_limits(pg_role)
-                    pg_writes = map_pg_role_writes(pg_role)
-                    reseller_pv = (staff_row.web_password_hash or "")[:24]
-                    if not pg_permissions:
-                        for k in limit_keys:
-                            _login_fail(k)
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": "نقش پاسارگارد این ادمین هیچ دسترسی قابل‌نمایشی در وب‌پنل ندارد.",
-                                "username": typed_user,
-                            },
-                            status_code=400,
-                        )
-
-            if not role:
-                # Phase 2B: Level-1 OrgPrincipal independent Web identity
-                from app.services.principal_web_identity import (
-                    PrincipalWebIdentityError,
-                    authenticate_level1_web,
-                    build_principal_session_payload,
-                )
-                from app.services.pg_access import (
-                    map_pg_role_writes,
-                    resolve_reseller_pg_features,
-                    role_access_limits,
-                    role_user_actions,
-                )
-                from app.services.pg_staff_access import resolve_pg_role_id_for_admin
-
-                try:
-                    auth = await authenticate_level1_web(
-                        session, username=u, password=p
-                    )
-                except PrincipalWebIdentityError as exc:
-                    for k in limit_keys:
-                        _login_fail(k)
-                    return render(
-                        request,
-                        "login.html",
-                        {"error": exc.message, "username": typed_user},
-                        status_code=403,
-                    )
-                if auth is not None:
-                    pg_role_id = None
-                    pg_permissions = []
-                    pg_user_actions = {}
-                    pg_access = {}
-                    pg_writes = {}
-                    pg_client = None
-                    if auth.pg_username:
-                        try:
-                            from app.services.pasarguard import get_pg_for_principal
-
-                            pg_client = await get_pg_for_principal(
-                                session, principal_id=int(auth.principal.id)
-                            )
-                        except Exception:
-                            pg_client = None
-                        if pg_client is not None:
-                            live_role = await resolve_pg_role_id_for_admin(
-                                auth.pg_username, client=pg_client
-                            )
-                            if live_role:
-                                pg_role_id = int(live_role)
-                    if pg_role_id and pg_client is not None:
-                        pg_permissions, pg_role = await resolve_reseller_pg_features(
-                            pg_role_id, client=pg_client
-                        )
-                        pg_user_actions = role_user_actions(pg_role)
-                        pg_access = role_access_limits(pg_role)
-                        pg_writes = map_pg_role_writes(pg_role)
-                    for k in limit_keys:
-                        _login_success(k)
-                    payload = build_principal_session_payload(
-                        auth,
-                        permissions=[],
-                        pg_permissions=pg_permissions,
-                        pg_user_actions=pg_user_actions,
-                        pg_access=pg_access,
-                        pg_writes=pg_writes,
-                        pg_role_id=pg_role_id,
-                    )
-                    home = "/pg" if pg_permissions else "/home"
-                    resp = _panel_redirect(request, home)
-                    try:
-                        cookie_val = get_signer().dumps(payload)
-                    except Exception:
-                        logging.getLogger(__name__).exception("session cookie sign failed")
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": "خطای داخلی نشست — دوباره تلاش کنید",
-                                "username": typed_user,
-                            },
-                            status_code=500,
-                        )
-                    resp.set_cookie(
-                        "session",
-                        cookie_val,
-                        httponly=True,
-                        samesite="lax",
-                        max_age=SESSION_MAX_AGE,
-                        secure=_cookie_secure(request),
-                        path="/",
-                    )
-                    try:
-                        revoke_setup_gate()
-                    except Exception:
-                        logging.getLogger(__name__).exception("revoke_setup_gate failed")
-                    resp.delete_cookie("setup_gate", path="/")
-                    return resp
-
         if not role:
             for k in limit_keys:
                 _login_fail(k)
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "نام کاربری یا رمز عبور اشتباه است. اگر تازه نصب کرده‌اید: python scripts/set_web_password.py",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="نام کاربری یا رمز عبور اشتباه است. اگر تازه نصب کرده‌اید: python scripts/set_web_password.py",
                 status_code=400,
             )
 
@@ -2482,66 +1641,36 @@ def create_api_app(lifespan=None) -> FastAPI:
             "role": role,
             "username": display,
             "permissions": permissions,
-            "pg_permissions": pg_permissions,
         }
         if role == "admin":
             payload["sv"] = owner_session_version
             payload["web_owner"] = True
         if bot_user_id is not None:
             payload["bot_user_id"] = bot_user_id
-        if pg_admin_username:
-            payload["pg_admin_username"] = pg_admin_username
-        if role in {"reseller", "pg_staff"}:
-            payload["pg_user_actions"] = pg_user_actions
-            payload["pg_access"] = pg_access
-            payload["pg_writes"] = pg_writes
-            if pg_role_id:
-                payload["pg_role_id"] = int(pg_role_id)
-            if reseller_pv:
-                payload["pv"] = reseller_pv
-        if role == "pg_staff":
-            payload["pg_credentials_ready"] = bool(pg_credentials_ready)
-            if pg_staff_id is not None:
-                payload["pg_staff_id"] = int(pg_staff_id)
-        home = "/home" if role == "admin" else "/home"
-        if role == "pg_staff":
-            home = "/pg"
-        elif role == "reseller":
-            # Prefer web dashboard; fall back by shop/PG perms.
-            home = "/home"
-            if "dashboard" not in permissions and not pg_permissions:
-                home = ""
-                for path, key in (
-                    ("/plans", "plans"),
-                    ("/finance", "orders"),
-                    ("/finance", "payments"),
-                    ("/tickets", "tickets"),
-                    ("/shop-settings", "shop_settings"),
-                ):
-                    if key in permissions:
-                        home = path
-                        break
-            if not home:
-                if "pg_users" in pg_permissions:
-                    home = "/pg/users"
-                elif "pg_overview" in pg_permissions:
-                    home = "/pg"
-                elif pg_permissions:
-                    home = "/pg"
-                else:
-                    home = "/logout"
+        if role == "reseller" and reseller_pv:
+            payload["pv"] = reseller_pv
+        home = "/home"
+        if role == "reseller" and "dashboard" not in permissions:
+            # Without the dashboard, land on the first shop page the reseller may open.
+            home = "/logout"
+            for path, key in (
+                ("/finance", "orders"),
+                ("/finance", "payments"),
+                ("/tickets", "tickets"),
+                ("/shop-settings", "shop_settings"),
+            ):
+                if key in permissions:
+                    home = path
+                    break
         resp = _panel_redirect(request, home)
         try:
             cookie_val = get_signer().dumps(payload)
         except Exception:
             logging.getLogger(__name__).exception("session cookie sign failed")
-            return render(
+            return form_error_response(
                 request,
-                "login.html",
-                {
-                    "error": "ورود انجام شد ولی ذخیره نشست ناموفق بود. WEB_SECRET یا دسترسی نوشتن .env را بررسی کنید.",
-                    "username": typed_user,
-                },
+                path=LOGIN_PATH,
+                message="ورود انجام شد ولی ذخیره نشست ناموفق بود. WEB_SECRET یا دسترسی نوشتن .env را بررسی کنید.",
                 status_code=500,
             )
         resp.set_cookie(
@@ -2576,7 +1705,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.get("/plans", response_class=HTMLResponse)
     async def plans_page(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
     ):
         legacy_gifts = legacy_gift_modal_redirect(request.query_params)
         if legacy_gifts:
@@ -2594,18 +1723,18 @@ def create_api_app(lifespan=None) -> FastAPI:
         description: str = Form(""),
         mode: str = Form("custom"),
         also_create_template: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
 
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             parse_user_plan_duration_days,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
             staff_can_create_pg_template,
         )
         from app.services.shop_scope import ShopScopeError
@@ -2629,7 +1758,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         tpl = None
         group_csv = None
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
 
@@ -2667,10 +1796,10 @@ def create_api_app(lifespan=None) -> FastAPI:
                         status_code=303,
                     )
                 try:
-                    # Must use staff PG credentials — never owner token for non-admin
-                    from app.api.pg_pages import _staff_pg
+                    # Only the platform owner reaches this route (require_admin), so the platform's client.
+                    from app.services.pasarguard import get_pg
 
-                    pg_client, _as_owner = await _staff_pg(session, staff)
+                    pg_client = get_pg()
                     tpl_payload: dict = {
                         "name": name.strip(),
                         "group_ids": ids,
@@ -2716,11 +1845,12 @@ def create_api_app(lifespan=None) -> FastAPI:
             pg_username_pattern=uname_pattern,
             button_style=button_style,
             category_id=category_id,
-            owner_reseller_id=owner_id,
             description=description or None,
-            carry_remaining_quota=bool(form.get("carry_remaining_quota")),
             is_active=True,
         )
+        from app.services.renewal_carry import set_plan_carry_from_form
+
+        set_plan_carry_from_form(plan, form)
         from app.services.service_addons import (
             apply_plan_extra_rates_from_form,
             replace_plan_scoped_packs_from_form,
@@ -2748,27 +1878,46 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/trial")
     async def plans_trial_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
 
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
         )
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
+        from app.services.trial_offer import (
+            TRIAL_SERVICE_OWNERS_KEY,
+            TRIAL_SHOW_CLAIMED_KEY,
+            parse_trial_placement,
+            save_trial_placement,
+        )
+
+        try:
+            placement = parse_trial_placement(form.get("trial_button_placement"))
+        except ValueError as e:
+            return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
         enabled = str(form.get("trial_enabled") or "") in {"1", "on", "true", "yes"}
-        await set_setting(session, "trial_enabled", "1" if enabled else "0", reseller_id=owner_id)
+        await set_setting(session, "trial_enabled", "1" if enabled else "0")
+        # Both fields come with the placement choice: a form without it keeps both saved values,
+        # since an unchecked switch and a missing one look the same.
+        if placement is not None:
+            for_service_owners = str(form.get(TRIAL_SERVICE_OWNERS_KEY) or "") in {"1", "on", "true", "yes"}
+            await set_setting(session, TRIAL_SERVICE_OWNERS_KEY, "1" if for_service_owners else "0")
+            show_claimed = str(form.get(TRIAL_SHOW_CLAIMED_KEY) or "") in {"1", "on", "true", "yes"}
+            await set_setting(session, TRIAL_SHOW_CLAIMED_KEY, "1" if show_claimed else "0")
+            await save_trial_placement(session, placement, reseller_id=None)
         name = str(form.get("name") or "تست رایگان").strip() or "تست رایگان"
         try:
             days = max(1, int(str(form.get("duration_days") or "1")))
@@ -2825,10 +1974,6 @@ def create_api_app(lifespan=None) -> FastAPI:
         button_style = parse_plan_button_style_form(form)
 
         q = select(Plan).where(Plan.is_trial.is_(True))
-        if owner_id:
-            q = q.where(Plan.owner_reseller_id == owner_id)
-        else:
-            q = q.where(Plan.owner_reseller_id.is_(None))
         result = await session.execute(q)
         trial = result.scalar_one_or_none()
         if not trial:
@@ -2843,7 +1988,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 pg_username_suffix=uname_suffix,
                 pg_username_pattern=uname_pattern,
                 button_style=button_style,
-                owner_reseller_id=owner_id,
                 is_trial=True,
                 is_active=enabled,
                 description="پلن تست رایگان",
@@ -2870,23 +2014,23 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/custom")
     async def plans_custom_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
 
         from app.services.pg_quota import PgQuotaError, assert_custom_plan_range_within_limits
         from app.services.plans_catalog import (
+            assert_catalog_manager,
             parse_group_ids_from_form,
             plan_groups_denial,
             plan_template_denial,
-            require_catalog_owner_id,
         )
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
         enabled = str(form.get("custom_plan_enabled") or "") in {"1", "on", "true", "yes"}
@@ -2904,9 +2048,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 f"/plans?err={quote(getattr(e, 'message', str(e)))}",
                 status_code=303,
             )
-        await set_setting(
-            session, "custom_plan_enabled", "1" if enabled else "0", reseller_id=owner_id
-        )
+        await set_setting(session, "custom_plan_enabled", "1" if enabled else "0")
         for key in (
             "custom_plan_price_per_gb",
             "custom_plan_price_per_day",
@@ -2917,7 +2059,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         ):
             raw = str(form.get(key) or "").strip()
             if raw:
-                await set_setting(session, key, raw, reseller_id=owner_id)
+                await set_setting(session, key, raw)
         mode = str(form.get("mode") or "custom")
         if mode == "template":
             tpl = str(form.get("custom_plan_template_id") or "").strip()
@@ -2927,8 +2069,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/plans?err={quote(template_denial)}",
                     status_code=303,
                 )
-            await set_setting(session, "custom_plan_template_id", tpl, reseller_id=owner_id)
-            await set_setting(session, "custom_plan_group_ids", "", reseller_id=owner_id)
+            await set_setting(session, "custom_plan_template_id", tpl)
+            await set_setting(session, "custom_plan_group_ids", "")
         else:
             ids = parse_group_ids_from_form(form)
             groups_denial = plan_groups_denial(staff, ids) if ids else None
@@ -2937,13 +2079,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/plans?err={quote(groups_denial)}",
                     status_code=303,
                 )
-            await set_setting(
-                session,
-                "custom_plan_group_ids",
-                ",".join(str(i) for i in ids),
-                reseller_id=owner_id,
-            )
-            await set_setting(session, "custom_plan_template_id", "", reseller_id=owner_id)
+            await set_setting(session, "custom_plan_group_ids", ",".join(str(i) for i in ids))
+            await set_setting(session, "custom_plan_template_id", "")
         from app.services.orders import parse_naming_form
         from app.services.button_styles import parse_custom_plan_button_style_form
 
@@ -2955,20 +2092,11 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
         custom_btn_style = parse_custom_plan_button_style_form(form)
         await set_setting(
-            session,
-            "custom_plan_button_style",
-            "" if custom_btn_style is None else custom_btn_style,
-            reseller_id=owner_id,
+            session, "custom_plan_button_style", "" if custom_btn_style is None else custom_btn_style
         )
-        await set_setting(
-            session, "custom_plan_username_prefix", c_prefix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_suffix", c_suffix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_pattern", c_pattern or "", reseller_id=owner_id
-        )
+        await set_setting(session, "custom_plan_username_prefix", c_prefix or "")
+        await set_setting(session, "custom_plan_username_suffix", c_suffix or "")
+        await set_setting(session, "custom_plan_username_pattern", c_pattern or "")
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات پلن دلخواه ذخیره شد')}",
             status_code=303,
@@ -2977,24 +2105,22 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/wholesale")
     async def plans_wholesale_save(
         request: Request,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from urllib.parse import quote
 
         from app.services.orders import parse_wholesale_tiers
-        from app.services.plans_catalog import require_catalog_owner_id
+        from app.services.plans_catalog import assert_catalog_manager
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
         try:
-            owner_id = require_catalog_owner_id(staff)
+            assert_catalog_manager(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
         enabled = str(form.get("wholesale_enabled") or "") in {"1", "on", "true", "yes"}
-        await set_setting(
-            session, "wholesale_enabled", "1" if enabled else "0", reseller_id=owner_id
-        )
+        await set_setting(session, "wholesale_enabled", "1" if enabled else "0")
         try:
             mn = max(1, int(float(str(form.get("wholesale_min_qty") or "5"))))
         except (TypeError, ValueError):
@@ -3003,18 +2129,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             mx = max(mn, int(float(str(form.get("wholesale_max_qty") or "20"))))
         except (TypeError, ValueError):
             mx = max(mn, 20)
-        await set_setting(session, "wholesale_min_qty", str(mn), reseller_id=owner_id)
-        await set_setting(session, "wholesale_max_qty", str(mx), reseller_id=owner_id)
+        await set_setting(session, "wholesale_min_qty", str(mn))
+        await set_setting(session, "wholesale_max_qty", str(mx))
         btn = str(form.get("btn_wholesale") or "").strip() or "📦 فروش عمده"
-        await set_setting(session, "btn_wholesale", btn, reseller_id=owner_id)
+        await set_setting(session, "btn_wholesale", btn)
         tiers = parse_wholesale_tiers(str(form.get("wholesale_tiers") or ""))
 
-        await set_setting(
-            session,
-            "wholesale_tiers",
-            json.dumps(tiers, ensure_ascii=False),
-            reseller_id=owner_id,
-        )
+        await set_setting(session, "wholesale_tiers", json.dumps(tiers, ensure_ascii=False))
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات فروش عمده ذخیره شد')}",
             status_code=303,
@@ -3023,7 +2144,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.get("/plans/{plan_id}/edit", response_class=HTMLResponse)
     async def plans_edit_page(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import get_owned_plan
@@ -3045,7 +2166,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         description: str = Form(""),
         mode: str = Form("custom"),
         sort_order: int = Form(0),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
@@ -3122,7 +2243,9 @@ def create_api_app(lifespan=None) -> FastAPI:
         plan.sort_order = sort_order
         plan.pg_template_id = tpl
         plan.pg_group_ids = group_csv
-        plan.carry_remaining_quota = bool(form.get("carry_remaining_quota"))
+        from app.services.renewal_carry import set_plan_carry_from_form
+
+        set_plan_carry_from_form(plan, form)
         from app.services.orders import parse_naming_form
         from app.services.button_styles import parse_plan_button_style_form
         from app.services.plan_categories import resolve_category_for_plan_write
@@ -3170,7 +2293,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/{plan_id}/toggle")
     async def plans_toggle(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import get_owned_plan
@@ -3184,7 +2307,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     @app.post("/plans/{plan_id}/delete")
     async def plans_delete(
         plan_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plans_catalog import (
@@ -3268,7 +2391,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 "/finance?tab=orders",
                             err="تأیید رسید نیاز به دسترسی «پرداخت‌ها» دارد",
                         )
-                delivered = await approve_payment(session, payment, reviewer_tg=0)
+                delivered = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
                 await _notify_order_user(session, payment, delivered or order)
             elif order.status == OrderStatus.PAID.value:
                 had_service = bool(order.service_id)
@@ -3336,7 +2459,9 @@ def create_api_app(lifespan=None) -> FastAPI:
                 )
         try:
             if pending_pay:
-                await reject_payment(session, pending_pay, reviewer_tg=0, note="web order reject")
+                await reject_payment(
+                    session, pending_pay, reviewer_tg=0, note="web order reject", actor=actor_from_staff(staff, shop_id=None)
+                )
             else:
                 await reject_order(session, order, note="web order reject")
         except Exception as e:
@@ -3427,7 +2552,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         if payment.status != PaymentStatus.PENDING.value:
             return _redirect_msg("/finance?tab=payments", err="این پرداخت قابل تأیید نیست")
         try:
-            order = await approve_payment(session, payment, reviewer_tg=0)
+            order = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
         except Exception as e:
             return _redirect_msg("/finance?tab=payments", err=operator_error(e))
         user = await session.get(BotUser, payment.user_id)
@@ -3506,7 +2631,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                     ),
                 )
         try:
-            await reject_payment(session, payment, reviewer_tg=0, note="web reject")
+            await reject_payment(session, payment, reviewer_tg=0, note="web reject", actor=actor_from_staff(staff, shop_id=None))
         except Exception as e:
             return _redirect_msg("/finance?tab=payments", err=operator_error(e))
         reject_order = await session.get(Order, payment.order_id) if payment.order_id else None
@@ -3564,7 +2689,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
             return _redirect_msg("/users", err=e.message)
-        if role not in {Role.USER.value, Role.RESELLER.value, Role.ADMIN.value}:
+        try:
+            assert_role_change_allowed(user, role)
+        except BotAdminRoleLocked as exc:
+            return _redirect_msg("/users", err=str(exc))
+        if role not in WEB_ASSIGNABLE_ROLES:
             return _redirect_msg("/users", err="نقش نامعتبر")
 
         from app.services.notifications import actor_label_from_staff, notify_account_edit
@@ -3577,20 +2706,14 @@ def create_api_app(lifespan=None) -> FastAPI:
                 format_credentials_message,
                 get_reseller_panel_base_url,
                 provision_reseller,
-                reseller_plan_from_form,
             )
 
             try:
-                # A package brings its own PasarGuard role, limits and permissions.
-                plan = await reseller_plan_from_form(session, staff, form.get("reseller_plan_id"))
-                perms = None if plan is not None else DEFAULT_FEATURE_PERMS
                 creds = await provision_reseller(
                     session,
                     user=user,
-                    plan=plan,
-                    web_permissions=perms,
-                    bot_permissions=perms,
-                    create_pg_admin=True,
+                    web_permissions=DEFAULT_FEATURE_PERMS,
+                    bot_permissions=DEFAULT_FEATURE_PERMS,
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:
@@ -3621,24 +2744,12 @@ def create_api_app(lifespan=None) -> FastAPI:
                 notify_subject=False,
             )
         else:
-            # Demoting a reseller must tear down profile / PG admin / shop bot
+            # Demoting a reseller must tear down profile / shop bot
             if user.role == Role.RESELLER.value and role != Role.RESELLER.value:
-                from app.services.resellers import (
-                    PanelAdminNotRemoved,
-                    notify_reseller_revoked,
-                    revoke_reseller,
-                )
+                from app.services.resellers import notify_reseller_revoked, revoke_reseller
 
                 try:
-                    info = await revoke_reseller(
-                        session,
-                        user.id,
-                        delete_pg_admin=True,
-                        reason=reason,
-                    )
-                except PanelAdminNotRemoved as e:
-                    # The shop and its role stay as they are while its admin is still in PasarGuard.
-                    return _redirect_msg("/users", err=str(e))
+                    info = await revoke_reseller(session, user.id, reason=reason)
                 except ValueError:
                     user.role = role
                     await session.commit()
@@ -3647,28 +2758,13 @@ def create_api_app(lifespan=None) -> FastAPI:
                     from app.services.users import friendly_user_delete_error
 
                     return _redirect_msg("/users", err=friendly_user_delete_error(e))
-                if role == Role.ADMIN.value:
-                    user = await session.get(BotUser, user_id)
-                    if user and user.role != Role.ADMIN.value:
-                        user.role = Role.ADMIN.value
-                        await session.commit()
                 user = await session.get(BotUser, user_id)
-                if user and role == Role.USER.value:
+                if user:
                     await notify_reseller_revoked(
                         int(info.get("telegram_id") or user.telegram_id),
                         reason,
                         session=session,
                         user=user,
-                        actor=actor,
-                    )
-                elif user:
-                    await notify_account_edit(
-                        session,
-                        user=user,
-                        event="role",
-                        reason=reason,
-                        old_role=old_role,
-                        new_role=role,
                         actor=actor,
                     )
             else:
@@ -3712,6 +2808,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         if is_protected_admin(user):
             return _redirect_msg("/users", err="مسدود کردن ادمین مجاز نیست")
         will_block = not user.is_blocked
+        if not will_block and await customer_hold_open(session, int(user.id), None):
+            return _redirect_msg("/users", err=UNBLOCK_REFUSAL)
         user.is_blocked = will_block
         await session.commit()
         await notify_account_edit(
@@ -3813,7 +2911,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     async def update_status(staff: dict = Depends(require_admin)):
         from app.runtime import BOOT_ID, PID
         from app.services.panel_update import resolve_stale_update_status
-        from app.services.updates import local_version
 
         st = resolve_stale_update_status()
         st["current_version"] = local_version()
@@ -3942,7 +3039,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     ):
         from urllib.parse import quote
 
-        from app.services.support_contacts import contacts_from_form_json, save_support_contacts
+        from app.services.support_contacts import contacts_from_form_json, save_submitted_support_contacts
 
         form = await request.form()
         raw = form.get("support_contacts")
@@ -3953,7 +3050,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/tickets?supports=1&stab=contacts&err={quote(err)}",
                     status_code=303,
                 )
-            await save_support_contacts(session, contacts or [])
+            # Each contact keeps the premium icon set for it in the bot.
+            await save_submitted_support_contacts(session, contacts or [])
             return RedirectResponse("/tickets?supports=1&stab=contacts&saved=1", status_code=303)
 
         # Legacy single-row upsert (bot / older clients)
@@ -4063,6 +3161,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         from app.services.screen_titles import SCREEN_TEXT_TAB, validate_screen_text_settings
         from app.services.users import (
             IMAGE_KEYS,
+            PLAN_SCOPE_KEYS,
             SECRET_KEYS,
             TOGGLE_KEYS,
             default_values_for_keys,
@@ -4306,6 +3405,12 @@ def create_api_app(lifespan=None) -> FastAPI:
                     "همه فیلدهای الزامی را پر کنید "
                     "(برای پاسارگارد: نام کاربری + رمز یا کلید API)"
                 )
+            if token != str(current.get("BOT_TOKEN") or "").strip():
+                # Checked before anything is written: a mistyped token no longer restarts into a dead bot.
+                try:
+                    uname = await verify_main_bot_token(session, token)
+                except ValueError as exc:
+                    return _bot_err(str(exc))
             try:
                 ids = parse_admin_ids(ids_raw)
             except ValueError:
@@ -4540,8 +3645,12 @@ def create_api_app(lifespan=None) -> FastAPI:
         for key in TOGGLE_KEYS:
             if key in known:
                 payload[key] = "1" if form.get(f"s_{key}") else "0"
+        payload.update(await normalize_plan_scopes(session, {
+            key: scope_selection(form.get(f"s_{key}_mode"), form.getlist(f"s_{key}"))
+            for key in PLAN_SCOPE_KEYS & known
+        }, shop_id=None))
         for key in known:
-            if key in TOGGLE_KEYS or key in IMAGE_KEYS:
+            if key in TOGGLE_KEYS or key in IMAGE_KEYS or key in PLAN_SCOPE_KEYS:
                 continue
             raw = form.get(f"s_{key}")
             if raw is not None and not isinstance(raw, UploadFile):
@@ -4552,10 +3661,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                     from app.services.button_styles import normalize_style
 
                     val = normalize_style(val)
-                if key in ("user_alert_low_traffic_pct", "user_alert_low_time_pct"):
-                    from app.services.users import clamp_alert_percent
-
-                    val = clamp_alert_percent(val)
                 if key == "force_join_channel":
                     from app.services.users import normalize_force_join_channel_value
 
@@ -4571,6 +3676,8 @@ def create_api_app(lifespan=None) -> FastAPI:
 
                     val = normalize_setting_value(key, val)
                 payload[key] = val
+        normalize_service_action_values(payload)
+        normalize_threshold_form(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,
@@ -4650,54 +3757,6 @@ def create_api_app(lifespan=None) -> FastAPI:
             sep = "&" if "?" in next_url else "?"
             return RedirectResponse(f"{next_url}{sep}saved=1", status_code=303)
         return RedirectResponse(f"/settings?tab={tab}&saved=1", status_code=303)
-
-    @app.get("/broadcast")
-    async def broadcast_page(staff: dict = Depends(require_admin)):
-        return spa_response("broadcast")
-
-    @app.post("/broadcast")
-    async def broadcast_send(
-        request: Request,
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-        text: str = Form(...),
-        audience: str = Form("all"),
-    ):
-        from app.services.broadcast_queue import queue_broadcast
-
-        audience = (audience or "all").strip()
-        if audience not in {"all", "users", "resellers", "admins"}:
-            audience = "all"
-        try:
-            log = await queue_broadcast(
-                session, text=text, audience=audience, created_by=str(staff.get("username") or "admin")
-            )
-        except ValueError as e:
-            return _redirect_msg("/broadcast", err=str(e))
-        return _redirect_msg("/broadcast", ok=f"در صف ارسال قرار گرفت: {log.total} مخاطب. پیشرفت را در تاریخچه ببینید.")
-
-    @app.post("/broadcast/history/clear")
-    async def broadcast_history_clear(
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.broadcast import clear_broadcast_history
-
-        n = await clear_broadcast_history(session)
-        return _redirect_msg("/broadcast", ok=f"{n} رکورد تاریخچه حذف شد")
-
-    @app.post("/broadcast/history/{log_id}/delete")
-    async def broadcast_history_delete(
-        log_id: int,
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from app.services.broadcast import delete_broadcast_log
-
-        ok = await delete_broadcast_log(session, log_id)
-        if not ok:
-            return _redirect_msg("/broadcast", err="رکورد یافت نشد")
-        return _redirect_msg("/broadcast", ok="رکورد حذف شد")
 
     # Outermost: compress AFTER CSP nonce injection. If GZip runs first, HTML is
     # binary gzip and bare <script> tags never receive nonces → browsers block them

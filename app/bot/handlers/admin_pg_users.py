@@ -11,7 +11,7 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -22,13 +22,16 @@ from app.bot.auth import (
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_input import form_origin
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
+from app.services.account_hold_guard import HELD_REFUSAL, held_pg_user_ids
+from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.credential_policy import validate_pg_username
 from app.db.models import BotUser
 from app.services.action_reasons import bot_actor
 from app.services.chat_records import keep_sent
 from app.services.customer_action_notices import NoticeTarget, log_and_notify, pg_user_targets_for_shop
 from app.services.formatting import format_message, service_card
+from app.services.service_card_rich import build_service_card_rich
 from app.services.pasarguard import (
     as_list,
     build_user_create_payload,
@@ -38,17 +41,8 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.pg_quota import PgQuotaError, assert_can_create_user
-from app.services.payg_gate import (
-    charge_staff_create,
-    charge_staff_edit,
-    finish_charge,
-    finish_charges,
-    reset_with_charge,
-    settle_failed_charge,
-    settle_failed_charges,
-)
-from app.services.provision_gate import finish_staff_edit, hold_staff_create, hold_staff_edit, settle_failed_hold
 from app.services.redact import user_safe_error
+from app.services.subscription_link_store import LinkScope, store_revoked_link
 from app.services import bot_feedback_texts as feedback
 
 _USERS_BACK = InlineKeyboardMarkup(
@@ -56,6 +50,7 @@ _USERS_BACK = InlineKeyboardMarkup(
 )
 # The PasarGuard hub the users list is opened from.
 PG_HUB_CALLBACK = "nv:adm:pg"
+PG_USER_CARD_TITLE = "👤 کاربر پاسارگارد"
 _PG_HUB_BACK = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, PG_HUB_CALLBACK)]])
 
 logger = logging.getLogger(__name__)
@@ -99,15 +94,13 @@ async def _pg_user_gate(
     action: str,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
     callback=None,
     message=None,
     pg_user_id: int | None = None,
     callback_data: str | None = None,
     notify: bool = True,
 ):
-    """Principal + AuthzContext gate (not ``_is_admin``)."""
+    """Owner + AuthzContext gate (not ``_is_admin``)."""
     from app.services.bot_pg_user_authz import authorize_bot_pg_user_op
 
     data = callback_data
@@ -120,8 +113,6 @@ async def _pg_user_gate(
         callback_data=data,
         pg_user_id=pg_user_id,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
     if not gate.allowed and notify:
         if callback is not None:
@@ -222,7 +213,7 @@ _TOGGRP_RE = re.compile(r"^adm:pg:toggrp:(\d+)$")
 _EDGRP_RE = re.compile(r"^adm:pg:edgrp:(\d+)$")
 
 def _unused_owner_client_import_anchor():
-    """Source contract: this module still references get_pg(); live Owner client is the Principal bridge."""
+    """Source contract: this module still references get_pg(); the live client comes from the Owner identity gate."""
     return get_pg()
 
 PAGE_SIZE = 10
@@ -414,16 +405,27 @@ async def _show_user_card(
             else:
                 await target.answer(text, reply_markup=_USERS_BACK)
             return
-    text = service_card(user if isinstance(user, dict) else {})
-    if notice:
-        text = f"{notice}\n\n{text}"
+    text, rich = pg_user_card(user if isinstance(user, dict) else {}, notice=notice)
     markup = _user_actions_kb(uid)
     if edit:
-        await safe_edit_text(target, text, reply_markup=markup)
+        await safe_edit_text(target, text, reply_markup=markup, rich_message=rich)
     else:
-        await target.answer(text, reply_markup=markup)
+        await answer_rich_or_text(target, text, rich_message=rich, reply_markup=markup)
 
-# ----- PG hub + catalog hints (Principal-gated, not Owner middleware) -----
+
+def pg_user_card(
+    user: dict, *, notice: str | None = None, ui: dict[str, str] | None = None
+) -> tuple[str, InputRichMessage | None]:
+    """The panel user as the text card and as the rich service card; an action result titles both.
+
+    Row labels are the bot's service-card texts (``ui``; their defaults when not given).
+    """
+    text = service_card(user)
+    if notice:
+        text = f"{notice}\n\n{text}"
+    return text, build_service_card_rich(user, ui=ui or {}, title=notice or PG_USER_CARD_TITLE)
+
+# ----- PG hub + catalog hints (gated by the Owner identity, not Owner middleware) -----
 
 @router.callback_query(F.data == "adm:pg")
 async def adm_pg(
@@ -431,19 +433,11 @@ async def adm_pg(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
-    """PasarGuard hub for Owner and L1 with migrated PG pages (not platform overview)."""
+    """PasarGuard hub for the Owner with the main admin's PG pages (not platform overview)."""
     from app.bot.auth import bot_may_open_pg_hub
 
-    if not await bot_may_open_pg_hub(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-    ):
+    if not await bot_may_open_pg_hub(db_user, is_reseller_bot=is_reseller_bot):
         await callback.answer("دسترسی پاسارگارد برای این حساب تعریف نشده", show_alert=True)
         return
     await callback.answer()
@@ -458,8 +452,6 @@ async def adm_pg(
         state=None,
         push=False,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
     return
 
@@ -469,10 +461,8 @@ async def adm_pg_group_hint(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
-    """Principal-gated groups hint (not ``_is_admin``)."""
+    """Owner-gated groups hint (not ``_is_admin``)."""
     from app.services.bot_pg_catalog_authz import (
         authorize_bot_pg_catalog_op,
         list_scoped_pg_catalog,
@@ -485,8 +475,6 @@ async def adm_pg_group_hint(
         action="list",
         callback_data=getattr(callback, "data", None),
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
     if not gate.allowed:
         await callback.answer(gate.user_message, show_alert=True)
@@ -530,10 +518,8 @@ async def adm_pg_template_hint(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
-    """Principal-gated templates hint (not ``_is_admin``)."""
+    """Owner-gated templates hint (not ``_is_admin``)."""
     from app.services.bot_pg_catalog_authz import (
         authorize_bot_pg_catalog_op,
         list_scoped_pg_catalog,
@@ -546,8 +532,6 @@ async def adm_pg_template_hint(
         action="list",
         callback_data=getattr(callback, "data", None),
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
     )
     if not gate.allowed:
         await callback.answer(gate.user_message, show_alert=True)
@@ -594,16 +578,12 @@ async def pg_users_list(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="list",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -620,16 +600,12 @@ async def pg_users_page(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="list",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -653,16 +629,12 @@ async def pg_search_start(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="search",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -690,8 +662,6 @@ async def pg_search_query(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import lookup_scoped_pg_user_by_username
 
@@ -700,8 +670,6 @@ async def pg_search_query(
         action="search",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
     )
     if not gate.allowed:
@@ -716,7 +684,6 @@ async def pg_search_query(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -743,17 +710,13 @@ async def pg_user_detail(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
-    """PG user card (read) via OrgPrincipal + AuthzContext."""
+    """PG user card (read) via the Owner gate."""
     gate = await _pg_user_gate(
         db_user,
         action="read",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -769,16 +732,12 @@ async def pg_user_link(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="read",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -843,7 +802,6 @@ async def pg_reset(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
     reseller_owner_id: int | None = None,
     state: FSMContext | None = None,
 ):
@@ -852,8 +810,6 @@ async def pg_reset(
         action="reset",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -865,17 +821,15 @@ async def pg_reset(
         return
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
-        user = await reset_with_charge(
-            session, gate.staff, pg=gate.pg_client, pg_user_id=uid, now_ts=int(time.time())
-        )
+        user = await gate.pg_client.reset_user_by_id(uid)
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_reset_usage", reason=reason, targets=targets
         )
         await callback.answer("ریست شد ✅", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "♻️ حجم ریست شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="♻️ حجم ریست شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="♻️ حجم ریست شد", user=gate.pg_user
@@ -889,18 +843,15 @@ async def pg_dis(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
     reseller_owner_id: int | None = None,
     state: FSMContext | None = None,
 ):
-    """PG user disable via OrgPrincipal + AuthzContext."""
+    """PG user disable via the Owner gate."""
     gate = await _pg_user_gate(
         db_user,
         action="disable",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -913,14 +864,16 @@ async def pg_dis(
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
         user = await gate.pg_client.set_disabled_by_id(uid, True)
+        if session is not None:
+            await close_freezes_of_pg_user(session, uid)
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_disable", reason=reason, targets=targets
         )
         await callback.answer("غیرفعال شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "🚫 کاربر غیرفعال شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="🚫 کاربر غیرفعال شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="🚫 کاربر غیرفعال شد", user=gate.pg_user
@@ -934,7 +887,6 @@ async def pg_en(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
     reseller_owner_id: int | None = None,
     state: FSMContext | None = None,
 ):
@@ -943,13 +895,14 @@ async def pg_en(
         action="enable",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
         return
     uid = int(gate.pg_user["id"]) if gate.pg_user and gate.pg_user.get("id") is not None else 0
+    if session is not None and await held_pg_user_ids(session, [uid]):
+        await callback.answer(HELD_REFUSAL, show_alert=True)
+        return
     reason = await take_reason(state, callback)
     if reason is None:
         await ask_reason(callback, state, label="علت فعال‌سازی")
@@ -963,8 +916,8 @@ async def pg_en(
         await callback.answer("فعال شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "✅ کاربر فعال شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="✅ کاربر فعال شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="✅ کاربر فعال شد", user=gate.pg_user
@@ -978,7 +931,6 @@ async def pg_rev(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
     reseller_owner_id: int | None = None,
     state: FSMContext | None = None,
 ):
@@ -987,8 +939,6 @@ async def pg_rev(
         action="revoke",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1001,14 +951,17 @@ async def pg_rev(
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
         user = await gate.pg_client.revoke_sub_by_id(uid)
+        await store_revoked_link(
+            session, gate.pg_client, pg_user_id=uid, revoke_response=user, scope=LinkScope.for_owner(reseller_owner_id)
+        )
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_revoke_sub", reason=reason, targets=targets
         )
         await callback.answer("ساب باطل شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "🔏 سابسکریپشن باطل شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="🔏 سابسکریپشن باطل شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="🔏 سابسکریپشن باطل شد", user=gate.pg_user
@@ -1022,16 +975,12 @@ async def pg_user_del_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="delete",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1060,7 +1009,6 @@ async def pg_user_del(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
     reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
@@ -1068,8 +1016,6 @@ async def pg_user_del(
         action="delete",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1100,8 +1046,6 @@ async def pg_user_del(
             action="list",
             session=session,
             is_reseller_bot=is_reseller_bot,
-            reseller_profile_id=reseller_profile_id,
-            reseller_owner_id=reseller_owner_id,
             callback=callback,
             notify=False,
         )
@@ -1125,16 +1069,12 @@ async def pg_create_menu(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1162,16 +1102,12 @@ async def pg_create_tpl_pick(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1221,16 +1157,12 @@ async def pg_create_tpl_chosen(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1267,16 +1199,12 @@ async def pg_create_custom_groups(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1355,16 +1283,12 @@ async def pg_create_toggrp(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1396,16 +1320,12 @@ async def pg_create_grpdone(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1431,8 +1351,6 @@ async def pg_create_username(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -1441,8 +1359,6 @@ async def pg_create_username(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
     )
     if not gate.allowed:
@@ -1457,7 +1373,6 @@ async def pg_create_username(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -1512,8 +1427,6 @@ async def pg_create_username(
     except PgQuotaError as qe:
         await message.answer(f"❌ {qe.message}")
         return
-    hold = None
-    charge = None
     try:
         payload = sanitize_pg_user_write_payload(
             {
@@ -1522,20 +1435,8 @@ async def pg_create_username(
                 "note": f"telegram admin · {db_user.telegram_id}",
             }
         )
-        if session is not None:
-            hold = await hold_staff_create(
-                session, gate.staff, pg=gate.pg_client, template_id=int(tid), data_limit=None
-            )
-            charge = await charge_staff_create(
-                session, gate.staff, pg=gate.pg_client, hold=hold, template_id=int(tid), data_limit=None,
-                expire_ts=None, username=uname, now_ts=int(time.time()),
-            )
         user = await gate.pg_client.create_user_from_template(payload)
-        await finish_charge(session, charge)
     except Exception as e:
-        await settle_failed_charge(session, charge, e, panel_touched=True)
-        if session is not None:
-            await settle_failed_hold(session, hold, e, panel_touched=True)
         # Keep create_username so the operator can retry with another name
         # (duplicate username must not look like a missing-template failure).
         await message.answer(f"❌ {_err_msg(e)}\nنام دیگری بفرستید یا لغو کنید.")
@@ -1563,16 +1464,12 @@ async def pg_create_gb(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
     )
     if not gate.allowed:
@@ -1587,7 +1484,6 @@ async def pg_create_gb(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -1595,7 +1491,7 @@ async def pg_create_gb(
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb = float(raw)
+        gb = parse_bot_float(raw)
         if gb < 0:
             raise ValueError
     except ValueError:
@@ -1622,8 +1518,6 @@ async def pg_create_days(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -1632,8 +1526,6 @@ async def pg_create_days(
         action="create",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
     )
     if not gate.allowed:
@@ -1648,7 +1540,6 @@ async def pg_create_days(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -1656,7 +1547,7 @@ async def pg_create_days(
         return
     raw = (message.text or "").strip()
     try:
-        days = int(float(raw))
+        days = parse_bot_int(raw)
         if days < 0:
             raise ValueError
     except ValueError:
@@ -1707,24 +1598,9 @@ async def pg_create_days(
     except PgQuotaError as qe:
         await message.answer(f"❌ {qe.message}")
         return
-    hold = None
-    charge = None
     try:
-        if session is not None:
-            hold = await hold_staff_create(
-                session, gate.staff, pg=gate.pg_client, template_id=None, data_limit=data_limit
-            )
-            charge = await charge_staff_create(
-                session, gate.staff, pg=gate.pg_client, hold=hold, template_id=None,
-                data_limit=data_limit if gb > 0 else None, expire_ts=expire_ts if days > 0 else None,
-                username=str(payload.get("username") or ""), now_ts=int(time.time()),
-            )
         user = await gate.pg_client.create_user(payload)
-        await finish_charge(session, charge)
     except Exception as e:
-        await settle_failed_charge(session, charge, e, panel_touched=True)
-        if session is not None:
-            await settle_failed_hold(session, hold, e, panel_touched=True)
         # Recoverable (e.g. duplicate username): go back to username step.
         await state.set_state(PgUserStates.create_username)
         from app.bot.nav_input import ask_text
@@ -1762,16 +1638,12 @@ async def pg_user_edit_menu(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1793,16 +1665,12 @@ async def pg_edit_name_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1830,8 +1698,6 @@ async def pg_edit_name_save(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -1844,7 +1710,6 @@ async def pg_edit_name_save(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -1861,8 +1726,6 @@ async def pg_edit_name_save(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
         pg_user_id=uid,
     )
@@ -1896,16 +1759,12 @@ async def pg_edit_gb_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -1933,8 +1792,6 @@ async def pg_edit_gb_save(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -1947,7 +1804,6 @@ async def pg_edit_gb_save(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -1955,7 +1811,7 @@ async def pg_edit_gb_save(
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb = float(raw)
+        gb = parse_bot_float(raw)
         if gb < 0:
             raise ValueError
     except ValueError:
@@ -1968,8 +1824,6 @@ async def pg_edit_gb_save(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
         pg_user_id=uid,
     )
@@ -1979,8 +1833,6 @@ async def pg_edit_gb_save(
     if not uid:
         await state.clear()
         return
-    hold = None
-    charges: list = []
     new_limit = int(gb * (1024**3)) if gb > 0 else 0
     try:
         current = gate.pg_user or {}
@@ -1994,21 +1846,8 @@ async def pg_edit_gb_save(
                 status=str((current or {}).get("status") or "") or None if isinstance(current, dict) else None,
             )
         )
-        if session is not None:
-            current_limit = current.get("data_limit") if isinstance(current, dict) else None
-            hold = await hold_staff_edit(session, gate.staff, current_limit=current_limit, new_limit=new_limit)
-            charges = await charge_staff_edit(
-                session, gate.staff, hold=hold, current=current, data_limit=new_limit, expire_ts=None,
-                now_ts=int(time.time()),
-            )
         await gate.pg_client.modify_user_by_id(uid, payload)
-        if session is not None:
-            await finish_staff_edit(session, hold, pg_user_id=uid, data_limit=new_limit)
-            await finish_charges(session, charges)
     except Exception as e:
-        await settle_failed_charges(session, charges, e, panel_touched=True)
-        if session is not None:
-            await settle_failed_hold(session, hold, e, panel_touched=True)
         await message.answer(f"❌ {_err_msg(e)}")
         return
     await state.clear()
@@ -2021,16 +1860,12 @@ async def pg_edit_days_ask(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -2058,8 +1893,6 @@ async def pg_edit_days_save(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -2072,7 +1905,6 @@ async def pg_edit_days_save(
             session,
             db_user,
             is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
         ):
             return
         await state.clear()
@@ -2080,7 +1912,7 @@ async def pg_edit_days_save(
         return
     raw = (message.text or "").strip()
     try:
-        days = int(float(raw))
+        days = parse_bot_int(raw)
         if days < 0:
             raise ValueError
     except ValueError:
@@ -2093,8 +1925,6 @@ async def pg_edit_days_save(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         message=message,
         pg_user_id=uid,
     )
@@ -2105,7 +1935,6 @@ async def pg_edit_days_save(
         await state.clear()
         return
     expire_ts = int(time.time()) + days * 86400 if days > 0 else 0
-    charges: list = []
     try:
         current = gate.pg_user or {}
         groups = user_group_ids(current if isinstance(current, dict) else {})
@@ -2118,14 +1947,8 @@ async def pg_edit_days_save(
                 status=str((current or {}).get("status") or "") or None if isinstance(current, dict) else None,
             )
         )
-        charges = await charge_staff_edit(
-            session, gate.staff, hold=None, current=current, data_limit=None, expire_ts=expire_ts,
-            now_ts=int(time.time()),
-        )
         await gate.pg_client.modify_user_by_id(uid, payload)
-        await finish_charges(session, charges)
     except Exception as e:
-        await settle_failed_charges(session, charges, e, panel_touched=True)
         await message.answer(f"❌ {_err_msg(e)}")
         return
     await state.clear()
@@ -2138,16 +1961,12 @@ async def pg_edit_groups_start(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     gate = await _pg_user_gate(
         db_user,
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
     )
     if not gate.allowed:
@@ -2175,8 +1994,6 @@ async def pg_edit_toggrp(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     data = await state.get_data()
     uid = int(data.get("pg_edit_uid") or 0)
@@ -2185,8 +2002,6 @@ async def pg_edit_toggrp(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
         pg_user_id=uid,
     )
@@ -2218,8 +2033,6 @@ async def pg_edit_grpdone(
     db_user: BotUser,
     session: AsyncSession | None = None,
     is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
 ):
     from app.services.bot_pg_user_authz import sanitize_pg_user_write_payload
 
@@ -2231,8 +2044,6 @@ async def pg_edit_grpdone(
         action="update",
         session=session,
         is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
         callback=callback,
         pg_user_id=uid,
     )

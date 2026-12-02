@@ -89,7 +89,7 @@ function HttpsReadyDialog({ base, onClose }: { base: string | null; onClose: () 
         <Button variant="outline" onPress={onClose}>
           بمان در تنظیمات
         </Button>
-        <a href={`${base || ""}/home`} className="button button--ink inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium">
+        <a href={`${base || ""}/home`} className="button button--ink inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium whitespace-nowrap">
           ورود به پنل (HTTPS)
         </a>
       </div>

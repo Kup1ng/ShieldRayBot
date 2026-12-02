@@ -83,6 +83,19 @@ describe("account and wallet", () => {
     expect(document.querySelector("img[onerror]")).toBeNull();
   });
 
+  it("gives the reason its own line with the order number in Persian digits, and the amount the date's line", async () => {
+    account(meWithWallet(5000), {
+      "GET /api/mini/activity": () => ({
+        json: { items: [{ amount: -88000, reason: "خرید سفارش #1342 (درگاه آنلاین)", created_at: "2026-10-01T10:00:00Z" }] },
+      }),
+    });
+    const reason = await screen.findByText("خرید سفارش #۱۳۴۲ (درگاه آنلاین)");
+    expect(reason.parentElement!.firstElementChild).toBe(reason);
+    const secondLine = reason.nextElementSibling as HTMLElement;
+    expect(within(secondLine).getByText("۸۸,۰۰۰ تومان")).toBeTruthy();
+    expect(secondLine.textContent).toMatch(/مهر/);
+  });
+
   it("tells a customer without transactions so, and offers a retry when the list cannot be read", async () => {
     const user = userEvent.setup();
     let fail = true;
@@ -162,7 +175,7 @@ describe("account in a shop's Mini App", () => {
     visit(`/miniapp/s/${KEY}/`);
     const api = account(meWithWallet(7000, { sections: SHOP_SECTIONS, shop: { name: HOSTILE } }));
     await screen.findByText("هنوز تراکنشی ندارید.");
-    for (const hidden of [/افزایش موجودی/, /کد هدیه/, /پشتیبانی/, /امتیاز، جوایز/]) {
+    for (const hidden of [/افزایش موجودی/, /کد هدیه/, /پشتیبانی/, /امتیاز، دعوت و جوایز/]) {
       expect(screen.queryByRole("button", { name: hidden })).toBeNull();
     }
     expect(api.callsTo("GET", "/api/mini/topup")).toHaveLength(0);
@@ -196,7 +209,7 @@ describe("account in a shop's Mini App", () => {
     visit(`/miniapp/s/${KEY}/`);
     const user = userEvent.setup();
     const api = account(meWithWallet(7000, { sections: [...SHOP_SECTIONS, "support", "club"] }));
-    expect(screen.getByRole("button", { name: /امتیاز، جوایز/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /امتیاز، دعوت و جوایز/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /پشتیبانی و تیکت‌ها/ }));
     expect(currentView()).toBe("support");
     await waitFor(() => expect(api.callsTo("GET", "/api/mini/support")).toHaveLength(1));
@@ -207,14 +220,14 @@ describe("account in a shop's Mini App", () => {
     const base = meWithWallet(7000);
     account({ ...base, customer: { ...base.customer, badges: { support: 3, club: 120 } } });
     expect(screen.getByRole("button", { name: "پشتیبانی و تیکت‌ها، ۳ مورد" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "امتیاز، جوایز و دعوت دوستان، ۹۹+ مورد" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "امتیاز، دعوت و جوایز، ۹۹+ مورد" })).toBeTruthy();
   });
 
   it("shows no count for zero or a negative number", () => {
     const base = meWithWallet(7000);
     account({ ...base, customer: { ...base.customer, badges: { support: 0, club: -2 } } });
     expect(screen.getByRole("button", { name: "پشتیبانی و تیکت‌ها" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "امتیاز، جوایز و دعوت دوستان" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "امتیاز، دعوت و جوایز" })).toBeTruthy();
   });
 });
 

@@ -43,8 +43,10 @@ from app.db.models import (
 )
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import read_whole_number
 from app.services.orders import release_unpaid_order_holds
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.pending_order_expiry import expiry_panel_context
 from app.services.stale_order_cleanup import disable_all_legacy_soft_cancel
 from app.services.user_purge import purge_row_references
 from app.services.users import get_all_settings, set_settings_bulk
@@ -75,6 +77,8 @@ CLOSED_ORDER_STATUSES = frozenset(
     {OrderStatus.DELIVERED.value, OrderStatus.REJECTED.value, OrderStatus.CANCELLED.value}
 )
 REVIEW_PREFIX = "review:"
+# An order whose payment was started and never finished (``delete_unfinished_order``).
+UNFINISHED_ORDER_STATUSES = (OrderStatus.PENDING.value, OrderStatus.AWAITING_RECEIPT.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,11 +139,8 @@ def join_tags(tokens: Iterable[str]) -> str:
 
 def parse_days(raw: object) -> int:
     """Whole days between the limits; raises ``ValueError`` for anything else."""
-    text = str(raw or "").strip()
-    if not text.isascii() or not text.isdigit() or len(text) > 5:
-        raise ValueError(f"تعداد روز باید عدد صحیح بین {MIN_DAYS} و {MAX_DAYS} باشد")
-    days = int(text)
-    if not MIN_DAYS <= days <= MAX_DAYS:
+    days = read_whole_number(str(raw or ""), max_digits=5)
+    if days is None or not MIN_DAYS <= days <= MAX_DAYS:
         raise ValueError(f"تعداد روز باید عدد صحیح بین {MIN_DAYS} و {MAX_DAYS} باشد")
     return days
 
@@ -299,7 +300,7 @@ async def _purge_one_order(
         if claimed.rowcount != 1:
             await rollback_quiet(session)
             return None
-        await release_unpaid_order_holds(session, order, reason="deleted by cleanup")
+        await release_unpaid_order_holds(session, order)
         statuses = [*statuses, OrderStatus.CANCELLED.value]
     busy = await session.scalar(
         select(Payment.id).where(Payment.order_id == order_id, _money_may_still_move(Payment.id)).limit(1)
@@ -317,6 +318,42 @@ async def _purge_one_order(
         return None
     await session.commit()
     return payments
+
+
+async def delete_unfinished_order(
+    session: AsyncSession, order_id: int, *, shop_id: int | None, now: datetime | None = None
+) -> bool:
+    """Delete one unfinished order of ``shop_id`` with its payments, in the caller's open transaction.
+
+    The same unit as a purge: the order is claimed as cancelled and its holds are released before
+    its rows and their references go, then everything commits. False, with everything rolled
+    back, when the order must stay (an open gateway checkout, a still-protected random discount).
+    The caller has checked that no receipt or payment ever reached the order.
+    """
+    deleted = await _purge_one_order(
+        session, int(order_id), shop_id=shop_id, statuses=list(UNFINISHED_ORDER_STATUSES), now=now
+    )
+    return deleted is not None
+
+
+async def delete_closed_topup(session: AsyncSession, payment_id: int) -> bool:
+    """Delete one wallet top-up the caller just closed unpaid, with its references, and commit.
+
+    Only a rejected top-up without a receipt and with no gateway checkout or void in progress
+    goes; it never credited the purse, so no wallet row changes. False when it must stay: the
+    caller rolls back.
+    """
+    closed_unpaid = select(Payment.id).where(
+        Payment.id == int(payment_id),
+        Payment.is_wallet_topup.is_(True),
+        Payment.status == PaymentStatus.REJECTED.value,
+        Payment.receipt_file_id.is_(None),
+        ~_money_may_still_move(Payment.id),
+    )
+    if await _delete_payments(session, Payment.id.in_(closed_unpaid)) != 1:
+        return False
+    await session.commit()
+    return True
 
 
 async def _purge_one_payment(
@@ -432,6 +469,7 @@ async def purge_panel_context(
         "auto_on": rules.auto,
         "last_run": _last_run_view(settings),
         "run_action": f"{RUN_PATH}?next={quote(return_to)}",
+        "expiry": expiry_panel_context(settings),
     }
 
 

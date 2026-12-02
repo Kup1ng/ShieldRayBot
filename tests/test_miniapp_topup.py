@@ -113,7 +113,7 @@ class MiniAppTopupTestCase(unittest.IsolatedAsyncioTestCase):
             async with self.Session() as request_session:
                 yield request_session
 
-        register_miniapp_pages(app, render=lambda *args: "", get_db=get_db)
+        register_miniapp_pages(app, get_db=get_db)
         register_miniapp_topup(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -187,7 +187,7 @@ class TopupStartTests(MiniAppTopupTestCase):
     async def test_rejects_bad_amounts_methods_and_destinations(self) -> None:
         cases = [
             {"amount": True}, {"amount": 999}, {"amount": 500_000_001}, {"amount": 1000.5},
-            {"amount": "100000"}, {"amount": None}, {"method": "bbc"}, {"method": "wallet"},
+            {"amount": "abc"}, {"amount": "۱۲٫۵"}, {"amount": None}, {"method": "bbc"}, {"method": "wallet"},
             {"method": ["card"]}, {"dest_id": "c9"}, {"dest_id": "../../etc"}, {"dest_id": 5},
             {"dest_id": None},
         ]
@@ -204,12 +204,17 @@ class TopupStartTests(MiniAppTopupTestCase):
         bad = (await self.start(method="gateway", dest_id="g2")).json()["topup"]
         self.assertNotIn("gateway_link", bad)
 
-    async def test_open_top_ups_without_receipt_are_limited(self) -> None:
+    async def test_a_top_up_past_the_limit_closes_the_oldest_unfinished_one(self) -> None:
+        first = (await self.start()).json()["topup"]["payment_id"]
         for _ in range(3):
             self.assertEqual((await self.start()).status_code, 200)
-        self.assertEqual((await self.start()).status_code, 400)
+        payments = await self.payments()
+        self.assertEqual([p.status for p in payments], ["pending"] * 3)
+        self.assertNotIn(first, [p.id for p in payments], "the oldest unfinished top-up is deleted")
+        self.assertEqual(await self.wallet(), 0)
         self.caller_id = 2
         self.assertEqual((await self.start()).status_code, 200, "the limit is per customer")
+        self.assertEqual(len(await self.payments()), 4)
 
     async def test_online_gateway_returns_only_an_http_checkout(self) -> None:
         self.settings["pay_psp_enabled"] = "1"

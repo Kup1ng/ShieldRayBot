@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import { fa } from "../../core/format";
+import { fa, faText } from "../../core/format";
 import { CheckGroup, CheckInput, FormGrid, MoneyInput, SelectInput, SwitchInput, TextInput } from "../../ui/Fields";
 import { FormActions } from "./PlanParts";
 import type { GiftCode, GiftCodesData } from "./types";
@@ -109,7 +109,7 @@ export function GiftCodeForm({ data, code, onSaved, onCancel }: { data: GiftCode
   const currentExpiry =
     code && shownDays ? (
       <>
-        انقضای فعلی: <bdi dir="ltr" className="num">{code.expiry_label}</bdi> (تهران)
+        انقضای فعلی: <bdi dir="ltr" className="num">{faText(code.expiry_label)}</bdi> (تهران)
       </>
     ) : null;
 
@@ -130,10 +130,10 @@ export function GiftCodeForm({ data, code, onSaved, onCancel }: { data: GiftCode
           />
         )}
         {kind === "wallet" ? (
-          <MoneyInput label="مبلغ شارژ (تومان)" value={amount} onChange={setAmount} required placeholder="50000" help={`حداکثر ${fa(data.limits.max_amount)}`} />
+          <MoneyInput label="مبلغ شارژ (تومان)" value={amount} onChange={setAmount} required placeholder="۵۰۰۰۰" help={`حداکثر ${fa(data.limits.max_amount)}`} />
         ) : (
           <>
-            <TextInput label="درصد تخفیف" type="number" min={1} max={100} value={percent} onChange={setPercent} required ltr placeholder="20" />
+            <TextInput label="درصد تخفیف" type="number" min={1} max={100} value={percent} onChange={setPercent} required ltr placeholder="۲۰" />
             <LimitField label="سقف تخفیف (تومان)" value={cap} onChange={setCap} emptyLabel="بدون سقف" restore={DEFAULT_CAP} money />
           </>
         )}

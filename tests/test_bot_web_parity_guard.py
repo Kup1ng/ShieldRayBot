@@ -1,8 +1,10 @@
-"""Every web menu entry and every bot setting is classified for web/bot parity (docs/BOT_PARITY_MATRIX.md).
+"""Every web menu entry and every setting is classified for web/bot parity (docs/BOT_PARITY_MATRIX.md).
 
-A new sidebar item, marketing section or owner-bot setting fails here until it is placed in one of
-the lists below, with where it lives on the other side or why it stays on one side. This keeps a
-feature from quietly landing in only the web panel or only the bot.
+Both directions are checked. A new sidebar item, marketing section or bot setting fails here until
+it is placed in one of the lists below, with where it lives on the other side or why it stays on one
+side; so does a new web setting that the owner bot or the shop bot cannot edit. This keeps a feature
+from quietly landing in only the web panel or only the bot. When a gap is closed in the bot, its entry
+must leave the gap list, so the lists always describe the code.
 """
 
 from __future__ import annotations
@@ -10,8 +12,12 @@ from __future__ import annotations
 import unittest
 
 
+from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS
 from app.bot.handlers import admin_settings, reseller_settings
 from app.services import marketing_nav, panel_nav
+from app.services.resellers import RESELLER_SETTINGS_TABS
+from app.services.screen_titles import is_screen_text_key
+from app.services.settings_form_payload import visible_groups
 from app.services.users import SETTING_GROUPS
 
 # Sidebar item -> where the bot offers it.
@@ -24,11 +30,13 @@ NAV_IN_BOT: dict[str, str] = {
     "my_resellers": "پنل نماینده › مشتریان › افزودن نماینده",
     "resellers": "پنل ادمین › افراد › نمایندگان",
     "finance": "سفارش‌ها، رسیدها، لغو سرویس و شکست تحویل در عملیات روزانه",
-    "plans": "پنل ادمین › محصول › پلن‌ها؛ پنل نماینده › پلن‌های فروش",
+    "plans": "پنل ادمین › محصول › پلن‌ها (فقط مالک؛ نماینده پلن‌های مالک را می‌فروشد)",
     "tickets": "تیکت‌ها در عملیات روزانه",
     "staff_actions": "گزارش کارکنان (سیستم ادمین، حساب نماینده)",
     "bot_settings": "پنل ادمین › سیستم › تنظیمات",
     "shop_settings": "پنل نماینده › فروشگاه من › تنظیمات فروشگاه",
+    "customer_settings": "پنل ادمین › سیستم › تنظیمات (لینک سریع، محدودیت‌ها، تحویل و سرویس‌های مشتری)",
+    "shop_customer_settings": "پنل نماینده › فروشگاه من › تنظیمات فروشگاه (همان بخش‌های مشتری و سرویس)",
     "pg_overview": "پاسارگارد › نمای کلی",
     "pg_users": "پاسارگارد › کاربران، ساخت، جستجو",
     "pg_nodes": "پاسارگارد › نودها",
@@ -40,10 +48,11 @@ NAV_IN_BOT: dict[str, str] = {
 }
 # Sidebar item -> what the bot has and what it lacks.
 NAV_PARTLY_IN_BOT: dict[str, str] = {
+    "my_prices": "پنل نماینده › فروشگاه من › قیمت‌های من: خلاصهٔ تخفیف و قیمت پلن‌ها؛ تعیین قیمت فروش فقط در وب (فرم عددی با پیش‌نمایش سود)",
     "inbox": "ربات فقط صف رسید، تیکت، لغو و تحویل را نشان می‌دهد؛ هشدارهای سیستمی فقط در وب",
     "pg_admins": "ربات فهرست ادمین‌ها را نشان می‌دهد؛ ساخت، حذف و تمدید فقط در وب",
     "pg_tickets": "تیکت‌های داخلی پنل برای کارکنان پاسارگارد هنوز در ربات نیست",
-    "service_cleanup": "پیش‌نمایش، مهلت و معافیت در ربات؛ قانون (روزها و هشدارها) فقط در وب",
+    "tools": "پاکسازی سرویس‌ها در ربات (پیش‌نمایش، مهلت و معافیت)؛ قانون پاکسازی، سلامت سیستم و نگهداری سرور فقط در وب",
 }
 # Sidebar item -> why it stays on the web.
 NAV_WEB_ONLY: dict[str, str] = {
@@ -58,6 +67,8 @@ MARKETING_IN_BOT: dict[str, str] = {
     marketing_nav.TRIAL_USERS: "کاربران تست: فهرست و پیام",
     marketing_nav.BROADCAST: "پیام همگانی و تاریخچه",
     marketing_nav.SHOP_BROADCAST: "پیام گروهی فروشگاه",
+    marketing_nav.CHANNELS: "کانال‌ها: وصل کردن، پست با دکمه، دکمه روی پست موجود، دکمهٔ خودکار و آمار",
+    marketing_nav.SHOP_CHANNELS: "کانال‌های فروشگاه: همان کارها در ربات فروشگاه",
 }
 MARKETING_PARTLY_IN_BOT: dict[str, str] = {
     marketing_nav.CLUB_TRANSACTIONS: "تغییر دستی امتیاز در کارت مشتری؛ فهرست تراکنش‌ها فقط در وب",
@@ -69,9 +80,12 @@ MARKETING_PARTLY_IN_BOT: dict[str, str] = {
 
 MARKETING_WEB_ONLY: dict[str, str] = {
     marketing_nav.RANDOM_DISCOUNTS: "مدیریت بازه و محافظت مبلغ در وب؛ اعمال خودکار و استفاده از کد در ربات و مینی‌اپ",
+    marketing_nav.DISCOUNT_RULES: "قانون‌ها و کوپن‌های خودکار فقط در وب؛ اعمال خودکار و انتخاب کوپن در ربات و مینی‌اپ",
 }
 
 # Owner-bot settings that are not fields of the web settings tabs, and where the web edits them.
+WHEEL_KEYS = tuple(key for key, _label, _kind in WHEEL_BOT_FIELDS)
+
 BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
     **{key: "وب: مالی › مقصدهای پرداخت" for key in (
         "card_holder", "card_number", "crypto_address", "crypto_asset", "crypto_network", "gateway_link", "gateway_name",
@@ -85,10 +99,47 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
     **{key: "وب: درگاه‌های API (psp_gateways)؛ ربات فقط درگاه قدیمی" for key in (
         "psp_merchant_id", "psp_pay_url", "psp_provider", "psp_sandbox", "psp_sunpay_request_method",
     )},
+    # The web edits each alert threshold as one number with a unit select beside it.
+    **{key: "وب: هشدار سرویس کاربر › واحد کنار عدد آستانه" for key in (
+        "user_alert_low_traffic_unit", "user_alert_low_time_unit",
+    )},
+    **{key: "وب: باشگاه › چرخ شانس › تنظیمات" for key in WHEEL_KEYS},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
     "miniapp_shops_enabled": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
+    **{key: "وب: تنظیمات ربات › هویت ربات (فرم اختصاصی، مستقیم به تلگرام)" for key in (
+        "bot_tg_name", "bot_tg_short_description", "bot_tg_description",
+    )},
 }
+
+# Web settings the bots edit outside the settings field lists, and where.
+BOT_OTHER_EDITORS: dict[str, str] = {
+    "menu_layout": "تنظیمات › ظاهر منو › چیدمان کیبورد",
+    **{key: "پرداخت › کارت، درگاه لینک یا رمزارز › فهرست (ویرایشگر pde:*)" for key in (
+        "payment_cards", "payment_gateways", "payment_crypto_wallets",
+    )},
+    "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
+}
+
+# Web settings that stay on the web for both bots, and why.
+WEB_ONLY_SETTINGS: dict[str, str] = {
+    "qr_background": "آپلود تصویر با پیش‌نمایش",
+    "admin_daily_report_template": "انتخاب‌گر متغیر و پیش‌نمایش گزارش",
+    "service_import_paths": "مسیرهای پنل واحد؛ فقط مالک در وب",
+    "service_import_admins": "ادمین‌های پنل واحد؛ فقط مالک در وب",
+    "psp_gateways": "امنیت: کلید مرچنت هر درگاه API فقط در فرم وب",
+    # From a chat, these would let one stolen Telegram account send every backup and secret away.
+    **{key: "امنیت: گیرنده، توکن و .env بکاپ فقط در وب" for key in (
+        "backup_include_env_scheduled", "backup_telegram_allow_env", "backup_telegram_custom_bot",
+        "backup_telegram_bot_token", "backup_telegram_chat_ids",
+    )},
+}
+
+# Web settings the owner bot cannot edit yet: open work, shrinking as the bot catches up.
+OWNER_BOT_GAPS: dict[str, str] = {}
+
+# Web settings of «/shop-settings» the shop bot cannot edit yet.
+SHOP_BOT_GAPS: dict[str, str] = {}
 
 
 def _marketing_keys() -> set[str]:
@@ -101,6 +152,30 @@ def _marketing_keys() -> set[str]:
 
 def _web_setting_keys() -> set[str]:
     return {field[0] for fields in SETTING_GROUPS.values() for field in fields}
+
+
+def _edited_by_edit_mode(key: str) -> bool:
+    """Menu titles, captions and button colours: «حالت ویرایش منوها» and the colour editor edit them."""
+    return is_screen_text_key(key) or key.startswith("btn_style_")
+
+
+def _shop_web_setting_keys() -> set[str]:
+    """Fields «/shop-settings» offers a shop: the groups its page draws (the save route drops the same keys)."""
+    keys = {
+        field[0]
+        for tab, _label in RESELLER_SETTINGS_TABS
+        for fields in visible_groups(tab).values()
+        for field in fields
+    }
+    # The «درخواست نمایندگی» button belongs to the platform; a shop page always saves it off.
+    return keys - {"show_reseller_apply"}
+
+
+def _not_in_bot(web_keys: set[str], bot_fields: set[str]) -> set[str]:
+    return {
+        key for key in web_keys - bot_fields - set(BOT_OTHER_EDITORS) - set(WEB_ONLY_SETTINGS)
+        if not _edited_by_edit_mode(key)
+    }
 
 
 class ParityClassificationTests(unittest.TestCase):
@@ -125,3 +200,24 @@ class ParityClassificationTests(unittest.TestCase):
     def test_every_shop_bot_setting_is_editable_on_the_web(self) -> None:
         outside = set(reseller_settings.FIELDS) - _web_setting_keys()
         self.assertEqual(outside - set(BOT_SETTINGS_OUTSIDE_WEB_TABS), set(), "add a web field or classify it")
+
+    def test_every_web_setting_is_editable_in_owner_bot_or_classified(self) -> None:
+        missing = _not_in_bot(_web_setting_keys(), set(admin_settings.FIELDS))
+        self.assertEqual(missing - set(OWNER_BOT_GAPS), set(), "add a bot field, or list it in OWNER_BOT_GAPS")
+
+    def test_every_shop_web_setting_is_editable_in_shop_bot_or_classified(self) -> None:
+        missing = _not_in_bot(_shop_web_setting_keys(), set(reseller_settings.FIELDS))
+        self.assertEqual(missing - set(SHOP_BOT_GAPS), set(), "add a shop bot field, or list it in SHOP_BOT_GAPS")
+
+    def test_gap_lists_only_name_settings_still_missing(self) -> None:
+        self.assertEqual(set(OWNER_BOT_GAPS) & set(admin_settings.FIELDS), set(), "now in the owner bot: drop the gap")
+        self.assertEqual(set(SHOP_BOT_GAPS) & set(reseller_settings.FIELDS), set(), "now in the shop bot: drop the gap")
+        self.assertEqual(set(OWNER_BOT_GAPS) - _web_setting_keys(), set(), "not a web setting any more")
+        self.assertEqual(set(SHOP_BOT_GAPS) - _shop_web_setting_keys(), set(), "not a shop web setting any more")
+
+    def test_web_only_and_gap_lists_do_not_overlap(self) -> None:
+        for group in (OWNER_BOT_GAPS, SHOP_BOT_GAPS, BOT_OTHER_EDITORS):
+            self.assertEqual(set(group) & set(WEB_ONLY_SETTINGS), set())
+        for group in (OWNER_BOT_GAPS, SHOP_BOT_GAPS, WEB_ONLY_SETTINGS, BOT_OTHER_EDITORS):
+            for key, note in group.items():
+                self.assertTrue(note.strip(), key)

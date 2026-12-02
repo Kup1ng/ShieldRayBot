@@ -10,10 +10,7 @@ from __future__ import annotations
 
 import inspect
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReplyBackPreviousStepSourceTests(unittest.TestCase):
@@ -81,21 +78,6 @@ class ReplyBackShopStepTests(unittest.IsolatedAsyncioTestCase):
 
         open_shop.assert_awaited_once()
         self.assertEqual(home.await_count, 0)
-
-
-class MenuReorderShopMovableTests(unittest.TestCase):
-    def test_settings_menu_allows_shop_drag_and_move(self):
-        html = (ROOT / "app/web/templates/_settings_menu.html").read_text(encoding="utf-8")
-        self.assertIn("draggable", html)
-        self.assertIn("btn-up", html)
-        self.assertIn("قابل جابه‌جایی", html)
-        # Must not claim shop is frozen in place
-        self.assertNotIn("ثابت — قابل حذف نیست", html)
-
-    def test_shop_settings_menu_same_contract(self):
-        html = (ROOT / "app/web/templates/shop_settings.html").read_text(encoding="utf-8")
-        self.assertIn("draggable", html)
-        self.assertIn("قابل جابه‌جایی", html)
 
 
 if __name__ == "__main__":

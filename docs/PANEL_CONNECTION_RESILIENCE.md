@@ -62,8 +62,7 @@ role response, even when the panel username is unchanged. Successful web-access
 gate results keep their existing forty-five-second cache; temporary outage denials
 expire after the first five-second pause so access can recover sooner.
 
-Password verification runs in worker threads for owner, reseller, staff and
-principal logins. Owner login captures the credential version before asynchronous
+Password verification runs in worker threads for owner and reseller logins. Owner login captures the credential version before asynchronous
 verification: a concurrent password change cannot issue a valid session for the
 old password.
 

@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot import keyboards as kb
 from app.bot.handlers import admin_plans, service_search
 from app.bot.list_pages import page_number, page_of
 from app.bot.nav_inline import services_list_keyboard
@@ -77,7 +76,7 @@ class PlanListTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("صفحه ۳ از ۳", text)
 
     async def test_a_page_callback_opens_that_page(self) -> None:
-        callback = MagicMock(data="adm:plans:kind:resellers:payg:p:2", answer=AsyncMock())
+        callback = MagicMock(data="adm:plans:kind:users:fixed:p:2", answer=AsyncMock())
         callback.message = MagicMock(edit_text=AsyncMock(), delete=AsyncMock())
         with (
             patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)),
@@ -85,13 +84,7 @@ class PlanListTests(unittest.IsolatedAsyncioTestCase):
             patch.object(admin_plans, "open_kind_screen", AsyncMock()) as opened,
         ):
             await admin_plans.plans_kind_cb(callback, MagicMock(), MagicMock(), AsyncMock())
-        self.assertEqual(opened.await_args.args[2:], ("resellers", "payg", 2))
-
-    def test_shop_plans_page_too(self) -> None:
-        plans = [SimpleNamespace(id=i, name=f"P{i}", is_active=True, price=1000) for i in range(1, 13)]
-        second = _callbacks(kb.reseller_plans_list_keyboard(plans, {}, page_index=1))
-        self.assertEqual([c for c in second if c.startswith("res:plan:view:")], ["res:plan:view:11", "res:plan:view:12"])
-        self.assertIn("res:plans", second)
+        self.assertEqual(opened.await_args.args[2:], ("users", "fixed", 2))
 
 
 class ServiceSearchTests(unittest.IsolatedAsyncioTestCase):
@@ -140,6 +133,7 @@ class ServiceSearchTests(unittest.IsolatedAsyncioTestCase):
         message = MagicMock(text="<b>ali</b>")
         with (
             patch.object(service_search, "search_customer_services", AsyncMock(return_value=[])),
+            patch.object(service_search, "get_all_settings", AsyncMock(return_value={})),
             patch.object(service_search, "finish_text_step", AsyncMock()) as shown,
         ):
             await service_search.show_service_search(message, AsyncMock(), MagicMock(), SimpleNamespace(id=7))

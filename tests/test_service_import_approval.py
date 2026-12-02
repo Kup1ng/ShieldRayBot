@@ -52,6 +52,13 @@ class ApprovalCase(ImportCase):
             return await reject_request(session, request_id, scope, decided_by="admin:test")
 
 
+def legacy_shop_request() -> ServiceImportRequest:
+    return ServiceImportRequest(
+        bot_user_id=6, shop_id=5, panel_user_id=21, panel_username="shop-one",
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+
+
 class QueueTests(ApprovalCase):
     async def test_a_valid_link_waits_for_approval_and_nothing_is_attached(self):
         result = await self.run_import(1, "https://p.example/sub/tok-plat-0000001")
@@ -115,7 +122,10 @@ class DecisionTests(ApprovalCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         await self.run_import(1, "tok-plat-0000001")
-        await self.run_import(6, "tok-shop-0000001", shop_id=5)
+        async with self.Session() as session:
+            # Shops can no longer queue a request; this one was left behind from before.
+            session.add(legacy_shop_request())
+            await session.commit()
         self.platform_req, self.shop_req = sorted(await self.requests(), key=lambda r: r.id)
 
     async def test_approving_attaches_a_renewable_service(self):
@@ -152,6 +162,13 @@ class DecisionTests(ApprovalCase):
         await self.approve(self.platform_req.id)
         with self.assertRaises(ValueError):
             await self.reject(self.platform_req.id)
+
+    async def test_a_request_left_by_a_shop_is_never_approved(self):
+        with self.assertRaises(ServiceImportError) as caught:
+            await self.approve(self.shop_req.id, 5)
+        self.assertEqual(caught.exception.reason, si.Reason.SHOP_CLOSED)
+        self.assertEqual(await self.rows(), [])
+        self.assertNotEqual({r.id: r.status for r in await self.requests()}[self.shop_req.id], "approved")
 
     async def test_a_shop_cannot_decide_a_platform_request_and_vice_versa(self):
         for scope, request in ((5, self.platform_req), (None, self.shop_req), (99, self.shop_req)):
@@ -249,9 +266,10 @@ class EndpointTests(TabHarness):
         async with self._session_factory()() as session:
             await set_settings_bulk(session, APPROVAL)
             await set_settings_bulk(session, APPROVAL, reseller_id=5)
-            for user_id, link, shop in ((1, "tok-plat-0000001", None), (6, "tok-shop-0000001", 5)):
-                user = await session.get(BotUser, user_id)
-                await si.import_existing_service(session, user=user, raw_link=link, shop_id=shop)
+            user = await session.get(BotUser, 1)
+            await si.import_existing_service(session, user=user, raw_link="tok-plat-0000001", shop_id=None)
+            session.add(legacy_shop_request())
+            await session.commit()
         clear_settings_cache()
         notify = patch("app.api.service_import_pages.notify_payer", AsyncMock(return_value=True))
         self.notify = notify.start()
@@ -262,11 +280,10 @@ class EndpointTests(TabHarness):
             rows = (await session.scalars(select(ServiceImportRequest))).all()
         return {r.shop_id: r.id for r in rows}
 
-    async def test_each_viewer_lists_only_its_own_requests(self):
+    async def test_the_owner_lists_only_platform_requests_and_a_shop_is_denied(self):
         owner = (await self.call(OWNER_SESSION, "GET", "/service-import/requests")).json()["requests"]
-        shop = (await self.call(SHOP_SESSION, "GET", "/service-import/requests")).json()["requests"]
         self.assertEqual([r["customer"] for r in owner], [101])
-        self.assertEqual([r["customer"] for r in shop], [106])
+        self.assertEqual((await self.call(SHOP_SESSION, "GET", "/service-import/requests")).status_code, 403)
 
     async def test_approving_attaches_and_tells_the_customer(self):
         ids = await self.ids()
@@ -278,19 +295,23 @@ class EndpointTests(TabHarness):
 
     async def test_rejecting_tells_the_customer_and_attaches_nothing(self):
         ids = await self.ids()
-        response = await self.call(SHOP_SESSION, "POST", f"/service-import/requests/{ids[5]}/reject")
+        response = await self.call(OWNER_SESSION, "POST", f"/service-import/requests/{ids[None]}/reject")
         self.assertEqual(response.json(), {"ok": True, "approved": False})
         async with self._session_factory()() as session:
             self.assertEqual((await session.scalars(select(UserService))).all(), [])
-        self.assertEqual(self.notify.await_args.args[1], 6)
+        self.assertEqual(self.notify.await_args.args[1], 1)
 
-    async def test_a_shop_cannot_decide_another_shops_or_the_platforms_request(self):
+    async def test_a_shop_cannot_decide_any_request_and_the_owner_cannot_decide_a_shops(self):
         ids = await self.ids()
-        response = await self.call(SHOP_SESSION, "POST", f"/service-import/requests/{ids[None]}/approve")
-        self.assertEqual(response.status_code, 409)
+        for request_id in (ids[None], ids[5]):
+            for action in ("approve", "reject"):
+                response = await self.call(SHOP_SESSION, "POST", f"/service-import/requests/{request_id}/{action}")
+                self.assertEqual(response.status_code, 403, (request_id, action))
         owner = await self.call(OWNER_SESSION, "POST", f"/service-import/requests/{ids[5]}/approve")
         self.assertEqual(owner.status_code, 409)
         self.notify.assert_not_awaited()
+        async with self._session_factory()() as session:
+            self.assertEqual((await session.scalars(select(UserService))).all(), [])
 
     async def test_deciding_twice_is_refused_and_notifies_once(self):
         ids = await self.ids()
@@ -299,22 +320,16 @@ class EndpointTests(TabHarness):
         self.assertEqual(again.status_code, 409)
         self.assertEqual(self.notify.await_count, 1)
 
-    async def test_staff_without_the_permission_cannot_list_or_decide(self):
+    async def test_a_shop_with_only_the_orders_permission_cannot_list_or_decide(self):
         ids = await self.ids()
         limited = {"role": "reseller", "bot_user_id": 5, "permissions": ["orders"], "pv": SHOP_SESSION["pv"]}
-        # a shop profile that does not hold the key
-        async with self._session_factory()() as session:
-            from app.db.models import ResellerProfile
-
-            await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(web_permissions="orders"))
-            await session.commit()
         self.assertEqual((await self.call(limited, "GET", "/service-import/requests")).status_code, 403)
         self.assertEqual((await self.call(limited, "POST", f"/service-import/requests/{ids[5]}/approve")).status_code, 403)
 
     async def test_unknown_actions_and_other_roles_are_turned_away(self):
         ids = await self.ids()
         self.assertEqual((await self.call(OWNER_SESSION, "POST", f"/service-import/requests/{ids[None]}/delete")).status_code, 404)
-        principal = {"role": "principal", "org_principal_id": 2, "org_depth": 1}
+        principal = {"role": "principal"}
         self.assertEqual((await self.call(principal, "GET", "/service-import/requests")).status_code, 303)
 
     async def test_the_tab_offers_the_mode_and_the_requests_endpoint_answers_the_owner(self):

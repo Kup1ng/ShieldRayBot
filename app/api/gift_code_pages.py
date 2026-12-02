@@ -23,7 +23,7 @@ def legacy_gift_modal_redirect(query: Mapping[str, str]) -> str | None:
 
 
 def register_gift_code_pages(
-    app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable,
+    app: FastAPI, *, require_staff: Callable, get_db: Callable,
 ) -> None:
     @app.get(GIFT_CODES_PATH)
     async def gift_codes_page(staff: dict = Depends(require_staff)) -> Response:

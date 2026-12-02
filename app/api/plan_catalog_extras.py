@@ -1,7 +1,6 @@
 """Plan categories + customer service-addon packs (web panel).
 
-Both resources are shop-scoped via ``require_catalog_owner_id`` / owned getters —
-platform Owner writes ``owner_reseller_id IS NULL``; resellers write only their shop.
+Only the Owner manages them; shops sell the Owner's catalog.
 """
 
 from __future__ import annotations
@@ -38,8 +37,7 @@ def category_redirect(
 ) -> RedirectResponse:
     """Redirect after a category action. ``back`` is matched against a fixed value, never used as a URL.
 
-    Back on the list, the page lands on the category's own group when there is one (plan-categories.js
-    highlights it), else on the list.
+    Back on the list, the page lands on the category's own group when there is one, else on the list.
     """
     to_board = str(back or "").strip() == "list"
     url = CATEGORY_BOARD_URL if to_board else CATEGORY_MODAL_URL
@@ -63,7 +61,7 @@ def packs_saved_message(count: int) -> str:
         return "بسته افزونه ذخیره شد"
     return f"{to_fa_digits(str(count))} بسته افزونه ذخیره شد"
 
-def register_plan_catalog_extras(app, *, require_perm, get_db):
+def register_plan_catalog_extras(app, *, require_admin, get_db):
     # —— Plan categories ——
 
     @app.post("/plans/categories")
@@ -73,7 +71,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
         audience: str = Form("users"),
         button_style: str = Form("inherit"),
         back: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plan_categories import create_category
@@ -95,7 +93,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     async def plans_category_toggle(
         category_id: int,
         back: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plan_categories import get_owned_category
@@ -111,7 +109,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     async def plans_category_move(
         category_id: int,
         direction: str = Form(...),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plan_categories import move_category
@@ -126,7 +124,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     async def plans_category_quick_create(
         name: str = Form(""),
         button_style: str = Form("inherit"),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         """Add a user category from inside the plan form; the same name twice returns the first one.
@@ -143,7 +141,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
             )
         except (ShopScopeError, ValueError) as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
-        ui = await get_all_settings(session, reseller_id=category.owner_reseller_id)
+        ui = await get_all_settings(session)
         return JSONResponse({
             "ok": True, "id": int(category.id), "name": category.name, "created": created,
             "tone": category_tone(ui, category),
@@ -153,7 +151,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     async def plans_category_delete(
         category_id: int,
         back: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.plan_categories import delete_category
@@ -172,7 +170,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
         audience: str = Form("users"),
         button_style: str = Form("inherit"),
         back: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         # The order is not part of this form: it changes only with «بالاتر / پایین‌تر در ربات».
@@ -206,7 +204,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
         sort_order: int = Form(0),
         category_id: str = Form(""),
         plan_id: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.service_addons import create_packs
@@ -237,7 +235,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     @app.post("/plans/addons/{pack_id}/toggle")
     async def plans_addon_toggle(
         pack_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.service_addons import get_owned_pack
@@ -255,7 +253,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     @app.post("/plans/addons/{pack_id}/delete")
     async def plans_addon_delete(
         pack_id: int,
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.service_addons import delete_pack
@@ -281,7 +279,7 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
         description: str = Form(""),
         sort_order: int = Form(0),
         category_id: str = Form(""),
-        staff: dict = Depends(require_perm("plans")),
+        staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.service_addons import update_pack

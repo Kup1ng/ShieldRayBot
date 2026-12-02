@@ -36,7 +36,6 @@ def _cat(**kw):
         "is_active": True,
         "button_style": None,
         "audience": "users",
-        "owner_reseller_id": None,
         "sort_order": 0,
     }
     defaults.update(kw)

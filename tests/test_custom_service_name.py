@@ -19,13 +19,69 @@ ENABLED = {naming.SETTING_KEY: "1"}
 
 
 class NameRulesTests(unittest.TestCase):
-    def test_a_valid_name_is_lower_cased(self) -> None:
-        self.assertEqual(naming.normalize_service_name("  @Ali_22 "), "ali_22")
+    def refusal(self, raw: str | None) -> str:
+        with self.assertRaises(naming.ServiceNameError, msg=repr(raw)) as caught:
+            naming.normalize_service_name(raw)
+        return str(caught.exception)
 
-    def test_invalid_names_are_refused(self) -> None:
-        for raw in ("ab", "1ali", "علی", "ali-22", "ali 22", "a" * 21, "", None):
-            with self.assertRaises(ValueError, msg=repr(raw)):
-                naming.normalize_service_name(raw)
+    def test_a_valid_name_is_lower_cased(self) -> None:
+        self.assertEqual(naming.normalize_service_name("  @Ali22 "), "ali22")
+        self.assertEqual(naming.normalize_service_name("ALI"), "ali")
+
+    def test_a_name_may_start_with_a_digit_and_be_all_digits(self) -> None:
+        self.assertEqual(naming.normalize_service_name("1ali"), "1ali")
+        self.assertEqual(naming.normalize_service_name("12345"), "12345")
+
+    def test_the_length_limits_are_three_and_sixteen(self) -> None:
+        self.assertEqual(naming.normalize_service_name("a" * 3), "aaa")
+        self.assertEqual(naming.normalize_service_name("a" * 16), "a" * 16)
+        self.assertEqual(self.refusal("ab"), naming.NAME_TOO_SHORT)
+        self.assertEqual(self.refusal("a" * 17), naming.NAME_TOO_LONG)
+        self.assertEqual(self.refusal("@"), naming.NAME_TOO_SHORT)
+        self.assertEqual(self.refusal(""), naming.NAME_TOO_SHORT)
+        self.assertEqual(self.refusal(None), naming.NAME_TOO_SHORT)
+
+    def test_a_space_inside_the_name_is_refused_with_its_own_message(self) -> None:
+        for raw in ("ali 22", "ali\t22", "a b", "ali\u00a022", "ali\u200322"):
+            self.assertEqual(self.refusal(raw), naming.NAME_HAS_SPACE, repr(raw))
+
+    def test_other_characters_are_refused_with_the_letters_and_digits_message(self) -> None:
+        for raw in ("ali_22", "ali-22", "علی", "علی۲۲", "ali.22", "ali@22", "ali\u212a22", "ali😀"):
+            self.assertEqual(self.refusal(raw), naming.NAME_BAD_CHARACTERS, repr(raw))
+
+    def test_digits_typed_in_persian_or_arabic_script_are_the_same_english_digits(self) -> None:
+        self.assertEqual(naming.normalize_service_name("ali۲۲"), "ali22")
+        self.assertEqual(naming.normalize_service_name("Ali\u0662\u0662"), "ali22")
+
+    def test_the_rules_are_checked_in_the_documented_order(self) -> None:
+        self.assertEqual(self.refusal("a b" + "c" * 20), naming.NAME_HAS_SPACE)
+        self.assertEqual(self.refusal("a_" + "c" * 20), naming.NAME_BAD_CHARACTERS)
+
+    def test_the_messages_are_the_agreed_texts(self) -> None:
+        self.assertEqual(naming.NAME_HAS_SPACE, "استفاده از فاصله در نام سرویس مجاز نیست.")
+        self.assertEqual(naming.NAME_BAD_CHARACTERS, "نام سرویس فقط حروف و اعداد انگلیسی می‌پذیرد.")
+        self.assertEqual(naming.NAME_TOO_LONG, "نام سرویس حداکثر ۱۶ کاراکتر است.")
+        self.assertEqual(naming.NAME_TOO_SHORT, "نام سرویس دست‌کم ۳ کاراکتر است.")
+        self.assertEqual(naming.NAME_TAKEN, "این نام قبلاً استفاده شده است؛ نام دیگری انتخاب کنید.")
+        self.assertEqual(
+            naming.NAME_RULES.splitlines(),
+            [
+                "• حداکثر ۱۶ کاراکتر شامل حروف و اعداد انگلیسی",
+                "• استفاده از فاصله مجاز نیست",
+                "• نام کاربری تکراری مجاز نیست",
+            ],
+        )
+
+    def test_a_refusal_is_a_value_error_the_customer_sees_unchanged(self) -> None:
+        from app.services.redact import user_safe_error
+
+        for message in (
+            naming.NAME_HAS_SPACE, naming.NAME_BAD_CHARACTERS, naming.NAME_TOO_LONG, naming.NAME_TOO_SHORT,
+            naming.NAME_TAKEN, naming.NAME_REQUIRED,
+        ):
+            exc = naming.ServiceNameError(message)
+            self.assertIsInstance(exc, ValueError)
+            self.assertEqual(user_safe_error(exc), message)
 
     def test_a_random_name_follows_the_rules(self) -> None:
         for _ in range(20):
@@ -154,16 +210,31 @@ class StoredNameTests(NameFixture):
         self.assertEqual(username, "clk_ali")
         self.assertEqual(order.requested_username, "ali")
 
-    async def test_a_username_already_in_use_gets_a_random_ending(self) -> None:
+    async def test_a_username_already_in_use_is_refused_and_nothing_is_stored(self) -> None:
         self.session.add(UserService(bot_user_id=self.other.id, pg_username="CLK_ali"))
         await self.session.commit()
         order = await self.order(self.buyer)
 
-        with patch("app.services.orders._random_alnum", return_value="x7k2"):
-            username = await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
+        with self.assertRaises(naming.ServiceNameError) as caught:
+            await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="Ali")
 
-        self.assertEqual(username, "clk_ali_x7k2")
-        self.assertEqual(order.requested_username, "ali_x7k2")
+        self.assertEqual(str(caught.exception), naming.NAME_TAKEN)
+        await self.session.refresh(order)
+        self.assertIsNone(order.requested_username)
+
+    async def test_a_name_used_by_a_service_of_another_shop_is_refused(self) -> None:
+        shop = BotUser(telegram_id=9300, username="s3", referral_code="s3", role="reseller")
+        self.session.add(shop)
+        await self.session.commit()
+        shop_customer = BotUser(telegram_id=9301, username="c3", referral_code="c3", reseller_id=shop.id)
+        self.session.add(shop_customer)
+        await self.session.commit()
+        self.session.add(UserService(bot_user_id=shop_customer.id, pg_username="clk_ali"))
+        await self.session.commit()
+        order = await self.order(self.buyer)
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
 
     async def test_a_similar_but_different_name_is_free(self) -> None:
         self.session.add(UserService(bot_user_id=self.other.id, pg_username="clk_ali"))
@@ -174,23 +245,51 @@ class StoredNameTests(NameFixture):
             await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="mali"), "clk_mali"
         )
 
-    async def test_a_name_held_by_another_open_order_gets_a_random_ending(self) -> None:
+    async def test_a_name_held_by_another_open_order_of_the_shop_is_refused(self) -> None:
         await self.order(self.other, requested_username="ali")
         order = await self.order(self.buyer)
 
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ALI")
+
+        await self.session.refresh(order)
+        self.assertIsNone(order.requested_username)
+
+    async def test_the_same_name_is_free_in_another_shops_open_orders(self) -> None:
+        shop = BotUser(telegram_id=9400, username="s4", referral_code="s4", role="reseller")
+        self.session.add(shop)
+        await self.session.commit()
+        await self.order(self.other, requested_username="ali")
+        order = await self.order(self.buyer, reseller_id=shop.id)
+
         await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
 
-        self.assertRegex(order.requested_username, r"^ali_[a-z0-9]{4}$")
+        self.assertEqual(order.requested_username, "ali")
 
-    async def test_a_long_taken_name_stays_within_the_limit(self) -> None:
+    async def test_the_mini_app_checkout_refuses_a_taken_name_and_keeps_the_order_unnamed(self) -> None:
+        await self.order(self.other, requested_username="ali")
+        order = await self.order(self.buyer)
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await naming.name_order_at_checkout(self.session, order, buyer_id=self.buyer.id, raw="ali")
+
+        await self.session.refresh(order)
+        self.assertIsNone(order.requested_username)
+
+    async def test_a_buyer_may_send_the_name_their_own_order_already_holds(self) -> None:
+        order = await self.order(self.buyer, requested_username="ali")
+
+        await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
+
+        self.assertEqual(order.requested_username, "ali")
+
+    async def test_a_taken_name_at_the_longest_length_is_refused(self) -> None:
         wanted = "a" * naming.MAX_LENGTH
         await self.order(self.other, requested_username=wanted)
         order = await self.order(self.buyer)
 
-        await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw=wanted)
-
-        self.assertLessEqual(len(order.requested_username), naming.MAX_LENGTH)
-        self.assertNotEqual(order.requested_username, wanted)
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw=wanted)
 
     async def test_two_open_orders_of_a_shop_cannot_hold_the_same_name(self) -> None:
         from sqlalchemy.exc import IntegrityError
@@ -210,23 +309,39 @@ class StoredNameTests(NameFixture):
         await self.session.commit()
         await self.order(self.buyer, requested_username="ali", reseller_id=shop.id)
 
-    async def test_a_lost_race_for_the_name_retries_with_an_ending(self) -> None:
+    async def test_a_lost_race_for_the_name_is_refused_as_taken(self) -> None:
         await self.order(self.other, requested_username="ali")
         order = await self.order(self.buyer)
-        calls = {"n": 0}
-        real_in_use = naming._name_in_use
 
-        async def first_check_misses(*args, **kwargs):
-            calls["n"] += 1
-            # The other buyer stored «ali» between this buyer's check and write.
-            return False if calls["n"] == 1 else await real_in_use(*args, **kwargs)
+        # The other buyer stored «ali» between this buyer's check and write.
+        with patch.object(naming, "_name_in_use", AsyncMock(return_value=False)):
+            with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+                await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
 
-        with patch.object(naming, "_name_in_use", first_check_misses):
-            await naming.set_service_name(self.session, order, buyer_id=self.buyer.id, raw="ali")
-
-        self.assertRegex(order.requested_username, r"^ali_[a-z0-9]{4}$")
+        await self.session.refresh(order)
+        self.assertIsNone(order.requested_username)
         # The handler still renders with the buyer it loaded before the lost race.
         self.assertIsNotNone(self.buyer.telegram_id)
+
+    async def test_two_buyers_sending_the_same_name_together_get_one_winner(self) -> None:
+        import asyncio
+
+        first = await self.order(self.buyer)
+        second = await self.order(self.other)
+        maker = async_sessionmaker(self.engine, expire_on_commit=False)
+
+        async def send(order: Order, buyer: BotUser) -> str:
+            async with maker() as session:
+                row = await session.get(Order, order.id)
+                try:
+                    await naming.set_service_name(session, row, buyer_id=buyer.id, raw="ali")
+                except naming.ServiceNameError as exc:
+                    return str(exc)
+                return "stored"
+
+        outcomes = sorted(await asyncio.gather(send(first, self.buyer), send(second, self.other)))
+
+        self.assertEqual(outcomes, sorted(["stored", naming.NAME_TAKEN]))
 
     async def test_someone_elses_or_a_paid_order_cannot_be_renamed(self) -> None:
         theirs = await self.order(self.other)
@@ -267,6 +382,114 @@ class StoredNameTests(NameFixture):
         self.assertEqual(delivered.status, OrderStatus.DELIVERED.value)
         service = await self.session.get(UserService, delivered.service_id)
         self.assertEqual(service.pg_username, "clk_ali_x7k2")
+
+
+class CheckoutRenameTests(NameFixture):
+    """The Mini App buyer goes back from the payment step and changes the name of the unpaid order."""
+
+    async def checkout(self, order: Order, raw: str | None, *, buyer: BotUser | None = None) -> None:
+        await naming.name_order_at_checkout(self.session, order, buyer_id=(buyer or self.buyer).id, raw=raw)
+
+    async def stored(self, order: Order) -> str | None:
+        await self.session.refresh(order)
+        return order.requested_username
+
+    async def test_an_order_awaiting_its_receipt_takes_the_new_name(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+
+        await self.checkout(order, " @Second ")
+
+        self.assertEqual(await self.stored(order), "second")
+
+    async def test_the_name_the_order_already_holds_is_not_written_again(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        with patch.object(naming, "_store_name", AsyncMock()) as store:
+            await self.checkout(order, "ALI")
+
+        store.assert_not_awaited()
+        self.assertEqual(await self.stored(order), "ali")
+
+    async def test_a_taken_name_is_refused_and_the_order_keeps_its_name(self) -> None:
+        await self.order(self.other, requested_username="taken")
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_TAKEN):
+            await self.checkout(order, "taken")
+
+        self.assertEqual(await self.stored(order), "first")
+
+    async def test_a_paid_or_delivered_order_keeps_its_name(self) -> None:
+        for status in (OrderStatus.PAID, OrderStatus.DELIVERING, OrderStatus.DELIVERED):
+            order = await self.order(self.buyer, status=status.value, requested_username=f"kept{status.value[:4]}")
+
+            await self.checkout(order, "renamed")
+
+            self.assertEqual(await self.stored(order), f"kept{status.value[:4]}", status)
+
+    async def test_an_order_paid_after_it_was_loaded_is_not_renamed(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="first")
+        maker = async_sessionmaker(self.engine, expire_on_commit=False)
+        async with maker() as other_session:
+            paid = await other_session.get(Order, order.id)
+            paid.status = OrderStatus.PAID.value
+            await other_session.commit()
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.ORDER_LOCKED):
+            await self.checkout(order, "renamed")
+
+        self.assertEqual(await self.stored(order), "first")
+
+    async def test_another_buyers_order_is_not_renamed(self) -> None:
+        theirs = await self.order(self.other, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="theirs")
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.ORDER_LOCKED):
+            await self.checkout(theirs, "mine", buyer=self.buyer)
+
+        self.assertEqual(await self.stored(theirs), "theirs")
+
+    async def test_a_field_sent_empty_is_refused_and_a_missing_field_keeps_the_name(self) -> None:
+        # The Mini App needs a name whatever the shop's bot setting.
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        await self.checkout(order, None)
+        self.assertEqual(await self.stored(order), "ali")
+
+        with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_REQUIRED):
+            await self.checkout(order, "  ")
+        self.assertEqual(await self.stored(order), "ali")
+
+    async def test_a_required_name_cannot_be_dropped(self) -> None:
+        order = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="ali")
+
+        with patch("app.services.custom_service_name.get_all_settings", AsyncMock(return_value=ENABLED)):
+            with self.assertRaisesRegex(naming.ServiceNameError, naming.NAME_REQUIRED):
+                await self.checkout(order, "")
+            await self.checkout(order, None)
+
+        self.assertEqual(await self.stored(order), "ali")
+
+    async def test_two_orders_renamed_to_the_same_name_together_get_one_winner(self) -> None:
+        import asyncio
+
+        first = await self.order(self.buyer, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="one")
+        second = await self.order(self.other, status=OrderStatus.AWAITING_RECEIPT.value, requested_username="two")
+        maker = async_sessionmaker(self.engine, expire_on_commit=False)
+
+        async def rename(order: Order, buyer: BotUser) -> str:
+            async with maker() as session:
+                row = await session.get(Order, order.id)
+                try:
+                    await naming.name_order_at_checkout(session, row, buyer_id=buyer.id, raw="ali")
+                except naming.ServiceNameError as exc:
+                    return str(exc)
+                return "renamed"
+
+        outcomes = sorted(await asyncio.gather(rename(first, self.buyer), rename(second, self.other)))
+
+        self.assertEqual(outcomes, sorted(["renamed", naming.NAME_TAKEN]))
+        names = sorted([await self.stored(first), await self.stored(second)])
+        self.assertIn(names, (["ali", "two"], ["ali", "one"]))
 
 
 class NameStepHandlerTests(NameFixture):
@@ -356,7 +579,15 @@ class NameStepHandlerTests(NameFixture):
 
         shown.assert_not_awaited()
         state.set_state.assert_not_awaited()
-        self.assertIn("حروف انگلیسی", message.answer.await_args.args[0])
+        self.assertEqual(message.answer.await_args.args[0], naming.NAME_BAD_CHARACTERS)
+
+    async def test_a_taken_name_keeps_the_step_open_and_says_so(self) -> None:
+        await self.order(self.other, requested_username="ali")
+        message, state, shown = await self.enter(await self.order(self.buyer), "ali")
+
+        shown.assert_not_awaited()
+        state.set_state.assert_not_awaited()
+        self.assertEqual(message.answer.await_args.args[0], naming.NAME_TAKEN)
 
     async def test_a_valid_name_returns_to_the_payment_screen(self) -> None:
         order = await self.order(self.buyer)

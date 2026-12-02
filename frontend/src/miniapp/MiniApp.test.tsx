@@ -25,7 +25,9 @@ describe("launch inside Telegram", () => {
     const api = fakeApi({ "GET /api/mini/me": () => ({ json: customerMe() }) });
     render(<MiniApp />);
     await home();
-    await waitFor(() => expect(api.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/mini/me", "GET /api/mini/club", "GET /api/mini/service-import/offer"]));
+    // The home avatar also asks for the profile photo once per visit; it is not part of this order.
+    const reads = () => api.calls.filter((c) => c.path !== "/api/mini/me/photo").map((c) => `${c.method} ${c.path}`);
+    await waitFor(() => expect(reads()).toEqual(["GET /api/mini/me", "GET /api/mini/club", "GET /api/mini/service-import/offer"]));
     expect(api.calls[0].headers["X-Telegram-Init-Data"]).toBe("query_id=x&hash=y");
     expect(screen.getByText("۲۴۰,۰۰۰ تومان")).toBeTruthy();
   });

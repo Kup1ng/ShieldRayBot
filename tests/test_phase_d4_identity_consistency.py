@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 from app.services.authz import (
     PrincipalKind,
@@ -72,10 +73,7 @@ class PlatformIdentityHelperTests(unittest.TestCase):
             web_admin(
                 {
                     "role": "admin",
-                    "org_principal_id": 1,
-                    "org_depth": 0,
-                    "org_parent_id": None,
-                    "org_status": "active",
+                    "web_owner": True,
                 }
             )
         )
@@ -90,7 +88,7 @@ class PlatformIdentityHelperTests(unittest.TestCase):
         self.assertEqual(deliverable_telegram_id(9), 9)
 
     def test_identity_help_covers_roles(self):
-        for role in ("admin", "pg_staff", "reseller"):
+        for role in ("admin", "reseller"):
             help_ = identity_help_fa(role)
             self.assertTrue(help_["title"])
             self.assertGreaterEqual(len(help_["lines"]), 1)
@@ -142,7 +140,7 @@ class RoleBoundaryTests(unittest.TestCase):
     def test_owner_kind_unused_for_session_admin(self):
         # Q1 A: session admin maps to PLATFORM_ADMIN, not OWNER
         self.assertEqual(principal_kind_from_role("admin"), PrincipalKind.PLATFORM_ADMIN)
-        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.PG_STAFF)
+        self.assertEqual(principal_kind_from_role("pg_staff"), PrincipalKind.UNKNOWN)
         self.assertEqual(principal_kind_from_role("reseller"), PrincipalKind.RESELLER)
 
     def test_feature_perm_keys_stable(self):
@@ -170,7 +168,6 @@ class NoBotPgContracts(unittest.TestCase):
     def test_reseller_bot_handlers_no_pg_clients(self):
         for rel in (
             "app/bot/handlers/reseller.py",
-            "app/bot/handlers/reseller_plans.py",
             "app/bot/handlers/reseller_settings.py",
         ):
             src = _read(rel)
@@ -181,52 +178,20 @@ class NoBotPgContracts(unittest.TestCase):
 
 
 class NoOwnerFallbackContracts(unittest.TestCase):
-    def test_staff_pg_no_owner_fallback_for_staff(self):
-        src = _read("app/api/pg_pages.py")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn("get_pg_for_reseller", fn)
 
-    def test_pg_read_staff_fail_closed(self):
-        src = _read("app/services/pg_read.py")
-        self.assertIn("get_pg_for_staff", src)
-        self.assertIn("PgReadDenied", src)
-        # Must not quietly fall back to get_pg for pg_staff
-        self.assertNotIn('role == "pg_staff"\n        return get_pg()', src)
+    def test_pg_read_removed_role_fail_closed(self):
+        from app.services.pg_read import PgReadDenied, staff_pg_read_client
 
+        async def attempt() -> None:
+            with patch("app.services.pg_read.get_pg") as owner_client:
+                with self.assertRaises(PgReadDenied):
+                    await staff_pg_read_client(None, {"role": "pg_staff", "pg_admin_username": "s1"})
+                owner_client.assert_not_called()
 
-class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
-    """Behavioral replacement for the old brittle source-string assertion:
-    pg_staff must never get ``as_owner=True`` out of ``_staff_pg``, regardless
-    of the exact wording of the admin branch (which legitimately changed for
-    Hybrid Owner support — admin's ``as_owner`` now reflects the real
-    ``pg_is_owner`` flag instead of being hardcoded ``True``).
-    """
-
-    async def test_pg_staff_never_gets_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
-
-        with patch(
-            "app.services.pasarguard.get_pg_for_staff",
-            new=AsyncMock(return_value=MagicMock()),
-        ):
-            _client, as_owner = await _staff_pg(
-                AsyncMock(),
-                {
-                    "role": "pg_staff",
-                    "pg_admin_username": "s1",
-                    "pg_staff_id": 9,
-                    "pg_is_owner": True,
-                },
-            )
-        self.assertFalse(as_owner)
+        asyncio.run(attempt())
 
 
 class UiAndDocsContracts(unittest.TestCase):
-    def test_security_template_identity_help(self):
-        tpl = _read("app/web/templates/security.html")
-        self.assertIn("identity_help", tpl)
-        self.assertIn("identity-help", tpl)
 
     def test_security_route_passes_help(self):
         src = _read("app/api/panel_home_api.py")
@@ -236,7 +201,6 @@ class UiAndDocsContracts(unittest.TestCase):
     def test_matrix_doc_exists(self):
         text = _read("docs/PHASE_D4_IDENTITY_MATRIX.md")
         self.assertIn("pg_staff", text)
-        self.assertIn("web-only", text)
         self.assertIn("ADMIN_IDS", text)
 
     def test_bot_permissions_mirror_documented(self):

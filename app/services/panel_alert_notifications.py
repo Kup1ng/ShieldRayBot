@@ -1,7 +1,6 @@
 """Telegram pushes for panel alerts that otherwise only show up when somebody opens the panel.
 
-An alert is a *state* (a new version exists, a shop is close to its capacity, failed deliveries are
-waiting), not an event, so every state is kept in ``panel_alert_states`` and a message is sent only
+An alert is a *state* (a new version exists, failed deliveries are waiting), not an event, so every state is kept in ``panel_alert_states`` and a message is sent only
 when it turns on, grows or changes, never on every check. Recipients and the on/off switches are the
 ordinary notification settings (``notify_panel_*``); this module only decides *whether* to send.
 """
@@ -22,20 +21,18 @@ from app.db.models import DeliveryFailure, PanelAlertState
 logger = logging.getLogger(__name__)
 
 ALERT_UPDATE = "update"
-ALERT_CAPACITY = "capacity"
 ALERT_FAILURES = "delivery_failures"
 ALERT_PANEL_MISSING = "panel_missing"
 
+UPDATE_PAGE_PATH = "/update"
+UPDATE_BUTTON_LABEL = "🔄 رفتن به صفحه آپدیت"
+
 KEY_UPDATE = "notify_panel_update"
-KEY_CAPACITY = "notify_panel_capacity"
 KEY_FAILURES = "notify_panel_delivery_failures"
 KEY_PANEL_MISSING = "notify_service_panel_missing"
 
 PLATFORM_SCOPE = "platform"
 REPEAT_AFTER = timedelta(hours=6)  # a growing alert is repeated at most this often
-CAPACITY_RECHECK = timedelta(minutes=30)
-CAPACITY_HYSTERESIS_PCT = 5.0
-DEFAULT_CAPACITY_WARN_PCT = 80.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +48,7 @@ class Signal:
     fingerprint: str = ""
     # Quiet period after any announcement, also across a clear and a return; ``None`` keeps the default rules.
     min_interval: timedelta | None = None
+    button_label: str = ""  # text of the panel button; empty uses the generic label
 
 
 def scope_key(shop_id: int | None) -> str:
@@ -149,38 +147,6 @@ async def release_signal(session: AsyncSession, signal: Signal) -> None:
     await session.commit()
 
 
-async def capacity_due(session: AsyncSession, shop_ids: list[int], *, now: datetime | None = None, limit: int = 50) -> list[int]:
-    """Shops whose capacity has not been checked for ``CAPACITY_RECHECK`` (never-checked first)."""
-    now = now or _utcnow()
-    rows = (
-        await session.execute(
-            select(PanelAlertState.scope_key, PanelAlertState.checked_at).where(PanelAlertState.alert == ALERT_CAPACITY)
-        )
-    ).all()
-    checked = {key: _aware(at) for key, at in rows}
-    due = [sid for sid in shop_ids if (at := checked.get(scope_key(sid))) is None or now - at >= CAPACITY_RECHECK]
-    due.sort(key=lambda sid: checked.get(scope_key(sid)) or datetime.min.replace(tzinfo=timezone.utc))
-    return due[:limit]
-
-
-async def mark_capacity_checked(session: AsyncSession, shop_id: int, *, now: datetime | None = None) -> None:
-    now = now or _utcnow()
-    scope = scope_key(shop_id)
-    row = await _state(session, scope, ALERT_CAPACITY)
-    if row is None:
-        session.add(PanelAlertState(scope_key=scope, alert=ALERT_CAPACITY, checked_at=now))
-        try:
-            await session.commit()
-        except IntegrityError:
-            await session.rollback()
-        return
-    await session.execute(
-        update(PanelAlertState).where(PanelAlertState.id == row.id).values(checked_at=now),
-        execution_options={"synchronize_session": False},
-    )
-    await session.commit()
-
-
 async def failure_signals(session: AsyncSession) -> list[Signal]:
     """Open failed deliveries per owner (platform or shop), one count per order."""
     rows = (
@@ -225,34 +191,5 @@ def update_signal(info: dict | None) -> Signal | None:
     )
     return Signal(
         shop_id=None, alert=ALERT_UPDATE, notify_key=KEY_UPDATE, count=1 if available else 0,
-        text=text, path="/settings?tab=update", fingerprint=remote[:64],
+        text=text, path=UPDATE_PAGE_PATH, fingerprint=remote[:64], button_label=UPDATE_BUTTON_LABEL,
     )
-
-
-def capacity_percent(admin: dict | None) -> float | None:
-    """Highest used share of the admin's user and traffic limits, ``None`` when nothing is limited."""
-    from app.services.pg_quota import _as_int, extract_admin_capacity
-
-    if not isinstance(admin, dict):
-        return None
-    role = admin.get("role") if isinstance(admin.get("role"), dict) else None
-    data_limit, max_users = extract_admin_capacity(admin, role)
-    used_users = _as_int(admin.get("total_users")) or _as_int(admin.get("users_count")) or 0
-    used_traffic = _as_int(admin.get("used_traffic")) or _as_int(admin.get("traffic_used")) or 0
-    shares = [100.0 * used / limit for used, limit in ((used_users, max_users), (used_traffic, data_limit)) if limit > 0]
-    return max(shares) if shares else None
-
-
-def capacity_signal(shop_id: int, percent: float | None, threshold: float) -> Signal | None:
-    """``None`` means «leave the state as it is» (inside the hysteresis band)."""
-    if percent is None or percent < threshold - CAPACITY_HYSTERESIS_PCT:
-        count = 0
-    elif percent >= threshold:
-        count = 1
-    else:
-        return None
-    text = (
-        f"⚠️ ظرفیت پنل پاسارگارد فروشگاه نزدیک پر شدن است ({percent or 0:.0f}٪ از سقف).\n"
-        "از وب‌پنل ← خانه وضعیت سهمیه را بررسی کنید."
-    )
-    return Signal(shop_id=shop_id, alert=ALERT_CAPACITY, notify_key=KEY_CAPACITY, count=count, text=text, path="/home")

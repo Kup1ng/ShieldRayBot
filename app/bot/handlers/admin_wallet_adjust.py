@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
-from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
+from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin import (
     AdminStates,
     _answer_users_nav,
@@ -46,13 +46,7 @@ REASON_PROMPT = (
 )
 
 
-async def _is_payg_reseller(session: AsyncSession, user: BotUser) -> bool:
-    from app.services.billing import is_payg
-
-    return is_payg(await load_reseller_profile(session, int(user.id)))
-
-
-def _reseller_wallet_confirm_text(user: BotUser, amount: int, direction: str, *, payg: bool, reason: str) -> str:
+def _reseller_wallet_confirm_text(user: BotUser, amount: int, direction: str, *, reason: str) -> str:
     currency = get_settings().currency
     action = "افزایش" if direction == "credit" else "کاهش"
     after = int(user.wallet_balance or 0) + (amount if direction == "credit" else -amount)
@@ -66,8 +60,6 @@ def _reseller_wallet_confirm_text(user: BotUser, amount: int, direction: str, *,
         lines.append("⚠️ موجودی کافی نیست؛ این کاهش انجام نمی‌شود.")
     else:
         lines.append(f"موجودی بعد از تأیید: {format_toman(after, currency)}")
-        if payg and direction == "debit" and after == 0:
-            lines.append("⚠️ موجودی صفر می‌شود و ادمین پاسارگارد نماینده و همهٔ کاربرانش همان لحظه قطع می‌شوند.")
     lines.append("\nاعمال شود؟")
     return "\n".join(lines)
 
@@ -143,7 +135,6 @@ async def adm_users_wallet_debit_ask(
 
 @router.callback_query(F.data.regexp(r"^adm:resellers:w(credit|debit):\d+$"))
 @require_bot_owner_handler
-@require_platform_rep_mgmt
 async def adm_resellers_wallet_ask(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -228,9 +219,7 @@ async def adm_users_wallet_reason_save(
     await state.update_data(admin_wallet_reason=reason)
     if await load_reseller_profile(session, int(user.id)) is not None:
         await message.answer(
-            _reseller_wallet_confirm_text(
-                user, amount, direction, payg=await _is_payg_reseller(session, user), reason=reason
-            ),
+            _reseller_wallet_confirm_text(user, amount, direction, reason=reason),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[
                     InlineKeyboardButton(text="✅ اعمال", callback_data="adm:rwallet:ok"),

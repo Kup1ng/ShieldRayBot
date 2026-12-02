@@ -13,10 +13,14 @@ export type SettingsNav = {
   groups: NavGroup[];
 };
 
+/** The settings area a page belongs to: «تنظیمات ربات» or «مشتری و سرویس», with its first page. */
+export type SettingsArea = { key: "bot" | "customer"; title: string; href: string };
+
 /** What `GET /api/panel/settings?tab=` answers for one tab; `extra` depends on the tab. */
 export type TabData<Extra = unknown> = {
   tab: string;
   nav: SettingsNav;
+  area: SettingsArea;
   groups?: SettingGroup[];
   can_reset?: boolean;
   reset_confirm?: string;
@@ -61,6 +65,9 @@ export type AppearanceExtra = {
 };
 
 export type MiniappExtra = {
+  support_mode: string;
+  support_url: string;
+  support_url_max: number;
   accent: string;
   presets: Choice[];
   notice: string;
@@ -71,6 +78,8 @@ export type MiniappExtra = {
 };
 
 export type LinksExtra = { bot_username: string; links: Record<string, string | null> };
+
+export type WebhookHealth = { ok: boolean; text: string; mode: "webhook" | "polling"; pending_updates: number; checked_at: string };
 
 export type BotExtra = {
   bot_status: { ok: boolean; username: string; id: number | null; error: string };
@@ -86,4 +95,7 @@ export type BotExtra = {
   pg_subscription_path: string;
   pg_username: string;
   has_pg_api_key: boolean;
+  /** Result of the last delivery check; null before the first one. */
+  webhook_health: WebhookHealth | null;
+  webhook_check_minutes: number;
 };

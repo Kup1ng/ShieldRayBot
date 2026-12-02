@@ -84,6 +84,7 @@ function WheelSettingsForm({ wheel, refresh }: { wheel: WheelSettings; refresh: 
   const [cost, setCost] = useState(inputValue(wheel.spin_cost));
   const [daily, setDaily] = useState(inputValue(wheel.daily_limit));
   const [cooldown, setCooldown] = useState(inputValue(wheel.cooldown_seconds));
+  const [intervalDays, setIntervalDays] = useState(inputValue(wheel.interval_days));
   const [free, setFree] = useState(inputValue(wheel.free_spins_daily));
   const [menu, setMenu] = useState({ active: wheel.submenu_active, hidden: wheel.submenu_hidden });
   const { pending, track } = usePending();
@@ -97,6 +98,7 @@ function WheelSettingsForm({ wheel, refresh }: { wheel: WheelSettings; refresh: 
           lucky_wheel_spin_cost_points: cost,
           lucky_wheel_daily_limit: daily,
           lucky_wheel_cooldown_seconds: cooldown,
+          lucky_wheel_interval_days: intervalDays,
           lucky_wheel_free_spins_daily: free,
           loyalty_submenu_order: menu.active.join(","),
         },
@@ -115,6 +117,7 @@ function WheelSettingsForm({ wheel, refresh }: { wheel: WheelSettings; refresh: 
           <TextInput type="number" label="هزینه هر چرخش (امتیاز)" value={cost} onChange={setCost} min={0} max={1000000} help="۰ = رایگان (بدون امتیاز)" />
           <TextInput type="number" label="سقف روزانه" value={daily} onChange={setDaily} min={0} max={100} help="۰ = نامحدود" />
           <TextInput type="number" label="کولدون (ثانیه)" value={cooldown} onChange={setCooldown} min={0} max={86400} />
+          <TextInput type="number" label="هر چند روز یکبار" value={intervalDays} onChange={setIntervalDays} min={0} max={365} help="۰ = بدون فاصله" />
           <TextInput type="number" label="چرخش رایگان روزانه" value={free} onChange={setFree} min={0} max={50} />
         </FormGrid>
         <IntroNote title="ترتیب زیرمنوی باشگاه">
@@ -303,7 +306,7 @@ export function LoyaltyWheel({ wheel, refresh }: { wheel: WheelSettings; refresh
           </Alert.Content>
         </Alert>
       ) : null}
-      <WheelSettingsForm key={JSON.stringify([wheel.enabled, wheel.spin_cost, wheel.daily_limit, wheel.cooldown_seconds, wheel.free_spins_daily, wheel.submenu_active])} wheel={wheel} refresh={refresh} />
+      <WheelSettingsForm key={JSON.stringify([wheel.enabled, wheel.spin_cost, wheel.daily_limit, wheel.cooldown_seconds, wheel.interval_days, wheel.free_spins_daily, wheel.submenu_active])} wheel={wheel} refresh={refresh} />
       <CreatePrize wheel={wheel} refresh={refresh} />
       {wheel.prizes.length ? (
         wheel.prizes.map((prize) => <PrizeCard key={`${prize.id}:${JSON.stringify(prize)}`} prize={prize} refresh={refresh} />)

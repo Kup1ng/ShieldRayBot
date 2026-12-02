@@ -11,7 +11,7 @@ from sqlalchemy import insert, select, text
 
 from connection_monitor_support import MonitorDatabaseCase
 
-from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, OrgPrincipal, UserService
+from app.db.models import ConnectionMonitorSnapshot, ConnectionMonitorState, ConnectionMonitorTarget, UserService
 from app.services.connection_monitor_claims import MonitorTargetClaim, claim_due_targets, claim_monitor_cycle
 from app.services.connection_monitor_snapshots import complete_monitor_target, snapshot_health
 from app.services.connection_status_types import ObservationKind, ProbeObservation
@@ -51,15 +51,8 @@ class MonitorSnapshotTests(MonitorDatabaseCase):
                 self.assertFalse(await self.complete(claim))
         self.assertFalse(await self.complete(later=90))
 
-    async def test_pause_or_owner_revocation_during_network_prevents_result_write(self) -> None:
+    async def test_pause_during_network_prevents_result_write(self) -> None:
         async with self.Session() as session:
-            owner = await session.get(OrgPrincipal, 1)
-            owner.status = "disabled"
-            await session.commit()
-        self.assertFalse(await self.complete())
-        async with self.Session() as session:
-            owner = await session.get(OrgPrincipal, 1)
-            owner.status = "active"
             state = await session.scalar(select(ConnectionMonitorState))
             state.enabled = False
             await session.commit()

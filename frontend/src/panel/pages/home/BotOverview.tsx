@@ -10,15 +10,17 @@ import { IconTile, type TileTone } from "@/components/ui/IconTile";
 
 import { panelGet } from "../../core/api";
 import { useJson } from "../../core/data";
-import { fa } from "../../core/format";
+import { fa, faId, faText } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
 import { Ltr, StatusChip } from "../../ui/Data";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { ErrorBlock, LoadingBlock } from "../../ui/States";
+import { BackgroundJobs } from "./BackgroundJobs";
 import { describeChange } from "./format";
 import { SalesChart } from "./SalesChart";
 import type { HostGauges, Overview, OverviewRow, PaymentRow, TileState } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
+import { AlertGlyph } from "@/components/ui/Glyphs";
 
 const POLL_MS = 5000;
 const MAX_BACKOFF_MS = 60000;
@@ -72,7 +74,7 @@ function ServerMeters({ initial }: { initial: HostGauges }) {
             value={mem === null ? "—" : `${fa(Math.round(mem))}٪`}
             percent={mem}
             tone={toneOf(host.mem_tone)}
-            hint={host.memory_ratio_text ? <Ltr>{host.memory_ratio_text}</Ltr> : undefined}
+            hint={host.memory_ratio_text ? <Ltr>{faText(host.memory_ratio_text)}</Ltr> : undefined}
           />
         </div>
       </div>
@@ -163,7 +165,7 @@ function PaymentsTable({ rows }: { rows: PaymentRow[] }) {
         {rows.map((row) => (
           <Table.Row key={row.id} id={row.id}>
             <Table.Cell>
-              <Ltr>{row.id}</Ltr>
+              <Ltr>{faId(row.id)}</Ltr>
             </Table.Cell>
             <Table.Cell>
               <Ltr>{fa(row.amount)}</Ltr>
@@ -191,7 +193,7 @@ function OrdersTable({ rows }: { rows: OverviewRow[] }) {
         {rows.map((row) => (
           <Table.Row key={row.id} id={row.id}>
             <Table.Cell>
-              <Ltr>{row.id}</Ltr>
+              <Ltr>{faId(row.id)}</Ltr>
             </Table.Cell>
             <Table.Cell>
               <Ltr>{fa(row.amount)}</Ltr>
@@ -304,6 +306,8 @@ function Figures({ data, selected, onPeriod }: { data: Overview; selected: strin
           ) : null}
         </div>
       ) : null}
+      {/* The server owner's view of this process's background work, after the shop's own figures. */}
+      {data.jobs ? <BackgroundJobs jobs={data.jobs} /> : null}
     </>
   );
 }
@@ -360,7 +364,7 @@ function OverviewContent() {
           <OverviewSkeleton />
         ) : data.bot_setup_needed ? (
           <Alert status="danger">
-            <Alert.Indicator />
+            <AlertGlyph status="danger" />
             <Alert.Content>
               <Alert.Title>ربات تلگرام شما هنوز تنظیم نشده</Alert.Title>
               <Alert.Description>برای راه‌اندازی فروشگاه، توکن ربات اختصاصی را در تنظیمات ثبت کنید.</Alert.Description>
@@ -369,7 +373,7 @@ function OverviewContent() {
           </Alert>
         ) : !data.viewer.has_shop ? (
           <Alert status="warning">
-            <Alert.Indicator />
+            <AlertGlyph status="warning" />
             <Alert.Content>
               <Alert.Title>فروشگاهی برای این حساب پیدا نشد</Alert.Title>
               <Alert.Description>نمای کلی ربات فقط برای مدیر اصلی و فروشگاه‌ها نمایش داده می‌شود.</Alert.Description>

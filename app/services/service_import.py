@@ -4,11 +4,14 @@ A subscription link is a bearer secret that people share, so possession of it is
 enough. Before a service is attached the panel user behind the link must
 
 * be reached through a subscription path the Owner allowed (the panel's own path by default);
-* belong to a panel admin the shop may attach: the shop's own admin, or for the platform the
-  admin the bot is signed in as plus the admins the Owner listed (never a shop's admin), checked
-  against the authenticated panel record;
+* belong to a panel admin the platform may attach: the admin the bot is signed in as plus the
+  admins the Owner listed, checked against the authenticated panel record;
 * not be attached to any other customer, which is also enforced by a partial unique
   index so two simultaneous claims cannot both win.
+
+Shops cannot import: every shop delivers under the platform's main admin, so no panel user can
+be proven to belong to one shop rather than another or to the platform. A shop's request is
+refused before the panel is asked.
 
 Customers get one generic message for every refusal that could reveal who owns what; the exact
 reason is kept for the operator (attempt log and the settings tab). Failed tries are limited per
@@ -35,14 +38,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser, ResellerProfile, ServiceImportAttempt, UserService
+from app.db.models import BotUser, ServiceImportAttempt, UserService
 from app.py_compat import StrEnum
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
     extract_sub_token,
     get_pg,
-    get_pg_for_reseller,
     subscription_path_from_url,
     user_subscription_url,
 )
@@ -81,6 +83,7 @@ REQUEST_LIMIT = "چند درخواست شما در انتظار تأیید اس�
 LIMIT_REACHED = "به سقف تعداد سرویس‌های قابل افزودن رسیده‌اید."
 PENDING_NOTICE = "درخواست شما ثبت شد. بعد از تأیید ادمین سرویس به لیست شما اضافه می‌شود و پیام می‌گیرید."
 NOT_ENABLED = "افزودن سرویس قبلی در این فروشگاه فعال نیست."
+SHOP_IMPORT_CLOSED = "افزودن سرویس قبلی در ربات فروشگاه ممکن نیست؛ با پشتیبانی فروشگاه تماس بگیرید."
 
 
 class ImportOutcome(StrEnum):
@@ -105,6 +108,7 @@ class Reason(StrEnum):
     RATE_LIMITED = "rate_limited"
     PANEL_ERROR = "panel_error"
     IDENTITY_UNKNOWN = "identity_unknown"
+    SHOP_CLOSED = "shop_closed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,33 +270,24 @@ async def own_admin_identity(pg: Any, *, refresh: bool = False) -> str:
     return name
 
 
-async def panel_client(session: AsyncSession, shop_id: int | None) -> Any:
-    return get_pg() if shop_id is None else await get_pg_for_reseller(session, int(shop_id))
-
-
-async def allowed_admins(
-    session: AsyncSession, pg: Any, shop_id: int | None, config: ImportSettings, *, refresh: bool = False
-) -> frozenset[str]:
-    """Panel admins whose users may be attached.
-
-    A shop: its own admin only. The platform: the admin the bot is signed in as, the admin in
-    ``PG_USERNAME`` and the admins the Owner listed, minus every shop's admin (their customers
-    belong to the shop, not to the platform bot).
-    """
+def refuse_shop_import(shop_id: int | None) -> None:
+    """Shops have no panel admin of their own, so nothing can prove a panel user is theirs."""
     if shop_id is not None:
-        profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
-        name = ((profile.pg_admin_username if profile else "") or "").strip().lower()
-        return frozenset({name} if name else ())
+        raise ServiceImportError(SHOP_IMPORT_CLOSED, Reason.SHOP_CLOSED)
+
+
+async def allowed_admins(pg: Any, config: ImportSettings, *, refresh: bool = False) -> frozenset[str]:
+    """Panel admins whose users the platform may attach.
+
+    The admin the bot is signed in as, the admin in ``PG_USERNAME`` and the admins the Owner listed.
+    """
     names = {
         await own_admin_identity(pg, refresh=refresh),
         (get_settings().pg_username or "").strip().lower(),
         *config.extra_admins,
     }
     names.discard("")
-    shop_admins = await session.scalars(
-        select(ResellerProfile.pg_admin_username).where(ResellerProfile.pg_admin_username.is_not(None)).limit(5000)
-    )
-    return frozenset(names - {str(a).strip().lower() for a in shop_admins.all() if a})
+    return frozenset(names)
 
 
 def is_not_found_error(exc: Exception) -> bool:
@@ -341,11 +336,12 @@ async def verify_link(
     session: AsyncSession, *, raw_link: str, shop_id: int | None, config: ImportSettings, refresh: bool = False
 ) -> VerifiedService:
     """Everything about the link and the panel user, short of the customer: raise a refusal or return it."""
+    refuse_shop_import(shop_id)
     link = parse_subscription_link(raw_link)
     if link is None:
         raise ServiceImportError(INVALID_LINK, Reason.INVALID_LINK)
-    pg = await panel_client(session, shop_id)
-    admins = await allowed_admins(session, pg, shop_id, config, refresh=refresh)
+    pg = get_pg()
+    admins = await allowed_admins(pg, config, refresh=refresh)
     if not admins:
         raise ServiceImportError(PANEL_UNAVAILABLE, Reason.IDENTITY_UNKNOWN)
     info, prefix = await _subscription_info(pg, link, allowed_paths(config))
@@ -369,8 +365,9 @@ async def verify_panel_username(
     ``expected_id`` also requires the panel id to match, so a user deleted and re-created under the
     same name is not taken for the one that was looked at earlier.
     """
-    pg = await panel_client(session, shop_id)
-    admins = await allowed_admins(session, pg, shop_id, config)
+    refuse_shop_import(shop_id)
+    pg = get_pg()
+    admins = await allowed_admins(pg, config)
     if not admins:
         raise ServiceImportError(PANEL_UNAVAILABLE, Reason.IDENTITY_UNKNOWN)
     record = await pg.get_user_by_username(username)

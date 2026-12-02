@@ -8,7 +8,7 @@ import { confirmAction } from "../../core/telegram";
 import { invalidateResource } from "../../state/resources";
 import { failureText, useMini, useSheetClose } from "../../state/store";
 import { ActionButton } from "../../ui/ActionButton";
-import { LoadingRows } from "../../ui/ScreenState";
+import { LoadingState } from "../../ui/ScreenState";
 import { InfoRow } from "@/components/ui/InfoRow";
 import { REVIEW_ACTIONS, REVIEW_UNKNOWN, reviewKindText, type ReviewItem, type ReviewKind } from "./reviewKit";
 
@@ -70,7 +70,7 @@ export function ReceiptSheet({ item }: { item: ReviewItem }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {photo.status === "loading" ? <LoadingRows rows={1} /> : null}
+      {photo.status === "loading" ? <LoadingState compact /> : null}
       {photo.status === "error" ? (
         <p role="alert" className="rounded-lg bg-danger/10 p-3 text-sm text-foreground">
           {photo.error}

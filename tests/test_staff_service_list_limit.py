@@ -101,10 +101,9 @@ class ServiceListKeyboardLimitTests(unittest.TestCase):
         for markup in (
             kb.admin_user_services_keyboard(4, ids),
             shop._services_keyboard(4, ids),
-            shop._services_keyboard(4, ids, can_import=True),
         ):
             buttons = [b for row in markup.inline_keyboard for b in row]
             services = [b for b in buttons if b.text.startswith("سرویس #")]
             self.assertEqual(len(services), SERVICE_BUTTON_LIMIT)
-            # Besides the service buttons only back and, when allowed, «افزودن سرویس قبلی».
+            # Besides the service buttons only back and, on the owner's list, «افزودن سرویس قبلی».
             self.assertLessEqual(len(buttons) - len(services), 2)
