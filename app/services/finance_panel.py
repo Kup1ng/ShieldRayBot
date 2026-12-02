@@ -31,6 +31,7 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
+from app.services.payment_receipts import extra_receipt_counts
 from app.services.payment_voids import STATUS_REVIEW, list_voids
 from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id, shop_owner_id
 from app.services.stuck_order_resolution import describe_stuck_orders
@@ -158,6 +159,13 @@ def _user_ref(user: BotUser | None, fallback: object) -> dict[str, Any]:
     }
 
 
+def _receipt_count(payment: Payment | None, extras: dict[int, int]) -> int:
+    """Receipt photos of the payment the viewer can step through (0 without an image receipt)."""
+    if payment is None or not _has_receipt(payment):
+        return 0
+    return 1 + int(extras.get(int(payment.id), 0))
+
+
 def _has_receipt(payment: Payment | None) -> bool:
     file_id = str(payment.receipt_file_id or "") if payment is not None else ""
     return bool(file_id) and not file_id.startswith(STARS_RECEIPT_PREFIX)
@@ -240,6 +248,7 @@ async def orders_page(session: AsyncSession, staff: dict, *, q: str | None, page
     )
     pager = build_list_pager(page=page_no, page_size=size, fetched=len(orders), total=total)
     payments = await _latest_payments(session, [int(o.id) for o in orders])
+    extras = await extra_receipt_counts(session, [int(p.id) for p in payments.values()])
     rows = []
     for order in orders:
         payment = payments.get(int(order.id))
@@ -255,6 +264,7 @@ async def orders_page(session: AsyncSession, staff: dict, *, q: str | None, page
                 "created_at": _stamp(order.created_at),
                 "stuck": stuck,
                 "receipt_payment_id": int(payment.id) if payment is not None and _has_receipt(payment) else None,
+                "receipt_count": _receipt_count(payment, extras),
                 "actions": order_actions(order, payment, stuck=stuck),
                 "bulk_ops": order_bulk_ops(order, payment),
             }
@@ -339,6 +349,7 @@ async def payments_page(
     if payer_ids:
         payers = {int(u.id): u for u in (await session.execute(select(BotUser).where(BotUser.id.in_(payer_ids)))).scalars().all()}
     voids = await list_voids(session, [int(p.id) for p in payments])
+    extras = await extra_receipt_counts(session, [int(p.id) for p in payments])
     matches = await _receipt_matches(session, staff, payments)
     rows = []
     for payment in payments:
@@ -355,6 +366,7 @@ async def payments_page(
                 "status": str(payment.status),
                 "order_id": int(payment.order_id) if payment.order_id else None,
                 "has_receipt": _has_receipt(payment),
+                "receipt_count": _receipt_count(payment, extras),
                 "void_review": bool(void_review),
                 "can_void": bool(can_void),
                 "can_retry_void": bool(can_retry_void),

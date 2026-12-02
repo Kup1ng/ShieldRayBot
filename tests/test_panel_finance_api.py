@@ -23,6 +23,7 @@ from app.db.models import (
     DeliveryFailure,
     Order,
     Payment,
+    PaymentReceipt,
     Plan,
     ResellerSetting,
     ServiceAutomation,
@@ -248,6 +249,17 @@ class PaymentsTests(FinanceApiCase):
             self.assertNotIn(RECEIPT_SECRET, response.text)
         row = next(r for r in (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"] if r["id"] == 2)
         self.assertTrue(row["has_receipt"])
+
+    async def test_extra_receipt_photos_are_counted_for_the_viewer(self) -> None:
+        self.session.add_all([
+            PaymentReceipt(payment_id=2, file_id="extra-a", file_unique_id="ua"),
+            PaymentReceipt(payment_id=2, file_id="extra-b", file_unique_id="ub"),
+        ])
+        await self.session.commit()
+        rows = (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"]
+        counts = {r["id"]: r["receipt_count"] for r in rows}
+        self.assertEqual(counts[2], 3)
+        self.assertNotIn("extra-a", str(rows))
 
     async def test_same_amount_hints_never_cross_shops(self) -> None:
         rows = (await self.get("/api/panel/finance/payments", shop_staff(SHOP_A))).json()["rows"]
