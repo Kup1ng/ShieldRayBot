@@ -7,6 +7,7 @@ import unittest
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI
@@ -316,6 +317,37 @@ class ChannelPageScheduleTests(ChannelPageCase):
         async with self.Session() as session:
             row = await session.get(ShopChannel, channel.id)
         self.assertEqual((row.status, row.title), (channels.STATUS_ACTIVE, "کانال تأییدشده"))
+
+
+class ChannelPagePremiumEmojiTests(ChannelPageCase):
+    async def test_publishing_premium_emoji_from_the_web_warns_they_will_not_show(self) -> None:
+        channel = await self.channel(shop_key=0)
+        form = {"channel_id": str(channel.id), "text": '<tg-emoji emoji-id="1">🔥</tg-emoji> سلام',
+                "request_token": "9" * 32}
+        response = await self.call(OWNER, "POST", "/channels/publish", data=form)
+        location = unquote(response.headers["location"])
+        self.assertIn("ایموجی‌های پریمیوم در کانال نمایش داده نمی‌شوند", location)
+        plain = await self.call(OWNER, "POST", "/channels/publish",
+                                data={"channel_id": str(channel.id), "text": "سلام", "request_token": "8" * 32})
+        self.assertNotIn("پریمیوم", unquote(plain.headers["location"]))
+
+    async def test_the_post_data_tells_a_forward_and_missing_buttons(self) -> None:
+        channel = await self.channel(shop_key=SHOP)
+        async with self.Session() as session:
+            session.add(ChannelPost(shop_key=SHOP, channel_id=channel.id, kind=posts.KIND_PUBLISHED, message_id=7,
+                                    token="aaaa000011", status=posts.STATUS_SENT, source_chat_id=1, source_message_id=2,
+                                    error=posts.ERROR_BUTTONS_MISSING))
+            await session.commit()
+            post_id = await session.scalar(select(ChannelPost.id))
+        post = (await self.data(SHOP_STAFF, f"/api/panel/shop-channels/posts/{post_id}"))["post"]
+        self.assertTrue(post["forwarded"])
+        self.assertEqual(post["status"], posts.STATUS_SENT)
+        self.assertIn("دکمه‌ها زیرش نیامدند", post["error_message"])
+
+    async def test_the_compose_form_points_to_forwarding_for_premium_emoji(self) -> None:
+        await self.channel(shop_key=SHOP)
+        data = await self.data(SHOP_STAFF, "/api/panel/shop-channels")
+        self.assertIn("ارسال با فوروارد", data["premium_emoji_note"])
 
 
 if __name__ == "__main__":

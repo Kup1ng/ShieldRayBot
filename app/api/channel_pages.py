@@ -36,7 +36,9 @@ from app.services.broadcast_test_send import checked_test_media, tenant_bot
 from app.services.channel_post_stats import EMPTY_STATS, PostStats, list_posts, post_stats
 from app.services.channel_posts import (
     ERROR_MESSAGES,
+    ERROR_UNKNOWN,
     KIND_LABELS,
+    STATUS_REVIEW,
     STATUS_SCHEDULED,
     PostMedia,
     PublishRequest,
@@ -70,10 +72,20 @@ from app.services.ux20 import resolve_shop_bot_username
 
 HISTORY_SHOWN = 30
 SNIPPET_LENGTH = 120
+# Telegram shows no premium emoji in a post a bot sends to a channel; staff are told so after publishing.
+PREMIUM_EMOJI_TAG = "<tg-emoji"
 NOT_A_CHANNEL_LINK = "این لینک مال هیچ‌کدام از کانال‌های متصل نیست"
 PUBLISHED = "پست با دکمه‌هایش در کانال منتشر شد"
 SCHEDULED = "پست زمان‌بندی شد و در زمان انتخاب‌شده منتشر می‌شود"
 ATTACHED = "دکمه‌ها زیر پست قرار گرفتند"
+PREMIUM_EMOJI_LOST = (
+    "؛ ایموجی‌های پریمیوم در کانال نمایش داده نمی‌شوند (برای حفظشان از ربات با «ارسال با فوروارد» منتشر کنید)"
+)
+# Shown beside the web compose form: only a post forwarded from the bot keeps its premium emoji.
+PREMIUM_EMOJI_NOTE = (
+    "تلگرام ایموجی پریمیوم پستی را که ربات در کانال می‌فرستد نمایش نمی‌دهد. برای حفظ ایموجی‌های پریمیوم، "
+    "پست را از داخل ربات («📣 کانال‌ها ← پست جدید») با «ارسال با فوروارد» منتشر کنید."
+)
 
 BotOpener = Callable[[AsyncSession, int | None], AbstractAsyncContextManager[Bot | None]]
 
@@ -173,6 +185,12 @@ def stats_json(numbers: PostStats) -> dict[str, int]:
     }
 
 
+def _error_code(post: ChannelPost, status: str) -> str:
+    if status == STATUS_REVIEW:
+        return post.error or ERROR_UNKNOWN
+    return post.error or ""
+
+
 def post_row(post: ChannelPost, channels: Mapping[int, ShopChannel], counts: Mapping[int, PostStats]) -> dict[str, Any]:
     """What one history row shows; the post text is reduced to the plain text it shows."""
     channel = channels.get(int(post.channel_id))
@@ -186,8 +204,10 @@ def post_row(post: ChannelPost, channels: Mapping[int, ShopChannel], counts: Map
         "kind_label": KIND_LABELS.get(post.kind, post.kind),
         "status": status,
         "status_label": POST_STATUS_LABELS.get(status, status),
-        # A fixed safe reason for a failed or unknown send; "" otherwise.
-        "error_message": ERROR_MESSAGES.get(post.error or "", "") if status in ("failed", "review") else "",
+        # A fixed safe reason (failed or unknown send, buttons missing under a forward); "" otherwise.
+        "error_message": ERROR_MESSAGES.get(_error_code(post, status), ""),
+        # Sent by forwarding the staff member's own message from the bot chat.
+        "forwarded": bool(post.source_message_id),
         "text_snippet": text[:SNIPPET_LENGTH],
         "text_truncated": len(text) > SNIPPET_LENGTH,
         "media_label": media_label(post.media_kind) if post.media_kind else "",
@@ -230,6 +250,7 @@ async def page_data(session: AsyncSession, page: ChannelPage, staff: Mapping[str
         "group_message_href": group_message_page(staff) or "",
         "mode_options": mode_options(),
         "caption_max": CAPTION_MAX,
+        "premium_emoji_note": PREMIUM_EMOJI_NOTE,
         "send_days": [{"offset": int(day.offset), "label": day.label} for day in day_choices()],
         # One per page load: a repeated submit of the same form publishes one post.
         "request_token": new_request_key(),
@@ -334,6 +355,8 @@ def register_channel_routes(
             await session.rollback()
             return redirect(page.path, err=user_safe_error(exc))
         done = SCHEDULED if post.status == STATUS_SCHEDULED else PUBLISHED
+        if PREMIUM_EMOJI_TAG in (post.text or ""):
+            done += PREMIUM_EMOJI_LOST
         return redirect(f"{page.path}/posts/{post.id}", ok=done)
 
     @app.post(f"{path}/attach")
