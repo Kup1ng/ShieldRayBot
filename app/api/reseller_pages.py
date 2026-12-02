@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
@@ -25,6 +25,7 @@ from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 from app.services.reseller_panel_edit import load_shop
 from app.services.support_button import support_markup
+from app.services.telegram_target import find_target_user
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
     FEATURE_PERMS,
@@ -123,14 +124,11 @@ def register_reseller_pages(app, *, require_admin, get_db):
     ):
         form = await request.form()
         try:
-            telegram_id = int(str(form.get("telegram_id") or "0"))
-        except ValueError:
-            return RedirectResponse(f"/resellers?err={_q('آیدی تلگرام نامعتبر')}", status_code=303)
-        result = await session.execute(select(BotUser).where(BotUser.telegram_id == telegram_id))
-        user = result.scalar_one_or_none()
-        if not user:
+            # A numeric id or @username of someone who started the main bot (any shop's customer may be promoted).
+            user = await find_target_user(session, str(form.get("telegram_id") or ""), scope=true())
+        except ValueError as exc:
             return RedirectResponse(
-                f"/resellers?err={_q('کاربر با این آیدی در ربات پیدا نشد — اول باید استارت زده باشد')}",
+                f"/resellers?err={_q(str(exc))}",
                 status_code=303,
             )
         perms = _feature_perms_from_form(form)

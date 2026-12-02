@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
@@ -27,6 +27,9 @@ from app.services.shop_scope import (
 )
 from app.services.user_card import DEFAULT_CARD_PAGE, USER_CARD_PAGES
 from app.services.user_photo import photo_bot, user_photo
+from app.services.telegram_target import find_target_user, parse_telegram_target
+
+EXISTING_USER_OPENED = "این کاربر از قبل در ربات هست؛ پروفایلش باز شد."
 
 
 def _q(msg: str) -> str:
@@ -134,6 +137,22 @@ def register_user_pages(app, *, require_admin, get_db, require_perm=None) -> Non
             return _redirect_user(user_id, err=str(exc))
         return _redirect_user(user_id, ok="وضعیت کاربر دمو ذخیره شد")
 
+    async def _open_existing_by_username(
+        session: AsyncSession, form: object, raw: str, *, owner: bool, scope: int | None
+    ) -> RedirectResponse:
+        from app.services.users_ops import users_list_href
+
+        clause = true() if owner else BotUser.reseller_id == int(scope or 0)
+        try:
+            user = await find_target_user(session, raw, scope=clause)
+        except ValueError as exc:
+            return _redirect_list_form(form, err=str(exc))
+        fk, q = _list_return_from_form(form)
+        href = users_list_href(filter_key=fk, uid=int(user.id), q=q)
+        return RedirectResponse(
+            href + ("&" if "?" in href else "?") + f"ok={_q(EXISTING_USER_OPENED)}&edit={int(user.id)}", status_code=303
+        )
+
     @app.post("/users/create")
     async def user_create(
         request: Request,
@@ -163,9 +182,13 @@ def register_user_pages(app, *, require_admin, get_db, require_perm=None) -> Non
         full_name = str(form.get("full_name") or "").strip() or None
         color_tag = str(form.get("color_tag") or "").strip() or None
         try:
-            telegram_id = int(raw_tid)
-        except (TypeError, ValueError):
-            return _redirect_list_form(form, err="شناسه تلگرام نامعتبر است")
+            target = parse_telegram_target(raw_tid)
+        except ValueError as exc:
+            return _redirect_list_form(form, err=str(exc))
+        if target.telegram_id is None:
+            # A username cannot create anyone (Telegram never gives its id); it can only open who is already here.
+            return await _open_existing_by_username(session, form, raw_tid, owner=is_explicit_owner_staff(staff), scope=scope)
+        telegram_id = target.telegram_id
 
         try:
             user = await admin_create_bot_user(
