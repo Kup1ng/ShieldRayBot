@@ -32,6 +32,7 @@ from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
 from app.services.wallet_topup import normalize_topup_presets
 from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
+from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
 CUSTOM_PLAN_MAX_GB = 100_000
@@ -65,6 +66,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     **AUTO_RENEW_BOUNDS,
     **OPERATION_NUMBER_BOUNDS,
     TICKET_REMINDER_KEY: (0, TICKET_REMINDER_MAX_HOURS),
+    **WHEEL_NUMBER_BOUNDS,
 }
 
 # Choice fields cycle through these (value, Persian label); the same values the web offers.

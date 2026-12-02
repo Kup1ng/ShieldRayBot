@@ -111,6 +111,8 @@ export type WheelSettings = {
   spin_cost: number;
   daily_limit: number;
   cooldown_seconds: number;
+  /** «هر چند روز یکبار»: days between a customer's spins (0 = no interval). */
+  interval_days: number;
   free_spins_daily: number;
   submenu_active: string[];
   submenu_hidden: string[];
