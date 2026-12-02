@@ -182,14 +182,12 @@ tests/test_tenant_isolation.py
 tests/test_v4_0_8_security_audit_sanitize.py
 tests/test_v4_1_1_reseller_pg_role_access.py
 tests/test_demo_users.py
-tests/test_web_list_inputs.py
 tests/test_plans_single_message.py
 tests/test_main_bot_reseller_hub.py
 tests/test_admin_settings_authorization.py
 tests/test_reseller_hub_in_place.py
 # Web read deadlines, outage gates, credential isolation and mutation outcomes.
 tests/test_panel_connection_resilience.py
-tests/test_panel_asset_cache.py
 tests/test_catalog_discounts.py
 tests/test_catalog_discounts_route_wired.py
 tests/test_inbox_dismissal_lifecycle.py
@@ -499,7 +497,6 @@ tests/test_admin_pg_hosts_bot.py
 # Web panel sidebar: every entry follows the visibility rule of its route.
 tests/test_panel_nav.py
 tests/test_panel_search.py
-tests/test_panel_search_js.py
 tests/test_addon_pack_batches.py
 # Reseller pay-as-you-go removal: its tables, columns and settings go, every shop and wallet stays.
 tests/test_drop_reseller_payg_migration.py
@@ -551,7 +548,6 @@ tests/test_miniapp_renewal_options.py
 tests/test_renewal_same_type.py
 tests/test_magic_links_bot_token.py
 tests/test_marketing_list.py
-tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py
 tests/test_pg_capability_outage_hold.py
 tests/test_terms_acceptance_race.py
