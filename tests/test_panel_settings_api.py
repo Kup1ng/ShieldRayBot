@@ -145,7 +145,9 @@ class TabRoutingTests(SettingsApiCase):
         nav = (await self.body("welcome"))["nav"]
         tabs = [item for group in nav["groups"] for item in group["tabs"]]
         customer = [item for group in (await self.body("customer"))["nav"]["groups"] for item in group["tabs"]]
-        self.assertEqual(sorted(item["key"] for item in customer), sorted(CUSTOMER_TABS))
+        # «سوالات متداول» is its own page in the customer area, listed as a link.
+        self.assertEqual(sorted(item["key"] for item in customer), sorted([*CUSTOMER_TABS, "faq"]))
+        self.assertIn(("faq", "/faq"), [(item["key"], item["href"]) for item in customer])
         # The Owner's bot connection is a system setting upstream; this page keeps it with the bot tabs.
         bot_tabs = [key for key in BOT_TABS if key not in CUSTOMER_TABS]
         self.assertEqual(sorted(item["key"] for item in tabs if item["href"] is None), sorted([*bot_tabs, "bot"]))
