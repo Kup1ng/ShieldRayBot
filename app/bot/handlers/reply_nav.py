@@ -28,6 +28,7 @@ from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
 from app.services.button_icons import icon_kwargs
 from app.services.formatting import format_message
+from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -576,7 +577,9 @@ async def open_support_home(
     await present_inline_only(
         message,
         text=text,
-        inline=support_hub_keyboard(ui, contact_rows=contact_rows or None),
+        inline=support_hub_keyboard(
+            ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+        ),
         **send_kw,
     )
     return

@@ -48,7 +48,7 @@ from app.services.settings_tab_groups import (
     group_settings_tabs,
     resolve_merged_tab,
     settings_area_of,
-    tabs_with_message_variables,
+    tabs_with_page_tabs,
 )
 from app.services.setup_wizard import current_setup_values
 from app.services.support_contacts import parse_support_contacts
@@ -186,7 +186,7 @@ def nav_payload(staff: dict, tab: str) -> dict[str, Any]:
             "security_href": SECURITY_PATH,
             "groups": [],
         }
-    tabs = tabs_with_message_variables([*SETTINGS_TABS, OWNER_BOT_TAB], staff)
+    tabs = tabs_with_page_tabs([*SETTINGS_TABS, OWNER_BOT_TAB], staff)
     groups = group_settings_tabs(tabs, tab, area=settings_area_of(tab))
     return {
         "kind": "bot",

@@ -107,6 +107,7 @@ from app.api.marketing_pages import register_marketing_pages
 from app.api.panel_search_pages import register_panel_search_pages
 from app.api.order_purge_pages import register_order_purge_pages
 from app.api.cleanup_settings_pages import register_cleanup_settings_pages
+from app.api.faq_pages import register_faq_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
@@ -1093,6 +1094,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         require_admin=require_admin,
         get_db=get_db,
     )
+    register_faq_pages(app, require_perm=require_perm, get_db=get_db)
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, require_admin=require_admin, get_db=get_db)

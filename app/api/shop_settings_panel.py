@@ -58,7 +58,7 @@ from app.services.settings_tab_groups import (
     group_settings_tabs,
     resolve_merged_tab,
     settings_area_of,
-    tabs_with_message_variables,
+    tabs_with_page_tabs,
 )
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import RESETTABLE_SETTINGS_TABS, get_all_settings, get_setting
@@ -321,7 +321,7 @@ async def shop_settings_payload(session: AsyncSession, staff: dict, tab: str) ->
     if tab == "limits" and not shop_feature_allowed(key=ENTRY_APPROVAL_PERMISSION, staff=staff):
         # Nobody in the shop could decide the requests, so the switch is not offered.
         groups.pop(ENTRY_APPROVAL_GROUP, None)
-    nav = group_settings_tabs(tabs_with_message_variables(RESELLER_SETTINGS_TABS, staff), tab, area=settings_area_of(tab))
+    nav = group_settings_tabs(tabs_with_page_tabs(RESELLER_SETTINGS_TABS, staff), tab, area=settings_area_of(tab))
     sections = sections_payload(groups, values, caption=USER_ALERT_CAPTION if tab == "notifications" else "")
     await attach_plan_choices(session, sections, shop_id=shop_id)
     return {

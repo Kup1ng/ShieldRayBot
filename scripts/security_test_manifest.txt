@@ -676,3 +676,7 @@ tests/test_payment_reject_reasons.py
 tests/test_ticket_reminders.py
 # Premium icons on staff-named buttons stay in their own shop.
 tests/test_button_premium_icons.py
+# FAQ questions: shop isolation in the service, the bot editor, the customer buttons and the web page.
+tests/test_faq_service.py
+tests/test_faq_bot.py
+tests/test_faq_pages.py
