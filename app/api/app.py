@@ -46,6 +46,7 @@ from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.payer_notify import notify_payer
+from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.resellers import (
     setup_is_complete,
     DEFAULT_FEATURE_PERMS,
@@ -2688,7 +2689,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
             return _redirect_msg("/users", err=e.message)
-        if role not in {Role.USER.value, Role.RESELLER.value, Role.ADMIN.value}:
+        try:
+            assert_role_change_allowed(user, role)
+        except BotAdminRoleLocked as exc:
+            return _redirect_msg("/users", err=str(exc))
+        if role not in WEB_ASSIGNABLE_ROLES:
             return _redirect_msg("/users", err="نقش نامعتبر")
 
         from app.services.notifications import actor_label_from_staff, notify_account_edit
@@ -2753,28 +2758,13 @@ def create_api_app(lifespan=None) -> FastAPI:
                     from app.services.users import friendly_user_delete_error
 
                     return _redirect_msg("/users", err=friendly_user_delete_error(e))
-                if role == Role.ADMIN.value:
-                    user = await session.get(BotUser, user_id)
-                    if user and user.role != Role.ADMIN.value:
-                        user.role = Role.ADMIN.value
-                        await session.commit()
                 user = await session.get(BotUser, user_id)
-                if user and role == Role.USER.value:
+                if user:
                     await notify_reseller_revoked(
                         int(info.get("telegram_id") or user.telegram_id),
                         reason,
                         session=session,
                         user=user,
-                        actor=actor,
-                    )
-                elif user:
-                    await notify_account_edit(
-                        session,
-                        user=user,
-                        event="role",
-                        reason=reason,
-                        old_role=old_role,
-                        new_role=role,
                         actor=actor,
                     )
             else:

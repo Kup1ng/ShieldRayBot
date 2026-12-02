@@ -26,6 +26,7 @@ export type UserRow = HoldRowFields & {
   message_name: string;
   username: string;
   role: string;
+  bot_admin?: boolean;
   is_demo: boolean;
   is_blocked: boolean;
   tag: RiskTag;
@@ -61,7 +62,8 @@ export type UserCardPage = "users" | "resellers" | "finance" | "tickets" | "tria
 /** Where the card's «ویرایش» leads: the reseller's edit screen, the customer's, or the customer's through a link. */
 export type CardEditTarget = "reseller" | "user" | "user_link";
 
-export type UserIdentityData = { id: number; name: string; username: string; telegram_id: number; role: string; is_blocked: boolean };
+/** `role` is the role the bot applies (admin only for ADMIN_IDS); `bot_admin` locks the role form. */
+export type UserIdentityData = { id: number; name: string; username: string; telegram_id: number; role: string; bot_admin?: boolean; is_blocked: boolean };
 
 export type UserCard = {
   user: UserIdentityData & { is_demo: boolean; message_name: string };

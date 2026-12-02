@@ -82,9 +82,24 @@ describe("the role change", () => {
     ask.mockResolvedValue(false);
     mount(edit());
     const ui = userEvent.setup();
-    await chooseRole(ui, "مدیر");
+    await chooseRole(ui, "نماینده");
     await ui.click(screen.getByRole("button", { name: "اعمال نقش" }));
     await waitFor(() => expect(ask).toHaveBeenCalled());
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it("never offers «مدیر»: only ADMIN_IDS in the bot settings makes a bot admin", async () => {
+    mount(edit());
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("button", { name: /نقش جدید/ }));
+    expect(await screen.findByRole("option", { name: "کاربر" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "مدیر" })).toBeNull();
+  });
+
+  it("locks a bot admin's role and points to the bot settings", () => {
+    mount(edit({ user: { ...edit().user, role: "admin", bot_admin: true } }));
+    expect(screen.getByText(/از این فرم عوض نمی‌شود/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "تنظیمات ربات" }).getAttribute("href")).toBe("/settings?tab=bot");
+    expect(screen.queryByRole("button", { name: "اعمال نقش" })).toBeNull();
   });
 });

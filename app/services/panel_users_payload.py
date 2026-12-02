@@ -11,6 +11,7 @@ from typing import Any
 from app.db.models import Plan
 from app.services.account_hold_actions import HoldPanel
 from app.services.account_hold_payload import panel_hold_payload, row_hold_fields
+from app.services.bot_admins import is_bot_admin, shown_role
 from app.services.bot_user_admin import ServiceSnapshot
 from app.services.color_tags import ColorTag, color_tag_meta, color_tags_for_ui
 from app.services.formatting import format_gb
@@ -77,7 +78,9 @@ def _list_row_payload(row: UserOpsRow, view: UsersListView) -> dict[str, Any]:
         "name": display_name(user),
         "message_name": user.full_name or user.username or str(user.telegram_id),
         "username": user.username or "",
-        "role": user.role,
+        "role": shown_role(user),
+        # Only ADMIN_IDS makes a bot admin; the panel cannot change that person's role.
+        "bot_admin": is_bot_admin(user),
         "is_demo": bool(user.is_demo),
         "is_blocked": bool(user.is_blocked),
         "tag": tag_payload(color_tag_meta(marks.tag if marks else None)),
@@ -125,7 +128,9 @@ def identity_payload(user: Any) -> dict[str, Any]:
         "name": display_name(user),
         "username": user.username or "",
         "telegram_id": int(user.telegram_id),
-        "role": user.role,
+        "role": shown_role(user),
+        # Only ADMIN_IDS makes a bot admin; the panel cannot change that person's role.
+        "bot_admin": is_bot_admin(user),
         "is_blocked": bool(user.is_blocked),
     }
 

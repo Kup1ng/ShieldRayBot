@@ -106,14 +106,33 @@ export function NoteSection({ edit, reload }: SectionProps) {
   );
 }
 
+// «مدیر» is not offered: only ADMIN_IDS in the bot settings makes a bot admin (app/services/bot_admins.py).
 const ROLE_OPTIONS = [
   { id: "user", label: "کاربر" },
   { id: "reseller", label: "نماینده" },
-  { id: "admin", label: "مدیر" },
 ];
 
+export const BOT_ADMIN_ROLE_LOCKED =
+  "این شخص ادمین ربات است و نقشش از این فرم عوض نمی‌شود. برای برداشتن دسترسی، آیدی تلگرامش را از تنظیمات ربات ← آیدی ادمین‌ها پاک کنید.";
+
 export function RoleSection({ edit, reload }: SectionProps) {
-  const [role, setRole] = useState(edit.user.role);
+  if (edit.user.bot_admin) {
+    return (
+      <GlassSection title="تغییر نقش" description="نقش فعلی: ادمین ربات">
+        <p className="text-sm text-muted">{BOT_ADMIN_ROLE_LOCKED}</p>
+        <div>
+          <a href="/settings?tab=bot" className="text-sm font-medium text-accent hover:underline">
+            تنظیمات ربات
+          </a>
+        </div>
+      </GlassSection>
+    );
+  }
+  return <RoleForm edit={edit} reload={reload} />;
+}
+
+function RoleForm({ edit, reload }: SectionProps) {
+  const [role, setRole] = useState(edit.user.role === "reseller" ? "reseller" : "user");
   const { pending, save } = useSave(reload);
   const current = ROLE_OPTIONS.find((option) => option.id === edit.user.role)?.label ?? "کاربر";
   return (
