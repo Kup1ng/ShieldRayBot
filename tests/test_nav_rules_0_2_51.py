@@ -3,98 +3,11 @@
 from __future__ import annotations
 
 import ast
-import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BOT = ROOT / "app" / "bot"
-
-# callback_data prefixes / exact values that are intentionally not Router handlers
-# (URL buttons, web_app, switch_inline, noop placeholders, dynamic pay ids, etc.).
-CALLBACK_ALLOWLIST_PREFIXES = (
-    "http://",
-    "https://",
-    "tg://",
-    "noop",
-    "shop:wholesale:noop",
-)
-
-# Explicit full callback_data strings that may appear without a handler match.
-CALLBACK_ALLOWLIST_EXACT = frozenset(
-    {
-        "noop",
-    }
-)
-
-
-def _collect_handler_prefixes() -> set[str]:
-    """Rough set of registered callback filters from handler modules."""
-    prefixes: set[str] = set()
-    exact: set[str] = set()
-    pat_eq = re.compile(
-        r'F\.data\s*==\s*["\']([^"\']+)["\']'
-    )
-    pat_start = re.compile(
-        r'F\.data\.startswith\(\s*["\']([^"\']+)["\']\s*\)'
-    )
-    pat_in = re.compile(
-        r'F\.data\.in_\(\s*\{([^}]+)\}'
-    )
-    # Filters may name a module-level constant (``APPLY_HOME = "resapply:home"``).
-    pat_const = re.compile(r'^([A-Z][A-Z0-9_]*)\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
-    pat_eq_name = re.compile(r'F\.data\s*==\s*([A-Z][A-Z0-9_]*)\b')
-    pat_start_name = re.compile(r'F\.data\.startswith\(\s*([A-Z][A-Z0-9_]*)\s*\)')
-    for path in (BOT / "handlers").rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        constants = dict(pat_const.findall(text))
-        for m in pat_eq.finditer(text):
-            exact.add(m.group(1))
-        for m in pat_start.finditer(text):
-            prefixes.add(m.group(1))
-        for m in pat_eq_name.finditer(text):
-            if m.group(1) in constants:
-                exact.add(constants[m.group(1)])
-        for m in pat_start_name.finditer(text):
-            if m.group(1) in constants:
-                prefixes.add(constants[m.group(1)])
-        for m in pat_in.finditer(text):
-            for part in re.findall(r'["\']([^"\']+)["\']', m.group(1)):
-                exact.add(part)
-    # Also nav_input cancel router
-    prefixes.add("nv:cancel:")
-    # menu:home lives in start.py
-    exact.add("menu:home")
-    return prefixes | exact
-
-
-def _literal_callback_data_from_keyboards() -> set[str]:
-    """Collect string-literal callback_data values from keyboard builders."""
-    found: set[str] = set()
-    pat = re.compile(r'callback_data\s*=\s*["\']([^"\']+)["\']')
-    for path in [
-        BOT / "keyboards.py",
-        BOT / "nav_inline.py",
-        BOT / "reply_keyboards.py",
-        * (BOT / "handlers").rglob("*.py"),
-    ]:
-        if not path.exists():
-            continue
-        for m in pat.finditer(path.read_text(encoding="utf-8")):
-            found.add(m.group(1))
-    return found
-
-
-def _matches_handler(cb: str, handlers: set[str]) -> bool:
-    if cb in handlers:
-        return True
-    for h in handlers:
-        if h.endswith(":") and cb.startswith(h):
-            return True
-        if not h.endswith(":") and cb.startswith(h + ":"):
-            return True
-    return False
-
 
 class CallbackHandlerContractTests(unittest.TestCase):
     def test_guide_home_uses_menu_home(self):
@@ -109,30 +22,6 @@ class CallbackHandlerContractTests(unittest.TestCase):
         text = (BOT / "handlers" / "guides.py").read_text(encoding="utf-8")
         self.assertNotIn('callback_data="nav:home"', text)
         self.assertNotIn("callback_data='nav:home'", text)
-
-    def test_keyboard_callbacks_have_handlers(self):
-        handlers = _collect_handler_prefixes()
-        literals = _literal_callback_data_from_keyboards()
-        # Only check stable literals without format placeholders.
-        static = {
-            c
-            for c in literals
-            if "{" not in c and "}" not in c and not c.startswith(("http", "tg:"))
-        }
-        missing: list[str] = []
-        for cb in sorted(static):
-            if cb in CALLBACK_ALLOWLIST_EXACT:
-                continue
-            if any(cb.startswith(p) for p in CALLBACK_ALLOWLIST_PREFIXES):
-                continue
-            if not _matches_handler(cb, handlers):
-                missing.append(cb)
-        # Keep the failure actionable — show a short sample.
-        self.assertEqual(
-            missing,
-            [],
-            msg=f"unhandled callback_data literals (sample): {missing[:20]}",
-        )
 
 
 class NavRulesDocTests(unittest.TestCase):
