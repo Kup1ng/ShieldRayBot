@@ -11,7 +11,7 @@ import { run, usePending } from "../../core/actions";
 import { fa, faText } from "../../core/format";
 import { StatusChip, Ltr } from "../../ui/Data";
 import { describeChange } from "./format";
-import type { ActionCenter, HomeWidgets, LinkHealth, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
+import type { ActionCenter, HomeWidgets, LinkHealth, LinkTiming, LinkTimingRow, Meter, PgLimits, Periods, QueueEntry, StatusTile } from "./types";
 import { ChangeLine, LinkButton, MeterBar, StateDot, toneOf } from "./ui";
 
 /* ---------- KPI strip ---------- */
@@ -132,6 +132,53 @@ function ms(value: number | null) {
   return value === null ? "—" : <Ltr>{fa(value)} ms</Ltr>;
 }
 
+/** «median · 95th percentile» of one timing row. */
+function Spread({ row }: { row: LinkTimingRow }) {
+  return (
+    <>
+      {ms(row.p50_ms)}
+      <span className="font-normal text-muted"> · ۹۵٪ </span>
+      {ms(row.p95_ms)}
+    </>
+  );
+}
+
+/** Where the hour's panel request time went: each phase, then the slowest requests. */
+function LinkTimingTiles({ timing }: { timing: LinkTiming }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <dl className="inset-tile flex flex-col gap-2 rounded-lg p-4">
+        <dt className="text-xs font-semibold text-muted">مراحل هر درخواست (میانه · ۹۵٪)</dt>
+        {timing.phases.map((phase) => (
+          <Fact key={phase.key} label={phase.label}>
+            <Spread row={phase} />
+          </Fact>
+        ))}
+        {timing.new_connection_pct !== null ? (
+          <p className="text-xs text-muted">
+            {fa(timing.new_connection_pct)}٪ از {fa(timing.requests)} درخواست با اتصال تازه
+          </p>
+        ) : null}
+      </dl>
+      {timing.endpoints.length ? (
+        <dl className="inset-tile flex flex-col gap-2 rounded-lg p-4">
+          <dt className="text-xs font-semibold text-muted">کندترین درخواست‌ها</dt>
+          {timing.endpoints.map((row) => (
+            <div key={row.endpoint} className="flex items-baseline justify-between gap-3 text-sm">
+              <dt className="min-w-0 truncate text-muted">
+                <Ltr>{row.endpoint}</Ltr>
+              </dt>
+              <dd className="num shrink-0 font-semibold text-foreground">
+                <Spread row={row} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
 export const RECONNECT_PATH = "/pg-link/reconnect";
 const STATS_NOTE = "آمار همین سرور از آخرین راه‌اندازی؛ با هر ری‌استارت از صفر شروع می‌شود.";
 
@@ -193,6 +240,7 @@ export function LinkHealthCard({ health, onReconnected = () => undefined }: { he
           {health.budget_exhaustion ? <Fact label={health.budget_exhaustion.label}>{fa(health.budget_exhaustion.count)}</Fact> : null}
         </dl>
       </div>
+      {health.timing ? <LinkTimingTiles timing={health.timing} /> : null}
       <p className="text-xs text-muted">{health.prior_boot_note ?? STATS_NOTE}</p>
     </GlassSection>
   );

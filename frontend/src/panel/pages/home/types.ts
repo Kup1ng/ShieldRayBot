@@ -61,6 +61,16 @@ export type LinkHealth = {
   budget_exhaustion: { label: string; count: number } | null;
   /** Set when the figures come from before the last restart. */
   prior_boot_note: string | null;
+  /** Where this hour's request time went; null before any request. */
+  timing?: LinkTiming | null;
+};
+
+export type LinkTimingRow = { p50_ms: number | null; p95_ms: number | null };
+export type LinkTiming = {
+  requests: number;
+  new_connection_pct: number | null;
+  phases: Array<LinkTimingRow & { key: string; label: string }>;
+  endpoints: Array<LinkTimingRow & { endpoint: string }>;
 };
 
 export type Redirect = { redirect: string };

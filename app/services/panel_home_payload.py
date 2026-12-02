@@ -120,6 +120,42 @@ def pg_limits_payload(limits: Any) -> dict[str, Any] | None:
     }
 
 
+# The phases of one panel request, in the order they happen (pg_link_timing).
+TIMING_PHASES = (
+    ("pool", "انتظار در صف"),
+    ("connect", "اتصال TCP و DNS"),
+    ("tls", "دست‌دادن TLS"),
+    ("first_byte", "تا اولین پاسخ"),
+)
+
+
+def _ms(value: Any) -> int | None:
+    return None if value is None else _int(value)
+
+
+def timing_payload(timing: Any) -> dict[str, Any] | None:
+    """Where this hour's panel request time went: per phase and for the slowest requests; None without requests."""
+    source = _mapping(timing)
+    if not _int(source.get("requests")):
+        return None
+    phases = []
+    for key, label in TIMING_PHASES:
+        phase = _mapping(source.get(key))
+        if _int(phase.get("count")):
+            phases.append({"key": key, "label": label, "p50_ms": _ms(phase.get("p50_ms")), "p95_ms": _ms(phase.get("p95_ms"))})
+    endpoints = [
+        {"endpoint": _text(row.get("endpoint")), "p50_ms": _ms(row.get("p50_ms")), "p95_ms": _ms(row.get("p95_ms"))}
+        for row in source.get("endpoints") or []
+        if isinstance(row, Mapping)
+    ]
+    return {
+        "requests": _int(source.get("requests")),
+        "new_connection_pct": _ms(source.get("new_connection_pct")),
+        "phases": phases,
+        "endpoints": endpoints,
+    }
+
+
 def link_health_payload(health: Any, *, can_reconnect: bool = False) -> dict[str, Any] | None:
     """How the link to PasarGuard behaved this hour (owner only).
 
@@ -159,6 +195,7 @@ def link_health_payload(health: Any, *, can_reconnect: bool = False) -> dict[str
         if source.get("budget_exhaustion_count")
         else None,
         "prior_boot_note": _text(source.get("prior_boot_note")) if source.get("from_prior_boot") else None,
+        "timing": timing_payload(source.get("timing")),
     }
 
 
