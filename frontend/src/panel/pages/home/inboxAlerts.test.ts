@@ -11,6 +11,7 @@ function inbox(overrides: Partial<InboxData> = {}): InboxData {
     update: null,
     ticket_alert: null,
     shop_maintenance: false,
+    customer_alerts_off: null,
     action_center: { has_items: false, entries: [], pending: 0, tickets: 0 },
     ...overrides,
   };
@@ -34,6 +35,13 @@ describe("inboxAlerts", () => {
     expect(rows[1].entity).toBe("7");
     expect(rows.every((r) => r.entity === "" || r.key === "ticket_alert")).toBe(true);
     expect(rows[2].action).toEqual({ label: "تنظیمات", href: "/finance?tab=orders&settings=payment" });
+  });
+
+  it("asks to switch customer alerts on, linking only to a panel page", () => {
+    const [row] = inboxAlerts(inbox({ customer_alerts_off: "/shop-settings?tab=notifications" }));
+    expect(row.key).toBe("customer_alerts_off");
+    expect(row.action.href).toBe("/shop-settings?tab=notifications");
+    expect(inboxAlerts(inbox({ customer_alerts_off: "https://example.com" }))).toEqual([]);
   });
 
   it("explains the hidden-alerts card by what the inbox holds", () => {

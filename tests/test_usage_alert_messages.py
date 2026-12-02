@@ -12,7 +12,7 @@ from aiogram.types import MessageEntity
 
 from app.services.alert_rearm import _rearm_one
 from app.services.alert_thresholds import AlertThreshold
-from app.services.panel_home_payload import home_widgets_payload
+from app.services.panel_home_payload import inbox_payload
 from app.services.rich_text import pack_rich_text
 from app.services.usage_alert_messages import (
     alerts_off_settings_page,
@@ -77,18 +77,18 @@ class ReminderTests(unittest.TestCase):
         self.assertIsNone(alerts_off_settings_page({}, is_owner=True, can_edit_shop=True))
 
 
-class DashboardReminderTests(unittest.TestCase):
-    def _widgets(self, page: object) -> dict:
-        staff = {"role": "admin", "id": 1, "username": "root", "web_owner": True}
-        return home_widgets_payload(staff, "owner", {"alerts_off_page": page, "periods": {}, "action_center": {}}, {})
+class InboxReminderPayloadTests(unittest.TestCase):
+    def _inbox(self, page: object) -> dict:
+        return inbox_payload({"customer_alerts_off": page, "action_center": {}})
 
-    def test_the_dashboard_carries_the_settings_page_while_alerts_are_off(self) -> None:
+    def test_the_inbox_carries_the_settings_page_while_alerts_are_off(self) -> None:
         page = alerts_off_settings_page({"user_alert_low_enabled": "0"}, is_owner=True, can_edit_shop=True)
-        self.assertEqual(self._widgets(page)["alerts_off_href"], "/settings?tab=notifications")
+        self.assertEqual(self._inbox(page)["customer_alerts_off"], "/settings?tab=notifications")
 
     def test_no_reminder_while_alerts_are_on_or_for_an_unknown_page(self) -> None:
-        self.assertIsNone(self._widgets(None)["alerts_off_href"])
-        self.assertIsNone(self._widgets("https://example.com/settings")["alerts_off_href"])
+        self.assertIsNone(self._inbox(None)["customer_alerts_off"])
+        self.assertIsNone(self._inbox("https://example.com/settings")["customer_alerts_off"])
+        self.assertIsNone(self._inbox(False)["customer_alerts_off"])
 
 
 class CustomTextFallbackTests(unittest.IsolatedAsyncioTestCase):

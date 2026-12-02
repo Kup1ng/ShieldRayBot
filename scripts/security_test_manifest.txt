@@ -688,3 +688,5 @@ tests/test_webhook_watch.py
 tests/test_telegram_target.py
 # FAQ answer buttons: shop rules (links, plans), forged items, owner check in the picker flow.
 tests/test_faq_answer_buttons.py
+tests/test_inbox_customer_alerts_off.py
+tests/test_inbox_header_count.py

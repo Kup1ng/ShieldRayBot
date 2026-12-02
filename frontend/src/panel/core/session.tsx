@@ -21,7 +21,8 @@ export type PanelSession = {
   staff: { username: string; role: string; kind: string | null; label: string | null };
   is_owner: boolean;
   nav: NavSection[];
-  alerts: { tickets: number; inbox: boolean; cancellations: boolean };
+  /** ``inbox_count``: visible inbox items (missing = none); ``inbox`` is true while there is one. */
+  alerts: { tickets: number; inbox: boolean; inbox_count?: number; cancellations: boolean };
   brand: { name: string; logo_url: string; logo_url_dark: string; has_custom_logo: boolean };
   version: { version: string; channel: string; channel_label: string; update_available: boolean } | null;
   csrf_token: string;

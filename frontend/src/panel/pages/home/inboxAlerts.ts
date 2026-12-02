@@ -1,4 +1,5 @@
 import { fa } from "../../core/format";
+import { panelPath } from "./format";
 import type { InboxData } from "./types";
 
 export type InboxAlert = {
@@ -42,6 +43,17 @@ export function inboxAlerts(data: InboxData): InboxAlert[] {
       title: "فروشگاه در حالت تعمیرات است",
       detail: "خرید جدید برای کاربران بسته است.",
       action: { label: "تنظیمات", href: "/finance?tab=orders&settings=payment" },
+    });
+  }
+  const alertsOffHref = panelPath(data.customer_alerts_off);
+  if (alertsOffHref) {
+    rows.push({
+      key: "customer_alerts_off",
+      entity: "",
+      status: "warning",
+      title: "هشدار کمبود سرویس برای مشتری‌ها خاموش است",
+      detail: "مشتری پیش از تمام شدن زمان یا حجم سرویسش پیامی نمی‌گیرد. اگر نمی‌خواهید روشنش کنید، این اعلان را پنهان کنید.",
+      action: { label: "روشن کردن هشدار", href: alertsOffHref },
     });
   }
   return rows;

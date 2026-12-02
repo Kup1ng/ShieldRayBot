@@ -271,7 +271,7 @@ def home_shell_payload(
     }
 
 
-# The settings pages the «customer alerts are off» reminder may open (alerts_off_settings_page).
+# The settings pages the inbox's «customer alerts are off» item may open (alerts_off_settings_page).
 ALERT_SETTINGS_PAGES = frozenset({"/settings?tab=notifications", "/shop-settings?tab=notifications"})
 
 
@@ -305,7 +305,6 @@ def home_widgets_payload(
         if owner and update_info.get("update_available")
         else None,
         "bot_setup_needed": bool(ctx.get("bot_setup_needed")),
-        "alerts_off_href": _alerts_off_href(ctx.get("alerts_off_page")),
         "kpi": _kpi_payload(periods, action_center, ctx.get("trend"), links),
         "tiles": tiles,
         "link_health": link_health_payload(ctx.get("pg_link_health"), can_reconnect=owner_may_reconnect(staff)) if owner else None,
@@ -337,6 +336,7 @@ def inbox_payload(ctx: Mapping[str, Any]) -> dict[str, Any]:
         if ticket
         else None,
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
+        "customer_alerts_off": _alerts_off_href(ctx.get("customer_alerts_off")),
         "action_center": action_center_payload(ctx.get("action_center")),
     }
 

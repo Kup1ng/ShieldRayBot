@@ -78,8 +78,6 @@ export type HomeWidgets = {
   degraded: boolean;
   notice: { kind: "stale" | "unavailable"; minutes: number } | null;
   update: { remote_version: string } | null;
-  /** Settings page that switches customer usage alerts on, while they are off and the viewer may edit them. */
-  alerts_off_href: string | null;
   bot_setup_needed: boolean;
   kpi: {
     sales_today: number;
@@ -165,6 +163,8 @@ export type InboxData = {
   update: { version: string; remote_version: string } | null;
   ticket_alert: { title: string; detail: string; href: string; entity_id: string } | null;
   shop_maintenance: boolean;
+  /** Settings page that switches customer usage alerts on, while they are off and the viewer may edit them. */
+  customer_alerts_off: string | null;
   action_center: ActionCenter;
 };
 

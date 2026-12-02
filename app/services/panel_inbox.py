@@ -8,14 +8,16 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.authz import authz_from_staff, can_shop
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.usage_alert_messages import alerts_off_settings_page
 
 logger = logging.getLogger(__name__)
 
 _EMPTY_ACTION = {"entries": [], "has_items": False}
 
-# Soft cache for sidebar dot — avoid rebuilding action center on every navigation.
-_SIDEBAR_CACHE: dict[str, tuple[float, bool]] = {}
+# Soft cache for the header badge — avoid rebuilding the action center on every navigation.
+_SIDEBAR_CACHE: dict[str, tuple[float, int]] = {}
 _SIDEBAR_TTL_SEC = 45.0
 
 
@@ -42,6 +44,8 @@ def inbox_alert_count(ctx: dict[str, Any]) -> int:
         n += 1
     if ctx.get("shop_maintenance"):
         n += 1
+    if ctx.get("customer_alerts_off"):
+        n += 1
     ac = ctx.get("action_center") or {}
     if ac.get("has_items"):
         n += len(ac.get("entries") or [])
@@ -62,6 +66,12 @@ async def _safe_action_center(
         logger.exception("action_center failed reseller_id=%s", reseller_id)
         await rollback_quiet(session)
         return dict(_EMPTY_ACTION)
+
+
+def _customer_alerts_off_page(staff: dict, ui: dict, *, is_owner: bool) -> str | None:
+    """Settings page to switch customer low-service alerts on, shown as an inbox item while they are off."""
+    can_edit_shop = is_owner or can_shop(authz_from_staff(staff), "shop_settings")
+    return alerts_off_settings_page(ui, is_owner=is_owner, can_edit_shop=can_edit_shop)
 
 
 async def build_inbox_context(
@@ -135,6 +145,7 @@ async def build_inbox_context(
             action_center_ok = False
 
     shop_maintenance = on(ui.get("shop_maintenance_enabled"))
+    customer_alerts_off = _customer_alerts_off_page(staff, ui, is_owner=admin_scope)
 
     ctx = {
         "staff": staff,
@@ -142,6 +153,7 @@ async def build_inbox_context(
         "ticket_alert": ticket_alert,
         "action_center": action_center or dict(_EMPTY_ACTION),
         "shop_maintenance": shop_maintenance,
+        "customer_alerts_off": customer_alerts_off,
         "inbox_count": 0,
         "inbox_has": False,
         "action_center_ok": action_center_ok,
@@ -168,18 +180,18 @@ async def build_inbox_context(
         await rollback_quiet(session)
 
     # Refresh sidebar cache from authoritative page build.
-    _SIDEBAR_CACHE[_cache_key(staff)] = (time.monotonic(), bool(ctx["inbox_has"]))
+    _SIDEBAR_CACHE[_cache_key(staff)] = (time.monotonic(), int(ctx["inbox_count"]))
     return ctx
 
 
-async def sidebar_inbox_has_alerts(
+async def sidebar_inbox_count(
     session: AsyncSession,
     request,
     staff: dict,
     *,
     force: bool = False,
-) -> bool:
-    """Boolean for sidebar nav-dot (cached briefly)."""
+) -> int:
+    """Visible inbox items for the header badge and sidebar dot (cached briefly)."""
     key = _cache_key(staff)
     now = time.monotonic()
     if not force:
@@ -189,10 +201,10 @@ async def sidebar_inbox_has_alerts(
 
     try:
         ctx = await build_inbox_context(session, request, staff)
-        has = bool(ctx.get("inbox_has"))
+        count = int(ctx.get("inbox_count") or 0)
     except Exception:
-        logger.exception("sidebar_inbox_has_alerts failed")
-        has = False
+        logger.exception("sidebar_inbox_count failed")
+        count = 0
 
-    _SIDEBAR_CACHE[key] = (now, has)
-    return has
+    _SIDEBAR_CACHE[key] = (now, count)
+    return count

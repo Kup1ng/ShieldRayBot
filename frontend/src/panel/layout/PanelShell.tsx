@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar, Button, Chip, Dropdown, Label, Separator, Spinner, Tooltip } from "@heroui/react";
+import { Avatar, Badge, Button, Chip, Dropdown, Label, Separator, Spinner, Tooltip } from "@heroui/react";
 import { AppLayout, Navbar, Sidebar } from "@heroui-pro/react";
 import type { ReactNode } from "react";
 
@@ -17,10 +17,12 @@ import { setConfirmPresenter } from "../core/confirm";
 import { PanelSessionProvider, usePanelSession, type NavItem, type NavSection, type SessionState } from "../core/session";
 import { useKeepSelectedTabVisible } from "../ui/tabScroll";
 import { PanelSearch } from "./CommandPalette";
+import { inboxCountLabel } from "./inboxCount";
 import { isCurrentNavItem } from "./navCurrent";
 
 function NavDot({ item }: { item: NavItem }) {
   const { session } = usePanelSession();
+  const inboxCount = session.alerts.inbox_count ?? 0;
   const on =
     (item.dot === "inbox" && session.alerts.inbox) ||
     (item.dot === "cancellations" && session.alerts.cancellations) ||
@@ -31,6 +33,10 @@ function NavDot({ item }: { item: NavItem }) {
       {item.dot === "tickets" ? (
         <Chip size="sm" color="danger" variant="soft">
           <Chip.Label className="num">{session.alerts.tickets.toLocaleString("fa-IR")}</Chip.Label>
+        </Chip>
+      ) : item.dot === "inbox" && inboxCount > 0 ? (
+        <Chip size="sm" color="danger" variant="soft">
+          <Chip.Label className="num">{inboxCountLabel(inboxCount)}</Chip.Label>
         </Chip>
       ) : (
         <span aria-label="مورد تازه" className="inline-block size-2 rounded-full bg-danger" />
@@ -106,6 +112,31 @@ async function logout() {
   }
 }
 
+/** The action center with its count, in the phone's top bar: there the sidebar is a closed drawer. */
+function InboxButton() {
+  const { session } = usePanelSession();
+  const where = useLocation();
+  const count = session.alerts.inbox_count ?? 0;
+  const label = count > 0 ? `مرکز اقدام، ${inboxCountLabel(count)} مورد` : "مرکز اقدام";
+  return (
+    <Badge.Anchor className="md:hidden">
+      <Button
+        isIconOnly
+        variant={where.path.startsWith("/inbox") ? "secondary" : "ghost"}
+        aria-label={label}
+        onPress={() => window.location.assign("/inbox")}
+      >
+        <Icon name="solar:inbox-linear" size={22} />
+      </Button>
+      {count > 0 ? (
+        <Badge color="danger" size="sm" aria-hidden>
+          <Badge.Label className="num">{inboxCountLabel(count)}</Badge.Label>
+        </Badge>
+      ) : null}
+    </Badge.Anchor>
+  );
+}
+
 function TopBar({ title }: { title: ReactNode }) {
   const { session } = usePanelSession();
   return (
@@ -122,6 +153,7 @@ function TopBar({ title }: { title: ReactNode }) {
         <h1 className="sr-only">{title}</h1>
         <Navbar.Spacer />
         <Navbar.Content className="gap-1">
+          <InboxButton />
           <PanelSearch />
           <Tooltip delay={600}>
             <Button isIconOnly variant="ghost" aria-label="راهنما" onPress={() => window.open("/help/", "_blank", "noopener")}>

@@ -11,7 +11,6 @@ import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { ErrorBlock, LoadingBlock, Notice } from "../../ui/States";
 import { DismissDialog, type DismissTarget } from "./DismissDialog";
-import { panelPath } from "./format";
 import { AccountCard, KpiStrip, LinkHealthCard, PeriodsCard, PgLimitsCard, Portals, StatusTiles, WorkQueue } from "./HomeParts";
 import { SalesChart } from "./SalesChart";
 import type { HomeShell, HomeWidgets, QueueEntry } from "./types";
@@ -24,7 +23,6 @@ function Alerts({ shell, widgets, onRetry }: { shell: HomeShell | null; widgets:
     </Button>
   );
   const setupNeeded = widgets ? widgets.bot_setup_needed : Boolean(shell?.bot_setup_needed);
-  const alertsOffHref = panelPath(widgets?.alerts_off_href);
   return (
     <>
       {widgets?.degraded ? (
@@ -45,11 +43,6 @@ function Alerts({ shell, widgets, onRetry }: { shell: HomeShell | null; widgets:
       {widgets?.update ? (
         <Notice tone="accent" title="نسخهٔ جدید" action={<LinkButton href="/settings?tab=update">مشاهده و نصب</LinkButton>}>
           نسخه <bdi dir="ltr">{widgets.update.remote_version}</bdi> آمادهٔ نصب است.
-        </Notice>
-      ) : null}
-      {alertsOffHref ? (
-        <Notice tone="warning" title="هشدار کمبود سرویس برای مشتری‌ها خاموش است" action={<LinkButton href={alertsOffHref}>روشن کردن هشدار</LinkButton>}>
-          مشتری پیش از تمام شدن زمان یا حجم سرویسش پیامی نمی‌گیرد و فرصت تمدید را از دست می‌دهد.
         </Notice>
       ) : null}
       {setupNeeded ? (

@@ -23,6 +23,7 @@ ALLOWED_ALERT_KEYS = frozenset(
         "update",
         "ticket_alert",
         "shop_maintenance",
+        "customer_alerts_off",
         "ac:pending",
         "ac:delivery",
         "ac:tickets",
@@ -30,6 +31,9 @@ ALLOWED_ALERT_KEYS = frozenset(
         "ac:low_volume",
     }
 )
+
+# Alerts that are a single on/off notice in the inbox context; hiding one sets it to False.
+_FLAG_ALERT_KEYS = ("shop_maintenance", "customer_alerts_off")
 
 
 def staff_dismiss_key(staff: dict) -> str:
@@ -208,6 +212,7 @@ def _alert_active_map(ctx: dict[str, Any]) -> dict[str, bool]:
     active: dict[str, bool] = {
         "update": bool((ctx.get("update") or {}).get("update_available")),
         "shop_maintenance": bool(ctx.get("shop_maintenance")),
+        "customer_alerts_off": bool(ctx.get("customer_alerts_off")),
     }
     ta = ctx.get("ticket_alert")
     if ta:
@@ -232,6 +237,7 @@ def alert_counts(ctx: dict[str, Any]) -> dict[str, int]:
         "update": 1 if (ctx.get("update") or {}).get("update_available") else 0,
         "ticket_alert": 1 if ctx.get("ticket_alert") else 0,
         "shop_maintenance": 1 if ctx.get("shop_maintenance") else 0,
+        "customer_alerts_off": 1 if ctx.get("customer_alerts_off") else 0,
     }
     ac = ctx.get("action_center") or {}
     for alert_key, field in _AC_COUNT_FIELDS.items():
@@ -372,8 +378,9 @@ def filter_inbox_context(
         if hidden("ticket_alert", True, eid):
             out["ticket_alert"] = None
 
-    if out.get("shop_maintenance") and hidden("shop_maintenance", True):
-        out["shop_maintenance"] = False
+    for flag_key in _FLAG_ALERT_KEYS:
+        if out.get(flag_key) and hidden(flag_key, True):
+            out[flag_key] = False
 
     ac = dict(out.get("action_center") or {})
     entries = []

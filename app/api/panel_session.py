@@ -57,6 +57,11 @@ def _version_payload(staff: dict, *, is_owner: bool) -> dict[str, Any] | None:
         return None
 
 
+def _inbox_count(request: Request) -> int:
+    """Visible inbox items, read once during authentication (cached briefly per staff member)."""
+    return max(0, int(getattr(request.state, "panel_inbox_count", 0) or 0))
+
+
 def session_payload(request: Request, staff: dict) -> dict[str, Any]:
     identity = staff_identity(staff)
     is_owner = bool(is_explicit_owner_staff(staff))
@@ -76,7 +81,8 @@ def session_payload(request: Request, staff: dict) -> dict[str, Any]:
         "nav": panel_nav(staff, is_owner=is_owner, marketing=marketing),
         "alerts": {
             "tickets": int(getattr(request.state, "panel_tickets_unread", 0) or 0),
-            "inbox": bool(getattr(request.state, "panel_inbox_alert", False)),
+            "inbox": _inbox_count(request) > 0,
+            "inbox_count": _inbox_count(request),
             "cancellations": bool(getattr(request.state, "panel_cancel_alert", False)),
         },
         "brand": _brand_payload(request),
