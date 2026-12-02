@@ -16,7 +16,6 @@ from app.api.shop_broadcast_pages import shop_broadcast_scope
 from app.services.marketing_nav import (
     BROADCAST,
     CHANNELS,
-    group_message_page,
     CAMPAIGNS,
     CASHBACK,
     CLUB,

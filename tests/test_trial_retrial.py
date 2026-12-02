@@ -13,7 +13,7 @@ from app.api.panel_users_api import register_panel_users_api
 from app.api.trial_users_pages import register_trial_users_pages
 from app.db.models import Order, ShopStaffAction, TrialClaim, UserService
 from app.services.trial_user_actions import reset_trials, trial_shop_key
-from tests.trial_users_support import NOW, OWNER, TrialUsersTestCase, shop_staff
+from tests.trial_users_support import NOW, TrialUsersTestCase, shop_staff
 
 ENDED = NOW - timedelta(days=3)
 # The trial state is read against the real clock, so a running trial must end after today.
