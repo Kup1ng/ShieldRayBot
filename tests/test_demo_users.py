@@ -22,7 +22,7 @@ from app.db.models import (
     Base, BotUser, DeliveryFailure, FunnelEvent, LoyaltyReward, Order, Payment, Plan,
     PointsTransaction, ReferralEvent, RewardRedemption, ShopWallet, Ticket, UserService, WalletTransaction,
 )
-from app.services.daily_report import _scoped_totals, _today_activity
+from app.services.daily_report import _scoped_totals, previous_day_activity
 from app.services.demo_users import set_demo_user
 from app.services.finance_reports import build_finance_report
 from app.services.home_overview import admin_customer_counts, bot_dashboard_summary, bot_panel_summary, reseller_shop_summary
@@ -136,6 +136,7 @@ class DemoUserTests(unittest.IsolatedAsyncioTestCase):
             assert order is not None and service is not None
             order.created_at = mid
             order.updated_at = mid
+            order.delivered_at = mid
             service.created_at = mid
         await self.session.commit()
 
@@ -143,7 +144,7 @@ class DemoUserTests(unittest.IsolatedAsyncioTestCase):
             summary = await _scoped_totals(self.session, reseller_id=shop_id)
             self.assertEqual(summary["orders_total"], 2)
             self.assertEqual(summary["revenue_total"], 100)
-            activity = await _today_activity(self.session, reseller_id=shop_id)
+            activity = await previous_day_activity(self.session, reseller_id=shop_id)
             self.assertEqual(activity["revenue_today"], 100)
             self.assertEqual(activity["services_new"], 1)
             if shop_id is not None:

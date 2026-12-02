@@ -503,7 +503,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
-                ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، UTC)", "number"),
+                ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
             ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),

@@ -62,7 +62,7 @@ class DailyReportCatalogTests(unittest.TestCase):
         self.assertEqual((jy, jm, jd), (1405, 5, 30))
 
     def test_scheduler_wired(self):
-        sched = (ROOT / "app/jobs/scheduler.py").read_text(encoding="utf-8")
+        sched = (ROOT / "app/services/daily_report_delivery.py").read_text(encoding="utf-8")
         self.assertIn("shop_daily_report_chat_ids", sched)
         self.assertIn("ACTOR_SHOP", sched)
         self.assertIn("open_notify_bot_for_reseller", sched)

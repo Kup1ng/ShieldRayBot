@@ -45,6 +45,7 @@ from app.services.alert_thresholds import (
     traffic_is_low,
     traffic_threshold,
 )
+from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.formatting import parse_expire
 from app.services.service_period import period_usage
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
@@ -53,8 +54,6 @@ from app.services.job_trigger import register_job_interval_setter, register_job_
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
 from app.services.panel_user_batch import panel_infos
 from app.services.pasarguard import get_pg
-from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
-from app.services.staff_notice_buttons import platform_report_markup, shop_panel_markup
 from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES
 from app.services.usage_alert_messages import (
     send_alert_with_default_fallback,
@@ -453,124 +452,10 @@ async def run_scheduled_backup() -> None:
             logger.exception("scheduled backup failed")
 
 
-async def run_admin_daily_report(bot: Bot) -> None:
+async def run_admin_daily_report(bot: Bot, *, now: datetime | None = None) -> None:
     """Send nightly ops summary to platform admins and opted-in shops."""
     async with SessionLocal() as session:
-        try:
-            from datetime import datetime, timezone
-
-            from sqlalchemy import select
-
-            from app.config import get_settings
-            from app.db.models import ResellerProfile
-            from app.services.daily_report import (
-                ACTOR_OWNER,
-                ACTOR_SHOP,
-                DEFAULT_REPORT_TEMPLATE,
-                is_report_due,
-                shop_daily_report_chat_ids,
-            )
-            from app.services.reseller_bots import open_notify_bot_for_reseller
-            from app.services.users import get_all_settings, get_setting, on, set_setting
-
-            now = datetime.now(timezone.utc)
-            day_key = now.strftime("%Y-%m-%d")
-
-            # —— Platform Owner report ——
-            owner_hour_ok = is_report_due(now, await get_setting(session, "admin_daily_report_hour", "0"))
-
-            if owner_hour_ok and on(
-                await get_setting(session, "admin_daily_report_enabled", "1")
-            ):
-                last = (await get_setting(session, "admin_daily_report_last", "")) or ""
-                if last != day_key:
-                    from app.services.daily_report import build_daily_report_outbound
-
-                    text, report_kw = await build_daily_report_outbound(
-                        session,
-                        reseller_id=None,
-                        actor=ACTOR_OWNER,
-                        admin_name="مالک سیستم",
-                        template=(
-                            await get_setting(session, "admin_daily_report_template", "")
-                        )
-                        or DEFAULT_REPORT_TEMPLATE,
-                        metrics_raw=await get_setting(
-                            session, "admin_daily_report_metrics", ""
-                        ),
-                    )
-                    await send_replacing_report(
-                        session, bot, list(get_settings().admin_ids or []), text,
-                        replace_key=DAILY_REPORT_KEY, reply_markup=platform_report_markup(),
-                        **{"parse_mode": "HTML", **report_kw},
-                    )
-                    await set_setting(session, "admin_daily_report_last", day_key)
-                    await session.commit()
-
-            # —— Shop reports (explicit reseller_id scope) ——
-            profiles = (
-                await session.execute(
-                    select(ResellerProfile).where(
-                        ResellerProfile.is_active.is_(True),
-                        ResellerProfile.bot_token.is_not(None),
-                    )
-                )
-            ).scalars().all()
-            for profile in profiles:
-                rid = int(profile.user_id)
-                ui = await get_all_settings(session, reseller_id=rid)
-                if not is_report_due(now, ui.get("admin_daily_report_hour")):
-                    continue
-
-                if on(ui.get("admin_daily_report_enabled")) and (
-                    ui.get("admin_daily_report_last") or ""
-                ).strip() != day_key:
-                    from app.services.daily_report import build_daily_report_outbound
-                    from app.services.rich_text import rich_plain_text
-
-                    admin_name = (
-                        rich_plain_text(ui.get("shop_title"))
-                        or profile.bot_username
-                        or "فروشگاه"
-                    ).strip()
-                    text, report_kw = await build_daily_report_outbound(
-                        session,
-                        reseller_id=rid,
-                        actor=ACTOR_SHOP,
-                        admin_name=admin_name,
-                        template=ui.get("admin_daily_report_template")
-                        or DEFAULT_REPORT_TEMPLATE,
-                        metrics_raw=ui.get("admin_daily_report_metrics"),
-                    )
-                    shop_bot, should_close = await open_notify_bot_for_reseller(
-                        session, rid
-                    )
-                    if shop_bot is not None:
-                        try:
-                            await send_replacing_report(
-                                session, shop_bot, await shop_daily_report_chat_ids(session, rid), text,
-                                replace_key=DAILY_REPORT_KEY, reply_markup=shop_panel_markup(),
-                                **{"parse_mode": "HTML", **report_kw},
-                            )
-                            await set_setting(
-                                session,
-                                "admin_daily_report_last",
-                                day_key,
-                                reseller_id=rid,
-                            )
-                            await session.commit()
-                        finally:
-                            if should_close:
-                                try:
-                                    await shop_bot.session.close()
-                                except Exception:
-                                    logger.debug(
-                                        "daily report shop bot session close failed rid=%s",
-                                        rid,
-                                        exc_info=True,
-                                    )
-        except Exception:
-            logger.exception("admin daily report failed")
+        await deliver_daily_reports(session, bot, now=now or datetime.now(timezone.utc))
 
 
 async def run_service_automation_tick(bot: Bot) -> None:
