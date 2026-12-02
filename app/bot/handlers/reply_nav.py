@@ -30,7 +30,7 @@ from app.services.button_icons import icon_kwargs
 from app.services.formatting import format_message
 from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
-from app.services.service_scope import list_customer_services
+from app.services.service_list_status import load_service_list
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
@@ -400,7 +400,8 @@ async def open_services_list(
 ) -> None:
     from app.bot.nav_inline import present_inline_only
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), listed_only=True)
+    service_list = await load_service_list(session, db_user.id, current_shop_reseller_id())
+    services = service_list.services
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SERVICES, push=push)
     from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services
@@ -444,7 +445,7 @@ async def open_services_list(
     await present_inline_only(
         message,
         text=body,
-        inline=services_list_keyboard(services, ui, allow_import=allow_import),
+        inline=services_list_keyboard(services, ui, allow_import=allow_import, frozen_ids=service_list.frozen_ids),
     )
     return
 

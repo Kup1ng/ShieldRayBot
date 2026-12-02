@@ -43,7 +43,8 @@ from app.services.service_panel_presence import (
     refresh_service_presence,
 )
 from app.services.support_button import SUPPORT_HOME_CALLBACK
-from app.services.service_scope import customer_may_use_service, list_customer_services
+from app.services.service_list_status import is_service_ended, load_service_list
+from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services.service_live_info import fetch_live_service_info, with_stored_quota
@@ -379,7 +380,8 @@ async def svc_auto_set(callback: CallbackQuery, session: AsyncSession, db_user: 
 async def svc_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     await callback.answer()
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), listed_only=True)
+    service_list = await load_service_list(session, db_user.id, current_shop_reseller_id())
+    services = service_list.services
     from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services
 
     allow_import = import_in_services(ui)
@@ -407,6 +409,7 @@ async def svc_list(callback: CallbackQuery, session: AsyncSession, db_user: BotU
             ui,
             allow_import=allow_import,
             page_index=page_index,
+            frozen_ids=service_list.frozen_ids,
         )
         await safe_edit_text(
             callback.message,
@@ -472,7 +475,7 @@ async def svc_view(
         await safe_edit_text(
             callback.message,
             text,
-            reply_markup=service_card_keyboard(svc_id, ui),
+            reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
         )
     if state is not None:
         from app.bot import menu_nav as nav
