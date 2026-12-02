@@ -177,6 +177,8 @@ export type PurgePayload = {
   last_run: { at: string; kind: string; orders: number; payments: number } | null;
   rules_action: string;
   run_action: string;
+  /** Automatic cancel of unfinished purchases nobody paid for, saved with the rules form. */
+  expiry: { on: boolean; hours: number; min_hours: number; max_hours: number };
 };
 
 export type SettingsTabId = "payment" | "cleanup" | "purge";

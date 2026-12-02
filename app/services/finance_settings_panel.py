@@ -76,6 +76,7 @@ def _groups_payload(tab: str, values: dict[str, str]) -> list[dict[str, Any]]:
 def _purge_payload(purge: dict[str, Any], *, rules_action: str) -> dict[str, Any]:
     ready = purge["ready"]
     last = purge["last_run"]
+    expiry = purge["expiry"]
     return {
         "sections": [
             {
@@ -99,6 +100,12 @@ def _purge_payload(purge: dict[str, Any], *, rules_action: str) -> dict[str, Any
         ),
         "rules_action": rules_action,
         "run_action": str(purge["run_action"]),
+        "expiry": {
+            "on": bool(expiry["on"]),
+            "hours": int(expiry["hours"]),
+            "min_hours": int(expiry["min_hours"]),
+            "max_hours": int(expiry["max_hours"]),
+        },
     }
 
 

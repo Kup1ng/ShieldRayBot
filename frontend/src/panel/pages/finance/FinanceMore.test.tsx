@@ -173,6 +173,7 @@ describe("settings: payment lists and purge", () => {
         last_run: null,
         rules_action: "/finance/cleanup/purge-rules?next=%2Ffinance",
         run_action: "/finance/cleanup/purge-run?next=%2Ffinance",
+        expiry: { on: false, hours: 48, min_hours: 1, max_hours: 720 },
       },
     };
     get.mockResolvedValue(withPurge);
@@ -182,7 +183,44 @@ describe("settings: payment lists and purge", () => {
     await waitFor(() => expect(action).toHaveBeenCalledWith("/finance/cleanup/purge-run?next=%2Ffinance", {}));
     expect(ask).toHaveBeenCalledWith("حذف کامل", expect.objectContaining({ description: expect.stringContaining("برای همیشه پاک شوند؟"), tone: "danger" }));
     await ui.click(screen.getByRole("button", { name: "ذخیره تنظیمات" }));
-    await waitFor(() => expect(action).toHaveBeenCalledWith("/finance/cleanup/purge-rules?next=%2Ffinance", { days: "30", "t_order:cancelled": "1" }));
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith("/finance/cleanup/purge-rules?next=%2Ffinance", {
+        days: "30",
+        expiry_hours: "48",
+        "t_order:cancelled": "1",
+      }),
+    );
+  });
+
+  it("saves the unpaid-order expiry with the rules and refuses hours out of range", async () => {
+    get.mockResolvedValue({
+      ...base,
+      purge: {
+        sections: [],
+        days: 30,
+        min_days: 1,
+        max_days: 3650,
+        ready: { orders: 0, payments: 0, total: 0 },
+        auto_on: false,
+        last_run: null,
+        rules_action: "/finance/cleanup/save?next=%2Ffinance",
+        run_action: "/finance/cleanup/purge-run?next=%2Ffinance",
+        expiry: { on: false, hours: 48, min_hours: 1, max_hours: 720 },
+      },
+    } satisfies FinanceSettingsPayload);
+    const ui = userEvent.setup();
+    mount(<SettingsDialog open tab="purge" onTabChange={() => {}} onClose={() => {}} />);
+    await ui.click(await screen.findByRole("switch", { name: "لغو خودکار خرید نیمه‌تمام" }));
+    const hours = screen.getByRole("textbox", { name: /مهلت پرداخت/ });
+    await ui.clear(hours);
+    await ui.type(hours, "800");
+    expect(screen.getByRole("button", { name: "ذخیره تنظیمات" }).hasAttribute("disabled") || screen.getByRole("button", { name: "ذخیره تنظیمات" }).getAttribute("data-disabled") === "true").toBe(true);
+    await ui.clear(hours);
+    await ui.type(hours, "24");
+    await ui.click(screen.getByRole("button", { name: "ذخیره تنظیمات" }));
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith("/finance/cleanup/save?next=%2Ffinance", { days: "30", expiry_hours: "24", expiry: "1" }),
+    );
   });
 
   it("opens the deletion rules for an address that names the cleanup tab", async () => {
@@ -202,6 +240,7 @@ describe("settings: payment lists and purge", () => {
         last_run: null,
         rules_action: "/finance/cleanup/save?next=%2Ffinance",
         run_action: "/finance/cleanup/purge-run?next=%2Ffinance",
+        expiry: { on: false, hours: 48, min_hours: 1, max_hours: 720 },
       },
     } satisfies FinanceSettingsPayload);
     mount(<SettingsDialog open tab="cleanup" onTabChange={() => {}} onClose={() => {}} />);
