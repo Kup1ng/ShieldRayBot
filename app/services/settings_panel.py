@@ -31,6 +31,7 @@ from app.services.daily_report import (
     parse_metric_keys,
 )
 from app.services.home_overview import check_bot_connection
+from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES, WebhookHealth, last_webhook_health
 from app.services.message_variables import template_variable_specs
 from app.services.notifications import PLATFORM_NOTIFY_PREFS, SYSTEM_NOTIFY_KEYS, get_notify_prefs
 from app.services.payment_destinations import (
@@ -349,6 +350,21 @@ async def _bot_extra() -> dict[str, Any]:
         "pg_subscription_path": env.get("PG_SUBSCRIPTION_PATH") or "/sub",
         "pg_username": env.get("PG_USERNAME") or "",
         "has_pg_api_key": bool(env.get("PG_API_KEY")),
+        "webhook_health": _webhook_health_payload(last_webhook_health()),
+        "webhook_check_minutes": WEBHOOK_CHECK_MINUTES,
+    }
+
+
+def _webhook_health_payload(health: WebhookHealth | None) -> dict[str, Any] | None:
+    """The newest «is Telegram still delivering here» check (None before the first one)."""
+    if health is None:
+        return None
+    return {
+        "ok": health.is_ok,
+        "text": health.text,
+        "mode": health.mode,
+        "pending_updates": int(health.pending_updates),
+        "checked_at": health.checked_at.isoformat(),
     }
 
 

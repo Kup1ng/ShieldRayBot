@@ -74,6 +74,7 @@ JOB_LABELS: dict[str, str] = {
     "service_automation": "تمدید و افزایش خودکار",
     "expiry": "هشدار کمبود حجم و زمان",
     "admin_daily_report": "گزارش روزانه",
+    "webhook_watch": "بررسی دریافت پیام تلگرام",
 }
 
 # Jobs behind the switches tagged above, and the connection test.

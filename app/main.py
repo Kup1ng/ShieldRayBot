@@ -22,6 +22,7 @@ from app.services.pasarguard import get_pg
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.users import ensure_default_settings
 from app.services.web_auth import load_web_admin
+from app.services.webhook_watch import mark_served_polling, mark_served_webhook
 
 logging.basicConfig(
     level=logging.INFO,
@@ -228,6 +229,7 @@ def main() -> None:
                             timeout=25,
                         )
                         webhook_ok = True
+                        mark_served_webhook(wh_path)
                         logger.info("Webhook set: %s (secret token enabled)", wh_full)
                     except Exception:
                         logger.exception(
@@ -266,6 +268,7 @@ def main() -> None:
                             raise
 
                     poll_task = asyncio.create_task(_poll())
+                    mark_served_polling()
 
                     def _on_done(task: asyncio.Task) -> None:
                         if task.cancelled():

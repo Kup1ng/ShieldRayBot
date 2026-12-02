@@ -82,6 +82,7 @@ from app.services.panel_brand import brand_for_staff
 from app.services.alert_thresholds import normalize_threshold_form
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.support_button import support_markup
+from app.services.webhook_watch import verify_main_bot_token
 from app.services.users import (
     SETTINGS_DOMAIN_REDIRECTS,
     RESETTABLE_SETTINGS_TABS,
@@ -108,6 +109,7 @@ from app.api.panel_search_pages import register_panel_search_pages
 from app.api.order_purge_pages import register_order_purge_pages
 from app.api.cleanup_settings_pages import register_cleanup_settings_pages
 from app.api.faq_pages import register_faq_pages
+from app.api.webhook_watch_pages import register_webhook_watch_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
@@ -1095,6 +1097,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         get_db=get_db,
     )
     register_faq_pages(app, require_perm=require_perm, get_db=get_db)
+    register_webhook_watch_pages(app, require_admin=require_admin)
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, require_admin=require_admin, get_db=get_db)
@@ -3400,6 +3403,12 @@ def create_api_app(lifespan=None) -> FastAPI:
                     "همه فیلدهای الزامی را پر کنید "
                     "(برای پاسارگارد: نام کاربری + رمز یا کلید API)"
                 )
+            if token != str(current.get("BOT_TOKEN") or "").strip():
+                # Checked before anything is written: a mistyped token no longer restarts into a dead bot.
+                try:
+                    uname = await verify_main_bot_token(session, token)
+                except ValueError as exc:
+                    return _bot_err(str(exc))
             try:
                 ids = parse_admin_ids(ids_raw)
             except ValueError:
