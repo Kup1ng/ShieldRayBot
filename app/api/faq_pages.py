@@ -22,12 +22,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.spa_pages import spa_response
 from app.db.models import FaqItem
 from app.services.button_styles import PLAN_BUTTON_STYLE_OPTIONS
+from app.services.message_buttons import ButtonInput, buttons_form_context, form_inputs, stored_inputs
 from app.services.faq import (
     INHERIT_STYLE,
     MAX_FAQ_ITEMS,
     NOT_FOUND,
     FaqDraft,
     FaqError,
+    clean_answer_buttons,
     create_faq_item,
     delete_faq_item,
     draft_of,
@@ -88,6 +90,11 @@ def draft_from_form(form: dict) -> FaqDraft:
     )
 
 
+def button_rows(items: list[ButtonInput]) -> list[dict[str, str]]:
+    """Buttons as the web button list fills its rows."""
+    return [{"target": i.target, "label": i.label, "url": i.url, "plan": i.plan, "style": i.style} for i in items]
+
+
 def parse_item_id(raw: object) -> int | None:
     text = str(raw or "")
     return int(text) if text.isdigit() and len(text) <= 10 else None
@@ -122,6 +129,8 @@ def faq_payload(items: list[FaqItem], *, legacy: str) -> dict[str, Any]:
                 "is_active": bool(item.is_active),
                 "view_count": int(item.view_count or 0),
                 "ticket_count": int(item.ticket_count or 0),
+                # The buttons under the answer, in the shared message-button editor's row shape.
+                "buttons": button_rows(stored_inputs(item.buttons)),
             }
             for item in items
         ],
@@ -160,9 +169,17 @@ def register_faq_pages(
         legacy = ""
         if not items:
             legacy = rich_plain_text((await get_all_settings(session, reseller_id=scope.reseller_id)).get("faq_text"))
-        return JSONResponse(faq_payload(items, legacy=legacy), headers={"Cache-Control": "no-store"})
+        payload = {**faq_payload(items, legacy=legacy), **await buttons_form_context(session, scope.reseller_id)}
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     _register_faq_writes(app, require_shop=require_shop, get_db=get_db)
+
+
+async def _submitted(session: AsyncSession, form: object, scope: FaqScope) -> FaqDraft:
+    """The form as a draft with its answer buttons checked for this shop; ``FaqError`` with the reason."""
+    draft = draft_from_form(dict(form))
+    draft.buttons = await clean_answer_buttons(session, form_inputs(form), reseller_id=scope.reseller_id)
+    return draft
 
 
 def _register_faq_writes(app: object, *, require_shop: Callable[..., object], get_db: Callable[..., object]) -> None:
@@ -173,9 +190,9 @@ def _register_faq_writes(app: object, *, require_shop: Callable[..., object], ge
         scope = faq_scope(staff)
         if scope is None:
             return _deny()
-        draft = draft_from_form(dict(await request.form()))
+        form = await request.form()
         try:
-            await create_faq_item(session, draft, reseller_id=scope.reseller_id)
+            await create_faq_item(session, await _submitted(session, form, scope), reseller_id=scope.reseller_id)
         except FaqError as exc:
             return _failed(str(exc))
         return _done("created")
@@ -199,11 +216,11 @@ def _register_faq_writes(app: object, *, require_shop: Callable[..., object], ge
         scope, iid = faq_scope(staff), parse_item_id(item_id)
         if scope is None:
             return _deny()
-        draft = draft_from_form(dict(await request.form()))
+        form = await request.form()
         try:
             if iid is None:
                 raise FaqError(NOT_FOUND)
-            await update_faq_item(session, iid, draft, reseller_id=scope.reseller_id)
+            await update_faq_item(session, iid, await _submitted(session, form, scope), reseller_id=scope.reseller_id)
         except FaqError as exc:
             return _failed(str(exc))
         return _done("saved")

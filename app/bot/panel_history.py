@@ -51,6 +51,8 @@ VIEW_SCREENS: frozenset[str] = frozenset({
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
     "autorv:list", "payvoid:list",
     "res:dash", "res:orders", "res:tickets", "res:cancellations",
+    # The FAQ question list only lists questions (an answer counts a view, so it is not replayed).
+    "faq:l",
 })
 # Read-only screen families: the part before the id or page.
 VIEW_FAMILIES: tuple[str, ...] = (
