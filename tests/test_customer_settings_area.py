@@ -16,6 +16,11 @@ OWNER_CUSTOMER_PAGES = ["links", "limits", "naming", "qr", "guides", "service_im
 SHOP_CUSTOMER_PAGES = ["links", "limits", "naming", "qr", "guides", "service_actions", "service_cancel"]
 
 
+def area_rows(pages: list[str]) -> list[str]:
+    """The area menu: «سوالات متداول» sits in the «مشتری» group after the limits and opens its own page."""
+    return [*pages[:2], "faq", *pages[2:]]
+
+
 def menu_tabs(nav: list[dict[str, Any]]) -> list[str]:
     return [tab["key"] for group in nav for tab in group["tabs"]]
 
@@ -48,7 +53,7 @@ class OwnerAreaTests(AreaHarness):
         self.assertEqual(body["tab"], "links")
         self.assertEqual(body["area"], {"key": "customer", "title": "مشتری و سرویس", "href": "/settings?tab=customer"})
         self.assertEqual([group["key"] for group in body["nav"]["groups"]], ["customer", "service"])
-        self.assertEqual(menu_tabs(body["nav"]["groups"]), OWNER_CUSTOMER_PAGES)
+        self.assertEqual(menu_tabs(body["nav"]["groups"]), area_rows(OWNER_CUSTOMER_PAGES))
         for key in OWNER_CUSTOMER_PAGES:
             with self.subTest(key=key):
                 page = await self.get_json(OWNER_SESSION, f"/api/panel/settings?tab={key}")
@@ -77,8 +82,10 @@ class ShopAreaTests(AreaHarness):
         body = await self.get_json(SHOP_SESSION, "/api/panel/shop-settings?tab=customer")
         self.assertEqual(body["tab"], "links")
         self.assertEqual(body["area"], {"key": "customer", "title": "مشتری و سرویس", "href": "/shop-settings?tab=customer"})
-        self.assertEqual(menu_tabs(body["nav"]), SHOP_CUSTOMER_PAGES)
-        self.assertTrue(all(tab["href"].startswith("/shop-settings?tab=") for group in body["nav"] for tab in group["tabs"]))
+        self.assertEqual(menu_tabs(body["nav"]), area_rows(SHOP_CUSTOMER_PAGES))
+        hrefs = {tab["key"]: tab["href"] for group in body["nav"] for tab in group["tabs"]}
+        self.assertEqual(hrefs.pop("faq"), "/faq")
+        self.assertTrue(all(href.startswith("/shop-settings?tab=") for href in hrefs.values()))
         bot = await self.get_json(SHOP_SESSION, "/api/panel/shop-settings?tab=messages")
         self.assertEqual(bot["area"], {"key": "bot", "title": "تنظیمات فروشگاه", "href": "/shop-settings"})
         self.assertEqual(set(menu_tabs(bot["nav"])) & set(SHOP_CUSTOMER_PAGES), set())
