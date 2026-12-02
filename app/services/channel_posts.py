@@ -188,6 +188,8 @@ async def channel_markup(
     rows = await stored_share_keyboard(
         session, buttons, shop_id=shop_id, bot_username=me.username, token=token, tap_post_id=tap_post_id
     )
+    # Checking the buttons read the tenant's rules; that transaction ends before the post goes to Telegram.
+    await session.commit()
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
@@ -352,6 +354,8 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
     post counts as sent, even if its buttons could not be added (staff are told and can add them again).
     """
     post_id, chat_id = int(post.id), int(channel.chat_id)
+    # Only reads came after the claim (the channel, the tenant's bot): none of them waits on Telegram.
+    await session.commit()
     try:
         sent = await bot.forward_message(
             chat_id, from_chat_id=int(post.source_chat_id), message_id=int(post.source_message_id),

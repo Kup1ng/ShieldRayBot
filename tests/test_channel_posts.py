@@ -4,6 +4,7 @@ visits and their tenancy, idempotency and unknown-outcome rules."""
 from __future__ import annotations
 
 import unittest
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from aiogram.methods import SendMessage
 from sqlalchemy import func, select
 
 from app.db.models import BotUser, ChannelPost, ChannelPostVisit, Order, ShopChannel
+from app.services import channel_post_schedule as schedule
 from app.services import channel_post_stats as stats
 from app.services import channel_posts as posts
 from app.services import shop_channels as channels
@@ -243,6 +245,75 @@ class ChannelPostTests(PostgresTestCase):
             plain = SimpleNamespace(media_group_id=None, reply_markup=None, **base)
             self.assertIsNone(await posts.add_auto_buttons(session, bot, shop_id=SHOP, message=plain))
         self.assertEqual(bot.edits, [])
+
+
+class _SessionWatchingBot(FakeBot):
+    """FakeBot that notes, at every Telegram call, whether the session still had a transaction open."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.session = None
+        self.open_during_calls: list[str] = []
+
+    def _note(self, call: str) -> None:
+        if self.session is not None and self.session.in_transaction():
+            self.open_during_calls.append(call)
+
+    async def send_message(self, chat_id: int, text: str, **kwargs: object) -> SimpleNamespace:
+        self._note("send_message")
+        return await super().send_message(chat_id, text, **kwargs)
+
+    async def edit_message_reply_markup(self, **kwargs: object) -> bool:
+        self._note("edit_message_reply_markup")
+        return await super().edit_message_reply_markup(**kwargs)
+
+    async def forward_message(self, chat_id: int, *, from_chat_id: int, message_id: int, **kwargs: object):
+        self._note("forward_message")
+        self.next_message_id += 1
+        return SimpleNamespace(message_id=self.next_message_id)
+
+
+class NoTransactionDuringTelegramTests(PostgresTestCase):
+    """Reads that check a post's buttons or find its channel end before the post goes to Telegram."""
+
+    async def _channel(self) -> int:
+        async with self.Session() as session:
+            row = ShopChannel(shop_key=0, chat_id=CHAT, title="c", username="mychan", status=channels.STATUS_ACTIVE,
+                              can_post=True, can_edit=True)
+            session.add(row)
+            await session.commit()
+            return int(row.id)
+
+    async def test_publishing_with_buttons_holds_no_transaction_while_sending(self) -> None:
+        channel_id = await self._channel()
+        bot = _SessionWatchingBot()
+        async with self.Session() as session:
+            buttons = await broadcast_buttons(session, [ButtonInput("shop")], shop_id=None)
+            bot.session = session
+            await posts.publish_post(session, bot, shop_id=None,
+                                     request=posts.PublishRequest(channel_id, "x", buttons=buttons))
+            await posts.attach_buttons(session, bot, shop_id=None, channel_id=channel_id, message_id=9, buttons=buttons)
+        self.assertEqual(len(bot.sent), 1)
+        self.assertEqual(bot.open_during_calls, [])
+
+    async def test_a_scheduled_forward_holds_no_transaction_while_forwarding(self) -> None:
+        channel_id = await self._channel()
+        bot = _SessionWatchingBot()
+        async with self.Session() as session:
+            buttons = await broadcast_buttons(session, [ButtonInput("shop")], shop_id=None)
+            await posts.publish_post(session, bot, shop_id=None, request=posts.PublishRequest(
+                channel_id, "x", buttons=buttons, forward_from=(7001, 55),
+                send_after=datetime.now(timezone.utc) + timedelta(hours=1),
+            ))
+
+        @asynccontextmanager
+        async def opener(session, _shop_id):
+            bot.session = session
+            yield bot
+
+        later = datetime.now(timezone.utc) + timedelta(hours=2)
+        self.assertEqual(await schedule.send_due_posts(self.Session, opener, now=later), 1)
+        self.assertEqual(bot.open_during_calls, [])
 
 
 class ChannelRegistryTests(PostgresTestCase):
