@@ -710,3 +710,5 @@ tests/test_staff_rich_screens.py
 tests/test_wallet_history_rich.py
 # Rich staff cards: names and ids stay as written, a gone card is sent anew, panel errors stay text.
 tests/test_staff_cards_rich.py
+# Account holds: who may turn a customer or shop off, shop isolation, and exact restore.
+tests/test_account_holds.py

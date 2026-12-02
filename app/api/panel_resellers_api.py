@@ -58,7 +58,7 @@ def register_panel_resellers_api(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
-        return _json(await list_payload(session, ListQuery.parse(color, q, page)))
+        return _json(await list_payload(session, ListQuery.parse(color, q, page), staff=staff))
 
     @app.get("/api/panel/resellers/create-options")
     async def reseller_create_options(staff: dict = Depends(require_admin)) -> JSONResponse:
@@ -84,7 +84,7 @@ def register_panel_resellers_api(
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ) -> JSONResponse:
-        payload = await edit_payload(session, user_id, miniapp_status_text=MINIAPP_STATUS_TEXT)
+        payload = await edit_payload(session, user_id, miniapp_status_text=MINIAPP_STATUS_TEXT, staff=staff)
         return _back_to_list_with_error(MISSING_SHOP) if payload is None else _json(payload)
 
     @app.get("/api/panel/resellers/{user_id}/color-tag")

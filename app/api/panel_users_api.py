@@ -22,6 +22,7 @@ from app.api.trial_users_pages import (
     trial_users_scope,
 )
 from app.db.models import BotUser
+from app.services.account_hold_actions import customer_hold_panel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import recover_session
 from app.services.marketing_nav import marketing_sections
@@ -113,7 +114,8 @@ def register_panel_users_api(
         # ``from`` only ever selects one of the known pages; anything else is the users list.
         opened_from = user_card_page(request.query_params.get("from"))
         actions = user_card_actions(staff, user, shop_scope=shop_id, opened_from=opened_from)
-        return _json(user_card_payload(card, actions, opened_from=opened_from))
+        hold = await customer_hold_panel(session, staff, int(user.id))
+        return _json(user_card_payload(card, actions, opened_from=opened_from, account_hold=hold))
 
     @app.get("/api/panel/users/{user_id}/identity")
     async def panel_user_identity(

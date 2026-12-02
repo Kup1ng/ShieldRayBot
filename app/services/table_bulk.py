@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Ticket
+from app.services.account_hold_guard import held_customer_ids
 from app.services.shop_scope import platform_may_review_payment
 from app.services.staff_audit import actor_from_staff
 from app.services.ticket_scope import staff_ticket_in_scope
@@ -130,6 +131,8 @@ async def bulk_toggle_block(
     ok = fail = 0
     actor = actor_label_from_staff(staff)
     notice_shop = _notice_shop_id(staff)
+    # Only the hold's own release lifts the block an account hold set.
+    held = set() if block else await held_customer_ids(session, ids, None)
     for uid in ids:
         user = await session.get(BotUser, uid)
         if not user:
@@ -146,7 +149,7 @@ async def bulk_toggle_block(
         if block and user.is_blocked:
             fail += 1
             continue
-        if not block and not user.is_blocked:
+        if not block and (not user.is_blocked or int(user.id) in held):
             fail += 1
             continue
         user.is_blocked = block

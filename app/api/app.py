@@ -118,6 +118,8 @@ from app.api.cashback_pages import register_cashback_pages
 from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.shop_points_pages import register_shop_points_pages
+from app.api.account_hold_pages import register_account_hold_pages
+from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.panel_brand_pages import register_panel_brand_pages
 from app.api.notice_page import NoticeGuide, NoticeStep, status_response
@@ -1181,6 +1183,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_reseller_finance_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
+    register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)
     register_trial_users_pages(app, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
@@ -2813,6 +2816,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         if is_protected_admin(user):
             return _redirect_msg("/users", err="مسدود کردن ادمین مجاز نیست")
         will_block = not user.is_blocked
+        if not will_block and await customer_hold_open(session, int(user.id), None):
+            return _redirect_msg("/users", err=UNBLOCK_REFUSAL)
         user.is_blocked = will_block
         await session.commit()
         await notify_account_edit(

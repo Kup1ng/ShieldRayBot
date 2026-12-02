@@ -31,6 +31,7 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.renewal_carry import CARRY_CODES, carry_button_text, carry_status_text, toggle_plan_carry
 from app.services.home_overview import bot_dashboard_summary
@@ -3505,6 +3506,9 @@ async def adm_users_block(
         return
 
     # Unblock immediately; ask reason only when blocking
+    if user.is_blocked and await customer_hold_open(session, int(user.id), None):
+        await callback.answer(UNBLOCK_REFUSAL, show_alert=True)
+        return
     if user.is_blocked:
         from app.services.notifications import notify_account_edit
 

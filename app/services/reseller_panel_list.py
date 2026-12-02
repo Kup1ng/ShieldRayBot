@@ -14,6 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerApplication, ResellerProfile
+from app.services.account_hold_actions import HoldRow, may_hold_shops, shop_hold_rows
+from app.services.account_hold_payload import row_hold_fields
 from app.services.color_tags import (
     color_tag_meta,
     color_tags_for_ui,
@@ -101,7 +103,7 @@ def _filter_rows(rows: list[tuple[BotUser, ResellerProfile]], query: ListQuery) 
     )
 
 
-def _row(user: BotUser, profile: ResellerProfile) -> dict[str, Any]:
+def _row(user: BotUser, profile: ResellerProfile, hold: HoldRow | None, *, may_hold: bool) -> dict[str, Any]:
     return {
         "user_id": int(user.id),
         "name": user.full_name or user.username or "",
@@ -114,20 +116,24 @@ def _row(user: BotUser, profile: ResellerProfile) -> dict[str, Any]:
         "setup": _setup_of(profile),
         # The warning before deleting a user with money on the wallet.
         "wallet_balance": int(user.wallet_balance or 0),
+        **row_hold_fields(hold, may_hold=may_hold),
     }
 
 
-async def list_payload(session: AsyncSession, query: ListQuery) -> dict[str, Any]:
-    """One page of shops, with the filters echoed back."""
+async def list_payload(session: AsyncSession, query: ListQuery, *, staff: dict[str, Any]) -> dict[str, Any]:
+    """One page of shops, with the filters echoed back and the open account holds of the page."""
     rows = _filter_rows(await _scan_rows(session), query)
     size = DEFAULT_LIST_PAGE_SIZE
     pager = build_list_pager(page=query.page, page_size=size, fetched=len(rows), total=len(rows))
     visible = rows[list_offset(pager["page"], size) :][:size]
+    may_hold = may_hold_shops(staff)
+    holds = await shop_hold_rows(session, staff, [int(user.id) for user, _profile in visible])
     return {
         "q": query.q,
         "color": query.color or "",
         "color_tags": _picker_tags(),
-        "rows": [_row(user, profile) for user, profile in visible],
+        "can": {"account_hold": may_hold},
+        "rows": [_row(user, profile, holds.get(int(user.id)), may_hold=may_hold) for user, profile in visible],
         "pager": pager,
     }
 

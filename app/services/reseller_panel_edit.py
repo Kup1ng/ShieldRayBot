@@ -13,6 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerProfile
+from app.services.account_hold_actions import shop_hold_panel
+from app.services.account_hold_payload import panel_hold_payload
 from app.services.authz import resolve_shop_permissions_from_profile
 from app.services.color_tags import color_tags_for_ui, normalize_color_tag
 from app.services.miniapp_shop import shop_miniapp_state
@@ -41,8 +43,13 @@ async def edit_payload(
     user_id: int,
     *,
     miniapp_status_text: Mapping[str, str],
+    staff: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """Everything the edit screen shows for one shop owner; ``None`` when there is no such shop."""
+    """Everything the edit screen shows for one shop owner; ``None`` when there is no such shop.
+
+    While an account hold is open, saving the form cannot switch the shop on; ``account_hold``
+    says so and offers the release instead.
+    """
     shop = await load_shop(session, user_id)
     if shop is None:
         return None
@@ -62,4 +69,5 @@ async def edit_payload(
         "miniapp_status": miniapp_status_text[await shop_miniapp_state(session, profile)],
         "color_tags": [{"key": tag["key"], "title": tag["title_fa"]} for tag in color_tags_for_ui()],
         "topup_nonce": secrets.token_hex(NONCE_BYTES),
+        "account_hold": panel_hold_payload(await shop_hold_panel(session, staff, user_id)),
     }

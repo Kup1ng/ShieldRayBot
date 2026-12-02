@@ -12,6 +12,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
+from app.services.account_hold_actions import HoldRow, customer_hold_rows, customer_hold_scope
 from app.services.color_tags import normalize_color_filter
 from app.services.customer_marks import CustomerMarks, color_filter_clause, marks_for
 from app.services.list_query import filter_by_search, normalize_search_q
@@ -41,6 +42,8 @@ class UsersListAbilities:
     provision: bool
     edit_services: bool
     pg_update: bool
+    # Disable or enable a customer with all services (Owner: account-wide; shop: in its shop).
+    account_hold: bool = False
 
 
 @dataclass(slots=True)
@@ -53,6 +56,8 @@ class UsersListView:
     color_filter: str | None
     marks: dict[int, CustomerMarks] = field(default_factory=dict)
     abilities: UsersListAbilities = UsersListAbilities(False, False, False, False)
+    # Open account holds of the listed customers in this staff's scope, by customer id.
+    holds: dict[int, HoldRow] = field(default_factory=dict)
 
 
 def list_abilities(staff: dict, scope: int | None) -> UsersListAbilities:
@@ -64,6 +69,7 @@ def list_abilities(staff: dict, scope: int | None) -> UsersListAbilities:
         provision=is_explicit_owner_staff(staff),
         edit_services=in_shop and bool(pg_acts.get("create") or pg_acts.get("update") or pg_acts.get("delete")),
         pg_update=bool(pg_acts.get("update")),
+        account_hold=customer_hold_scope(staff) is not None,
     )
 
 
@@ -127,4 +133,5 @@ async def load_users_list(
         color_filter=color_filter,
         marks=await marks_for(session, scope, [int(r.user.id) for r in rows]),
         abilities=list_abilities(staff, scope),
+        holds=await customer_hold_rows(session, staff, [int(r.user.id) for r in rows]),
     )

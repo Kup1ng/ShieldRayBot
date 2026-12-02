@@ -178,10 +178,14 @@ class UsersListTests(PanelUsersApiTestCase):
         # A shop has no panel role; changing an existing service needs customer_services, and a shop never
         # assigns a plan, renews or adds volume or time for free (only a charged order does).
         plain = (await self.get_json("/api/panel/users"))["can"]
-        self.assertEqual(plain, {"manage": False, "provision": False, "edit_services": False, "pg_update": False})
+        self.assertEqual(
+            plain,
+            {"manage": False, "provision": False, "edit_services": False, "pg_update": False, "account_hold": False},
+        )
         self.assertEqual(self.staff["permissions"], ["dashboard"])
         row = (await self.get_json("/api/panel/users"))["rows"][0]
         self.assertEqual(row["bulk_ops"], [])
+        self.assertEqual((row["account_hold"], row["account_hold_ops"]), (None, []))
         self.assertFalse(row["can_renew"])
         self.staff = shop_staff(SHOP_A, ["dashboard", "customer_services"])
         body = await self.get_json("/api/panel/users")

@@ -36,6 +36,7 @@ from app.services.formatting import (
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import is_hard_panel_rejection
 from app.services.plans_catalog import assert_catalog_manager, is_catalog_manager
+from app.services.account_hold_guard import assert_service_not_held
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.cashback import grant_after_delivery
 from app.services.discount_rules import apply_automatic_discounts
@@ -1187,6 +1188,7 @@ async def create_addon_order(
         check_reactivation=check_reactivation,
     )
     await assert_not_frozen(session, service.id)
+    await assert_service_not_held(session, service.id)
 
     cost_floor = 0
     if shop_rid:

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, WalletTransaction
+from app.services.account_hold_actions import HoldPanel, customer_hold_panel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.bot_user_admin import (
     ServiceSnapshot,
@@ -61,6 +62,8 @@ class UserEditView:
     points_balance: int
     shop_points: dict[str, object]
     platform_points_nonce: str | None
+    # The account hold section; None when this staff may not disable the customer.
+    account_hold: HoldPanel | None
 
 
 async def _shop_points_form(session: AsyncSession, staff: dict, user: BotUser) -> dict[str, object]:
@@ -114,4 +117,5 @@ async def load_user_edit_view(session: AsyncSession, staff: dict, user: BotUser)
         points_balance=await points_balance(session, user, shop_scope),
         shop_points=await _shop_points_form(session, staff, user),
         platform_points_nonce=new_request_key() if is_owner else None,
+        account_hold=await customer_hold_panel(session, staff, user_id),
     )

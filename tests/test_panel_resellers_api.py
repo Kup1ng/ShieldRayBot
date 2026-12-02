@@ -201,8 +201,10 @@ class ResellerEditTests(PanelResellersApiCase):
         body = await self.get_json("/api/panel/resellers/3/edit")
         self.assertEqual(
             set(body),
-            {"user", "profile", "feature_perms", "selected_perms", "miniapp_status", "color_tags", "topup_nonce"},
+            {"user", "profile", "feature_perms", "selected_perms", "miniapp_status", "color_tags", "topup_nonce",
+             "account_hold"},
         )
+        self.assertEqual(body["account_hold"], {"scope": "platform", "ops": ["disable"], "hold": None})
         self.assertEqual(body["user"]["name"], HOSTILE_NAME)
         self.assertEqual(body["profile"]["web_username"], "shop_a_web")
         self.assertEqual(body["profile"]["bot_admin_ids"], "111,222")

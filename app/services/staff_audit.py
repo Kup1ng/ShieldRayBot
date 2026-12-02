@@ -73,6 +73,8 @@ ACTION_LABELS = {
     "payment_approve": "تأیید رسید پرداخت",
     "payment_reject": "رد رسید پرداخت",
     "free_checkout": "تحویل رایگان سفارش",
+    "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
+    "account_enable": "فعال‌سازی دوبارهٔ حساب",
 }
 
 TARGET_LABELS = {
@@ -84,6 +86,7 @@ TARGET_LABELS = {
     "setting": "تنظیم",
     "payment": "پرداخت",
     "order": "سفارش",
+    "shop": "فروشگاه",
 }
 
 

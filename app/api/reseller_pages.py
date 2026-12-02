@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
 from app.db.models import BotUser, ResellerProfile, Role
+from app.services.account_hold_guard import shop_hold_open
 from app.services.miniapp_shop import (
     PERMISSION as MINIAPP_PERMISSION,
     STATE_NO_PERMISSION,
@@ -231,7 +232,9 @@ def register_reseller_pages(app, *, require_admin, get_db):
         profile.web_permissions = perms
         profile.bot_permissions = perms  # must stay identical
         profile.can_approve_receipts = "payments" in parse_perms(perms)
-        profile.is_active = bool(form.get("is_active"))
+        # An open account hold keeps the shop off, and its owner a reseller, until the hold is released.
+        shop_held = await shop_hold_open(session, int(profile.user_id))
+        profile.is_active = bool(form.get("is_active")) and not shop_held
         from app.services.reseller_access import normalize_telegram_ids_csv
 
         profile.bot_admin_ids = normalize_telegram_ids_csv(
@@ -251,7 +254,7 @@ def register_reseller_pages(app, *, require_admin, get_db):
                 return _redirect_reseller_edit(user_id, err=str(e))
             if profile.web_username and not profile.setup_completed_at:
                 profile.setup_completed_at = datetime.now(timezone.utc)
-        user.role = Role.RESELLER.value if profile.is_active else Role.USER.value
+        user.role = Role.RESELLER.value if profile.is_active or shop_held else Role.USER.value
         await session.commit()
         if was_active != bool(profile.is_active):
             from app.services.reseller_bots import sync_reseller_bot_runtime

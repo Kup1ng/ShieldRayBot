@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.db.models import Plan
+from app.services.account_hold_actions import HoldPanel
+from app.services.account_hold_payload import panel_hold_payload, row_hold_fields
 from app.services.bot_user_admin import ServiceSnapshot
 from app.services.color_tags import ColorTag, color_tag_meta, color_tags_for_ui
 from app.services.formatting import format_gb
@@ -56,7 +58,8 @@ def _bulk_ops(row: UserOpsRow, view: UsersListView) -> list[str]:
     can = view.abilities
     user = row.user
     ops: list[str] = []
-    if can.manage:
+    # A block set by an account hold is lifted only by releasing the hold.
+    if can.manage and int(user.id) not in view.holds:
         ops.append("unblock" if user.is_blocked else "block")
     if can.pg_update and row.service_count > 0:
         ops.append("renew")
@@ -89,6 +92,9 @@ def _list_row_payload(row: UserOpsRow, view: UsersListView) -> dict[str, Any]:
         "can_message": not user.is_blocked,
         "can_renew": view.abilities.pg_update and row.service_count > 0,
         "bulk_ops": _bulk_ops(row, view),
+        **row_hold_fields(
+            view.holds.get(int(user.id)), may_hold=view.abilities.account_hold and user.role != "admin"
+        ),
     }
 
 
@@ -106,6 +112,7 @@ def users_list_payload(view: UsersListView) -> dict[str, Any]:
             "provision": can.provision,
             "edit_services": can.edit_services,
             "pg_update": can.pg_update,
+            "account_hold": can.account_hold,
         },
         "rows": [_list_row_payload(row, view) for row in view.rows],
     }
@@ -123,7 +130,9 @@ def identity_payload(user: Any) -> dict[str, Any]:
     }
 
 
-def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: str) -> dict[str, Any]:
+def user_card_payload(
+    card: UserCard, actions: UserCardActions, *, opened_from: str, account_hold: HoldPanel | None = None
+) -> dict[str, Any]:
     user = card.user
     return {
         "user": {
@@ -142,6 +151,7 @@ def user_card_payload(card: UserCard, actions: UserCardActions, *, opened_from: 
         "can_message": actions.can_message,
         # The known page the card was opened from; the message form returns there.
         "opened_from": opened_from,
+        "account_hold": panel_hold_payload(account_hold),
     }
 
 
@@ -223,6 +233,7 @@ def user_edit_payload(view: UserEditView) -> dict[str, Any]:
             else None
         ),
         "platform_points": {"nonce": view.platform_points_nonce} if view.platform_points_nonce else None,
+        "account_hold": panel_hold_payload(view.account_hold),
     }
 
 
