@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.dashboard_trend import sales_trend_or_empty
-from app.services.db_safe import recover_session, rollback_quiet
+from app.services.db_safe import recover_session
 from app.services.staff_audit import parse_before_id
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_reports import build_finance_report
@@ -403,7 +403,7 @@ def _stuck_payload(reason: Any) -> dict[str, Any] | None:
 
 
 async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
-    from app.services.payment_review_diag import diagnose_order_delivery
+    from app.services.payment_review_diag import diagnose_order_deliveries
     from app.services.ux20 import list_open_delivery_failures, list_stuck_paid_orders
 
     shop_id = _shop_id(staff)
@@ -421,13 +421,8 @@ async def delivery_queue(session: AsyncSession, staff: dict) -> dict[str, Any]:
     for order in stuck:
         orders.setdefault(int(order.id), order)
     payments = await _latest_payments(session, order_ids)
-    diagnoses: dict[int, Any] = {}
-    for oid, order in orders.items():
-        try:
-            diagnoses[oid] = await diagnose_order_delivery(session, order, payment=payments.get(oid))
-        except Exception:  # noqa: BLE001 - one unreadable row must not hide the queue
-            logger.debug("delivery diagnosis failed order=%s", oid, exc_info=True)
-            await rollback_quiet(session)
+    # Open delivery failures of every row are read once; a row that cannot be diagnosed is left out.
+    diagnoses: dict[int, Any] = await diagnose_order_deliveries(session, orders.values(), payments)
     reasons = await describe_stuck_orders(session, stuck)
 
     def row(oid: int, *, failure: Any | None) -> dict[str, Any]:
