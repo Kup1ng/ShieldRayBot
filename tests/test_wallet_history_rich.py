@@ -14,6 +14,7 @@ from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 from app.bot import nav_inline
 from app.bot.handlers import wallet as wallet_h
 from app.services.formatting import format_toman
+from app.services.numbers import to_fa_digits as fa
 from app.services.wallet import ActivityLine
 from app.services.wallet_activity_view import activity_rich, activity_text
 
@@ -61,9 +62,13 @@ class WalletActivityTests(unittest.TestCase):
         ]
         (grid,) = tables(activity_rich(rows, currency=CURRENCY))
         self.assertEqual(grid[0], [["تاریخ"], ["مبلغ"], ["شرح"]])
-        self.assertEqual(grid[1], [["2026/11/28 23:30"], [format_toman(-2000, CURRENCY)], ["<b>خرید</b>"]])
-        self.assertEqual(grid[2][0], ["2026/11/28 23:30"])
+        self.assertEqual(grid[1], [["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"], [fa(format_toman(-2000, CURRENCY))], ["<b>خرید</b>"]])
+        self.assertEqual(grid[2][0], ["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"])
         self.assertEqual(grid[3][0], ["—"])
+
+    def test_reasons_keep_their_own_digits(self) -> None:
+        (grid,) = tables(activity_rich([line(5000, "سفارش 1205", None)], currency=CURRENCY))
+        self.assertEqual(grid[1][2], ["سفارش 1205"])
 
     def test_no_activity_means_no_rich_layout(self) -> None:
         self.assertIsNone(activity_rich([], currency=CURRENCY))
