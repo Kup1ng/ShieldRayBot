@@ -170,7 +170,7 @@ async def channel_payload(session: AsyncSession, page: ChannelPage, channel_id: 
         "page_path": page.path,
         "channel": channel_json(channel),
         "mode_options": mode_options(),
-        # Saved even while switched off, so turning it on again starts from the same buttons.
+        # The saved rows; a save posts its rows with the switch, so switching off with them keeps them for later.
         "auto_buttons": button_rows(channel.auto_buttons),
         "history": await history_rows(session, page, channels, channel_id=int(channel.id)),
     }
