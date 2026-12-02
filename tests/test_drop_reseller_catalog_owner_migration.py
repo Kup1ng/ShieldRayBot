@@ -13,7 +13,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.orm import Session
 
 from app.db.alembic_runner import alembic_config, current_revision, downgrade_one, upgrade_head
-from app.db.models import BotUser, Order, OrderStatus
+from app.db.models import BotUser, OrderStatus
 from tests.pgtest import ensure_schema, new_schema, pg_sync_engine, sync_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -183,10 +183,14 @@ class DropResellerCatalogOwnerHeadTests(unittest.TestCase):
             plan_id = session.execute(
                 sa.text("INSERT INTO plans (name, price, duration_days, is_active, is_trial, sort_order) VALUES ('shop plan', 100, 30, true, false, 0) RETURNING id")
             ).scalar_one()
-            order = Order(user_id=shop.id, plan_id=plan_id, amount=100, status=OrderStatus.PENDING.value)
-            session.add(order)
+            # Plain SQL too: later revisions add order columns (delivered_at in 0151) that 0121 lacks.
+            order_id = session.execute(
+                sa.text("INSERT INTO orders (user_id, plan_id, amount, discount_amount, quantity, status) "
+                        "VALUES (:user, :plan, 100, 0, 1, :status) RETURNING id"),
+                {"user": shop.id, "plan": plan_id, "status": OrderStatus.PENDING.value},
+            ).scalar_one()
             session.commit()
-            shop_id, order_id = shop.id, order.id
+            shop_id = shop.id
         with engine.begin() as conn:
             for table in CATALOG_TABLES:
                 self.assertEqual(_owner_parts(conn, table), (True, True, True), table)
