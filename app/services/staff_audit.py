@@ -69,6 +69,9 @@ ACTION_LABELS = {
     "maintenance_run": "ابزار نگهداری سرور",
     "setting_on": "روشن کردن تنظیم",
     "setting_off": "خاموش کردن تنظیم",
+    "payment_approve": "تأیید رسید پرداخت",
+    "payment_reject": "رد رسید پرداخت",
+    "free_checkout": "تحویل رایگان سفارش",
 }
 
 TARGET_LABELS = {
@@ -78,6 +81,8 @@ TARGET_LABELS = {
     "service": "سرویس",
     "job": "کار پس‌زمینه",
     "setting": "تنظیم",
+    "payment": "پرداخت",
+    "order": "سفارش",
 }
 
 

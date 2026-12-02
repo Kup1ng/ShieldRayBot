@@ -40,6 +40,7 @@ from app.db.models import (
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.pg_read_resilience import outside_web_read_budget
+from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
 from app.services.pasarguard import (
     PasarGuardError,
     explain_missing_group,
@@ -75,6 +76,7 @@ from app.services.reseller_charge_gate import (
 from app.services.reseller_catalog import is_sellable_plan, sellable_plan_clause
 from app.services.reseller_charges import settle_charge
 from app.services.service_period import clear_period_start, record_period_start
+from app.services.staff_audit import StaffActor
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
@@ -1936,7 +1938,9 @@ async def approve_payment(
     *,
     bot=None,
     attempt: DeliveryAttempt | None = None,
+    actor: StaffActor | None = None,
 ) -> Order | None:
+    """Approve a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log."""
     payment_id = int(payment.id)
     # DB-only claim: disable autoflush so a dirty in-memory status cannot
     # rewrite the row to pending before the conditional UPDATE runs.
@@ -2002,6 +2006,7 @@ async def approve_payment(
             )
             await session.commit()
             raise
+        await record_payment_decision(session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
         await session.commit()
         await grant_after_topup(session, payment_id)
         await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2072,6 +2077,7 @@ async def approve_payment(
             raise ValueError("این سفارش قبلاً پرداخت شده")
         await session.commit()
         raise ValueError("این سفارش قابل تأیید نیست")
+    await record_payment_decision(session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
     await session.commit()
     await session.refresh(order)
     await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2102,8 +2108,15 @@ async def _close_rejected_order(session: AsyncSession, order_id: int, payment_id
 
 
 async def reject_payment(
-    session: AsyncSession, payment: Payment, reviewer_tg: int, note: str = "", *, bot=None
+    session: AsyncSession,
+    payment: Payment,
+    reviewer_tg: int,
+    note: str = "",
+    *,
+    bot=None,
+    actor: StaffActor | None = None,
 ) -> None:
+    """Reject a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log."""
     payment_id = int(payment.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2142,6 +2155,8 @@ async def reject_payment(
         # order still holds (its discount, its trial claim, its custom plan).
         if order_rejected.rowcount == 1:
             await _close_rejected_order(session, int(payment.order_id), payment_id)
+    order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
+    await record_payment_decision(session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor)
     await session.commit()
     await _sync_payment_review_messages(session, payment_id, bot=bot)
 
