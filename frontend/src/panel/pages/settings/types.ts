@@ -79,6 +79,8 @@ export type MiniappExtra = {
 
 export type LinksExtra = { bot_username: string; links: Record<string, string | null> };
 
+export type WebhookHealth = { ok: boolean; text: string; mode: "webhook" | "polling"; pending_updates: number; checked_at: string };
+
 export type BotExtra = {
   bot_status: { ok: boolean; username: string; id: number | null; error: string };
   token_masked: string;
@@ -93,4 +95,7 @@ export type BotExtra = {
   pg_subscription_path: string;
   pg_username: string;
   has_pg_api_key: boolean;
+  /** Result of the last delivery check; null before the first one. */
+  webhook_health: WebhookHealth | null;
+  webhook_check_minutes: number;
 };
