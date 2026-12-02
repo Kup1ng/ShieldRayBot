@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
 from app.db.models import FaqItem
-from app.services.button_styles import PLAN_BUTTON_STYLE_OPTIONS
+from app.services.button_styles import STYLE_OPTIONS
 from app.services.message_buttons import ButtonInput, buttons_form_context, form_inputs, stored_inputs
 from app.services.faq import (
     INHERIT_STYLE,
@@ -58,6 +58,8 @@ RESULTS = {
     "deleted": "سوال حذف شد.",
     "imported": "متن قبلی به سوال‌ها تبدیل شد.",
 }
+# The colour choices of a question's button: its own colour, or the «هر سوال متداول» colour of the colours tab.
+QUESTION_STYLE_OPTIONS = [(INHERIT_STYLE, "پیش‌فرض سوال‌ها", "default"), *STYLE_OPTIONS]
 NO_SHOP = "محدوده فروشگاه مشخص نیست — به این بخش دسترسی ندارید"
 
 
@@ -77,15 +79,19 @@ def faq_scope(staff: dict) -> FaqScope | None:
     return FaqScope(shop, "/shop-settings") if shop else None
 
 
-def draft_from_form(form: dict) -> FaqDraft:
-    """The submitted fields as a draft; ``FaqError`` from the service checks the values."""
+def draft_from_form(form: dict, *, icon: str | None = None) -> FaqDraft:
+    """The submitted fields as a draft; ``FaqError`` from the service checks the values.
+
+    The web panel cannot type a premium emoji, so the icon is never read from the form: ``icon`` is the one
+    the question already has (set in the bot), kept as it is.
+    """
     # "" is the white client default, so only a missing field means «inherit».
     style = str(form.get("button_style", INHERIT_STYLE))
     return FaqDraft(
         question=str(form.get("question") or ""),
         answer=str(form.get("answer") or ""),
         button_style=None if style == INHERIT_STYLE else style,
-        icon_custom_emoji_id=str(form.get("icon_custom_emoji_id") or "") or None,
+        icon_custom_emoji_id=icon,
         is_active=str(form.get("is_active") or "") in {"1", "on", "true"},
     )
 
@@ -143,7 +149,7 @@ def faq_payload(items: list[FaqItem], *, legacy: str) -> dict[str, Any]:
 
 
 def _style_pairs() -> list[tuple[str, str]]:
-    return [(str(option[0]), str(option[1])) for option in PLAN_BUTTON_STYLE_OPTIONS]
+    return [(str(option[0]), str(option[1])) for option in QUESTION_STYLE_OPTIONS]
 
 
 def register_faq_pages(
@@ -175,9 +181,12 @@ def register_faq_pages(
     _register_faq_writes(app, require_shop=require_shop, get_db=get_db)
 
 
-async def _submitted(session: AsyncSession, form: object, scope: FaqScope) -> FaqDraft:
-    """The form as a draft with its answer buttons checked for this shop; ``FaqError`` with the reason."""
-    draft = draft_from_form(dict(form))
+async def _submitted(session: AsyncSession, form: object, scope: FaqScope, *, icon: str | None = None) -> FaqDraft:
+    """The form as a draft with its answer buttons checked for this shop; ``FaqError`` with the reason.
+
+    ``icon`` is the premium emoji the question already has (set in the bot); the web never sets one.
+    """
+    draft = draft_from_form(dict(form), icon=icon)
     draft.buttons = await clean_answer_buttons(session, form_inputs(form), reseller_id=scope.reseller_id)
     return draft
 
@@ -220,7 +229,9 @@ def _register_faq_writes(app: object, *, require_shop: Callable[..., object], ge
         try:
             if iid is None:
                 raise FaqError(NOT_FOUND)
-            await update_faq_item(session, iid, await _submitted(session, form, scope), reseller_id=scope.reseller_id)
+            stored = await get_faq_item(session, iid, reseller_id=scope.reseller_id)
+            draft = await _submitted(session, form, scope, icon=stored.icon_custom_emoji_id)
+            await update_faq_item(session, iid, draft, reseller_id=scope.reseller_id)
         except FaqError as exc:
             return _failed(str(exc))
         return _done("saved")

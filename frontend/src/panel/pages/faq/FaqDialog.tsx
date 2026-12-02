@@ -1,11 +1,12 @@
 "use client";
 
-/** Add or edit one FAQ question: text, answer, button colour, premium emoji, switch, buttons and a plain-text preview. */
+/** Add or edit one FAQ question: text, answer, button colour, switch, buttons and a plain-text preview.
+ * The question button's premium emoji is set in the bot only; the web keeps it as it is. */
 
 import { useState, type FormEvent } from "react";
 
 import { run, usePending } from "../../core/actions";
-import { FormGrid, FormModal, SelectInput, SwitchInput, TextAreaInput, TextInput } from "../../ui/Fields";
+import { FormModal, SelectInput, SwitchInput, TextAreaInput, TextInput } from "../../ui/Fields";
 import { GlassSection } from "../../ui/Page";
 import { FormActions } from "../resellers/Actions";
 import { ButtonEditor } from "../messageButtons/ButtonEditor";
@@ -38,10 +39,13 @@ export function FaqDialog({ data, item, onClose, onSaved }: Props) {
       <form className="flex flex-col gap-4" onSubmit={submit}>
         <TextInput label="سوال" value={draft.question} onChange={(question) => patch({ question })} required />
         <TextAreaInput label="پاسخ" value={draft.answer} onChange={(answer) => patch({ answer })} rows={6} required help={ANSWER_HELP} />
-        <FormGrid>
-          <SelectInput label="رنگ دکمهٔ سوال" value={draft.style} options={styleChoices(data).map((option) => ({ id: option.value, label: option.label }))} onChange={(style) => patch({ style })} />
-          <TextInput label="شناسهٔ ایموجی پرمیوم (اختیاری)" value={draft.emojiId} onChange={(emojiId) => patch({ emojiId })} ltr placeholder="5368324170671202286" help="فقط رقم؛ خالی یعنی بدون ایموجی." />
-        </FormGrid>
+        <SelectInput
+          label="رنگ دکمهٔ سوال"
+          value={draft.style}
+          options={styleChoices(data).map((option) => ({ id: option.value, label: option.label }))}
+          onChange={(style) => patch({ style })}
+          help="ایموجی پرمیوم دکمه را فقط از ربات می‌شود گذاشت؛ اینجا همان که هست می‌ماند."
+        />
         <SwitchInput label="فعال" help="سوال پنهان در ربات نمایش داده نمی‌شود." checked={draft.active} onChange={(active) => patch({ active })} />
         <GlassSection title="دکمه‌ها (اختیاری)" description="زیر پاسخ نمایش داده می‌شوند.">
           <ButtonEditor data={data} rows={draft.rows} onChange={(rows) => patch({ rows })} />

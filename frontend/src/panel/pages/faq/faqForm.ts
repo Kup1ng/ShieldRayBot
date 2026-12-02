@@ -8,18 +8,16 @@ export type FaqDraft = {
   question: string;
   answer: string;
   style: string;
-  emojiId: string;
   active: boolean;
   rows: ButtonRow[];
 };
 
 export function draftFor(item: FaqItem | null, data: Pick<FaqData, "inherit_style" | "button_max">): FaqDraft {
-  if (!item) return { question: "", answer: "", style: data.inherit_style, emojiId: "", active: true, rows: [] };
+  if (!item) return { question: "", answer: "", style: data.inherit_style, active: true, rows: [] };
   return {
     question: item.question,
     answer: item.answer,
     style: item.button_style === null ? data.inherit_style : item.button_style,
-    emojiId: item.icon_custom_emoji_id,
     active: item.is_active,
     rows: rowsFromPreset({ id: 0, name: "", buttons: item.buttons }, data.button_max),
   };
@@ -32,7 +30,6 @@ export function faqForm(draft: FaqDraft): FormData {
       question: draft.question.trim(),
       answer: draft.answer,
       button_style: draft.style,
-      icon_custom_emoji_id: draft.emojiId.trim(),
       is_active: draft.active ? "1" : "",
     },
     draft.rows,
