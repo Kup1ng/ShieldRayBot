@@ -48,7 +48,7 @@ from app.services.broadcast_queue import (
 )
 from app.services.broadcast_schedule import day_choices, schedule_label, send_time_from_form
 from app.services.campaigns import RECIPIENT_LIMIT
-from app.services.marketing_nav import can_open_campaigns
+from app.services.marketing_nav import can_open_campaigns, channels_page
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.redact import user_safe_error
 from app.services.security_policy import content_length_ok
@@ -61,6 +61,7 @@ API_PREFIX = "/api/panel"
 HISTORY_LIMIT = 40
 SNIPPET_LENGTH = 120
 MEDIA_FIELD = "media"
+SHARE_FIELD = "share_buttons"
 # Room for the text, buttons and filters next to the largest media file.
 MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 256 * 1024
 TOO_LARGE = "حجم فایل بیش از حد مجاز است"
@@ -124,6 +125,8 @@ def history_row(row: BroadcastLog) -> dict[str, Any]:
         "text_snippet": text[:SNIPPET_LENGTH],
         "text_truncated": len(text) > SNIPPET_LENGTH,
         "has_buttons": bool(row.buttons),
+        # Its screen and plan buttons went out as bot links that survive a forward.
+        "share_buttons": bool(row.share_buttons),
         "media_label": media_label(row.media_kind) if row.media_kind else "",
         "total": int(row.total or 0),
         "ok_count": int(row.ok_count or 0),
@@ -160,6 +163,8 @@ async def page_data(session: AsyncSession, page: BroadcastPage, staff: Mapping[s
         "recipient_limit": None if page.is_platform else RECIPIENT_LIMIT,
         "max_text": MAX_TEXT_LENGTH if page.is_platform else MAX_SHOP_TEXT_UTF16,
         "campaigns_href": CAMPAIGNS_PATH if can_open_campaigns(staff) else "",
+        # The channel page (the owner's or this shop's) when the staff member may open it, else "".
+        "channels_href": channels_page(staff) or "",
         "history": [history_row(row) for row in history],
         # A photo or video caption is shorter than a text message (Telegram's limit).
         "caption_max": CAPTION_MAX,
@@ -197,13 +202,16 @@ async def queue_from_form(
     spec = spec_from_form(form, shop_id=page.shop_id)
     send_after = send_time_from_form(form)
     buttons = await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id)
+    share = shares_buttons(form)
     if page.is_platform:
         return await queue_broadcast(
             session,
             text=str(form.get("text") or ""),
             audience=spec,
             created_by=actor,
-            request=BroadcastRequest(form.get("request_token"), buttons, send_after=send_after, media=media),
+            request=BroadcastRequest(
+                form.get("request_token"), buttons, send_after=send_after, media=media, share_buttons=share
+            ),
         )
     return await queue_shop_broadcast(
         session,
@@ -215,6 +223,7 @@ async def queue_from_form(
         audience=spec,
         send_after=send_after,
         media=media,
+        share_buttons=share,
     )
 
 
@@ -227,6 +236,11 @@ async def submit_form(session: AsyncSession, page: BroadcastPage, form: Mapping,
         if media is not None:
             await asyncio.to_thread(delete_upload, media.file_name, shop_id=page.shop_id)
         raise
+
+
+def shares_buttons(form: Mapping) -> bool:
+    """The compose form asked for buttons that keep working when the message is forwarded."""
+    return str(form.get(SHARE_FIELD) or "") in {"1", "on", "true"}
 
 
 def staff_actor(staff: Mapping) -> str:

@@ -712,3 +712,9 @@ tests/test_wallet_history_rich.py
 tests/test_staff_cards_rich.py
 # Account holds: who may turn a customer or shop off, shop isolation, and exact restore.
 tests/test_account_holds.py
+# Channel posts: tenant-scoped channels, posts and visits, publish once, no callback buttons in channels.
+tests/test_channel_posts.py
+tests/test_channel_pages.py
+tests/test_channel_bot.py
+tests/test_channel_share_links.py
+tests/test_channel_post_modes.py

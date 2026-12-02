@@ -95,6 +95,22 @@ class SendTests(PageCase):
         self.assertIn("err=", response.headers["location"])
         self.assertEqual(list(await self.session.scalars(select(BroadcastLog))), [])
 
+    async def test_the_forward_switch_queues_a_shareable_message_and_the_history_says_so(self) -> None:
+        form = {"segment": "all", "text": "سلام", "request_token": "d" * 32, "share_buttons": "1",
+                "btn_target": "shop", "btn_label": "", "btn_url": "", "btn_style": "", "btn_plan": ""}
+        response = await self.call(SHOP_STAFF, "POST", "/shop-broadcast", data=form)
+        self.assertIn("ok=", response.headers["location"])
+        row = await self.session.scalar(select(BroadcastLog))
+        self.assertTrue(row.share_buttons)
+        history = (await self.call(SHOP_STAFF, "GET", "/api/panel/shop-broadcast")).json()["history"]
+        self.assertTrue(history[0]["share_buttons"])
+
+    async def test_without_the_switch_buttons_stay_bot_buttons(self) -> None:
+        form = {"segment": "all", "text": "سلام", "request_token": "e" * 32,
+                "btn_target": "shop", "btn_label": "", "btn_url": "", "btn_style": "", "btn_plan": ""}
+        await self.call(SHOP_STAFF, "POST", "/shop-broadcast", data=form)
+        self.assertFalse((await self.session.scalar(select(BroadcastLog))).share_buttons)
+
     async def test_a_shop_may_send_a_button_for_a_plan_it_sells(self) -> None:
         form = {"segment": "active", "text": "x", "request_token": "c" * 32, "btn_target": "plan",
                 "btn_label": "", "btn_url": "", "btn_style": "", "btn_plan": str(SHOP_PLAN)}
@@ -143,6 +159,12 @@ class PageDataTests(PageCase):
         data = await self.data(SHOP_STAFF, platform=False)
         self.assertEqual([row["text_snippet"] for row in data["history"]], ["<script>x</script>"])
         self.assertEqual(data["history"][0]["audience_label"], "<i>سرویس</i>")
+
+    async def test_the_channel_page_link_follows_the_staff_members_access(self) -> None:
+        self.assertEqual((await self.data(OWNER, platform=True))["channels_href"], "/channels")
+        self.assertEqual((await self.data(SHOP_STAFF, platform=False))["channels_href"], "")
+        with_channels = {**SHOP_STAFF, "permissions": ["broadcast", "channel_posts"]}
+        self.assertEqual((await self.data(with_channels, platform=False))["channels_href"], "/shop-channels")
 
     async def test_staff_without_the_permission_cannot_read_the_page_data(self) -> None:
         response = await self.call(NO_PERMISSION, "GET", "/api/panel/shop-broadcast")

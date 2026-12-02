@@ -102,6 +102,7 @@ from app.services.web_auth import (
     verify_web_admin,
 )
 from app.api.catalog_discounts import register_catalog_discounts
+from app.api.channel_routes import register_channel_pages
 from app.api.random_discounts import register_random_discounts
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.funnel_pages import register_funnel_pages
@@ -1167,6 +1168,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_shop_broadcast_pages(app, require_staff=require_staff, get_db=get_db)
     register_message_button_pages(app, require_staff=require_staff, get_db=get_db)
+    register_channel_pages(app, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
     register_gift_code_pages(app, require_staff=require_staff, get_db=get_db)
     register_catalog_discounts(app, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, require_staff=require_staff, get_db=get_db)
