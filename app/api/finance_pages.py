@@ -8,13 +8,14 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlencode
 
-from fastapi import Depends, Request
+from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.spa_pages import spa_response
 from app.db.models import Order, Payment
 from app.services.authz import authz_from_staff, can_shop
+from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, receipt_file_id
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
 
@@ -77,23 +78,28 @@ def register_finance_pages(app, *, require_staff, get_db):
     @app.get("/payments/{payment_id}/receipt")
     async def payment_receipt(
         payment_id: int,
+        n: int = Query(0, ge=0, le=MAX_EXTRA_RECEIPTS),
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
+        """The payment's receipt photo ``n`` (0 the first, then the extra ones in the order sent)."""
         authz = authz_from_staff(staff)
         if not can_shop(authz, "payments"):
             return RedirectResponse("/home", status_code=303)
         payment = await session.get(Payment, int(payment_id))
         if not payment:
             return Response(status_code=404, content="رسید یافت نشد")
-        file_id = (payment.receipt_file_id or "").strip()
-        if not file_id or file_id.startswith("stars:"):
+        first = (payment.receipt_file_id or "").strip()
+        if not first or first.startswith("stars:"):
             return Response(status_code=404, content="رسید تصویری نیست")
 
         scoped = await _authorize_receipt_access(session, staff, payment)
         if scoped is None:
             return Response(status_code=403, content="دسترسی ندارید")
         order, payer_reseller_id = scoped
+        file_id = (await receipt_file_id(session, payment, n) or "").strip()
+        if not file_id:
+            return Response(status_code=404, content="رسید یافت نشد")
 
         token = await payment_bot_token(
             session,
@@ -116,7 +122,7 @@ def register_finance_pages(app, *, require_staff, get_db):
             media_type=ctype,
             headers={
                 "Cache-Control": "private, no-store",
-                "Content-Disposition": f'inline; filename="receipt-{payment_id}"',
+                "Content-Disposition": f'inline; filename="receipt-{payment_id}-{n + 1}"',
                 "X-Content-Type-Options": "nosniff",
             },
         )
