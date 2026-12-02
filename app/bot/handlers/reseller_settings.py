@@ -123,6 +123,7 @@ SECTIONS: dict[str, dict] = {
                 ("referral_text", "متن دعوت", "textarea"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
+                ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,

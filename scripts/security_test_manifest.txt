@@ -669,3 +669,5 @@ tests/test_checkout_abandon.py
 tests/test_pending_order_expiry.py
 # Extra receipt photos: one review per payment, forwarded once, served only to the payment's shop.
 tests/test_payment_receipts.py
+# Ready-made reject reasons: one claim per payment, reviewer access, escaped reason text.
+tests/test_payment_reject_reasons.py
