@@ -160,30 +160,16 @@ class AddressTests(unittest.TestCase):
 
 
 class SettingsCardTests(unittest.TestCase):
-    def render(self, **ctx) -> str:
-        from pathlib import Path
+    """What the React bot settings card receives: the last check's result and its queue."""
 
-        from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, select_autoescape
+    def test_the_card_gets_the_last_check_and_nothing_before_the_first_one(self) -> None:
+        from app.services.settings_panel import _webhook_health_payload
 
-        env = Environment(
-            loader=ChoiceLoader([
-                DictLoader({"base.html": "{% block content %}{% endblock %}"}),
-                FileSystemLoader(str(Path(__file__).resolve().parents[1] / "app/web/templates")),
-            ]),
-            autoescape=select_autoescape(),
-        )
-        return env.get_template("_settings_bot.html").render(
-            request=SimpleNamespace(query_params={}), env_values={}, bot_status=None, bot_update_mode="webhook",
-            csrf_token="t", webhook_check_minutes="۵", **ctx,
-        )
-
-    def test_the_card_shows_the_last_check_and_a_way_to_run_it_now(self) -> None:
         health = watch.WebhookHealth(watch.DELIVERY_ERROR, "webhook", EXPECTED, EXPECTED, 3, datetime.now(timezone.utc))
-        html = self.render(webhook_health=health)
-        self.assertIn(watch.RESULT_TEXT[watch.DELIVERY_ERROR], html)
-        self.assertIn("۳ پیام در صف تلگرام", html)
-        self.assertIn('action="/settings/bot/webhook-check"', html)
-        self.assertNotIn("رسیدن پیام‌ها", self.render(webhook_health=None))
+        payload = _webhook_health_payload(health)
+        self.assertEqual(payload["text"], watch.RESULT_TEXT[watch.DELIVERY_ERROR])
+        self.assertEqual((payload["ok"], payload["pending_updates"], payload["mode"]), (False, 3, "webhook"))
+        self.assertIsNone(_webhook_health_payload(None))
 
 
 class TokenTests(PostgresTestCase):
