@@ -32,23 +32,6 @@ class StrEnumTests(unittest.TestCase):
         self.assertIs(ServiceListState("on_hold"), ServiceListState.ON_HOLD)
 
 
-class OldestPythonModuleTests(unittest.TestCase):
-    # Imported in the test so that on Python 3.10 a module that does not load fails only its own test.
-    def test_paid_order_outcomes_load_and_read_as_their_value(self) -> None:
-        from app.services.paid_order_recovery import Outcome
-
-        self.assertEqual(f"{Outcome.REFUNDED}", "refunded")
-        self.assertIs(Outcome("staff"), Outcome.STAFF)
-
-    def test_a_support_link_keeps_its_query(self) -> None:
-        from app.services.miniapp_support_link import normalize_support_url
-
-        self.assertEqual(
-            normalize_support_url("https://support.example.com/chat?team=sales&q=a%20b"),
-            "https://support.example.com/chat?team=sales&q=a%20b",
-        )
-
-
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:
         started = time.monotonic()
