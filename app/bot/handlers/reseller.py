@@ -38,7 +38,7 @@ from app.services.formatting import (
 )
 from app.services.reseller_access import load_reseller_actor
 from app.services.shop_membership import is_shop_customer
-from app.services.resellers import has_bot_perm
+from app.services.resellers import get_reseller_panel_base_url, has_bot_perm
 from app.bot.handlers.automation_review import review_button
 from app.bot.handlers.cancellation_review import show_card as show_cancellation_card
 from app.bot.handlers import stuck_orders
@@ -619,7 +619,9 @@ async def res_reports(
             callback.message,
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-            rich_message=finance_report_rich(report, currency=get_settings().currency),
+            rich_message=finance_report_rich(
+                report, currency=get_settings().currency, panel_url=await get_reseller_panel_base_url(session)
+            ),
         )
 
 
