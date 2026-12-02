@@ -25,6 +25,8 @@ export type SettingField = {
   unit?: { key: string; value: string; options: Choice[] };
   /** A switch whose background work is heavy: what runs while it is on (it is tagged «پر مصرف»). */
   heavy?: string | null;
+  /** A switch whose «on» accepts a security risk: the warning shown under it in danger tone. */
+  risk_note?: string | null;
 };
 
 export type GroupNotice = { title: string; text: string; items: string[] };

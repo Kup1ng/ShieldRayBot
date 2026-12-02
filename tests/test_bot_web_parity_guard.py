@@ -130,7 +130,7 @@ WEB_ONLY_SETTINGS: dict[str, str] = {
     "psp_gateways": "امنیت: کلید مرچنت هر درگاه API فقط در فرم وب",
     # From a chat, these would let one stolen Telegram account send every backup and secret away.
     **{key: "امنیت: گیرنده، توکن و .env بکاپ فقط در وب" for key in (
-        "backup_include_env_scheduled", "backup_telegram_custom_bot",
+        "backup_include_env_scheduled", "backup_telegram_allow_env", "backup_telegram_custom_bot",
         "backup_telegram_bot_token", "backup_telegram_chat_ids",
     )},
 }

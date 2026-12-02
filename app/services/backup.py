@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import shutil
 import tempfile
 import threading
@@ -809,6 +810,33 @@ def start_restore_async(
     return {"ok": True, "status": read_restore_status()}
 
 
+SQLITE_SIDE_FILES = ("-wal", "-shm", "-journal")
+
+
+def _remove_sqlite_side_files(db_path: Path) -> None:
+    for suffix in SQLITE_SIDE_FILES:
+        Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+
+
+def _replace_sqlite_database(restored_db: Path, live_db: Path) -> None:
+    """Swap in the restored database file atomically.
+
+    The live database runs in WAL mode: a ``-wal`` file left from it would be replayed
+    onto the restored file at the next open and corrupt it, so it is removed with the swap.
+    """
+    live_db.parent.mkdir(parents=True, exist_ok=True)
+    tmp_db = live_db.with_suffix(".db.restoring")
+    shutil.copy2(restored_db, tmp_db)
+    _remove_sqlite_side_files(live_db)
+    os.replace(tmp_db, live_db)
+    # A connection still open on the old file may have written a new WAL meanwhile.
+    _remove_sqlite_side_files(live_db)
+    try:
+        live_db.chmod(0o600)
+    except OSError:
+        log.debug("could not restrict permissions of %s", live_db.name, exc_info=True)
+
+
 def _restore_env_file(env_src: Path) -> None:
     """Install the backed-up .env but keep this server's database and listen settings."""
     env_dest = ROOT_DIR / ".env"
@@ -1058,6 +1086,8 @@ def restore_backup(
 
 
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+# Owner read/write only: an uploaded archive may carry the server's .env.
+PRIVATE_FILE_MODE = 0o600
 UPLOAD_TOO_LARGE = "حجم بکاپ بیش از حد مجاز است (۵۰۰ مگابایت)"
 UPLOAD_TOO_SMALL = "فایل خالی یا خیلی کوچک است"
 
@@ -1077,7 +1107,9 @@ def save_uploaded_backup_stream(source: BinaryIO, *, filename: str = "") -> dict
     backup_id = f"upload-{stamp}-{uuid4().hex[:8]}"
     dest = BACKUP_DIR / f"{BACKUP_PREFIX}{backup_id}.zip"
     written = 0
-    with dest.open("wb") as out:
+    # An uploaded archive may carry .env; it is never readable by other users of the server.
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), PRIVATE_FILE_MODE)
+    with os.fdopen(fd, "wb") as out:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             written += len(chunk)
             if written > MAX_UPLOAD_BYTES:
@@ -1098,7 +1130,7 @@ def save_uploaded_backup_stream(source: BinaryIO, *, filename: str = "") -> dict
     meta["archive_size"] = dest.stat().st_size
     meta["uploaded_as"] = (filename or "")[:120]
     meta["uploaded_at"] = _now_iso()
-    sidecar.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_private_file(sidecar, json.dumps(meta, ensure_ascii=False, indent=2))
     _prune_old_backups()
     return {
         "ok": True,

@@ -59,6 +59,7 @@ from app.services.users import (
     PANEL_SETTINGS_TABS,
     RESETTABLE_SETTINGS_TABS,
     SETTING_GROUPS,
+    SETTING_RISK_NOTES,
     SETTING_VISIBILITY,
     SETTINGS_DOMAIN_REDIRECTS,
     SETTINGS_TABS,
@@ -220,6 +221,8 @@ def field_payload(field: tuple, values: dict[str, str], specs: dict[str, dict[st
     if kind == "toggle":
         payload["value"] = raw.lower() in TRUE_VALUES
         payload["heavy"] = heavy_setting_note(key) or None
+        # A switch whose «on» accepts a security risk says so under it, in danger tone.
+        payload["risk_note"] = SETTING_RISK_NOTES.get(key)
     elif kind == "password":
         payload["value"] = ""
         payload["has_value"] = bool(raw)

@@ -36,6 +36,16 @@ function HeavyHelp({ help, note }: { help?: string; note: string }) {
   );
 }
 
+/** A switch whose «on» accepts a security risk: its own help, then the risk in danger text. */
+function RiskHelp({ help, note }: { help?: string; note: string }) {
+  return (
+    <>
+      {help ? <span className="block">{help}</span> : null}
+      <span className="block text-danger">{note}</span>
+    </>
+  );
+}
+
 function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const { form } = env;
   const value = form.state[field.key];
@@ -44,6 +54,9 @@ function FieldBody({ field, env }: { field: SettingField; env: FieldEnv }) {
   const set = (next: string | boolean) => form.set(field.key, next);
   switch (field.kind) {
     case "toggle":
+      if (field.risk_note) {
+        return <SwitchInput label={field.label} help={<RiskHelp help={help} note={field.risk_note} />} checked={value === true} onChange={set} />;
+      }
       return field.heavy ? (
         <SwitchInput label={<WithHeavyTag>{field.label}</WithHeavyTag>} help={<HeavyHelp help={help} note={field.heavy} />} checked={value === true} onChange={set} />
       ) : (
