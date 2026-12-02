@@ -10,6 +10,7 @@ background worker delivers it.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import UploadFile
 
 from app.api.spa_pages import spa_response
 from app.db.models import BroadcastLog
@@ -34,6 +36,7 @@ from app.services.broadcast_audience import (
     stored_label,
     takes_filters,
 )
+from app.services.broadcast_media import CAPTION_MAX, MAX_UPLOAD_BYTES, BroadcastMedia, delete_upload, media_label, write_upload
 from app.services.broadcast_queue import (
     ACTIVE_STATUSES,
     MAX_TEXT_LENGTH,
@@ -48,6 +51,7 @@ from app.services.campaigns import RECIPIENT_LIMIT
 from app.services.marketing_nav import can_open_campaigns
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.redact import user_safe_error
+from app.services.security_policy import content_length_ok
 from app.services.shop_broadcast import MAX_SHOP_TEXT_UTF16, queue_shop_broadcast
 
 PLATFORM_PATH = "/broadcast"
@@ -56,6 +60,10 @@ CAMPAIGNS_PATH = "/campaigns"
 API_PREFIX = "/api/panel"
 HISTORY_LIMIT = 40
 SNIPPET_LENGTH = 120
+MEDIA_FIELD = "media"
+# Room for the text, buttons and filters next to the largest media file.
+MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 256 * 1024
+TOO_LARGE = "حجم فایل بیش از حد مجاز است"
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +124,7 @@ def history_row(row: BroadcastLog) -> dict[str, Any]:
         "text_snippet": text[:SNIPPET_LENGTH],
         "text_truncated": len(text) > SNIPPET_LENGTH,
         "has_buttons": bool(row.buttons),
+        "media_label": media_label(row.media_kind) if row.media_kind else "",
         "total": int(row.total or 0),
         "ok_count": int(row.ok_count or 0),
         "fail_count": int(row.fail_count or 0),
@@ -152,6 +161,8 @@ async def page_data(session: AsyncSession, page: BroadcastPage, staff: Mapping[s
         "max_text": MAX_TEXT_LENGTH if page.is_platform else MAX_SHOP_TEXT_UTF16,
         "campaigns_href": CAMPAIGNS_PATH if can_open_campaigns(staff) else "",
         "history": [history_row(row) for row in history],
+        # A photo or video caption is shorter than a text message (Telegram's limit).
+        "caption_max": CAPTION_MAX,
         # «زمان ارسال»: today and the next days (Tehran), each with its offset and label.
         "send_days": [{"offset": int(day.offset), "label": day.label} for day in day_choices()],
         # One per page load: a repeated submit of the same form queues one message.
@@ -168,7 +179,20 @@ async def audience_count(session: AsyncSession, page: BroadcastPage, params: Map
     return JSONResponse({"count": await count_audience(session, spec, shop_id=page.shop_id), "label": spec.label})
 
 
-async def queue_from_form(session: AsyncSession, page: BroadcastPage, form: Mapping, *, actor: str) -> BroadcastLog:
+async def media_from_form(form: Mapping, page: BroadcastPage) -> BroadcastMedia | None:
+    """Store the photo or video chosen in the form, if any; raises ``ValueError`` with a safe reason."""
+    upload = form.get(MEDIA_FIELD)
+    if not isinstance(upload, UploadFile) or not upload.filename:
+        return None
+    data = await upload.read(MAX_UPLOAD_BYTES + 1)
+    if not data:
+        return None
+    return await asyncio.to_thread(write_upload, data, shop_id=page.shop_id)
+
+
+async def queue_from_form(
+    session: AsyncSession, page: BroadcastPage, form: Mapping, *, actor: str, media: BroadcastMedia | None = None
+) -> BroadcastLog:
     """Queue the composed message once (the request token makes a repeated submit return the same row)."""
     spec = spec_from_form(form, shop_id=page.shop_id)
     send_after = send_time_from_form(form)
@@ -179,7 +203,7 @@ async def queue_from_form(session: AsyncSession, page: BroadcastPage, form: Mapp
             text=str(form.get("text") or ""),
             audience=spec,
             created_by=actor,
-            request=BroadcastRequest(form.get("request_token"), buttons, send_after),
+            request=BroadcastRequest(form.get("request_token"), buttons, send_after=send_after, media=media),
         )
     return await queue_shop_broadcast(
         session,
@@ -190,7 +214,19 @@ async def queue_from_form(session: AsyncSession, page: BroadcastPage, form: Mapp
         buttons=buttons,
         audience=spec,
         send_after=send_after,
+        media=media,
     )
+
+
+async def submit_form(session: AsyncSession, page: BroadcastPage, form: Mapping, *, actor: str) -> BroadcastLog:
+    """Store the media, then queue; a rejected message leaves no stored file behind."""
+    media = await media_from_form(form, page)
+    try:
+        return await queue_from_form(session, page, form, actor=actor, media=media)
+    except ValueError:
+        if media is not None:
+            await asyncio.to_thread(delete_upload, media.file_name, shop_id=page.shop_id)
+        raise
 
 
 def staff_actor(staff: Mapping) -> str:
@@ -223,8 +259,10 @@ def register_broadcast_routes(
     @app.post(path)
     async def broadcast_send(request: Request, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
         page = resolve(staff)
+        if not content_length_ok(request.headers.get("content-length"), MAX_BODY_BYTES):
+            return redirect(page, err=TOO_LARGE)
         try:
-            log = await queue_from_form(session, page, await request.form(), actor=staff_actor(staff))
+            log = await submit_form(session, page, await request.form(), actor=staff_actor(staff))
         except ValueError as exc:
             await session.rollback()
             return redirect(page, err=user_safe_error(exc))
