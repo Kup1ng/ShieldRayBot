@@ -674,3 +674,5 @@ tests/test_payment_reject_reasons.py
 
 # Unanswered ticket reminders: each shop's own switch and staff, one claim per waiting period.
 tests/test_ticket_reminders.py
+# Premium icons on staff-named buttons stay in their own shop.
+tests/test_button_premium_icons.py

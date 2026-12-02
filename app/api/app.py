@@ -3032,7 +3032,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     ):
         from urllib.parse import quote
 
-        from app.services.support_contacts import contacts_from_form_json, save_support_contacts
+        from app.services.support_contacts import contacts_from_form_json, save_submitted_support_contacts
 
         form = await request.form()
         raw = form.get("support_contacts")
@@ -3043,7 +3043,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                     f"/tickets?supports=1&stab=contacts&err={quote(err)}",
                     status_code=303,
                 )
-            await save_support_contacts(session, contacts or [])
+            # Each contact keeps the premium icon set for it in the bot.
+            await save_submitted_support_contacts(session, contacts or [])
             return RedirectResponse("/tickets?supports=1&stab=contacts&saved=1", status_code=303)
 
         # Legacy single-row upsert (bot / older clients)
