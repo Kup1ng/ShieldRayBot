@@ -9,7 +9,13 @@ from unittest.mock import AsyncMock, patch
 
 from app.api.panel_session import session_payload
 from app.services import panel_inbox
-from app.services.panel_sidebar_cache import invalidate_sidebar_counts, peek_sidebar_counts, store_sidebar_counts
+from app.services.panel_sidebar_cache import (
+    invalidate_sidebar_counts,
+    peek_sidebar_counts,
+    sidebar_cache_key,
+    store_sidebar_counts,
+)
+from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 STAFF = {"role": "reseller", "bot_user_id": 7}
 
@@ -63,6 +69,16 @@ class SessionInboxCountTests(unittest.TestCase):
             alerts = self.payload(count)
             self.assertEqual(alerts["inbox_count"], 0)
             self.assertFalse(alerts["inbox"])
+
+
+class InboxListRefreshesTheBadgeTests(RoutesHarness):
+    async def test_opening_the_inbox_drops_the_cached_badge_count(self) -> None:
+        key = sidebar_cache_key(OWNER_SESSION)
+        store_sidebar_counts(key, 0, 9)
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
+        response = await self.client.get("/api/panel/inbox", headers={"cookie": cookie})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(peek_sidebar_counts(key))
 
 
 if __name__ == "__main__":

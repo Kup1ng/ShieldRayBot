@@ -1,12 +1,13 @@
 "use client";
 
 import { Alert, Button } from "@heroui/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Icon } from "@/icons/Icon";
 
 import { run, usePending } from "../../core/actions";
 import { useJson } from "../../core/data";
+import { usePanelSession } from "../../core/session";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader } from "../../ui/Page";
 import { Loadable } from "../../ui/States";
@@ -96,6 +97,12 @@ function InboxBody({ data, onDismiss, onReload }: { data: InboxData; onDismiss: 
 function InboxContent() {
   const inbox = useJson<InboxData>("/api/panel/inbox");
   const [dismiss, setDismiss] = useState<DismissTarget | null>(null);
+  const { refresh } = usePanelSession();
+  const shown = inbox.status === "ready" ? inbox.data : null;
+  // Each load of the list (a dismissal included) brings the header and sidebar counts in step with it.
+  useEffect(() => {
+    if (shown) void refresh();
+  }, [shown, refresh]);
   return (
     <>
       <PageHeader icon="solar:bell-bold" tone="orange" title="اعلان‌ها و مرکز اقدام" description="هشدارهای فروشگاه و کارهایی که امروز منتظر شما هستند" />

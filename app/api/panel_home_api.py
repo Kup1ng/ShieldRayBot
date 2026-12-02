@@ -29,6 +29,7 @@ from app.services.panel_home_payload import (
     overview_payload,
     staff_actions_payload,
 )
+from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services.platform_identity import identity_help_fa
 from app.services.resource_cost import job_usage_rows
 from app.services.staff_audit import (
@@ -140,7 +141,10 @@ def register_panel_home_api(
     ):
         from app.services.panel_inbox import build_inbox_context
 
-        return _json(inbox_payload(await build_inbox_context(session, request, staff)))
+        payload = inbox_payload(await build_inbox_context(session, request, staff))
+        # The page refreshes the session next: its badge then counts the rows this list shows.
+        invalidate_sidebar_counts(sidebar_cache_key(staff))
+        return _json(payload)
 
     @app.get("/api/panel/security")
     async def panel_security(staff: dict = Depends(require_staff)):
