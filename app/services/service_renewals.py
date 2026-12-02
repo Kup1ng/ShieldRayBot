@@ -44,6 +44,11 @@ RENEWAL_LABELS = {
 
 
 RENEWAL_TYPE_MISMATCH = "تمدید فقط با پلن‌های همین نوع سرویس ممکن است"
+# When nothing of the service's own type can be renewed onto (at most 200 characters: a Telegram alert).
+RENEWAL_UNAVAILABLE = (
+    "امکان تمدید این سرویس وجود ندارد، چون پلن‌های دستهٔ آن دیگر برای تمدید عرضه نمی‌شوند. "
+    "می‌توانید از «خرید اشتراک» یک سرویس جدید تهیه کنید."
+)
 
 
 @dataclass(slots=True)

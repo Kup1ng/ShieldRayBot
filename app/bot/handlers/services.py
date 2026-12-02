@@ -48,7 +48,7 @@ from app.services.redact import user_safe_error
 from app.services.service_live_info import fetch_live_service_info, with_stored_quota
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
-from app.services.service_renewals import RenewalChoices, load_renewal_choices, load_service_plan
+from app.services.service_renewals import RENEWAL_UNAVAILABLE, RenewalChoices, load_renewal_choices, load_service_plan
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
@@ -620,7 +620,7 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         return
     choices, categories = await _renewal_choices(session, svc)
     if not choices.options:
-        await callback.answer(feedback.NO_PLANS, show_alert=True)
+        await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
         return
     await callback.answer()
     ui = await get_all_settings(session)

@@ -551,6 +551,14 @@ describe("renewal", () => {
     expect(await screen.findByText("پلنی برای تمدید فعال نیست.")).toBeTruthy();
   });
 
+  it("says why the service cannot be renewed when its own type is no longer offered", async () => {
+    const why = "امکان تمدید این سرویس وجود ندارد، چون پلن‌های دستهٔ آن دیگر برای تمدید عرضه نمی‌شوند.";
+    mount({ [OPTIONS_PATH]: { json: { ...OPTIONS, current: null, plans: [], unavailable: why } } });
+    await screen.findByRole("heading", { name: "سرویس فعلی" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "تمدید سرویس" }));
+    expect(await screen.findByText(why)).toBeTruthy();
+  });
+
   it("a payment is never sent before «پرداخت»: choosing a plan only reads the preview", async () => {
     const api = mount({
       [OPTIONS_PATH]: { json: OPTIONS },

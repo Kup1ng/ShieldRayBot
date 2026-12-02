@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.bot.panel_history import panel_history
 from app.db.models import BotUser, Plan, PlanCategory, UserService
-from app.services.service_renewals import renewal_choices
+from app.services.service_renewals import RENEWAL_UNAVAILABLE, renewal_choices
 from tests.chat_sim import ChatSim
 
 BACK = "بازگشت"
@@ -134,6 +134,15 @@ class SameTypeRenewalTests(_RenewalFlow):
         await self.tap("svc:renew:71")
         self.assertEqual(self.buttons(), before)
         self.assertTrue(self.sim.telegram.alerts)
+
+    async def test_an_empty_own_category_tells_the_customer_to_buy_a_new_service(self) -> None:
+        async with self.sim.Session() as session:
+            for plan_id in (1, 2):
+                (await session.get(Plan, plan_id)).is_active = False
+            await session.commit()
+        await self.tap("svc:renew:70")
+        self.assertEqual(self.sim.telegram.alerts[-1], RENEWAL_UNAVAILABLE)
+        self.assertNotIn("svc:renewpay:", " ".join(d for _, d in self.buttons()))
 
 
 class UnknownTypeRenewalTests(_RenewalFlow):

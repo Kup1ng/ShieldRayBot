@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.miniapp_feeds import catalog_plans_payload
 from app.api.miniapp_renewal import register_miniapp_renewal
 from app.db.models import Base, BotUser, Plan, PlanCategory, ResellerPlanTerm, ResellerProfile, UserService
+from app.services.service_renewals import RENEWAL_UNAVAILABLE
 from tests.pgtest import pg_engine
 
 SHOP = 900
@@ -146,6 +147,19 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         by_id = {p["id"]: p for p in (await catalog_plans_payload(self.session))["plans"]}
         self.assertEqual((by_id[1]["description"], by_id[2]["description"]), ("مناسب استفادهٔ روزانه", ""))
+
+    async def test_an_empty_own_category_says_why_renewal_is_unavailable(self) -> None:
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            for plan in (1, 2):
+                (await session.get(Plan, plan)).is_active = False
+            await session.commit()
+        response = await self.options(70)
+        data = response.json()
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(data["unavailable"], RENEWAL_UNAVAILABLE)
+        self.assertEqual((data["current"], data["categories"], data["other"], data["plans"]), (None, [], [], []))
+        response = await self.options(74)
+        self.assertEqual(response.json()["unavailable"], "", "a service of unknown type still has plans to choose")
 
     async def test_a_linked_service_is_refused(self) -> None:
         response = await self.options(72)
