@@ -8,6 +8,7 @@ import { Icon } from "@/icons/Icon";
 import { run, takeFlash } from "../../core/actions";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
 import { fa, toman } from "../../core/format";
+import { disableRequest, enableHold } from "../accountHold/accountHold";
 import { PanelShell } from "../../layout/PanelShell";
 import { BulkBar, PagerBar, SearchBar, type BulkButton } from "../../ui/Data";
 import { SelectInput } from "../../ui/Fields";
@@ -18,6 +19,7 @@ import { ColorTagDialog } from "./ColorTagDialog";
 import { CreateDialog } from "./CreateDialogs";
 import { RESELLER_TABS } from "./labels";
 import { legacyEditTarget } from "./legacyEdit";
+import { ReasonDialog as HoldReasonDialog, type ReasonRequest as HoldReasonRequest } from "../users/ReasonDialog";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { ResellersTable, type RowHandlers } from "./ResellersTable";
 import { OwnerCards } from "./SettingsCards";
@@ -122,6 +124,7 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
   const query = useQuery();
   const [keys, setKeys] = useState<Selection>(new Set());
   const [reason, setReason] = useState<ReasonRequest | null>(null);
+  const [holdReason, setHoldReason] = useState<HoldReasonRequest | null>(null);
   const ids = useMemo(() => selectedIds(keys, data.rows), [keys, data.rows]);
   const done = () => {
     setKeys(new Set());
@@ -133,6 +136,11 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
     onTag,
     onDeleteShop: (row) => setReason(deleteShopRequest(row, done)),
     onDeleteUser: (row) => setReason(deleteUserRequest(row, done)),
+    onHold: (row, op) => {
+      const target = { kind: "shop" as const, id: row.user_id, name: row.name };
+      if (op === "disable") setHoldReason(disableRequest(target, done));
+      else void enableHold(target, done);
+    },
   };
 
   const bulkButtons: BulkButton[] = (["grant_miniapp", "delete_reseller", "delete_user"] as const).map((key) => ({
@@ -161,6 +169,7 @@ function ListSection({ data, reload, onTag }: { data: ResellerList; reload: () =
       )}
       <BulkBar selected={ids.length} buttons={bulkButtons} onClear={() => setKeys(new Set())} label="عملیات گروهی نمایندگان" />
       <ReasonDialog request={reason} onClose={() => setReason(null)} />
+      <HoldReasonDialog request={holdReason} onClose={() => setHoldReason(null)} />
     </GlassSection>
   );
 }

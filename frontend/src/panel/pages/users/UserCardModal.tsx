@@ -6,6 +6,8 @@ import { IconTile } from "@/components/ui/IconTile";
 
 import { useJson } from "../../core/data";
 import { fa, faText } from "../../core/format";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
+import { holdChip } from "../accountHold/accountHold";
 import { ErrorBlock, LoadingBlock } from "../../ui/States";
 import { cardEditHref, expireToneClass, money, roleLabel } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
@@ -41,7 +43,28 @@ function CardBadges({ card }: { card: UserCard }) {
         </Chip>
       ) : null}
       {card.risk_tag ? <RiskTagChip tag={card.risk_tag} /> : null}
+      <AccountHoldChip hold={card.account_hold?.hold} />
     </>
+  );
+}
+
+/** The open hold, if any: why, who, and how far it got. The action itself is on the edit screen. */
+function HoldSummary({ card }: { card: UserCard }) {
+  const hold = card.account_hold?.hold;
+  if (!hold || !holdChip(hold.status)) return null;
+  return (
+    <section className="inset-tile flex flex-col gap-1 rounded-lg p-4" aria-label="غیرفعال‌سازی کامل">
+      <h3 className="text-sm font-semibold text-foreground">غیرفعال‌سازی کامل</h3>
+      {hold.reason ? (
+        <p className="text-sm" dir="auto">
+          <span className="text-muted">علت: </span>
+          {hold.reason}
+        </p>
+      ) : null}
+      <p className="text-xs text-muted">
+        خاموش‌شده با این کار <bdi className="num">{fa(hold.turned_off)}</bdi> · از قبل خاموش <bdi className="num">{fa(hold.already_off)}</bdi> · در انتظار پنل <bdi className="num">{fa(hold.waiting)}</bdi>
+      </p>
+    </section>
   );
 }
 
@@ -72,6 +95,8 @@ function CardBody({ card, onMessage }: { card: UserCard; onMessage: () => void }
           <CardActions card={card} onMessage={onMessage} />
         </UserIdentity>
       </section>
+
+      <HoldSummary card={card} />
 
       <section className="inset-tile rounded-lg p-4" aria-label="خلاصهٔ حساب">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { run, usePending } from "../../core/actions";
 import type { ActionResult } from "../../core/api";
 import { Ltr } from "../../ui/Data";
+import { SHOP_SWITCH_LOCKED } from "../accountHold/accountHold";
 import { FormSection, SwitchInput, TextInput } from "../../ui/Fields";
 import { GlassSection } from "../../ui/Page";
 import { FormActions } from "./Actions";
@@ -37,6 +38,8 @@ export function EditProfileForm({ data, onSettled }: { data: ResellerEdit; onSet
   const [form, setForm] = useState<EditFormState>(() => initialState(data));
   const { pending, track } = usePending();
   const { profile } = data;
+  // An open account hold keeps the shop off; only its release from the list turns it on again.
+  const held = Boolean(data.account_hold?.hold);
   const set = <K extends keyof EditFormState>(key: K, value: EditFormState[K]) => setForm((current) => ({ ...current, [key]: value }));
 
   const togglePerm = (key: string, on: boolean) => set("perms", on ? Array.from(new Set([...form.perms, key])) : form.perms.filter((k) => k !== key));
@@ -83,7 +86,13 @@ export function EditProfileForm({ data, onSettled }: { data: ResellerEdit; onSet
           onChange={(next) => set("botAdminIds", next)}
         />
 
-        <SwitchInput label="نماینده فعال" checked={form.isActive} onChange={(value) => set("isActive", value)} />
+        <SwitchInput
+          label="نماینده فعال"
+          checked={form.isActive}
+          onChange={(value) => set("isActive", value)}
+          disabled={held}
+          help={held ? SHOP_SWITCH_LOCKED : undefined}
+        />
 
         <FormActions submitLabel="ذخیره" pending={pending} />
       </form>

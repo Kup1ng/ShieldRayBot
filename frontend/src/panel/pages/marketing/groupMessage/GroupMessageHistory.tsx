@@ -73,6 +73,7 @@ function TextCell({ row }: { row: BroadcastRow }) {
       {row.has_buttons || row.media_label ? (
         <div className="flex flex-wrap gap-1">
           {row.has_buttons ? <StatusChip color="default">با دکمه</StatusChip> : null}
+          {row.has_buttons && row.share_buttons ? <StatusChip color="default">قابل فوروارد</StatusChip> : null}
           {row.media_label ? <StatusChip color="default">{row.media_label}</StatusChip> : null}
         </div>
       ) : null}

@@ -20,6 +20,8 @@ export type ServiceRow = {
   error?: string | null;
   error_message?: string | null;
   auto_renew?: AutoRenewState;
+  /** The shop lets this customer change this service's subscription link (single-service response). */
+  link_reset_allowed?: boolean;
   /** What was bought (only on the single-service response); null for a service without a plan. */
   plan?: PurchasedPlan | null;
 };
@@ -130,3 +132,9 @@ export type Guide = {
 
 export const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
 export const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «پرداخت» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
+
+/** GET /api/mini/service/{id}/link-reset: whether the shop offers a new link and how many changes remain. */
+export type LinkResetOffer = { offered: boolean; left: number };
+
+/** POST /api/mini/service/{id}/link-reset: `subscription_url` only when the change is done. */
+export type LinkResetOutcome = { status: string; subscription_url: string | null };

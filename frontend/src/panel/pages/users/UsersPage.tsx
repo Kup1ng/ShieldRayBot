@@ -10,6 +10,7 @@ import { run, type Ask } from "../../core/actions";
 import { FALLBACK_ERROR, panelAction } from "../../core/api";
 import { useJson, useQuery, useUrlFlash } from "../../core/data";
 import { fa } from "../../core/format";
+import { disableRequest, enableHold } from "../accountHold/accountHold";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "../../ui/States";
@@ -148,6 +149,10 @@ export function UsersContent() {
           await run(`/users/${row.id}/quick-renew`, { ...returnFields, reason: text }, { success: "سرویس تمدید شد", refresh });
         },
       });
+    } else if (action === "hold_disable") {
+      setReason(disableRequest({ kind: "customer", id: row.id, name: row.name }, refresh));
+    } else if (action === "hold_enable") {
+      await enableHold({ kind: "customer", id: row.id, name: row.name }, refresh);
     } else if (action === "block") {
       await run(`/users/${row.id}/block`, {}, {
         ask: {

@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from "../../ui/ScreenState";
 import { AutoRenewSwitch } from "./AutoRenew";
 import { CancellationSheet } from "./CancellationSheet";
 import { openGuides, rememberSubscriptionUrl } from "./guides";
+import { LinkResetSheet } from "./LinkResetSheet";
 import { ManageTile } from "./ManageTile";
 import { QrSheet } from "./QrSheet";
 import { RenewFlow } from "./RenewFlow";
@@ -141,6 +142,22 @@ export function ServiceScreen() {
           />
         ) : null}
       </section>
+
+      {open && service.link_reset_allowed ? (
+        <section aria-label="لینک اشتراک سرویس" className="flex gap-3">
+          <ManageTile
+            icon="solar:link-round-bold"
+            tone="blue"
+            label="تغییر لینک اشتراک"
+            onPress={() =>
+              openSheet({
+                title: "تغییر لینک اشتراک",
+                render: () => <LinkResetSheet serviceId={id} onChanged={() => reload(true)} />,
+              })
+            }
+          />
+        </section>
+      ) : null}
     </>
   );
 }

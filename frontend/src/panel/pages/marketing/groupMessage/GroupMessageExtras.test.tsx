@@ -257,3 +257,68 @@ describe("photo or video and test send", () => {
     expect((screen.getByRole("textbox", { name: /^متن پیام/ }) as HTMLTextAreaElement).value).toBe("سلام");
   });
 });
+
+describe("buttons that survive a forward", () => {
+  async function addButton(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "افزودن دکمه" }));
+    await user.type(screen.getByRole("textbox", { name: "متن دکمهٔ ۱" }), "تمدید");
+  }
+
+  it("offers the switch only once there is a button, and sends share_buttons with the send", async () => {
+    const user = userEvent.setup();
+    serve(pageData());
+    mount();
+    await typeText(user, "سلام");
+    const toggle = await screen.findByRole("switch", { name: /^قابل فوروارد/ });
+    expect((toggle as HTMLInputElement).disabled || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+    await addButton(user);
+    await user.click(screen.getByRole("switch", { name: /^قابل فوروارد/ }));
+    const form = await sendNow(user);
+    expect(form.get("share_buttons")).toBe("1");
+    expect(form.getAll("btn_label")).toEqual(["تمدید"]);
+  });
+
+  it("sends no share_buttons while the switch is off, and none without buttons", async () => {
+    const user = userEvent.setup();
+    serve(pageData());
+    mount();
+    await typeText(user, "سلام");
+    await addButton(user);
+    const form = await sendNow(user);
+    expect(form.has("share_buttons")).toBe(false);
+  });
+
+  it("puts share_buttons on the test send too", async () => {
+    const user = userEvent.setup();
+    serve(pageData());
+    sendFetch.mockResolvedValue(new Response(JSON.stringify({ message: "پیام آزمایشی فرستاده شد" }), { status: 200 }));
+    mount();
+    await typeText(user, "سلام");
+    await addButton(user);
+    await user.click(screen.getByRole("switch", { name: /^قابل فوروارد/ }));
+    await user.click(screen.getByRole("button", { name: "ارسال آزمایشی" }));
+    await screen.findByText("پیام آزمایشی فرستاده شد", {}, SLOW);
+    expect(((sendFetch.mock.calls[0] as [string, RequestInit])[1].body as FormData).get("share_buttons")).toBe("1");
+  });
+
+  it("marks a forwardable message in the history and links to the channels page the server names", async () => {
+    const user = userEvent.setup();
+    serve(pageData({ channels_href: "/shop-channels", history: [historyRow({ has_buttons: true, share_buttons: true })] }));
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    mount();
+    expect(within(await screen.findByRole("grid", { name: "تاریخچه ارسال" })).getByText("قابل فوروارد")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "گزینه‌های بیشتر پیام گروهی" }));
+    await user.click(await screen.findByRole("menuitem", { name: "کانال‌ها" }));
+    expect(assign).toHaveBeenCalledWith("/shop-channels");
+  });
+
+  it("offers no channels link when the server gives none or a foreign address", async () => {
+    const user = userEvent.setup();
+    serve(pageData({ channels_href: "https://evil.example/x" }));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "گزینه‌های بیشتر پیام گروهی" }));
+    await screen.findByRole("menuitem", { name: "قالب‌های دکمه" });
+    expect(screen.queryByRole("menuitem", { name: "کانال‌ها" })).toBeNull();
+  });
+});

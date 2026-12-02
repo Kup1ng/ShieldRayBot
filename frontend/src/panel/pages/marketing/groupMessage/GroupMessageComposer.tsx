@@ -9,7 +9,7 @@ import { Icon } from "@/icons/Icon";
 
 import { run } from "../../../core/actions";
 import { fa } from "../../../core/format";
-import { SubmitButton, TextAreaInput } from "../../../ui/Fields";
+import { SubmitButton, SwitchInput, TextAreaInput } from "../../../ui/Fields";
 import { GlassSection } from "../../../ui/Page";
 import { PREVIEW_LAYOUT } from "../../../settings-ui/TelegramPreview";
 import { ButtonEditor } from "../../messageButtons/ButtonEditor";
@@ -35,6 +35,7 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
   const [audience, setAudience] = useState<AudienceDraft>(() => initialAudience(data.segment_groups));
   const [text, setText] = useState("");
   const [media, setMedia] = useState<File | null>(null);
+  const [share, setShare] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleDraft>(() => initialSchedule(data.send_days));
   const [pending, setPending] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -51,7 +52,7 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
   const sendTest = async () => {
     setTesting(true);
     try {
-      const result = await postTestSend(data.page_path, buildTestForm({ text, rows, media }));
+      const result = await postTestSend(data.page_path, buildTestForm({ text, rows, media, share }));
       if (result.ok) toast.success(result.message);
       else toast.danger(result.message);
     } finally {
@@ -64,7 +65,7 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
     if (!canSend || count.status !== "ready" || reach === null) return;
     setPending(true);
     try {
-      const result = await run(data.page_path, buildSendForm({ text, token, audience, rows, media, schedule: schedule.enabled ? schedule : null }, data), {
+      const result = await run(data.page_path, buildSendForm({ text, token, audience, rows, media, share, schedule: schedule.enabled ? schedule : null }, data), {
         ask: {
           title: "ارسال پیام گروهی",
           text: `پیام برای ${fa(reach)} نفر در صف ارسال قرار می‌گیرد${count.label ? ` (${count.label})` : ""}. پیام‌های فرستاده‌شده برنمی‌گردند.`,
@@ -77,6 +78,7 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
       if (result?.ok) {
         setText("");
         setMedia(null);
+        setShare(false);
         setSchedule(initialSchedule(data.send_days));
         onRowsChange([]);
         setToken(newRequestKey());
@@ -111,6 +113,13 @@ export function GroupMessageComposer({ data, rows, onRowsChange, reload }: Compo
         <MediaSection file={media} onChange={setMedia} />
         <GlassSection title="دکمه‌ها (اختیاری)" description={`تا ${fa(data.button_max)} دکمه زیر پیام؛ مشتری با یک لمس به همان بخش ربات می‌رود.`}>
           <ButtonEditor data={data} rows={rows} onChange={onRowsChange} />
+          <SwitchInput
+            label="قابل فوروارد"
+            help="دکمه‌ها لینک ربات می‌شوند و با فوروارد پیام هم می‌مانند؛ فقط کسانی شمرده می‌شوند که وارد ربات شوند. بدون دکمه اثری ندارد."
+            checked={share}
+            onChange={setShare}
+            disabled={rows.length === 0}
+          />
         </GlassSection>
         <ScheduleSection draft={schedule} days={data.send_days} onChange={setSchedule} />
         <div className="flex flex-wrap items-center gap-3">

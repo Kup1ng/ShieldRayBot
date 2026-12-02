@@ -1,6 +1,7 @@
 /** Shapes of the reseller endpoints in app/api/panel_resellers_api.py. */
 
 import type { Pager } from "../../ui/Data";
+import type { HoldPanel, HoldRowFields } from "../accountHold/types";
 import type { RiskTag } from "../users/types";
 
 export type { RiskTag };
@@ -8,7 +9,7 @@ export type { RiskTag };
 export type ShopStatus = "active" | "inactive";
 export type SetupState = "complete" | "no_bot" | "none";
 
-export type ResellerRow = {
+export type ResellerRow = HoldRowFields & {
   user_id: number;
   name: string;
   telegram_id: number;
@@ -23,6 +24,8 @@ export type ResellerRow = {
 };
 
 export type ResellerList = {
+  /** Only the Owner may turn a shop off with all its services. */
+  can?: { account_hold: boolean };
   q: string;
   color: string;
   color_tags: RiskTag[];
@@ -72,6 +75,8 @@ export type ResellerEdit = {
   miniapp_status: string;
   color_tags: RiskTag[];
   topup_nonce: string;
+  /** Always the platform scope; null when the staff member may not use it. */
+  account_hold?: HoldPanel | null;
 };
 
 export type ShopReview = {

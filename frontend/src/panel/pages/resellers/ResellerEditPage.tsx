@@ -11,6 +11,8 @@ import type { ActionResult } from "../../core/api";
 import { pathId, useJson, useQuery, useUrlFlash } from "../../core/data";
 import { toman } from "../../core/format";
 import { PanelShell } from "../../layout/PanelShell";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
+import { AccountHoldSection } from "../accountHold/AccountHoldSection";
 import { RiskTagChip } from "../users/RiskTagChip";
 import type { UserIdentityData } from "../users/types";
 import { UserIdentity } from "../users/UserIdentity";
@@ -111,7 +113,7 @@ function DangerSections({ data, onSettled }: { data: ResellerEdit; onSettled: (r
 }
 
 /** The same header as the user card and the user edit screen: whose account this is, before any setting. */
-export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "color_tags"> }) {
+export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "color_tags" | "account_hold"> }) {
   const { user } = data;
   // The handle and the blocked state come from the users API; the header shows at once from what this screen has.
   const identity = useJson<UserIdentityData>(`/api/panel/users/${user.id}/identity`).data;
@@ -121,6 +123,7 @@ export function ResellerIdentity({ data }: { data: Pick<ResellerEdit, "user" | "
       <StatusChip color={user.role === "reseller" ? "success" : "default"}>{roleLabel(user.role)}</StatusChip>
       {identity ? <StatusChip color={identity.is_blocked ? "danger" : "success"}>{identity.is_blocked ? "مسدود" : "فعال"}</StatusChip> : null}
       <RiskTagChip tag={{ key: user.color_tag as "green", title: data.color_tags.find((t) => t.key === user.color_tag)?.title ?? "" }} />
+      {data.account_hold?.hold ? <AccountHoldChip hold={data.account_hold.hold} /> : null}
     </>
   );
   return (
@@ -172,6 +175,7 @@ function EditBody({ id, onOpenTerms }: { id: number; onOpenTerms: () => void }) 
         {(data) => (
           <div className="flex flex-col gap-6">
             <ResellerIdentity data={data} />
+            {data.account_hold ? <AccountHoldSection kind="shop" id={data.user.id} name={data.user.name} panel={data.account_hold} onDone={reload} /> : null}
             <ShopTermsEntry onOpen={onOpenTerms} />
             <GlassSection title="تگ ریسک" description="چهار سطح ثابت برای نماینده — دیفالت «مطمئن». فقط کارکنان می‌بینند.">
               <ColorTagPanel userId={data.user.id} current={data.user.color_tag} tags={data.color_tags} onDone={reload} />

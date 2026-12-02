@@ -3,6 +3,8 @@
 import { Checkbox, Chip, Table, type Selection } from "@heroui/react";
 
 import { fa, faId } from "../../core/format";
+import { holdMenuEntry } from "../accountHold/accountHold";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
 import { Ltr, RowMenu, StatusChip, type MenuAction } from "../../ui/Data";
 import { UserNameLink } from "../../ui/UserNameLink";
 import { roleLabel, SETUP_LABELS, STATUS_LABELS } from "./labels";
@@ -15,13 +17,16 @@ export type RowHandlers = {
   onTag: (row: ResellerRow) => void;
   onDeleteShop: (row: ResellerRow) => void;
   onDeleteUser: (row: ResellerRow) => void;
+  onHold: (row: ResellerRow, op: "disable" | "enable") => void;
 };
 
 /** What the row's menu offers the owner. */
 export function rowActions(row: ResellerRow, h: RowHandlers): MenuAction[] {
+  const holds = (row.account_hold_ops ?? []).map((op): MenuAction => ({ ...holdMenuEntry(op), onAction: () => h.onHold(row, op) }));
   return [
     { id: "edit", label: "ویرایش", icon: "solar:pen-linear", onAction: () => h.onEdit(row) },
     { id: "tag", label: "تگ ریسک", icon: "solar:tag-linear", onAction: () => h.onTag(row) },
+    ...holds,
     { id: "delete_shop", label: "حذف نمایندگی", icon: "solar:trash-bin-minimalistic-linear", danger: true, onAction: () => h.onDeleteShop(row) },
     { id: "delete_user", label: "حذف کاربر", icon: "solar:user-cross-linear", danger: true, onAction: () => h.onDeleteUser(row) },
   ];
@@ -112,7 +117,10 @@ export function ResellersTable({
                     </Chip>
                   </Table.Cell>
                   <Table.Cell>
-                    <StatusChip color={status.color}>{status.label}</StatusChip>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusChip color={status.color}>{status.label}</StatusChip>
+                      <AccountHoldChip hold={row.account_hold} />
+                    </div>
                   </Table.Cell>
                   <Table.Cell className="hidden xl:table-cell">{row.web_username ? <Ltr>{row.web_username}</Ltr> : "—"}</Table.Cell>
                   <Table.Cell className="hidden xl:table-cell">{row.bot_username ? <Ltr>@{row.bot_username}</Ltr> : "—"}</Table.Cell>

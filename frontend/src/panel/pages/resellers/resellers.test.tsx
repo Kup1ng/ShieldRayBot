@@ -42,7 +42,7 @@ const ROW: ResellerRow = {
   wallet_balance: 0,
 };
 
-const HANDLERS = { onEdit: vi.fn(), onTag: vi.fn(), onDeleteShop: vi.fn(), onDeleteUser: vi.fn() };
+const HANDLERS = { onEdit: vi.fn(), onTag: vi.fn(), onDeleteShop: vi.fn(), onDeleteUser: vi.fn(), onHold: vi.fn() };
 
 describe("reseller row actions", () => {
   it("offers the owner the whole menu", () => {

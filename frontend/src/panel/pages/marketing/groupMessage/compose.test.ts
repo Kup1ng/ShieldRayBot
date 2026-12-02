@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ButtonRow } from "../../messageButtons/types";
 import { chooseSegment, initialAudience } from "./audience";
-import { buildSendForm, newRequestKey } from "./compose";
+import { buildSendForm, buildTestForm, newRequestKey } from "./compose";
 import { pageData, TOKEN } from "./testData";
 
 const row = (patch: Partial<ButtonRow> = {}): ButtonRow => ({ key: 1, target: "shop", label: "تمدید", url: "", style: "primary", plan: "", ...patch });
@@ -40,5 +40,14 @@ describe("the send form", () => {
     expect(form.getAll("btn_url")).toEqual(["", "https://example.com", ""]);
     expect(form.getAll("btn_style")).toEqual(["primary", "", "danger"]);
     expect(form.getAll("btn_plan")).toEqual(["", "", "11"]);
+  });
+
+  it("sends share_buttons only when asked and only with a button to keep working", () => {
+    const audience = initialAudience(data.segment_groups);
+    expect(buildSendForm({ text: "x", token: TOKEN, audience, rows: [row()], share: true }, data).get("share_buttons")).toBe("1");
+    expect(buildSendForm({ text: "x", token: TOKEN, audience, rows: [row()], share: false }, data).has("share_buttons")).toBe(false);
+    expect(buildSendForm({ text: "x", token: TOKEN, audience, rows: [], share: true }, data).has("share_buttons")).toBe(false);
+    expect(buildTestForm({ text: "x", rows: [row()], share: true }).get("share_buttons")).toBe("1");
+    expect(buildTestForm({ text: "x", rows: [row()] }).has("share_buttons")).toBe(false);
   });
 });

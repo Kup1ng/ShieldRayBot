@@ -185,6 +185,8 @@ export type BroadcastRow = {
   scheduled_for: string;
   /** «عکس» or «ویدیو» when the message carries media, else "". */
   media_label: string;
+  /** The buttons are links to the bot, so they keep working when the message is forwarded. */
+  share_buttons?: boolean;
 };
 
 /** /api/panel/random-discounts (app/api/random_discounts.py). */

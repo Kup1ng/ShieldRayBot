@@ -33,6 +33,8 @@ export type GroupMessageData = ButtonEditorData & {
   send_days: SendDay[];
   /** The campaigns page the staff member may open from here, or empty. */
   campaigns_href: string;
+  /** The channels page the staff member may open from here, or empty. */
+  channels_href?: string;
   history: BroadcastRow[];
   /** One per page load: a repeated submit of the same form queues one message. */
   request_token: string;

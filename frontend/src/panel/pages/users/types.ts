@@ -1,5 +1,7 @@
 /** Shapes of the JSON the customer screens read (see app/services/panel_users_payload.py). */
 
+import type { HoldPanel, HoldRowFields } from "../accountHold/types";
+
 export type RiskTagKey = "green" | "yellow" | "orange" | "red";
 export type RiskTag = { key: RiskTagKey; title: string };
 export type ExpireTone = "" | "warn" | "danger";
@@ -17,7 +19,7 @@ export type ServiceSummary = {
   has_alert: boolean;
 };
 
-export type UserRow = {
+export type UserRow = HoldRowFields & {
   id: number;
   telegram_id: number;
   name: string;
@@ -49,7 +51,7 @@ export type UsersList = {
   focus_uid: number | null;
   counts: { total: number; expiring: number; low_volume: number; no_service: number; blocked: number; alerts: number };
   color_tags: RiskTag[];
-  can: { manage: boolean; provision: boolean; edit_services: boolean; pg_update: boolean };
+  can: { manage: boolean; provision: boolean; edit_services: boolean; pg_update: boolean; account_hold?: boolean };
   rows: UserRow[];
 };
 
@@ -74,6 +76,8 @@ export type UserCard = {
   can_message: boolean;
   /** The known page the card was opened from; the message form returns there. */
   opened_from: UserCardPage;
+  /** The account-hold state when this staff member may disable the customer, else null. */
+  account_hold?: HoldPanel | null;
 };
 
 export type EditService = {
@@ -109,6 +113,8 @@ export type UserEdit = {
   shop_points: { nonce: string; max: number; daily: number } | null;
   /** Present only for the platform Owner. */
   platform_points: { nonce: string } | null;
+  /** Present only when this staff member may turn the customer off with all services. */
+  account_hold?: HoldPanel | null;
 };
 
 export type TrialFilter = "all" | "non_buyers" | "buyers";

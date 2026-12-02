@@ -10,6 +10,7 @@ import { PanelShell } from "../../../layout/PanelShell";
 import { RowMenu, type MenuAction } from "../../../ui/Data";
 import { PageHeader } from "../../../ui/Page";
 import { Loadable } from "../../../ui/States";
+import { panelPath } from "../../home/format";
 import { ButtonPresetsModal } from "../../messageButtons/ButtonPresetsModal";
 import type { ButtonRow } from "../../messageButtons/types";
 import { GroupMessageComposer } from "./GroupMessageComposer";
@@ -22,6 +23,8 @@ export const SHOP_DATA_PATH = "/api/panel/shop-broadcast";
 function pageMenu(data: GroupMessageData, openPresets: () => void): MenuAction[] {
   const actions: MenuAction[] = [{ id: "presets", label: "قالب‌های دکمه", icon: "solar:layers-linear", onAction: openPresets }];
   if (data.campaigns_href) actions.push({ id: "campaigns", label: "کمپین‌ها", icon: "solar:target-bold", onAction: () => followLocation(data.campaigns_href) });
+  const channels = panelPath(data.channels_href);
+  if (channels) actions.push({ id: "channels", label: "کانال‌ها", icon: "solar:plain-2-bold", onAction: () => followLocation(channels) });
   return actions;
 }
 

@@ -6,12 +6,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/icons/Icon";
 
 import { faId, faText } from "../../core/format";
+import { holdMenuEntry } from "../accountHold/accountHold";
+import { AccountHoldChip } from "../accountHold/AccountHoldChip";
 import { expireToneClass, money, roleLabel, selectedIds, sortRows, type SortColumn } from "./format";
 import { RiskTagChip } from "./RiskTagChip";
 import type { ServiceSummary, UserRow, UsersList } from "./types";
 import { CheckboxMark, OptionCheck, SelectChevron } from "@/components/ui/Glyphs";
 
-export type RowAction = "message" | "renew" | "edit" | "block" | "delete";
+export type RowAction = "message" | "renew" | "edit" | "block" | "delete" | "hold_disable" | "hold_enable";
 
 const SELECT_BOX = (
   <Checkbox.Content>
@@ -65,6 +67,7 @@ function RowMenu({ row, can, onAction }: { row: UserRow; can: UsersList["can"]; 
   // The edit screen opens for anyone working in the shop; each change inside it checks its own right.
   if (can.edit_services || can.provision) items.push({ id: "edit", label: "ویرایش", icon: "solar:pen-linear" });
   if (can.manage) items.push({ id: "block", label: row.is_blocked ? "رفع مسدودی" : "مسدود", icon: row.is_blocked ? "solar:lock-unlocked-linear" : "solar:lock-linear" });
+  for (const op of row.account_hold_ops ?? []) items.push(holdMenuEntry(op));
   if (can.manage && row.role !== "admin") items.push({ id: "delete", label: "حذف", icon: "solar:trash-bin-trash-linear", danger: true });
   if (items.length === 0) return null;
   return (
@@ -208,9 +211,12 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                     </bdi>
                   </Table.Cell>
                   <Table.Cell>
-                    <Chip size="sm" variant="soft" color={row.is_blocked ? "danger" : "success"}>
-                      {row.is_blocked ? "مسدود" : "فعال"}
-                    </Chip>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Chip size="sm" variant="soft" color={row.is_blocked ? "danger" : "success"}>
+                        {row.is_blocked ? "مسدود" : "فعال"}
+                      </Chip>
+                      <AccountHoldChip hold={row.account_hold} />
+                    </div>
                   </Table.Cell>
                   <Table.Cell>
                     <RowMenu row={row} can={can} onAction={(action) => onRowAction(row, action)} />
