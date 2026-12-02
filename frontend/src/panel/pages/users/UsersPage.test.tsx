@@ -111,7 +111,24 @@ describe("users list", () => {
     expect(action).not.toHaveBeenCalled();
     await ui.type(await openRenew(), "درخواست مشتری");
     await ui.click(screen.getByRole("button", { name: "تمدید" }));
-    await waitFor(() => expect(action).toHaveBeenCalledWith("/users/5/quick-renew", expect.objectContaining({ reason: "درخواست مشتری" })));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/users/5/quick-renew", expect.objectContaining({ reason: "درخواست مشتری", service_id: "50" })));
+  });
+
+  it("renews the service picked in the row and names it, not the most urgent one", async () => {
+    const second = { id: 51, label: "سالانه · svc2", plan_name: "سالانه", pg_username: "svc2", volume_text: "۲۰۰ گیگ", expire_text: "۹۰ روز", expire_tone: "warn" as const, days_left: 90, has_alert: false };
+    const row = user(5);
+    get.mockResolvedValue(list([{ ...row, service_count: 2, services: [...row.services, second] }]));
+    const ui = userEvent.setup();
+    mount(<UsersContent />);
+    await screen.findByText("مشتری ۵");
+    await ui.click(screen.getByRole("button", { name: /سرویس‌های کاربر/ }));
+    await ui.click(await screen.findByRole("option", { name: "سالانه · svc2" }));
+    await ui.click(screen.getByRole("button", { name: "عملیات مشتری ۵" }));
+    await ui.click(await screen.findByRole("menuitem", { name: "تمدید سریع" }));
+    expect(await screen.findByText(/سرویس «سالانه» با پلن فعلی تمدید شود/)).toBeTruthy();
+    await ui.type(screen.getByRole("textbox", { name: /علت تمدید/ }), "درخواست مشتری");
+    await ui.click(screen.getByRole("button", { name: "تمدید" }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith("/users/5/quick-renew", expect.objectContaining({ service_id: "51" })));
   });
 
   it("deletes only with a typed reason and sends it under both names the handler reads", async () => {

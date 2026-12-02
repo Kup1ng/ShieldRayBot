@@ -14,10 +14,10 @@ import { disableRequest, enableHold } from "../accountHold/accountHold";
 import { PanelShell } from "../../layout/PanelShell";
 import { GlassSection, PageHeader, StatTile } from "../../ui/Page";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "../../ui/States";
-import { BULK_META, BULK_ORDER, eligibleIds, fill, FILTER_LABELS, FILTER_ORDER, isSubscriptionLink, LINK_SEARCH_PATH, money, samePath } from "./format";
+import { BULK_META, BULK_ORDER, eligibleIds, fill, FILTER_LABELS, FILTER_ORDER, isSubscriptionLink, LINK_SEARCH_PATH, money, renewQuestion, samePath } from "./format";
 import { ReasonDialog, type ReasonRequest } from "./ReasonDialog";
 import { SelectionBar } from "./SelectionBar";
-import type { BulkOp, UserRow, UsersFilter, UsersList } from "./types";
+import type { BulkOp, ServiceSummary, UserRow, UsersFilter, UsersList } from "./types";
 import { BulkMessageDialog, CreateUserDialog, MessageDialog, type ListReturn } from "./UserDialogs";
 import { UserCardModal, type MessageTarget } from "./UserCardModal";
 import { useSelection } from "./useSelection";
@@ -136,17 +136,18 @@ export function UsersContent() {
 
   const returnFields = { return_filter: listReturn.filter, ...(listReturn.q ? { return_q: listReturn.q } : {}) };
 
-  const rowAction = async (row: UserRow, action: RowAction) => {
+  const rowAction = async (row: UserRow, action: RowAction, service?: ServiceSummary) => {
     if (action === "message") setMessage({ id: row.id, name: row.message_name });
     else if (action === "edit") window.location.assign(`/users/${row.id}/edit`);
     else if (action === "renew") {
       setReason({
         title: "تمدید سرویس",
-        message: "سرویس بحرانی (نزدیک‌ترین انقضا) با پلن فعلی تمدید شود؟ مصرف ریست می‌شود.",
+        message: renewQuestion(service),
         confirmLabel: "تمدید",
         reasonLabel: "علت تمدید",
         onConfirm: async (text) => {
-          await run(`/users/${row.id}/quick-renew`, { ...returnFields, reason: text }, { success: "سرویس تمدید شد", refresh });
+          const target = service ? { service_id: String(service.id) } : {};
+          await run(`/users/${row.id}/quick-renew`, { ...returnFields, ...target, reason: text }, { success: "سرویس تمدید شد", refresh });
         },
       });
     } else if (action === "hold_disable") {
@@ -255,7 +256,7 @@ export function UsersContent() {
             ) : (
               <>
                 <p className="num text-xs text-muted">{fa(rows.length)} کاربر</p>
-                <UsersTable rows={rows} can={data.can} focusUid={data.focus_uid} selected={selected} onSelect={setSelected} onOpenCard={setCardId} onRowAction={(row, action) => void rowAction(row, action)} />
+                <UsersTable rows={rows} can={data.can} focusUid={data.focus_uid} selected={selected} onSelect={setSelected} onOpenCard={setCardId} onRowAction={(row, action, service) => void rowAction(row, action, service)} />
               </>
             )}
           </GlassSection>

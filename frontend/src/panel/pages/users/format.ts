@@ -9,6 +9,12 @@ export function money(value: number): string {
 
 export const ROLE_LABELS: Record<string, string> = { admin: "مدیر", reseller: "نماینده", user: "کاربر" };
 
+/** The quick-renew question; it names the service it renews (the one the row shows). */
+export function renewQuestion(service?: { plan_name: string; label: string }): string {
+  const name = service ? service.plan_name || service.label : "";
+  return name ? `سرویس «${name}» با پلن فعلی تمدید شود؟ مصرف ریست می‌شود.` : "سرویس با پلن فعلی تمدید شود؟ مصرف ریست می‌شود.";
+}
+
 export function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? ROLE_LABELS.user;
 }

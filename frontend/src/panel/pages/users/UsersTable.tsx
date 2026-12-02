@@ -100,7 +100,8 @@ type UsersTableProps = {
   selected: ReadonlySet<number>;
   onSelect: (next: Set<number>) => void;
   onOpenCard: (id: number) => void;
-  onRowAction: (row: UserRow, action: RowAction) => void;
+  /** ``service`` is the one the row shows (its only one, or the one picked in the service column). */
+  onRowAction: (row: UserRow, action: RowAction, service?: ServiceSummary) => void;
 };
 
 export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard, onRowAction }: UsersTableProps) {
@@ -219,7 +220,7 @@ export function UsersTable({ rows, can, focusUid, selected, onSelect, onOpenCard
                     </div>
                   </Table.Cell>
                   <Table.Cell>
-                    <RowMenu row={row} can={can} onAction={(action) => onRowAction(row, action)} />
+                    <RowMenu row={row} can={can} onAction={(action) => onRowAction(row, action, active ?? row.services[0])} />
                   </Table.Cell>
                 </Table.Row>
               );
